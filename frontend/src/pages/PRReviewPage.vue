@@ -93,7 +93,6 @@ const {
   currentIndex,
   queue,
   currentThread,
-  isAtEnd,
   canGoForward,
   canGoBack,
   loadPR,
@@ -473,7 +472,6 @@ watch(
                   data-vim-pane
                   :thread="currentThread"
                   :index="currentIndex"
-                  :is-at-end="isAtEnd && queue.length > 0"
                   :all-resolved="threads.length > 0 && unresolvedCount === 0"
                   :commands="commands"
                   class="flex-1 overflow-hidden"
