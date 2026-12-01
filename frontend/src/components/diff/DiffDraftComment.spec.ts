@@ -40,7 +40,7 @@ describe('DiffDraftComment', () => {
     await setToggle('remove_draft_after_run', false)
     const { w, actions } = mountDraft()
     await runIt(w)
-    expect(run).toHaveBeenCalledWith(['fix'], 'Rename this', expect.anything())
+    expect(run).toHaveBeenCalledWith(['fix'], 'Rename this', expect.objectContaining({ path: 'a.go', line: 3 }))
     expect(actions.ran).toHaveBeenCalled()
     expect(actions.remove).not.toHaveBeenCalled()
   })

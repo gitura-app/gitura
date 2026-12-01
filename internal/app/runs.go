@@ -124,6 +124,20 @@ func (a *App) runVars(runCtx model.RunContext) map[string]string {
 		vars["base_branch"] = pr.BaseBranch
 		vars["author"] = pr.AuthorLogin
 	}
+	a.commentVars(vars, runCtx)
+
+	return vars
+}
+
+// commentVars fills the commented file, line and author from runCtx's thread, or else from its pending comment.
+func (a *App) commentVars(vars map[string]string, runCtx model.RunContext) {
+	if runCtx.Path != "" {
+		vars["file"] = runCtx.Path
+		if runCtx.Line > 0 {
+			vars["line"] = strconv.Itoa(runCtx.Line)
+		}
+		vars["comment_author"] = a.login
+	}
 	for _, t := range a.threads {
 		if t.RootID != runCtx.ThreadRootID || runCtx.ThreadRootID == 0 {
 			continue
@@ -138,8 +152,6 @@ func (a *App) runVars(runCtx model.RunContext) map[string]string {
 			}
 		}
 	}
-
-	return vars
 }
 
 // CancelRun stops an in-flight command by its run ID.

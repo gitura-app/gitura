@@ -29,3 +29,13 @@ func TestRunVars_ThreadComment_FillsPRAndCommentValues(t *testing.T) {
 		t.Errorf("no PR: got %v, want every variable empty", got)
 	}
 }
+
+func TestRunVars_PendingComment_FillsFileLineAndViewer(t *testing.T) {
+	a := New("")
+	a.login = "me"
+
+	got := a.runVars(model.RunContext{Path: "b.go", Line: 5})
+	if got["file"] != "b.go" || got["line"] != "5" || got["comment_author"] != "me" {
+		t.Errorf("got file=%q line=%q comment_author=%q, want b.go 5 me", got["file"], got["line"], got["comment_author"])
+	}
+}

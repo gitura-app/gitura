@@ -1664,10 +1664,13 @@ export class ReviewSubmitResult {
  * 0 means the run was not launched from a specific thread.
  * CommentID identifies the specific comment within the thread; 0 means
  * the run was launched from the thread body or a non-comment context.
+ * Path and Line place a run launched from a pending comment, which has no thread yet.
  */
 export class RunContext {
     "thread_root_id"?: number;
     "comment_id"?: number;
+    "path"?: string;
+    "line"?: number;
 
     /** Creates a new RunContext instance. */
     constructor($$source: Partial<RunContext> = {}) {
