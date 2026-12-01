@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.15.2](https://github.com/viicslen/gitura/compare/v1.15.1...v1.15.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* **nix:** load https images in the packaged app by shipping WebKit's TLS backend ([65d6917](https://github.com/viicslen/gitura/commit/65d6917e912bbca83e9b5104aab12ed5956a4fa8))
+* **nix:** show shields.io badges and other https images in the packaged app ([#117](https://github.com/viicslen/gitura/issues/117)) ([7e88955](https://github.com/viicslen/gitura/commit/7e88955a8d4cbf7793222f990bf65954e0a0136c))
+* **review:** drop the "This is the last thread" notice ([ffba0bb](https://github.com/viicslen/gitura/commit/ffba0bb395d2ae3e5af44b55ad1fd92a71e22350))
+* **review:** drop the redundant "This is the last thread" notice ([#116](https://github.com/viicslen/gitura/issues/116)) ([f005e65](https://github.com/viicslen/gitura/commit/f005e65da108671bedc03e76af68fcc3e142d327))
+* **run:** fill file and line when running a command on a pending comment ([1b75aca](https://github.com/viicslen/gitura/commit/1b75acace985096a6ffd222b3bdd8b27f207d6d2))
+* **run:** give agents the file and line of a pending comment ([#114](https://github.com/viicslen/gitura/issues/114)) ([851f604](https://github.com/viicslen/gitura/commit/851f604857be77df5aaf64b95efc1ba3b0f32985))
+
 ## [1.15.1](https://github.com/viicslen/gitura/compare/v1.15.0...v1.15.1) (2026-11-27)
 
 
