@@ -4,6 +4,7 @@ package app
 
 /*
 #cgo pkg-config: gtk4
+#include <stdlib.h>
 #include <gtk/gtk.h>
 
 static char *gitura_decoration_layout(void) {
@@ -29,7 +30,11 @@ static void gitura_toplevel_can(void *window, int *minimize, int *maximize) {
 */
 import "C"
 
-import "github.com/wailsapp/wails/v3/pkg/application"
+import (
+	"unsafe"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
 
 // ponytail: read once when the strip mounts; listen for notify::capabilities / notify::gtk-decoration-layout if WMs change them live.
 func wmWindowButtons() []string {
@@ -49,4 +54,16 @@ func wmWindowButtons() []string {
 		}
 	})
 	return windowButtons(layout, canMinimize != 0, canMaximize != 0)
+}
+
+// activateWindow hands the compositor the launcher's activation token, which Wayland requires
+// before it lets a window that has no recent user input take focus.
+func activateWindow(w application.Window, token string) {
+	t := C.CString(token)
+	defer C.free(unsafe.Pointer(t))
+	application.InvokeSync(func() {
+		if p := w.NativeWindow(); p != nil {
+			C.gtk_window_set_startup_id((*C.GtkWindow)(p), t)
+		}
+	})
 }

@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -85,8 +86,36 @@ func ConfigureLaunch(opts *application.Options, a *App, args []string, dir strin
 	opts.SingleInstance = &application.SingleInstanceOptions{
 		UniqueID:               "gitura",
 		OnSecondInstanceLaunch: a.secondInstance,
+		AdditionalData:         map[string]string{activationTokenKey: activationToken(launchEnv())},
 	}
 	return nil
+}
+
+const activationTokenKey = "activationToken"
+
+// launchEnv is the environment this process was started with: GTK4 unsets the activation
+// variables in a library constructor, before main runs, so os.Getenv no longer sees them.
+func launchEnv() []string {
+	b, err := os.ReadFile("/proc/self/environ")
+	if err != nil {
+		return os.Environ()
+	}
+	return strings.Split(string(b), "\x00")
+}
+
+// activationToken is the token a launcher gave this process to raise its window: Wayland's
+// xdg-activation token, or the X11 startup ID.
+func activationToken(env []string) string {
+	var startupID string
+	for _, kv := range env {
+		if t, ok := strings.CutPrefix(kv, "XDG_ACTIVATION_TOKEN="); ok && t != "" {
+			return t
+		}
+		if t, ok := strings.CutPrefix(kv, "DESKTOP_STARTUP_ID="); ok {
+			startupID = t
+		}
+	}
+	return startupID
 }
 
 // secondInstance runs when another launch handed over its command line; that process
@@ -96,6 +125,9 @@ func (a *App) secondInstance(data application.SecondInstanceData) {
 		w.UnMinimise()
 		w.Show()
 		w.Focus()
+		if token := data.AdditionalData[activationTokenKey]; token != "" {
+			activateWindow(w, token)
+		}
 	}
 	args := data.Args
 	if len(args) > 0 {
