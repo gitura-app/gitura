@@ -69,7 +69,7 @@ async function handleRan(runs: model.RunResult[]): Promise<void> {
           v-if="cmds.length > 0"
           class="opacity-0 transition-opacity duration-faster group-hover/edit:opacity-100 group-hover/edit:duration-0 focus-within:opacity-100 focus-within:duration-0 has-[[data-state=open]]:opacity-100"
         >
-          <SplitRunButton :commands="cmds" kind="draft" :input="draft.body" @start="holdDraft" @ran="handleRan" />
+          <SplitRunButton :commands="cmds" kind="draft" :input="draft.body" :path="draft.path" :line="draft.line" @start="holdDraft" @ran="handleRan" />
         </div>
       </template>
       <MarkdownBody :content="draft.body" />

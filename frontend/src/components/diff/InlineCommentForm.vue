@@ -88,6 +88,8 @@ function handleKeydown(event: KeyboardEvent): void {
           :commands="cmds"
           kind="draft"
           :input="body.trim()"
+          :path="target.path"
+          :line="target.line"
           :disabled="!body.trim() || busy"
           label="Run"
           @ran="handleRan"

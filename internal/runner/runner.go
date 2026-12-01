@@ -37,8 +37,8 @@ var Variables = []model.CommandVariableDTO{
 	{Name: "base_branch", Description: "Branch the PR merges into"},
 	{Name: "author", Description: "PR author's login"},
 	{Name: "comment_author", Description: "Login of the comment's author"},
-	{Name: "file", Description: "File the review thread is on"},
-	{Name: "line", Description: "Line the review thread is on"},
+	{Name: "file", Description: "File the review thread or pending comment is on"},
+	{Name: "line", Description: "Line the review thread or pending comment is on"},
 }
 
 // OutputChunkHandler receives raw output chunks as they are read.

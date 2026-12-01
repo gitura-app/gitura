@@ -37,6 +37,9 @@ const props = defineProps<{
   threadRootId?: number
   /** Comment ID to associate this run with (0 = unlinked) */
   commentId?: number
+  /** File and line of a pending comment, which has no thread to take them from */
+  path?: string
+  line?: number
   disabled?: boolean
 }>()
 
@@ -66,6 +69,8 @@ async function runCommand(cmd: model.CommandDTO): Promise<void> {
     const runs = await RunCommands([cmd.name], props.input, {
       thread_root_id: props.threadRootId ?? 0,
       comment_id: props.commentId ?? 0,
+      path: props.path ?? '',
+      line: props.line ?? 0,
     })
     // An unknown command name (deleted elsewhere) starts nothing.
     if (runs?.length) emit('ran', runs)

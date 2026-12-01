@@ -443,9 +443,12 @@ type AppearanceDTO struct {
 // 0 means the run was not launched from a specific thread.
 // CommentID identifies the specific comment within the thread; 0 means
 // the run was launched from the thread body or a non-comment context.
+// Path and Line place a run launched from a pending comment, which has no thread yet.
 type RunContext struct {
-	ThreadRootID int64 `json:"thread_root_id,omitempty"`
-	CommentID    int64 `json:"comment_id,omitempty"`
+	ThreadRootID int64  `json:"thread_root_id,omitempty"`
+	CommentID    int64  `json:"comment_id,omitempty"`
+	Path         string `json:"path,omitempty"`
+	Line         int    `json:"line,omitempty"`
 }
 
 // RunOutput is a chunk of a running command's output; Stream is "stdout" or "stderr".
