@@ -27,7 +27,6 @@ const props = defineProps<{
   thread: model.CommentThreadDTO | null
   /** Position of the thread in its list; decides which way a new thread comes in. */
   index: number
-  isAtEnd: boolean
   /** No thread is open because every one is resolved. */
   allResolved?: boolean
   commands: model.CommandDTO[]
@@ -323,16 +322,6 @@ defineExpose({ jumpComment })</script>
               </template>
             </ReplyComposer>
           </div>
-
-          <Transition v-bind="collapse">
-            <div v-if="isAtEnd" class="mt-4" :class="collapsible">
-              <div class="min-h-0">
-                <div class="rounded-md bg-muted/50 border border-border px-4 py-3 text-sm text-center text-muted-foreground">
-                  This is the last thread.
-                </div>
-              </div>
-            </div>
-          </Transition>
         </div>
       </ScrollArea>
     </Transition>
