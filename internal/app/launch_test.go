@@ -1,7 +1,10 @@
 package app
 
 import (
+	"fmt"
 	"io"
+	"os"
+	"os/exec"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -75,4 +78,22 @@ func TestSecondInstance_FullOSArgs_SkipsExecutable(t *testing.T) {
 
 func TestConfigureLaunch_UnknownFlag_ReturnsError(t *testing.T) {
 	assert.Error(t, ConfigureLaunch(&application.Options{}, New(""), []string{"--bogus"}, ".", io.Discard))
+}
+
+func TestActivationToken_LaunchEnv_SurvivesGTKUnsettingIt(t *testing.T) {
+	if os.Getenv("GITURA_PRINT_ACTIVATION_TOKEN") != "" {
+		fmt.Printf("token=%s\n", activationToken(launchEnv()))
+		return
+	}
+	// A child process, because GTK only unsets the variables when its library loads.
+	for _, tc := range []struct{ wayland, x11, want string }{
+		{"wl", "x", "wl"}, {"", "x", "x"}, {"", "", ""},
+	} {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestActivationToken_LaunchEnv_SurvivesGTKUnsettingIt$")
+		cmd.Env = append(os.Environ(), "GITURA_PRINT_ACTIVATION_TOKEN=1",
+			"XDG_ACTIVATION_TOKEN="+tc.wayland, "DESKTOP_STARTUP_ID="+tc.x11)
+		out, err := cmd.Output()
+		require.NoError(t, err, string(out))
+		assert.Contains(t, string(out), "token="+tc.want+"\n", tc)
+	}
 }
