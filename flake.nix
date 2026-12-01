@@ -73,6 +73,8 @@
           pkgs.glib
           # WebKitGTK paints nothing when no GSettings schemas are found (e.g. launched from a desktop entry).
           pkgs.gsettings-desktop-schemas
+          # WebKitGTK's TLS backend; without it every https image the webview loads directly (e.g. shields.io badges) breaks.
+          pkgs.glib-networking
         ];
       in
       {
