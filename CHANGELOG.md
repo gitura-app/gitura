@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.15.3](https://github.com/viicslen/gitura/compare/v1.15.2...v1.15.3) (2026-12-01)
+
+
+### Bug Fixes
+
+* **launch:** raise the running window on Wayland when a launcher starts gitura again ([e159571](https://github.com/viicslen/gitura/commit/e15957180c44e04f1020b2a3cb71f090ded0bd61))
+* **launch:** raise the running window on Wayland when a launcher starts gitura again ([#118](https://github.com/viicslen/gitura/issues/118)) ([c96cbf6](https://github.com/viicslen/gitura/commit/c96cbf6c2819a1531de82d51f8dd6afbaea990c0))
+
 ## [1.15.2](https://github.com/viicslen/gitura/compare/v1.15.1...v1.15.2) (2026-12-01)
 
 
