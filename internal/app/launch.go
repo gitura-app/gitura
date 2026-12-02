@@ -83,6 +83,7 @@ func ConfigureLaunch(opts *application.Options, a *App, args []string, dir strin
 	if la.newWindow {
 		return nil
 	}
+	a.serveMCP = true
 	opts.SingleInstance = &application.SingleInstanceOptions{
 		UniqueID:               "gitura",
 		OnSecondInstanceLaunch: a.secondInstance,

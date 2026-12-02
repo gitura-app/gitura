@@ -15,39 +15,39 @@ type GuideTour struct {
 // optionally narrowed to files and line ranges, with the agent's notes and questions.
 type GuideStop struct {
 	// ID is unique within its review and chosen by whoever wrote the tour.
-	ID    string `json:"id"`
-	Title string `json:"title"`
+	ID    string `json:"id" jsonschema:"unique within the review: 1-64 letters, digits, dot, underscore or dash"`
+	Title string `json:"title" jsonschema:"short heading for the stop"`
 	// Group names the track the stop belongs to, e.g. one merge order of a stacked series.
-	Group string `json:"group,omitempty"`
+	Group string `json:"group,omitempty" jsonschema:"track this stop belongs to, e.g. a merge order of a stacked series; stops are listed under their group"`
 	// Risk is "", "low", "medium" or "high".
-	Risk string `json:"risk,omitempty"`
+	Risk string `json:"risk,omitempty" jsonschema:"low, medium or high"`
 	// PR is "owner/repo#123" or a GitHub pull request URL; exactly one of PR and Local is set.
-	PR        string            `json:"pr,omitempty"`
-	Local     *GuideLocalTarget `json:"local,omitempty"`
-	Focus     []GuideFocus      `json:"focus,omitempty"`
-	NotesMD   string            `json:"notes_md,omitempty"`
-	Questions []string          `json:"questions,omitempty"`
+	PR        string            `json:"pr,omitempty" jsonschema:"owner/repo#123 or a GitHub pull request URL; set exactly one of pr and local"`
+	Local     *GuideLocalTarget `json:"local,omitempty" jsonschema:"a local checkout's changes instead of a PR"`
+	Focus     []GuideFocus      `json:"focus,omitempty" jsonschema:"files and line ranges to show, most important first; empty shows the whole change"`
+	NotesMD   string            `json:"notes_md,omitempty" jsonschema:"markdown: what changes and why it matters, which tests cover it"`
+	Questions []string          `json:"questions,omitempty" jsonschema:"concrete review questions the reviewer should answer at this stop"`
 	// Verdict is "", "approve", "comment", "request_changes" or "skip".
-	Verdict string `json:"verdict,omitempty"`
-	Comment string `json:"comment,omitempty"`
+	Verdict string `json:"verdict,omitempty" jsonschema:"set by the reviewer; leave empty"`
+	Comment string `json:"comment,omitempty" jsonschema:"set by the reviewer; leave empty"`
 }
 
 // GuideLocalTarget is a local checkout's uncommitted and unpushed changes. Repo ("owner/repo") keeps a
 // shared tour portable: the checkout is looked up on the reviewer's machine when Path is absent or missing.
 type GuideLocalTarget struct {
-	Repo string `json:"repo,omitempty"`
-	Path string `json:"path,omitempty"`
+	Repo string `json:"repo,omitempty" jsonschema:"owner/repo of the checkout, so the tour works on other machines"`
+	Path string `json:"path,omitempty" jsonschema:"absolute path of the checkout on this machine"`
 	// Base is "merge-base" (default) or "HEAD", as StartLocalReview takes it.
-	Base string `json:"base,omitempty"`
+	Base string `json:"base,omitempty" jsonschema:"merge-base (default: changes since the branch left its upstream) or HEAD (uncommitted changes only)"`
 }
 
 // GuideFocus points a stop at a file and, optionally, a line range on one side of its diff.
 type GuideFocus struct {
-	Path string `json:"path"`
+	Path string `json:"path" jsonschema:"repository-relative file path"`
 	// Side is "RIGHT" (new file, default) or "LEFT" (old file).
-	Side      string `json:"side,omitempty"`
-	StartLine int    `json:"start_line,omitempty"`
-	EndLine   int    `json:"end_line,omitempty"`
+	Side      string `json:"side,omitempty" jsonschema:"RIGHT (new file, default) or LEFT (old file)"`
+	StartLine int    `json:"start_line,omitempty" jsonschema:"first line of the range on that side; omit for the whole file"`
+	EndLine   int    `json:"end_line,omitempty" jsonschema:"last line of the range; defaults to start_line"`
 }
 
 // GuideMessage is one entry of a stop's conversation between the reviewer and the agent.

@@ -15,6 +15,7 @@ import (
 
 	"gitura/internal/db"
 	"gitura/internal/ghapi"
+	"gitura/internal/guide"
 	"gitura/internal/logger"
 	"gitura/internal/model"
 	"gitura/internal/settings"
@@ -32,6 +33,8 @@ func init() {
 	application.RegisterEvent[application.Void]("auth:device-flow-complete")
 	application.RegisterEvent[application.Void]("auth:device-flow-expired")
 	application.RegisterEvent[application.Void]("local:changed")
+	application.RegisterEvent[model.GuideUpdate]("guide:updated")
+	application.RegisterEvent[application.Void]("guide:open")
 }
 
 // App is the main application struct exposed to Wails.
@@ -133,6 +136,13 @@ type App struct {
 	launch atomic.Pointer[launchTarget]
 	// focus hides navigation away from the launched review; set once by ConfigureLaunch.
 	focus bool
+	// serveMCP is set by ConfigureLaunch on the window later launches hand off to, which alone serves agents.
+	serveMCP bool
+
+	// guides stores guided reviews; nil when the state database could not be opened.
+	guides *guide.Store
+	// guideOpen is the guided review to show next; see TakeGuideOpen.
+	guideOpen atomic.Pointer[string]
 
 	// Device-flow state, held in memory only during the OAuth flow.
 	deviceCode string
@@ -171,6 +181,7 @@ func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) 
 			logger.L.Warn("could not open state DB; per-PR state will be unavailable", "err", err)
 		} else {
 			a.queries = db.New(sqlDB)
+			a.startGuides(ctx, sqlDB)
 		}
 	}
 
