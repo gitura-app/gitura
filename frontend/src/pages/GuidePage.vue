@@ -39,7 +39,7 @@ import {
 } from '@/bindings/gitura/internal/app/app'
 import type * as model from '@/bindings/gitura/internal/model'
 import { chordOf, keyLabel, useKeybindings } from '@/composables/useKeybindings'
-import { currentChoice, draftsFor, forgetGuide, groupStops, parsePRRef, postedThisSession, readOrder, saveChain, targetKey, withPosted, type StopVerdict, type UnsavedComment } from '@/lib/guide'
+import { currentChoice, draftIdentity, draftsFor, forgetGuide, groupStops, parsePRRef, postedThisSession, readOrder, saveChain, sentByStop, targetKey, withPosted, type StopVerdict, type UnsavedComment } from '@/lib/guide'
 import { errorMessage } from '@/lib/utils'
 import type { PRRef } from '@/types/pr'
 
@@ -185,7 +185,13 @@ function arrive(next: model.GuideStop | 'overview' | 'summary'): void {
   const same = active.value && targetKey(next, localPaths.value.get(next.id)) === targetKey(active.value, activePath.value)
   active.value = next
   // A new PR or checkout opens at the stop's focus itself; one already open is moved there, or off the last one.
-  if (!same) return
+  if (same) void moveFocus(next)
+}
+
+async function moveFocus(next: model.GuideStop): Promise<void> {
+  // The stop may reset the checkout's scope, whose files must load before a focus can be found among them.
+  if (pane.value && 'ready' in pane.value) await pane.value.ready()
+  if (active.value?.id !== next.id) return
   if (next.focus?.[0]) void pane.value?.showFocus(next.focus[0])
   else pane.value?.clearFocus()
 }
@@ -317,15 +323,20 @@ const reviewMessages = computed(() => review.value?.messages.filter((m) => !m.st
 // The stop each sending started from, by its token: the reviewer may move to another stop on the same change and
 // send from there before GitHub answers the first. The page is keyed by review, so the stop ID is enough.
 const sendingFrom = new Map<symbol, string>()
+// A review sends every draft on the change, so each is reported at the stop it was written at.
 async function reportSent(token: symbol, drafts: model.DraftCommentDTO[]): Promise<void> {
-  const id = sendingFrom.get(token) || active.value?.id
+  const fallback = sendingFrom.get(token) || active.value?.id || ''
   sendingFrom.delete(token)
-  if (!id || !drafts.length) return
-  try {
-    await ReportGuideInlineComments(props.guideId, id, drafts.map((d) => ({ path: d.path, side: d.side, line: d.line, start_line: d.start_line, body: d.body })))
-  } catch (err) {
-    toast.error('Could not pass your comments to the agent: ' + errorMessage(err))
+  for (const [id, list] of sentByStop(drafts, kept.inline, fallback)) {
+    try {
+      await ReportGuideInlineComments(props.guideId, id, list.map((d) => ({ path: d.path, side: d.side, line: d.line, start_line: d.start_line, body: d.body })))
+    } catch (err) {
+      toast.error('Could not pass your comments to the agent: ' + errorMessage(err))
+    }
   }
+}
+function noteDraft(d: model.DraftCommentDTO): void {
+  if (active.value) kept.inline.set(draftIdentity(d), active.value.id)
 }
 
 // ── Summary ─────────────────────────────────────────────────────────────────
@@ -542,6 +553,7 @@ onUnmounted(() => {
             @update-pr-meta="(m) => (prMeta = m)"
             @sent="reportSent"
             @submitting="(token) => sendingFrom.set(token, active?.id ?? '')"
+            @draft-added="noteDraft"
           />
           <LocalReviewPage
             v-else-if="active?.local && activePath"
@@ -554,6 +566,7 @@ onUnmounted(() => {
             :shown="!!stop"
             @sent="reportSent"
             @submitting="(token) => sendingFrom.set(token, active?.id ?? '')"
+            @draft-added="noteDraft"
           />
           <div v-else-if="active?.local" class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-sm text-muted-foreground">
             <p>No checkout of {{ active.local.repo || active.local.path }} was found on this machine.</p>
@@ -605,7 +618,8 @@ onUnmounted(() => {
           <DialogDescription>gitura couldn't confirm whether the earlier post reached {{ retry?.pr }}. Check the PR on GitHub first; this posts:</DialogDescription>
         </DialogHeader>
         <div v-if="retry" class="space-y-1 text-sm">
-          <p class="font-medium">{{ VERDICT_POSTS[retry.verdict] ?? retry.verdict }}</p>
+          <p class="font-medium">{{ VERDICT_POSTS[retry.effective || retry.verdict] ?? retry.verdict }}</p>
+          <p v-if="retry.effective && retry.effective !== retry.verdict" class="text-xs text-muted-foreground">GitHub doesn't let you approve or request changes on your own PR</p>
           <p class="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-md border border-border p-2 text-xs">{{ retry.body || '(no comment)' }}</p>
         </div>
         <DialogFooter>

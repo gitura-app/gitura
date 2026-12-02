@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
 import type * as model from '@/bindings/gitura/internal/model'
 import GuideSummary from './GuideSummary.vue'
+
+vi.mock('@/bindings/gitura/internal/app/app', () => ({
+  GuideEffectiveVerdict: (pr: string, verdict: string) => Promise.resolve(pr === 'acme/mine#1' ? 'COMMENT' : verdict),
+}))
 
 const review = (stops: Partial<model.GuideStop>[], published: string[] = []) =>
   ({
@@ -54,5 +58,16 @@ describe('GuideSummary', () => {
     const back = mount(GuideSummary, { props: { review: r, busy: false, kept } })
     expect(body(back)).toBe('my words')
   })
-})
 
+  it('shows and posts the comment GitHub receives for an approval on your own PR', async () => {
+    const w = mount(GuideSummary, { props: { review: review([{ pr: 'acme/mine#1', verdict: 'approve' }]), busy: false } })
+    await flushPromises()
+    expect(w.text()).toContain("Comment — GitHub doesn't let you approve or request changes on your own PR")
+    await w.find('button[role=checkbox]').trigger('click')
+    expect(w.text()).toContain('needs a comment to comment')
+
+    await w.find('textarea').setValue('mine')
+    await w.findAll('button').find((b) => b.text().includes('Post 1 review'))!.trigger('click')
+    expect(w.emitted('publish')).toEqual([[[{ pr: 'acme/mine#1', verdict: 'APPROVE', effective: 'COMMENT', body: 'mine' }]]])
+  })
+})

@@ -1,3 +1,4 @@
+import { reactive } from 'vue'
 import type * as model from '@/bindings/gitura/internal/model'
 
 export type StopVerdict = '' | 'approve' | 'comment' | 'request_changes' | 'skip'
@@ -83,10 +84,14 @@ export function postedThisSession(guideId: string): Set<string> {
   return s
 }
 
-/** What a guide's reviewer wrote but hasn't sent: messages to the agent by stop, and the summary's choices by PR. */
+/**
+ * What a guide's reviewer wrote but hasn't sent: messages to the agent by stop, the summary's choices by PR, and the
+ * stop each diff draft was written at, by draftIdentity.
+ */
 export interface GuideDrafts {
   messages: Map<string, string>
   summary: Map<string, SummaryChoice>
+  inline: Map<string, string>
 }
 
 const drafts = new Map<string, GuideDrafts>()
@@ -94,8 +99,27 @@ const drafts = new Map<string, GuideDrafts>()
 /** A guide's unsent drafts, kept while the app runs so leaving the guide and coming back keeps them. */
 export function draftsFor(guideId: string): GuideDrafts {
   let d = drafts.get(guideId)
-  if (!d) drafts.set(guideId, (d = { messages: new Map(), summary: new Map() }))
+  if (!d) drafts.set(guideId, (d = { messages: new Map(), summary: new Map(), inline: new Map() }))
   return d
+}
+
+/** Tells a diff draft apart from the others in its pending review, as the pending review returns it. */
+export const draftIdentity = (d: model.DraftCommentDTO): string =>
+  JSON.stringify([d.submodule || '', d.path, d.side, d.start_line || 0, d.line, d.body])
+
+/**
+ * Sent drafts by the stop to report them at: the stop each was written at, else fallback. Forgets the drafts in
+ * written, as they are sent.
+ */
+export function sentByStop(drafts: model.DraftCommentDTO[], written: Map<string, string>, fallback: string): Map<string, model.DraftCommentDTO[]> {
+  const byStop = new Map<string, model.DraftCommentDTO[]>()
+  for (const d of drafts) {
+    const key = draftIdentity(d)
+    const id = written.get(key) || fallback
+    written.delete(key)
+    if (id) byStop.set(id, [...(byStop.get(id) ?? []), d])
+  }
+  return byStop
 }
 
 /** Drops what is kept for a deleted guide. */
@@ -105,14 +129,30 @@ export function forgetGuide(guideId: string): void {
 }
 
 /**
- * The review the summary would post on pr now: its strongest verdict and the body as kept, edited or regenerated
- * from the stops. Undefined once it isn't ticked, has nothing to post, or was posted.
+ * The review the summary would post on pr now: its strongest verdict, the action GitHub would receive for it when
+ * known, and the body as kept, edited or regenerated from the stops. Undefined once it isn't ticked, has nothing to post, or was posted.
  */
 export function currentChoice(review: model.GuideReview, kept: Map<string, SummaryChoice>, pr: string): model.GuidePublishChoice | undefined {
   const c = publishChoices(review.stops).find((x) => x.pr.toLowerCase() === pr.toLowerCase())
   const k = kept.get(pr.toLowerCase())
   if (!c || !k?.post || isPublished(c.pr, review.published)) return undefined
-  return { pr: c.pr, verdict: c.verdict, body: k.body !== k.generated ? k.body : c.body }
+  return { pr: c.pr, verdict: c.verdict, effective: effectiveVerdict(c.pr, c.verdict), body: k.body !== k.generated ? k.body : c.body }
+}
+
+const effective = reactive(new Map<string, string>())
+const effectiveKey = (pr: string, verdict: string) => `${pr.toLowerCase()} ${verdict}`
+
+/**
+ * The action GitHub would receive for verdict on pr, once learned: COMMENT on the viewer's own PR, which GitHub
+ * doesn't let its author approve or request changes on. Undefined until learned.
+ */
+export function effectiveVerdict(pr: string, verdict: string): string | undefined {
+  return verdict === 'COMMENT' ? verdict : effective.get(effectiveKey(pr, verdict))
+}
+
+/** Records the action GitHub would receive for verdict on pr. */
+export function learnEffectiveVerdict(pr: string, verdict: string, action: string): void {
+  effective.set(effectiveKey(pr, verdict), action)
 }
 
 /** The review with `urls` added to its posted reviews. */

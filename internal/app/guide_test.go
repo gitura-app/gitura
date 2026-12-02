@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -126,6 +127,18 @@ func TestResolveGuideLocal_PathOfAnotherRepo_IsNotUsed(t *testing.T) {
 	got, err = a.ResolveGuideLocal(r.ID, "other")
 	require.NoError(t, err)
 	assert.Empty(t, got, "a path holding another repository must not be reviewed as acme/web")
+
+	// A clone saved for acme/web that now holds acme/api isn't offered for acme/web either.
+	require.NoError(t, a.SetPRLocalPath("acme", "web", 1, other))
+	imported, err := a.guides.Create(a.ctx, tour, false, true)
+	require.NoError(t, err)
+	got, err = a.ResolveGuideLocal(imported.ID, "clone")
+	require.NoError(t, err)
+	assert.Empty(t, got)
+	require.NoError(t, a.SetPRLocalPath("acme", "web", 2, clone))
+	got, err = a.ResolveGuideLocal(imported.ID, "clone")
+	require.NoError(t, err)
+	assert.Equal(t, clone, got)
 }
 
 func TestPublishGuideReview_BadChoice_ReturnsValidationError(t *testing.T) {
@@ -155,6 +168,45 @@ func TestPublishGuideReview_BadChoice_ReturnsValidationError(t *testing.T) {
 	assert.ErrorContains(t, err, "changed; review the summary again", "a choice another window showed before the verdict changed")
 	_, err = a.PublishGuideReview(r.ID, model.GuidePublishChoice{PR: "ACME/api#1", Verdict: "APPROVE"})
 	assert.ErrorContains(t, err, "auth:", "a stop's PR matches regardless of casing")
+}
+
+func TestPublishGuideReview_OwnPR_PostsOnlyTheShownAction(t *testing.T) {
+	var events []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost:
+			var req github.PullRequestReviewRequest
+			assert.NoError(t, json.NewDecoder(r.Body).Decode(&req))
+			events = append(events, req.GetEvent())
+			_, _ = w.Write([]byte(`{"id": 7, "html_url": "https://github.com/o/r/pull/1#pullrequestreview-7"}`))
+		case strings.HasSuffix(r.URL.Path, "/pulls/1"):
+			_, _ = w.Write([]byte(`{"number": 1, "user": {"login": "Me"}, "head": {"sha": "h1"}}`))
+		default:
+			_, _ = w.Write([]byte(`[]`))
+		}
+	}))
+	defer srv.Close()
+	base := srv.URL + "/"
+	client, err := github.NewClient(github.WithURLs(&base, nil))
+	require.NoError(t, err)
+	a := newTestAppWithGuides(t)
+	a.ghClient, a.login = client, "me"
+	tour, err := guide.NormalizeTour(model.GuideTour{Title: "t", Stops: []model.GuideStop{{ID: "a", Title: "a", PR: "o/r#1"}}})
+	require.NoError(t, err)
+	g, err := a.guides.Create(a.ctx, tour, false, true)
+	require.NoError(t, err)
+	require.NoError(t, a.guides.SetVerdict(a.ctx, g.ID, "a", "approve", "lgtm", "h1"))
+
+	effective, err := a.GuideEffectiveVerdict("o/r#1", "APPROVE")
+	require.NoError(t, err)
+	assert.Equal(t, "COMMENT", effective)
+	_, err = a.PublishGuideReview(g.ID, model.GuidePublishChoice{PR: "o/r#1", Verdict: "APPROVE", Body: "lgtm"})
+	assert.ErrorContains(t, err, "validation: GitHub would receive COMMENT", "the reviewer was shown an approval")
+	assert.Empty(t, events)
+	url, err := a.PublishGuideReview(g.ID, model.GuidePublishChoice{PR: "o/r#1", Verdict: "APPROVE", Effective: "COMMENT", Body: "lgtm"})
+	require.NoError(t, err)
+	assert.Contains(t, url, "pullrequestreview-7")
+	assert.Equal(t, []string{"COMMENT"}, events)
 }
 
 func TestSetGuideVerdict_RecordsTheRenderedHead(t *testing.T) {

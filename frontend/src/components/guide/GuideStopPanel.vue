@@ -82,6 +82,10 @@ defineExpose({ flush: saveComment })
 
 const draft = ref(props.draft ?? '')
 watch(draft, (text) => emit('update:draft', text))
+// A send from an earlier panel on this stop clears the kept draft when it lands; this box may still show it.
+watch(() => props.draft, (now, before) => {
+  if (!now && before && draft.value === before) draft.value = ''
+})
 const sending = ref(false)
 function send(): void {
   if (!draft.value.trim() || sending.value) return

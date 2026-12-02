@@ -37,6 +37,7 @@ import { GetCommands, RunCommands, SubmoduleDrafts } from '@/bindings/gitura/int
 import { defaultCommandFor, loadDefaultCommands } from '@/composables/useCommands'
 import { Browser, Clipboard } from '@wailsio/runtime'
 import { formatLocalReview } from '@/lib/localReview'
+import { draftIdentity } from '@/lib/guide'
 import { isTestFile } from '@/lib/testFiles'
 import { fileKey, flattenFileTree, isPointer, keyOf, repoOf } from '@/lib/fileTree'
 import { BACKWARDS_NOTICE, DIVERGED_NOTICE, groupedTree, groupSubmodules, prLabel, submoduleNotices } from '@/lib/submodules'
@@ -73,6 +74,7 @@ const emit = defineEmits<{
   (e: 'sent', token: symbol, drafts: model.DraftCommentDTO[]): void
   /** A review, comment or command run starts sending the drafts its `sent`, with the same token, will report. */
   (e: 'submitting', token: symbol): void
+  (e: 'draft-added', draft: model.DraftCommentDTO): void
 }>()
 
 const {
@@ -415,6 +417,7 @@ async function postComment(comment: model.DraftCommentDTO, mode: 'draft' | 'imme
   try {
     if (mode === 'draft') {
       await addDraftComment(props.session ? { ...comment, session: props.session } : comment)
+      emit('draft-added', comment)
       toast('Comment added to review')
     } else {
       const token = Symbol('comment')
@@ -464,9 +467,8 @@ async function handleSubmitReview(event: MouseEvent): Promise<void> {
     const synced = await loadPendingReview()
     await Promise.all([loadSubmoduleDrafts(), errorMessage(err).includes('conflict:') && loadFiles()])
     snapshotReview()
-    const draftKey = (d: model.DraftCommentDTO) => JSON.stringify([d.submodule, d.path, d.side, d.start_line, d.line, d.body])
-    const left = new Set((pendingReview.value?.comments ?? []).map(draftKey))
-    const posted = synced ? drafts.filter((d) => !left.has(draftKey(d))) : []
+    const left = new Set((pendingReview.value?.comments ?? []).map(draftIdentity))
+    const posted = synced ? drafts.filter((d) => !left.has(draftIdentity(d))) : []
     if (posted.length) emit('sent', token, posted)
     toast.error(errorMessage(err), pendingCount.value < before ?{ description: 'Some comments were already posted and are no longer pending.' } : {})
     submitLoading.value = false

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -199,14 +200,18 @@ func (a *App) ResolveGuideLocal(id, stopID string) (string, error) {
 }
 
 // checkoutOf returns l's checkout on this machine: its own path when usePath allows it and it holds l's
-// repository (when it names one), else a known clone of that repository, else "".
+// repository (when it names one), else a known clone that still holds that repository, else "".
 func (a *App) checkoutOf(l model.GuideLocalTarget, usePath bool) string {
 	owner, repo, hasRepo := strings.Cut(l.Repo, "/")
 	if usePath && l.Path != "" && isDir(l.Path) && (!hasRepo || a.isCloneOf(l.Path, owner, repo)) {
 		return l.Path
 	}
-	if hasRepo {
-		return a.repoClone(owner, repo)
+	if !hasRepo {
+		return ""
+	}
+	// A path saved for the repository may since hold another one.
+	if c := a.repoClone(owner, repo); c != "" && a.isCloneOf(c, owner, repo) {
+		return c
 	}
 	return ""
 }
@@ -297,8 +302,8 @@ func writePrivate(path string, data []byte) error {
 }
 
 // PublishGuideReview posts one PR's verdict from a guided review to GitHub as a review and returns its
-// URL. Approving or requesting changes on the reviewer's own PR is posted as a comment instead, since
-// GitHub refuses those. It refuses when the PR's head moved on since a verdict on it was recorded.
+// URL. It refuses when the PR's head moved on since a verdict on it was recorded, and when choice.Effective
+// (or, unset, choice.Verdict) isn't what GitHub would receive; see GuideEffectiveVerdict.
 //
 // Error prefixes: "auth:", "db:", "notfound:", "validation:", "github:".
 func (a *App) PublishGuideReview(id string, choice model.GuidePublishChoice) (string, error) {
@@ -389,6 +394,9 @@ func (a *App) reviewRequest(s *guide.Store, id string, t publishTarget, choice m
 	verdict, err := a.publishableVerdict(pr.AuthorLogin, choice.Verdict)
 	if err != nil {
 		return nil, err
+	}
+	if shown := cmp.Or(choice.Effective, choice.Verdict); shown != verdict {
+		return nil, fmt.Errorf("validation: GitHub would receive %s on %s, not %s; review the summary again", verdict, choice.PR, shown)
 	}
 	if verdict == "COMMENT" && strings.TrimSpace(choice.Body) == "" {
 		return nil, fmt.Errorf("validation: a review on your own PR needs a comment, since GitHub refuses its author an approval")
@@ -525,6 +533,32 @@ func findPR(refs []string, owner, repo string, number int) string {
 		}
 	}
 	return ""
+}
+
+// GuideEffectiveVerdict returns the review action GitHub would receive for verdict on pr: verdict itself,
+// or COMMENT when the viewer authored pr and verdict is APPROVE or REQUEST_CHANGES, which GitHub refuses
+// a PR's author.
+//
+// Error prefixes: "validation:", "auth:", "notfound:", "github:".
+func (a *App) GuideEffectiveVerdict(pr, verdict string) (string, error) {
+	owner, repo, number, err := guide.ParsePRRef(pr)
+	if err != nil {
+		return "", err
+	}
+	if !slices.Contains([]string{"APPROVE", "COMMENT", "REQUEST_CHANGES"}, verdict) {
+		return "", fmt.Errorf("validation: verdict %q must be APPROVE, COMMENT or REQUEST_CHANGES", verdict)
+	}
+	if verdict == "COMMENT" {
+		return verdict, nil
+	}
+	if a.ghClient == nil {
+		return "", fmt.Errorf("auth: not authenticated")
+	}
+	p, err := ghapi.FetchPR(a.ctx, a.ghClient, owner, repo, number)
+	if err != nil {
+		return "", err
+	}
+	return a.publishableVerdict(p.AuthorLogin, verdict)
 }
 
 // publishableVerdict is verdict, or COMMENT when the viewer is the PR's author and verdict is one

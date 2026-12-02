@@ -8,7 +8,8 @@ import { Textarea } from '@/components/ui/textarea'
 import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import type * as model from '@/bindings/gitura/internal/model'
-import { isPublished, publishChoices, type SummaryChoice } from '@/lib/guide'
+import { GuideEffectiveVerdict } from '@/bindings/gitura/internal/app/app'
+import { effectiveVerdict, isPublished, learnEffectiveVerdict, publishChoices, type SummaryChoice } from '@/lib/guide'
 import GuideStopTable from './GuideStopTable.vue'
 
 const props = withDefaults(defineProps<{ review: model.GuideReview; busy: boolean; kept?: Map<string, SummaryChoice> }>(), {
@@ -49,8 +50,27 @@ watch(
   },
   { deep: true },
 )
+const asked = new Set<string>()
+watch(
+  () => choices.value.map((c) => [c.pr, c.verdict] as const),
+  (list) => {
+    for (const [pr, verdict] of list) {
+      const key = `${pr.toLowerCase()} ${verdict}`
+      if (effectiveVerdict(pr, verdict) || asked.has(key)) continue
+      asked.add(key)
+      // Unlearned, the post carries no effective action and the backend refuses it if GitHub would receive another.
+      GuideEffectiveVerdict(pr, verdict).then((action) => learnEffectiveVerdict(pr, verdict, action), () => {})
+    }
+  },
+  { immediate: true },
+)
+// What GitHub receives: on the reviewer's own PR an approval or change request goes as a comment.
+const shown = (c: model.GuidePublishChoice) => effectiveVerdict(c.pr, c.verdict) ?? c.verdict
 const toPost = computed(() => choices.value.filter((c) => c.post))
-const blocked = computed(() => toPost.value.find((c) => c.verdict !== 'APPROVE' && !c.body.trim()))
+const blocked = computed(() => toPost.value.find((c) => shown(c) !== 'APPROVE' && !c.body.trim()))
+function publish(): void {
+  emit('publish', toPost.value.map(({ post: _, ...c }) => ({ ...c, effective: effectiveVerdict(c.pr, c.verdict) })))
+}
 const undecided = computed(() => props.review.stops.filter((s) => !s.verdict).length)
 </script>
 
@@ -74,12 +94,15 @@ const undecided = computed(() => props.review.stops.filter((s) => !s.verdict).le
         <label class="flex items-center gap-2 text-sm">
           <Checkbox v-model="c.post" :aria-label="`Post a review on ${c.pr}`" />
           <span class="font-mono">{{ c.pr }}</span>
-          <span class="text-muted-foreground">· {{ REVIEW_LABELS[c.verdict] }}</span>
+          <span class="text-muted-foreground">· {{ REVIEW_LABELS[shown(c)] }}</span>
         </label>
+        <p v-if="shown(c) !== c.verdict" class="text-xs text-muted-foreground">
+          {{ REVIEW_LABELS[shown(c)] }} — GitHub doesn't let you approve or request changes on your own PR
+        </p>
         <Textarea v-if="c.post" v-model="c.body" rows="3" :aria-label="`Review comment for ${c.pr}`" placeholder="Review comment" />
       </div>
-      <p v-if="blocked" class="text-xs text-destructive">{{ blocked.pr }} needs a comment to {{ REVIEW_LABELS[blocked.verdict].toLowerCase() }}.</p>
-      <Button size="sm" class="gap-1.5" :disabled="busy || !toPost.length || !!blocked" @click="emit('publish', toPost.map(({ post: _, ...c }) => c))">
+      <p v-if="blocked" class="text-xs text-destructive">{{ blocked.pr }} needs a comment to {{ REVIEW_LABELS[shown(blocked)].toLowerCase() }}.</p>
+      <Button size="sm" class="gap-1.5" :disabled="busy || !toPost.length || !!blocked" @click="publish">
         <Send class="size-4" /><BusyLabel :busy="busy">Post {{ toPost.length }} review{{ toPost.length === 1 ? '' : 's' }}</BusyLabel>
       </Button>
     </section>

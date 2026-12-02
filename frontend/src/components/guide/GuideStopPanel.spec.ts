@@ -181,5 +181,16 @@ describe('GuideStopPanel', () => {
     const back = mount(GuideStopPanel, { props: { stop: stop(), messages: [], agent: true, draft: kept } })
     expect((back.find('[aria-label="Message to the agent"]').element as HTMLTextAreaElement).value).toBe('Why the retry?')
   })
-})
 
+  it('empties a remounted box when the message it still shows was sent from the earlier panel', async () => {
+    const box = (w: ReturnType<typeof mount>) => (w.find('[aria-label="Message to the agent"]').element as HTMLTextAreaElement).value
+    const w = mount(GuideStopPanel, { props: { stop: stop(), messages: [], agent: true, draft: 'Why the retry?' } })
+    await w.setProps({ draft: undefined })
+    expect(box(w)).toBe('')
+
+    const edited = mount(GuideStopPanel, { props: { stop: stop(), messages: [], agent: true, draft: 'Why the retry?' } })
+    await edited.find('[aria-label="Message to the agent"]').setValue('And the timeout?')
+    await edited.setProps({ draft: undefined })
+    expect(box(edited)).toBe('And the timeout?')
+  })
+})

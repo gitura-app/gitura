@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { errorMessage } from '@/lib/utils'
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useLocalStorage } from '@vueuse/core'
 import { FolderX, RefreshCw, Terminal } from '@lucide/vue'
 import { toast } from 'vue-sonner'
@@ -25,7 +25,11 @@ const props = defineProps<{
   /** False while a guided review keeps this page mounted but hidden: its title-strip controls and shortcuts are off. */
   shown?: boolean
 }>()
-const emit = defineEmits<{ (e: 'sent', token: symbol, drafts: model.DraftCommentDTO[]): void; (e: 'submitting', token: symbol): void }>()
+const emit = defineEmits<{
+  (e: 'sent', token: symbol, drafts: model.DraftCommentDTO[]): void
+  (e: 'submitting', token: symbol): void
+  (e: 'draft-added', draft: model.DraftCommentDTO): void
+}>()
 
 const savedBase = useLocalStorage<'merge-base' | 'HEAD'>('gitura.localBase', 'merge-base')
 // A guided stop's base applies to that stop only, so it doesn't change the saved choice.
@@ -64,25 +68,30 @@ async function start(): Promise<void> {
 }
 
 let reloadAgain = false
+let refresh: Promise<void> | null = null
 
 // A change landing mid-reload may be missing from it, so reload once more afterwards.
-async function reload(): Promise<void> {
+function reload(): Promise<void> {
   if (error.value || !started.value) return start()
-  if (refreshing.value) {
+  if (refresh) {
     reloadAgain = true
-    return
+    return refresh
   }
   refreshing.value = true
-  try {
-    do {
-      reloadAgain = false
-      await diffReviewRef.value?.reload()
-    } while (reloadAgain)
-  } catch (err) {
-    toast.error('Could not refresh local changes: ' + errorMessage(err))
-  } finally {
-    refreshing.value = false
-  }
+  refresh = (async () => {
+    try {
+      do {
+        reloadAgain = false
+        await diffReviewRef.value?.reload()
+      } while (reloadAgain)
+    } catch (err) {
+      toast.error('Could not refresh local changes: ' + errorMessage(err))
+    } finally {
+      refreshing.value = false
+      refresh = null
+    }
+  })()
+  return refresh
 }
 
 /** The other scope's changes spring in from the side that scope sits on: uncommitted from the right, the branch from the left. */
@@ -96,14 +105,29 @@ function slideIn(fromRight: boolean): void {
   )
 }
 
-watch([base, () => props.path], async ([scope], [previous]) => {
-  await start()
-  if (error.value) return
-  await reload()
-  if (scope !== previous) slideIn(scope === 'HEAD')
+// The load the last scope or checkout change started.
+let loading = Promise.resolve()
+watch([base, () => props.path], ([scope], [previous]) => {
+  loading = (async () => {
+    await start()
+    if (error.value) return
+    await reload()
+    if (scope !== previous) slideIn(scope === 'HEAD')
+  })()
 })
 
+/** Settles once the files of the current scope have loaded, including a scope a new guided stop just reset. */
+async function ready(): Promise<void> {
+  // A stop change resets the scope in a watcher, which runs on the next tick.
+  await nextTick()
+  for (let p = loading; ; p = loading) {
+    await p
+    if (p === loading) return
+  }
+}
+
 defineExpose({
+  ready,
   showFocus: (f: model.GuideFocus) => diffReviewRef.value?.showFocus(f) ?? Promise.resolve(false),
   clearFocus: () => diffReviewRef.value?.clearFocus(),
   unsentCount: () => diffReviewRef.value?.unsentCount() ?? [...unsentComments.values()].filter((c) => !c.sending).length,
@@ -194,6 +218,7 @@ onUnmounted(() => {
             @ran="runPanelOpen = true"
             @sent="(token, drafts) => emit('sent', token, drafts)"
             @submitting="(token) => emit('submitting', token)"
+            @draft-added="(d) => emit('draft-added', d)"
           />
           <RunPanel :open="runPanelOpen" @close="runPanelOpen = false" />
         </div>

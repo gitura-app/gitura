@@ -707,6 +707,12 @@ export class GuidePublishChoice {
      * Verdict is "APPROVE", "COMMENT" or "REQUEST_CHANGES".
      */
     "verdict": string;
+
+    /**
+     * Effective is the action the reviewer was shown GitHub would receive, which differs from Verdict on
+     * their own PR; empty means Verdict.
+     */
+    "effective"?: string;
     "body": string;
 
     /**

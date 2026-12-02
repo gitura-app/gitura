@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type * as model from '@/bindings/gitura/internal/model'
-import { currentChoice, draftsFor, forgetGuide, groupStops, isPublished, parsePRRef, postedThisSession, publishChoices, readOrder, saveChain, withPosted } from './guide'
+import { currentChoice, draftsFor, forgetGuide, groupStops, isPublished, parsePRRef, postedThisSession, publishChoices, readOrder, saveChain, sentByStop, withPosted } from './guide'
 
 const stop = (s: Partial<model.GuideStop>): model.GuideStop => ({ id: s.title ?? 'x', title: 'x', ...s }) as model.GuideStop
 
@@ -137,5 +137,15 @@ describe('currentChoice', () => {
     expect(currentChoice(review({ published: ['https://github.com/acme/api/pull/1#r'] }), kept, 'acme/api#1')).toBeUndefined()
     kept.set('acme/api#1', { body: 'old', generated: 'old', post: false })
     expect(currentChoice(review(), kept, 'acme/api#1')).toBeUndefined()
+  })
+})
+
+describe('sentByStop', () => {
+  it('reports each sent draft at the stop it was written at, else at the stop the send started from', () => {
+    const draft = (line: number, body: string) => ({ path: 'a.go', side: 'RIGHT', line, body }) as model.DraftCommentDTO
+    const written = new Map([[JSON.stringify(['', 'a.go', 'RIGHT', 0, 1, 'one']), 'first']])
+    const got = sentByStop([draft(1, 'one'), draft(2, 'two')], written, 'second')
+    expect([...got]).toEqual([['first', [draft(1, 'one')]], ['second', [draft(2, 'two')]]])
+    expect(written.size).toBe(0)
   })
 })

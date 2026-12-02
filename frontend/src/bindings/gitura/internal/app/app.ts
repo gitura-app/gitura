@@ -333,6 +333,17 @@ export function GetViewedFiles(): $CancellablePromise<model$0.ViewedFilesDTO> {
 }
 
 /**
+ * GuideEffectiveVerdict returns the review action GitHub would receive for verdict on pr: verdict itself,
+ * or COMMENT when the viewer authored pr and verdict is APPROVE or REQUEST_CHANGES, which GitHub refuses
+ * a PR's author.
+ * 
+ * Error prefixes: "validation:", "auth:", "notfound:", "github:".
+ */
+export function GuideEffectiveVerdict(pr: string, verdict: string): $CancellablePromise<string> {
+    return $Call.ByID(3130176164, pr, verdict);
+}
+
+/**
  * ImportGuideFile asks for a tour.json file and starts a guided review from it; "" when cancelled.
  * 
  * Error prefixes: "db:", "validation:", "io:".
@@ -462,8 +473,8 @@ export function PostImmediateComment(comment: model$0.DraftCommentDTO): $Cancell
 
 /**
  * PublishGuideReview posts one PR's verdict from a guided review to GitHub as a review and returns its
- * URL. Approving or requesting changes on the reviewer's own PR is posted as a comment instead, since
- * GitHub refuses those. It refuses when the PR's head moved on since a verdict on it was recorded.
+ * URL. It refuses when the PR's head moved on since a verdict on it was recorded, and when choice.Effective
+ * (or, unset, choice.Verdict) isn't what GitHub would receive; see GuideEffectiveVerdict.
  * 
  * Error prefixes: "auth:", "db:", "notfound:", "validation:", "github:".
  */
