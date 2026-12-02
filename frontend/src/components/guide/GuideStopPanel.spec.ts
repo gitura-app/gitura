@@ -27,6 +27,16 @@ describe('GuideStopPanel', () => {
     expect(w.emitted('decide')?.[0]).toEqual(['approve', 'lgtm'])
   })
 
+  it('keeps what is being typed when the saved review reloads', async () => {
+    const w = mount(GuideStopPanel, { props: { stop: stop(), messages: [], agent: false } })
+    await w.find('textarea').setValue('Cap the wait')
+    await w.setProps({ stop: stop({ comment: 'Ca' }) })
+    expect((w.find('textarea').element as HTMLTextAreaElement).value).toBe('Cap the wait')
+
+    await w.setProps({ stop: stop({ id: 'web', comment: 'other stop' }) })
+    expect((w.find('textarea').element as HTMLTextAreaElement).value).toBe('other stop')
+  })
+
   it('shows the focus range and the conversation only when an agent follows', async () => {
     const w = mount(GuideStopPanel, { props: { stop: stop(), messages: [], agent: false } })
     expect(w.text()).toContain('a.go:3–9')

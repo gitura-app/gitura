@@ -157,21 +157,22 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   void go(step.value + dir)
 })
 
-watch(activePR, (pr) => emit('update-pr-meta', stop.value?.pr ? pr : null))
-watch(stop, (s) => emit('update-pr-meta', s?.pr ? activePR.value : null))
+// What the mounted PR page last reported (title, state), shown while a PR stop is on screen.
+const prMeta = ref<PRRef | null>(null)
+watch([stop, prMeta], ([s, meta]) => emit('update-pr-meta', s?.pr ? meta : null))
 
 // ── Verdicts, messages, inline comments ─────────────────────────────────────
-async function decide(verdict: StopVerdict, comment: string): Promise<void> {
+// Bound calls run concurrently, so saves are chained: a comment's blur save and the verdict click right after it land in order.
+let saving = Promise.resolve()
+function decide(verdict: StopVerdict, comment: string): Promise<void> {
   const s = stop.value
-  if (!s) return
-  const before = { verdict: s.verdict, comment: s.comment }
+  if (!s) return saving
   Object.assign(s, { verdict, comment })
-  try {
-    await SetGuideVerdict(props.guideId, s.id, verdict, comment)
-  } catch (err) {
-    Object.assign(s, before)
+  saving = saving.then(() => SetGuideVerdict(props.guideId, s.id, verdict, comment)).catch((err) => {
     toast.error('Could not save the verdict: ' + errorMessage(err))
-  }
+    void load()
+  })
+  return saving
 }
 
 async function message(body: string, done: (sent: boolean) => void): Promise<void> {
@@ -348,7 +349,7 @@ onUnmounted(off)
             :key="`pr:${active?.pr}`"
             :pr-item="activePR"
             :focus="active?.focus ?? []"
-            @update-pr-meta="(m) => stop?.pr && emit('update-pr-meta', m)"
+            @update-pr-meta="(m) => (prMeta = m)"
             @sent="reportSent"
           />
           <LocalReviewPage

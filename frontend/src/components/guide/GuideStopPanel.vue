@@ -29,7 +29,8 @@ const emit = defineEmits<{
 }>()
 
 const comment = ref('')
-watch(() => [props.stop.id, props.stop.comment], () => (comment.value = props.stop.comment ?? ''), { immediate: true })
+// Per stop only: the review reloads after every save, and taking its comment then would drop what was typed since.
+watch(() => props.stop.id, () => (comment.value = props.stop.comment ?? ''), { immediate: true })
 
 const VERDICTS = Object.keys(VERDICT_LABELS) as Exclude<StopVerdict, ''>[]
 function decide(v: StopVerdict): void {
