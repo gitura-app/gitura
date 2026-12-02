@@ -83,6 +83,38 @@ export function postedThisSession(guideId: string): Set<string> {
   return s
 }
 
+/** What a guide's reviewer wrote but hasn't sent: messages to the agent by stop, and the summary's choices by PR. */
+export interface GuideDrafts {
+  messages: Map<string, string>
+  summary: Map<string, SummaryChoice>
+}
+
+const drafts = new Map<string, GuideDrafts>()
+
+/** A guide's unsent drafts, kept while the app runs so leaving the guide and coming back keeps them. */
+export function draftsFor(guideId: string): GuideDrafts {
+  let d = drafts.get(guideId)
+  if (!d) drafts.set(guideId, (d = { messages: new Map(), summary: new Map() }))
+  return d
+}
+
+/** Drops what is kept for a deleted guide. */
+export function forgetGuide(guideId: string): void {
+  drafts.delete(guideId)
+  posted.delete(guideId)
+}
+
+/**
+ * The review the summary would post on pr now: its strongest verdict and the body as kept, edited or regenerated
+ * from the stops. Undefined once it isn't ticked, has nothing to post, or was posted.
+ */
+export function currentChoice(review: model.GuideReview, kept: Map<string, SummaryChoice>, pr: string): model.GuidePublishChoice | undefined {
+  const c = publishChoices(review.stops).find((x) => x.pr.toLowerCase() === pr.toLowerCase())
+  const k = kept.get(pr.toLowerCase())
+  if (!c || !k?.post || isPublished(c.pr, review.published)) return undefined
+  return { pr: c.pr, verdict: c.verdict, body: k.body !== k.generated ? k.body : c.body }
+}
+
 /** The review with `urls` added to its posted reviews. */
 export function withPosted(review: model.GuideReview, urls: Set<string>): model.GuideReview {
   review.published = [...new Set([...(review.published ?? []), ...urls])]

@@ -39,7 +39,7 @@ import {
 } from '@/bindings/gitura/internal/app/app'
 import type * as model from '@/bindings/gitura/internal/model'
 import { chordOf, keyLabel, useKeybindings } from '@/composables/useKeybindings'
-import { groupStops, parsePRRef, postedThisSession, readOrder, saveChain, targetKey, withPosted, type StopVerdict, type SummaryChoice, type UnsavedComment } from '@/lib/guide'
+import { currentChoice, draftsFor, forgetGuide, groupStops, parsePRRef, postedThisSession, readOrder, saveChain, targetKey, withPosted, type StopVerdict, type UnsavedComment } from '@/lib/guide'
 import { errorMessage } from '@/lib/utils'
 import type { PRRef } from '@/types/pr'
 
@@ -295,8 +295,11 @@ function queueSave(s: model.GuideStop, writes: Set<string>[], comment: UnsavedCo
 }
 
 async function message(body: string, done: (sent: boolean) => void): Promise<void> {
+  const id = stop.value?.id ?? ''
   try {
-    await PostGuideMessage(props.guideId, stop.value?.id ?? '', body)
+    await PostGuideMessage(props.guideId, id, body)
+    // The panel may be gone by now (the reviewer moved on), so the sent draft is dropped here too.
+    if (messageDrafts.value.get(id) === body) messageDrafts.value.delete(id)
     done(true)
   } catch (err) {
     toast.error('Could not send: ' + errorMessage(err))
@@ -304,8 +307,9 @@ async function message(body: string, done: (sent: boolean) => void): Promise<voi
   }
 }
 
-// Unsent messages to the agent, by stop: the panel remounts for each stop.
-const messageDrafts = ref(new Map<string, string>())
+// Unsent messages to the agent by stop, and the summary's choices by PR, kept for this guide across remounts.
+const kept = draftsFor(props.guideId)
+const messageDrafts = ref(kept.messages)
 const stopMessages = computed(() => review.value?.messages.filter((m) => m.stop_id === stop.value?.id) ?? [])
 // An agent may write about the whole review rather than one stop; the overview shows those.
 const reviewMessages = computed(() => review.value?.messages.filter((m) => !m.stop_id) ?? [])
@@ -326,8 +330,40 @@ async function reportSent(token: symbol, drafts: model.DraftCommentDTO[]): Promi
 
 // ── Summary ─────────────────────────────────────────────────────────────────
 const busy = ref(false)
-// The summary remounts each time the reviewer comes back to it; what they chose and wrote for each PR stays here.
-const summaryChoices = new Map<string, SummaryChoice>()
+const summaryChoices = kept.summary
+const VERDICT_POSTS: Record<string, string> = { APPROVE: 'Approve', COMMENT: 'Comment', REQUEST_CHANGES: 'Request changes' }
+
+// "Post anyway" offers by PR. Each re-reads the summary when clicked, so it never sends text edited or unticked since.
+const retryOffers = new Map<string, string | number>()
+const retry = ref<model.GuidePublishChoice | null>(null)
+function dropRetryOffer(pr: string): void {
+  const id = retryOffers.get(pr.toLowerCase())
+  if (id !== undefined) toast.dismiss(id)
+  retryOffers.delete(pr.toLowerCase())
+}
+function offerRetry(attempt: model.GuidePublishChoice, message: string): void {
+  dropRetryOffer(attempt.pr)
+  const id = toast.error(`Could not post on ${attempt.pr}: ${message}`, {
+    action: { label: 'Post anyway', onClick: () => confirmRetry(attempt) },
+    duration: Infinity,
+  })
+  retryOffers.set(attempt.pr.toLowerCase(), id)
+}
+function confirmRetry(attempt: model.GuidePublishChoice): void {
+  retryOffers.delete(attempt.pr.toLowerCase())
+  const now = review.value ? currentChoice(review.value, summaryChoices, attempt.pr) : undefined
+  if (!now || now.verdict !== attempt.verdict || now.body !== attempt.body) {
+    void go(lastStep.value)
+    toast(`The review for ${attempt.pr} changed; post it from the summary`)
+    return
+  }
+  retry.value = now
+}
+async function postAnyway(): Promise<void> {
+  const c = retry.value
+  retry.value = null
+  if (c) await publish([{ ...c, force: true }])
+}
 
 async function publish(choices: model.GuidePublishChoice[]): Promise<void> {
   busy.value = true
@@ -336,14 +372,15 @@ async function publish(choices: model.GuidePublishChoice[]): Promise<void> {
     for (const c of choices) {
       try {
         const url = await PublishGuideReview(props.guideId, c)
+        dropRetryOffer(c.pr)
         posted.add(url)
         if (review.value && !review.value.published.includes(url)) review.value.published.push(url)
         toast(`Review posted on ${c.pr}`, { action: { label: 'Open', onClick: () => void Browser.OpenURL(url) } })
       } catch (err) {
         const message = errorMessage(err)
         // An earlier post may have reached GitHub unseen; only the reviewer, having looked there, can send again.
-        const action = message.includes('Post anyway') ? { label: 'Post anyway', onClick: () => void publish([{ ...c, force: true }]) } : undefined
-        toast.error(`Could not post on ${c.pr}: ${message}`, action ? { action, duration: Infinity } : {})
+        if (message.includes('Post anyway')) offerRetry(c, message)
+        else toast.error(`Could not post on ${c.pr}: ${message}`)
       }
     }
   } finally {
@@ -386,6 +423,7 @@ async function save(): Promise<void> {
 async function remove(): Promise<void> {
   try {
     await DeleteGuide(props.guideId)
+    forgetGuide(props.guideId)
     emit('close')
   } catch (err) {
     toast.error('Could not delete: ' + errorMessage(err))
@@ -408,6 +446,7 @@ onMounted(async () => {
 onUnmounted(() => {
   off()
   dropLeaveOffer()
+  for (const id of retryOffers.values()) toast.dismiss(id)
 })
 </script>
 
@@ -555,6 +594,23 @@ onUnmounted(() => {
         <DialogFooter>
           <Button variant="ghost" :disabled="discarding" @click="guardOpen = false">Stay</Button>
           <Button variant="destructive" :disabled="discarding" @click="discardAndGo"><BusyLabel :busy="discarding">Discard and continue</BusyLabel></Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <Dialog :open="!!retry" @update:open="(open: boolean) => !open && (retry = null)">
+      <DialogContent class="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Post anyway?</DialogTitle>
+          <DialogDescription>gitura couldn't confirm whether the earlier post reached {{ retry?.pr }}. Check the PR on GitHub first; this posts:</DialogDescription>
+        </DialogHeader>
+        <div v-if="retry" class="space-y-1 text-sm">
+          <p class="font-medium">{{ VERDICT_POSTS[retry.verdict] ?? retry.verdict }}</p>
+          <p class="max-h-48 overflow-y-auto whitespace-pre-wrap rounded-md border border-border p-2 text-xs">{{ retry.body || '(no comment)' }}</p>
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" @click="retry = null">Cancel</Button>
+          <Button :disabled="busy" @click="postAnyway">Post anyway</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

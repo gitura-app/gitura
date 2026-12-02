@@ -383,6 +383,17 @@ describe('DiffReviewView nested submodule pointer', () => {
     wrapper.unmount()
   })
 
+  it('opens a guided focus that names a submodule pointer on its pointer row', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    api.GetFileDiff.mockClear()
+    expect(await wrapper.vm.showFocus({ path: 'lib', side: 'RIGHT' })).toBe(true)
+    await flushPromises()
+    expect(api.GetFileDiff).toHaveBeenLastCalledWith('', 'lib', true)
+    expect(await wrapper.vm.showFocus({ path: 'missing', side: 'RIGHT' })).toBe(false)
+    wrapper.unmount()
+  })
+
   it('pins comments on the pointer row to the range of the submodule holding it', async () => {
     const wrapper = mountView()
     await flushPromises()

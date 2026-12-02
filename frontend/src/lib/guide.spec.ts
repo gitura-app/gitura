@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type * as model from '@/bindings/gitura/internal/model'
-import { groupStops, isPublished, parsePRRef, postedThisSession, publishChoices, readOrder, saveChain, withPosted } from './guide'
+import { currentChoice, draftsFor, forgetGuide, groupStops, isPublished, parsePRRef, postedThisSession, publishChoices, readOrder, saveChain, withPosted } from './guide'
 
 const stop = (s: Partial<model.GuideStop>): model.GuideStop => ({ id: s.title ?? 'x', title: 'x', ...s }) as model.GuideStop
 
@@ -102,5 +102,40 @@ describe('readOrder', () => {
     const later = order.start()
     expect(order.accept(later, 5)).toBe(true)
     expect(order.accept(order.start(), 6)).toBe(true)
+  })
+})
+
+describe('draftsFor', () => {
+  it('keeps a guide\'s drafts across reopenings until the guide is deleted', () => {
+    draftsFor('d1').messages.set('api', 'Why the retry?')
+    draftsFor('d1').summary.set('acme/api#1', { body: 'edited', generated: 'gen', post: true })
+    expect(draftsFor('d1').messages.get('api')).toBe('Why the retry?')
+    expect(draftsFor('d2').messages.size).toBe(0)
+
+    forgetGuide('d1')
+    expect(draftsFor('d1').messages.size).toBe(0)
+    expect(draftsFor('d1').summary.size).toBe(0)
+  })
+})
+
+describe('currentChoice', () => {
+  const review = (s: Partial<model.GuideReview> = {}) =>
+    ({ stops: [stop({ title: 'a', pr: 'acme/api#1', verdict: 'approve', comment: 'fine' })], published: [], ...s }) as model.GuideReview
+
+  it('is the ticked review as the summary would post it now', () => {
+    const kept = new Map([['acme/api#1', { body: 'fine', generated: 'fine', post: true }]])
+    expect(currentChoice(review(), kept, 'Acme/API#1')).toEqual({ pr: 'acme/api#1', verdict: 'APPROVE', body: 'fine' })
+
+    kept.set('acme/api#1', { body: 'my words', generated: 'fine', post: true })
+    expect(currentChoice(review(), kept, 'acme/api#1')?.body).toBe('my words')
+  })
+
+  it('follows the stops for a body that wasn\'t edited, and is gone once unticked or posted', () => {
+    const kept = new Map([['acme/api#1', { body: 'old', generated: 'old', post: true }]])
+    expect(currentChoice(review(), kept, 'acme/api#1')?.body).toBe('fine')
+
+    expect(currentChoice(review({ published: ['https://github.com/acme/api/pull/1#r'] }), kept, 'acme/api#1')).toBeUndefined()
+    kept.set('acme/api#1', { body: 'old', generated: 'old', post: false })
+    expect(currentChoice(review(), kept, 'acme/api#1')).toBeUndefined()
   })
 })

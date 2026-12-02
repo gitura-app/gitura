@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge'
 import { DeleteGuide, ImportGuideFile, ListGuides } from '@/bindings/gitura/internal/app/app'
 import type * as model from '@/bindings/gitura/internal/model'
 import { errorMessage } from '@/lib/utils'
+import { forgetGuide } from '@/lib/guide'
 
 const emit = defineEmits<{ (e: 'open', id: string): void }>()
 
@@ -39,6 +40,7 @@ async function importTour(): Promise<void> {
 async function remove(g: model.GuideReviewSummary): Promise<void> {
   try {
     await DeleteGuide(g.id)
+    forgetGuide(g.id)
     toast(`Deleted “${g.title}”`)
   } catch (err) {
     toast.error('Could not delete: ' + errorMessage(err))

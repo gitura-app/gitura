@@ -387,8 +387,11 @@ const shownFocus = computed<LineSelection | null>(() => {
 // Set while showFocus opens its file, so entering Files for it doesn't jump to the first unviewed file instead.
 let focusOpening = false
 async function showFocus(f: model.GuideFocus): Promise<boolean> {
-  const key = keyOf('', f.path, false)
-  if (!files.value.some((file) => fileKey(file) === key)) return false
+  // A path can name a submodule's pointer row; a regular file at that path wins.
+  const rows = files.value.filter((file) => !repoOf(file) && file.filename === f.path)
+  const row = rows.find((file) => !isPointer(file)) ?? rows[0]
+  if (!row) return false
+  const key = fileKey(row)
   activeFocus.value = f
   focusOpening = true
   try {
