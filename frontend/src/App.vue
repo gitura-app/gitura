@@ -14,11 +14,13 @@
     >
       <div v-if="railLayout" class="flex w-12 shrink-0 justify-end overflow-hidden">
         <SideRail
-          :meta="currentPage === 'review' ? reviewNavMeta : null"
+          :meta="navMeta"
+          :guides="currentPage === 'guides' || currentPage === 'guide'"
           :login="authState.login"
           :avatar-src="authAvatarSrc"
           :focused="focused !== false"
           @home="goHome"
+          @guides="openGuides()"
           @settings="settingsDialogOpen = true"
           :search-shortcut="keyLabel(keybindings.quickOpen)"
           @search="searchOpen = true"
@@ -28,12 +30,12 @@
     </Transition>
     <div class="flex-1 min-w-0 flex flex-col overflow-hidden">
     <TitleStrip
-      :meta="authState.is_authenticated && currentPage === 'review' ? reviewNavMeta : null"
-      :fallback="authState.is_authenticated && !focused ? 'Pull Requests' : 'gitura'"
+      :meta="authState.is_authenticated ? navMeta : null"
+      :fallback="!authState.is_authenticated ? 'gitura' : currentPage === 'guide' ? guideTitle : currentPage === 'guides' ? 'Guided reviews' : !focused ? 'Pull Requests' : 'gitura'"
       :local-label="authState.is_authenticated && currentPage === 'local' ? localLabel : undefined"
       :focused="focused !== false"
       @open-pr="openPRInBrowser"
-      @back="goHome"
+      @back="goBack"
     />
 
     <!-- Page routing: every page sits in the one grid cell, so the leaving page keeps its box while it fades out over the entering one. -->
@@ -70,6 +72,16 @@
             @close-review="focused ? Application.Quit() : handleCloseReview()"
           />
           <LocalReviewPage v-else-if="page === 'local'" :class="cell" :path="localPath" />
+          <GuideListPage v-else-if="page === 'guides' && focused === false" :class="cell" @open="openGuide" />
+          <GuidePage
+            v-else-if="page === 'guide' && guideId"
+            :key="guideId"
+            :class="cell"
+            :guide-id="guideId"
+            @close="openGuides()"
+            @update-pr-meta="(m) => (guideMeta = m)"
+            @title="(t) => (guideTitle = t)"
+          />
         </KeepAlive>
       </Transition>
     </main>
@@ -116,11 +128,13 @@ import AuthPage from '@/pages/AuthPage.vue'
 import PRListPage from '@/pages/PRListPage.vue'
 import PRReviewPage from '@/pages/PRReviewPage.vue'
 import LocalReviewPage from '@/pages/LocalReviewPage.vue'
+import GuideListPage from '@/pages/GuideListPage.vue'
+import GuidePage from '@/pages/GuidePage.vue'
 import SettingsPage from '@/pages/SettingsPage.vue'
 import { Toaster } from '@/components/ui/sonner'
 import { toast } from 'vue-sonner'
 import { RefreshCw } from '@lucide/vue'
-import { IsFocused, TakeLaunch } from '@/bindings/gitura/internal/app/app'
+import { IsFocused, TakeGuideOpen, TakeLaunch } from '@/bindings/gitura/internal/app/app'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useAuth } from '@/composables/useAuth'
 import { buildAvatarProxyURL } from '@/lib/avatar'
@@ -137,7 +151,11 @@ import { useReviewTabs, type ReviewTab } from '@/composables/useReviewTabs'
 import { useToggles } from '@/composables/useToggles'
 
 const { authState, refreshAuthState, logout } = useAuth()
-const currentPage = ref<'prList' | 'review' | 'local'>('prList')
+const currentPage = ref<'prList' | 'review' | 'local' | 'guides' | 'guide'>('prList')
+const guideId = ref('')
+const guideTitle = ref('Guided review')
+// The PR a guided review's current stop shows, for the title strip and the rail's review views.
+const guideMeta = ref<PRRef | null>(null)
 const localPath = ref('')
 const localLabel = computed(() => localPath.value.split(/[\\/]/).filter(Boolean).pop() ?? localPath.value)
 const selectedPRItem = ref<PRRef | null>(null)
@@ -154,7 +172,7 @@ const focused = ref<boolean | null>(null)
 const authChecked = ref(false)
 
 const page = computed(() => (!authChecked.value ? 'boot' : !authState.value.is_authenticated ? 'auth' : currentPage.value))
-const PAGE_DEPTH = { boot: 0, auth: 0, prList: 1, review: 2, local: 2 }
+const PAGE_DEPTH = { boot: 0, auth: 0, prList: 1, guides: 1, review: 2, local: 2, guide: 2 }
 // arrive and signOut are rare; the others are page changes, moved one tier faster because they repeat all day.
 // hidden! takes the old page away in one frame where fading it out over the new one dropped frames.
 const PAGE_MOTION = {
@@ -204,6 +222,38 @@ async function turnPage(back: boolean, pr: PRRef | null, change: () => void) {
   document.documentElement.removeAttribute('data-vt-back')
 }
 
+const navMeta = computed(() => (currentPage.value === 'review' ? reviewNavMeta.value : currentPage.value === 'guide' ? guideMeta.value : null))
+
+function openGuides() {
+  if (focused.value !== false) return
+  void turnPage(currentPage.value === 'guide', null, () => (currentPage.value = 'guides'))
+}
+
+function openGuide(id: string) {
+  void turnPage(false, null, () => {
+    guideId.value = id
+    guideMeta.value = null
+    currentPage.value = 'guide'
+  })
+}
+
+/** The title strip's back arrow: a guided review goes back to the guided review list. */
+function goBack() {
+  if (currentPage.value === 'guide') openGuides()
+  else goHome()
+}
+
+// An agent started a guided review. A review in progress is not swapped out from under the user: they get a toast instead.
+async function openAgentGuide() {
+  if (!authState.value.is_authenticated) return
+  const id = await TakeGuideOpen()
+  if (!id) return
+  if (currentPage.value === 'review' || currentPage.value === 'local') toast('An agent started a guided review', { action: { label: 'Open', onClick: () => openGuide(id) } })
+  else openGuide(id)
+}
+watch(() => authState.value.is_authenticated, openAgentGuide)
+Events.On('guide:open', () => void openAgentGuide())
+
 function goHome() {
   if (focused.value !== false) return
   if (currentPage.value === 'review') handleCloseReview()
@@ -224,6 +274,7 @@ async function openLaunch() {
     const pr = launch?.pr
     if (pr) handleOpenReview({ owner: pr.owner, repo: pr.repo, number: pr.number, title: pr.title, state: pr.state, is_draft: pr.is_draft, html_url: pr.html_url })
     else if (launch?.local_path) handleOpenLocal(launch.local_path)
+    else if (launch?.guide_id) openGuide(launch.guide_id)
   } catch (e) {
     toast.error('Could not open: ' + errorMessage(e))
   }
@@ -257,10 +308,10 @@ useVimKeys({
     if (railLayout.value && focused.value === false) searchOpen.value = true
   },
   back: () => {
-    if (currentPage.value !== 'prList') goHome()
+    if (currentPage.value !== 'prList') goBack()
   },
   tab: (step) => {
-    if (currentPage.value !== 'review') return
+    if (!navMeta.value) return
     const i = REVIEW_TABS.indexOf(reviewTab.value)
     reviewTab.value = REVIEW_TABS[(i + step + REVIEW_TABS.length) % REVIEW_TABS.length] ?? reviewTab.value
   },

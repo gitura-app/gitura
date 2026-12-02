@@ -1,0 +1,89 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { CheckCheck, ExternalLink, Send } from '@lucide/vue'
+import { Browser } from '@wailsio/runtime'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Textarea } from '@/components/ui/textarea'
+import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
+import BusyLabel from '@/components/motion/BusyLabel.vue'
+import type * as model from '@/bindings/gitura/internal/model'
+import { publishChoices } from '@/lib/guide'
+import GuideStopTable from './GuideStopTable.vue'
+
+const props = defineProps<{ review: model.GuideReview; busy: boolean }>()
+const emit = defineEmits<{
+  (e: 'select', index: number): void
+  (e: 'finish'): void
+  (e: 'publish', choices: model.GuidePublishChoice[]): void
+}>()
+
+const REVIEW_LABELS: Record<string, string> = { APPROVE: 'Approve', COMMENT: 'Comment', REQUEST_CHANGES: 'Request changes' }
+
+// Rebuilt when the verdicts change; an edited body or unticked PR is kept while its PR stays.
+const choices = ref<(model.GuidePublishChoice & { post: boolean })[]>([])
+watch(
+  () => publishChoices(props.review.stops),
+  (next) => {
+    const before = new Map(choices.value.map((c) => [c.pr, c]))
+    choices.value = next.map((c) => ({ ...c, body: before.get(c.pr)?.body ?? c.body, post: before.get(c.pr)?.post ?? false }))
+  },
+  { immediate: true, deep: true },
+)
+const toPost = computed(() => choices.value.filter((c) => c.post))
+const blocked = computed(() => toPost.value.find((c) => c.verdict !== 'APPROVE' && !c.body.trim()))
+const undecided = computed(() => props.review.stops.filter((s) => !s.verdict).length)
+</script>
+
+<template>
+  <div class="mx-auto flex max-w-3xl flex-col gap-6 p-6">
+    <header>
+      <h2 class="text-lg font-semibold">Summary</h2>
+      <p class="text-sm text-muted-foreground">
+        {{ review.stops.length - undecided }} of {{ review.stops.length }} stops reviewed<template v-if="review.status === 'finished'"> · finished</template>
+      </p>
+    </header>
+
+    <GuideStopTable :stops="review.stops" @select="emit('select', $event)" />
+
+    <PlainMarkdownBody v-if="review.outro_md" :content="review.outro_md" class="rounded-md border border-border p-4" />
+
+    <section v-if="choices.length" class="space-y-3">
+      <h3 class="text-sm font-medium">Post verdicts to GitHub</h3>
+      <p class="text-xs text-muted-foreground">Each ticked PR gets one review with its strongest verdict and your stop comments. Inline comments you submitted from the diff are already on GitHub.</p>
+      <div v-for="c in choices" :key="c.pr" class="space-y-2 rounded-md border border-border p-3">
+        <label class="flex items-center gap-2 text-sm">
+          <Checkbox v-model="c.post" :aria-label="`Post a review on ${c.pr}`" />
+          <span class="font-mono">{{ c.pr }}</span>
+          <span class="text-muted-foreground">· {{ REVIEW_LABELS[c.verdict] }}</span>
+        </label>
+        <Textarea v-if="c.post" v-model="c.body" rows="3" :aria-label="`Review comment for ${c.pr}`" placeholder="Review comment" />
+      </div>
+      <p v-if="blocked" class="text-xs text-destructive">{{ blocked.pr }} needs a comment to {{ REVIEW_LABELS[blocked.verdict].toLowerCase() }}.</p>
+      <Button size="sm" class="gap-1.5" :disabled="busy || !toPost.length || !!blocked" @click="emit('publish', toPost.map(({ post: _, ...c }) => c))">
+        <Send class="size-4" /><BusyLabel :busy="busy">Post {{ toPost.length }} review{{ toPost.length === 1 ? '' : 's' }}</BusyLabel>
+      </Button>
+    </section>
+
+    <section v-if="review.published.length" class="space-y-1">
+      <h3 class="text-sm font-medium">Posted</h3>
+      <ul class="space-y-0.5 text-sm">
+        <li v-for="url in review.published" :key="url">
+          <button type="button" class="flex items-center gap-1 text-sky-600 hover:underline dark:text-sky-400" @click="Browser.OpenURL(url)">
+            {{ url.replace('https://github.com/', '') }}<ExternalLink class="size-3" aria-hidden="true" />
+          </button>
+        </li>
+      </ul>
+    </section>
+
+    <div class="flex items-center gap-3 border-t border-border pt-4">
+      <Button :disabled="busy || review.status === 'finished'" class="gap-1.5" @click="emit('finish')">
+        <CheckCheck class="size-4" />{{ review.status === 'finished' ? 'Finished' : 'Finish review' }}
+      </Button>
+      <p class="text-xs text-muted-foreground">
+        {{ review.agent ? 'Finishing hands your verdicts to the agent.' : 'Finishing marks this review done; you can still change verdicts.' }}
+        <template v-if="undecided"> {{ undecided }} stop{{ undecided === 1 ? ' is' : 's are' }} not reviewed yet.</template>
+      </p>
+    </div>
+  </div>
+</template>

@@ -1,0 +1,419 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { ChevronDown, ChevronLeft, ChevronRight, Ellipsis, FolderOpen, PanelLeft, RefreshCw, Save, Trash2 } from '@lucide/vue'
+import { useEventListener, useLocalStorage } from '@vueuse/core'
+import { toast } from 'vue-sonner'
+import { Browser, Events } from '@wailsio/runtime'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
+import BusyLabel from '@/components/motion/BusyLabel.vue'
+import GuideStopPanel from '@/components/guide/GuideStopPanel.vue'
+import GuideStopTable from '@/components/guide/GuideStopTable.vue'
+import GuideSummary from '@/components/guide/GuideSummary.vue'
+import GuideVerdictIcon from '@/components/guide/GuideVerdictIcon.vue'
+import PRReviewPage from '@/pages/PRReviewPage.vue'
+import LocalReviewPage from '@/pages/LocalReviewPage.vue'
+import {
+  DeleteGuide,
+  FinishGuide,
+  GetGuide,
+  OpenFolderPicker,
+  PostGuideMessage,
+  PublishGuideReview,
+  ReportGuideInlineComments,
+  ResolveGuideLocal,
+  SaveGuideFile,
+  SetGuideVerdict,
+} from '@/bindings/gitura/internal/app/app'
+import type * as model from '@/bindings/gitura/internal/model'
+import { chordOf, keyLabel, useKeybindings } from '@/composables/useKeybindings'
+import { groupStops, parsePRRef, targetKey, type StopVerdict } from '@/lib/guide'
+import { errorMessage } from '@/lib/utils'
+import type { PRRef } from '@/types/pr'
+
+const props = defineProps<{ guideId: string }>()
+const emit = defineEmits<{
+  (e: 'close'): void
+  /** The PR the current stop shows, for the title strip and rail; null at the overview, summary or a local stop. */
+  (e: 'update-pr-meta', meta: PRRef | null): void
+  (e: 'title', title: string): void
+}>()
+
+const review = ref<model.GuideReview | null>(null)
+const loadError = ref('')
+
+async function load(): Promise<void> {
+  try {
+    review.value = await GetGuide(props.guideId)
+    loadError.value = ''
+    emit('title', review.value.title)
+  } catch (err) {
+    loadError.value = errorMessage(err)
+  }
+}
+
+// ── Steps: -1 is the overview, stops.length the summary ─────────────────────
+const savedSteps = useLocalStorage<Record<string, number>>('gitura.guideSteps', {})
+const step = ref(savedSteps.value[props.guideId] ?? -1)
+watch(step, (s) => (savedSteps.value = { ...savedSteps.value, [props.guideId]: s }))
+const stops = computed(() => review.value?.stops ?? [])
+const stop = computed(() => stops.value[step.value] ?? null)
+const lastStep = computed(() => stops.value.length)
+const stepLabel = computed(() => (stop.value ? `${step.value + 1} of ${stops.value.length} · ${stop.value.title}` : step.value < 0 ? 'Overview' : 'Summary'))
+
+// The stop whose PR or checkout is mounted; it stays mounted over the overview and summary, so its drafts survive.
+const active = ref<model.GuideStop | null>(null)
+const localPaths = ref<Record<string, string>>({})
+const activePath = computed(() => (active.value ? localPaths.value[active.value.id] ?? '' : ''))
+const activePR = computed<PRRef | null>(() => {
+  const pr = active.value?.pr ? parsePRRef(active.value.pr) : null
+  return pr && { ...pr, title: active.value?.title ?? '' }
+})
+const pane = ref<InstanceType<typeof PRReviewPage> | InstanceType<typeof LocalReviewPage> | null>(null)
+
+async function resolveLocal(s: model.GuideStop): Promise<void> {
+  if (!s.local || localPaths.value[s.id] !== undefined) return
+  try {
+    localPaths.value = { ...localPaths.value, [s.id]: await ResolveGuideLocal(props.guideId, s.id) }
+  } catch (err) {
+    toast.error('Could not find the checkout: ' + errorMessage(err))
+  }
+}
+
+async function pickFolder(): Promise<void> {
+  const s = stop.value
+  if (!s) return
+  try {
+    const path = await OpenFolderPicker(`Choose the checkout for “${s.title}”`, localPaths.value[s.id] ?? '')
+    if (!path) return
+    localPaths.value = { ...localPaths.value, [s.id]: path }
+    active.value = s
+  } catch (err) {
+    toast.error('Could not open the folder picker: ' + errorMessage(err))
+  }
+}
+
+// ── Leaving a PR or checkout with unsent drafts ────────────────────────────
+const guard = ref<{ count: number; to: number } | null>(null)
+const guardOpen = ref(false)
+const discarding = ref(false)
+
+async function go(to: number): Promise<void> {
+  if (!review.value || to < -1 || to > lastStep.value) return
+  const next = stops.value[to]
+  if (next) await resolveLocal(next)
+  const moving = next && active.value && targetKey(next, localPaths.value[next.id]) !== targetKey(active.value, activePath.value)
+  const count = moving ? pane.value?.pendingCount() ?? 0 : 0
+  if (count) {
+    guard.value = { count, to }
+    guardOpen.value = true
+    return
+  }
+  arrive(to)
+}
+
+function arrive(to: number): void {
+  step.value = to
+  const next = stops.value[to]
+  if (!next) return
+  const same = active.value && targetKey(next, localPaths.value[next.id]) === targetKey(active.value, activePath.value)
+  active.value = next
+  // A new PR or checkout opens at the stop's focus itself; one already open is moved there.
+  if (same && next.focus?.[0]) void pane.value?.showFocus(next.focus[0])
+}
+
+async function discardAndGo(): Promise<void> {
+  const to = guard.value?.to
+  if (to === undefined) return
+  discarding.value = true
+  try {
+    await pane.value?.discardPendingReview()
+    guardOpen.value = false
+    arrive(to)
+  } catch (err) {
+    toast.error(errorMessage(err))
+  } finally {
+    discarding.value = false
+  }
+}
+
+const { bindings } = useKeybindings()
+useEventListener(window, 'keydown', (event: KeyboardEvent) => {
+  if (event.defaultPrevented || document.activeElement?.closest('[role="dialog"]')) return
+  const chord = chordOf(event)
+  const dir = chord === bindings.value.nextStop ? 1 : chord === bindings.value.prevStop ? -1 : 0
+  if (!dir) return
+  event.preventDefault()
+  void go(step.value + dir)
+})
+
+watch(activePR, (pr) => emit('update-pr-meta', stop.value?.pr ? pr : null))
+watch(stop, (s) => emit('update-pr-meta', s?.pr ? activePR.value : null))
+
+// ── Verdicts, messages, inline comments ─────────────────────────────────────
+async function decide(verdict: StopVerdict, comment: string): Promise<void> {
+  const s = stop.value
+  if (!s) return
+  const before = { verdict: s.verdict, comment: s.comment }
+  Object.assign(s, { verdict, comment })
+  try {
+    await SetGuideVerdict(props.guideId, s.id, verdict, comment)
+  } catch (err) {
+    Object.assign(s, before)
+    toast.error('Could not save the verdict: ' + errorMessage(err))
+  }
+}
+
+async function message(body: string, done: (sent: boolean) => void): Promise<void> {
+  try {
+    await PostGuideMessage(props.guideId, stop.value?.id ?? '', body)
+    done(true)
+  } catch (err) {
+    toast.error('Could not send: ' + errorMessage(err))
+    done(false)
+  }
+}
+
+const stopMessages = computed(() => review.value?.messages.filter((m) => m.stop_id === stop.value?.id) ?? [])
+
+async function reportSent(drafts: model.DraftCommentDTO[]): Promise<void> {
+  const s = active.value
+  if (!s || !drafts.length) return
+  try {
+    await ReportGuideInlineComments(props.guideId, s.id, drafts.map((d) => ({ path: d.path, side: d.side, line: d.line, start_line: d.start_line, body: d.body })))
+  } catch (err) {
+    toast.error('Could not pass your comments to the agent: ' + errorMessage(err))
+  }
+}
+
+// ── Summary ─────────────────────────────────────────────────────────────────
+const busy = ref(false)
+
+async function publish(choices: model.GuidePublishChoice[]): Promise<void> {
+  busy.value = true
+  try {
+    for (const c of choices) {
+      try {
+        const url = await PublishGuideReview(props.guideId, c)
+        toast(`Review posted on ${c.pr}`, { action: { label: 'Open', onClick: () => void Browser.OpenURL(url) } })
+      } catch (err) {
+        toast.error(`Could not post on ${c.pr}: ${errorMessage(err)}`)
+      }
+    }
+  } finally {
+    busy.value = false
+  }
+}
+
+async function finish(): Promise<void> {
+  busy.value = true
+  try {
+    review.value = await FinishGuide(props.guideId)
+    toast(review.value.agent ? 'Review finished; the agent has your verdicts' : 'Review finished')
+  } catch (err) {
+    toast.error('Could not finish: ' + errorMessage(err))
+  } finally {
+    busy.value = false
+  }
+}
+
+// ── Save and delete ─────────────────────────────────────────────────────────
+const saveOpen = ref(false)
+const withResults = ref(false)
+async function save(): Promise<void> {
+  try {
+    const path = await SaveGuideFile(props.guideId, withResults.value)
+    if (!path) return
+    saveOpen.value = false
+    toast(`Saved to ${path}`)
+  } catch (err) {
+    toast.error('Could not save the tour: ' + errorMessage(err))
+  }
+}
+
+async function remove(): Promise<void> {
+  try {
+    await DeleteGuide(props.guideId)
+    emit('close')
+  } catch (err) {
+    toast.error('Could not delete: ' + errorMessage(err))
+  }
+}
+
+const panelOpen = useLocalStorage('gitura.guidePanel', true)
+
+const off = Events.On('guide:updated', ({ data }) => {
+  if (data.review_id === props.guideId) void load()
+})
+onMounted(async () => {
+  await load()
+  if (step.value >= lastStep.value) step.value = lastStep.value
+  if (stop.value) {
+    await resolveLocal(stop.value)
+    active.value = stop.value
+  }
+})
+onUnmounted(off)
+</script>
+
+<template>
+  <div class="flex h-full flex-col">
+    <div class="flex h-10 shrink-0 items-center gap-1 border-b border-border px-2 text-xs">
+      <Button
+        variant="ghost"
+        size="icon"
+        class="h-7 w-7"
+        :class="panelOpen ? 'text-foreground' : 'text-muted-foreground'"
+        :disabled="!stop"
+        :aria-pressed="panelOpen"
+        aria-label="Stop notes"
+        title="Stop notes"
+        @click="panelOpen = !panelOpen"
+      ><PanelLeft class="size-4" /></Button>
+      <Button variant="ghost" size="sm" class="h-7 gap-1 px-2 text-xs" :disabled="step <= -1" :title="`Previous stop (${keyLabel(bindings.prevStop)})`" @click="go(step - 1)">
+        <ChevronLeft class="size-4" />Previous
+      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger as-child>
+          <Button variant="ghost" size="sm" class="h-7 min-w-0 max-w-md gap-1.5 px-2 text-xs" aria-label="Go to a stop">
+            <GuideVerdictIcon v-if="stop" :verdict="stop.verdict" />
+            <span class="truncate">{{ stepLabel }}</span>
+            <ChevronDown class="size-3.5 shrink-0 text-muted-foreground" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" class="max-h-[70vh] w-80 overflow-y-auto">
+          <DropdownMenuItem @select="go(-1)">Overview</DropdownMenuItem>
+          <template v-for="g in groupStops(stops)" :key="g.group">
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel v-if="g.group" class="text-xs text-muted-foreground">{{ g.group }}</DropdownMenuLabel>
+            <DropdownMenuItem v-for="{ stop: s, index } in g.stops" :key="s.id" class="gap-2" @select="go(index)">
+              <GuideVerdictIcon :verdict="s.verdict" /><span class="truncate">{{ index + 1 }}. {{ s.title }}</span>
+            </DropdownMenuItem>
+          </template>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem @select="go(lastStep)">Summary</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Button variant="ghost" size="sm" class="h-7 gap-1 px-2 text-xs" :disabled="step >= lastStep" :title="`Next stop (${keyLabel(bindings.nextStop)})`" @click="go(step + 1)">
+        Next<ChevronRight class="size-4" />
+      </Button>
+      <span class="flex-1" />
+      <DropdownMenu>
+        <DropdownMenuTrigger as-child>
+          <Button variant="ghost" size="icon" class="h-7 w-7 text-muted-foreground" aria-label="Guided review actions"><Ellipsis class="size-4" /></Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem class="gap-2" @select="saveOpen = true"><Save class="size-4" />Save tour…</DropdownMenuItem>
+          <DropdownMenuItem class="gap-2 text-destructive" @select="remove"><Trash2 class="size-4" />Delete review</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+
+    <div v-if="loadError" class="flex flex-1 flex-col items-center justify-center gap-3 p-6">
+      <p class="text-sm text-destructive">{{ loadError }}</p>
+      <Button variant="outline" size="sm" @click="load"><RefreshCw class="size-4" />Retry</Button>
+    </div>
+
+    <div v-else-if="review" class="flex min-h-0 flex-1">
+      <aside v-if="stop && panelOpen" data-vim-pane class="w-96 shrink-0 overflow-y-auto border-r border-border">
+        <GuideStopPanel
+          :key="stop.id"
+          :stop="stop"
+          :messages="stopMessages"
+          :agent="review.agent"
+          :local-path="localPaths[stop.id]"
+          @decide="decide"
+          @message="message"
+          @focus="(f) => pane?.showFocus(f)"
+          @open-pr="activePR && Browser.OpenURL(`https://github.com/${activePR.owner}/${activePR.repo}/pull/${activePR.number}`)"
+          @pick-folder="pickFolder"
+        />
+      </aside>
+
+      <div class="relative min-w-0 flex-1">
+        <div v-show="stop" class="absolute inset-0 flex flex-col">
+          <PRReviewPage
+            v-if="activePR"
+            ref="pane"
+            :key="`pr:${active?.pr}`"
+            :pr-item="activePR"
+            :focus="active?.focus ?? []"
+            @update-pr-meta="(m) => stop?.pr && emit('update-pr-meta', m)"
+            @sent="reportSent"
+          />
+          <LocalReviewPage
+            v-else-if="active?.local && activePath"
+            ref="pane"
+            :key="`local:${activePath}:${active.local.base}`"
+            :path="activePath"
+            :base="active.local.base === 'HEAD' ? 'HEAD' : 'merge-base'"
+            :focus="active.focus ?? []"
+            @sent="reportSent"
+          />
+          <div v-else-if="active?.local" class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-sm text-muted-foreground">
+            <p>No checkout of {{ active.local.repo || active.local.path }} was found on this machine.</p>
+            <Button variant="outline" size="sm" class="gap-1.5" @click="pickFolder"><FolderOpen class="size-4" />Choose folder</Button>
+          </div>
+        </div>
+
+        <div v-if="step < 0" data-vim-pane class="absolute inset-0 overflow-y-auto">
+          <div class="mx-auto flex max-w-3xl flex-col gap-6 p-6">
+            <header>
+              <h1 class="text-lg font-semibold">{{ review.title }}</h1>
+              <p class="text-sm text-muted-foreground">{{ stops.length }} stops<template v-if="review.agent"> · prepared by an agent</template></p>
+            </header>
+            <PlainMarkdownBody v-if="review.intro_md" :content="review.intro_md" />
+            <GuideStopTable :stops="stops" @select="go" />
+            <div><Button @click="go(0)">Start with stop 1<ChevronRight class="size-4" /></Button></div>
+          </div>
+        </div>
+        <div v-else-if="step >= lastStep" data-vim-pane class="absolute inset-0 overflow-y-auto">
+          <GuideSummary :review="review" :busy="busy" @select="go" @publish="publish" @finish="finish" />
+        </div>
+      </div>
+    </div>
+
+    <Dialog v-model:open="guardOpen">
+      <DialogContent class="max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Unsent comments</DialogTitle>
+          <DialogDescription>
+            {{ guard?.count }} comment{{ guard?.count === 1 ? ' is' : 's are' }} still pending here. The next stop opens another
+            change, which drops them. Stay to submit them from Files, or discard them.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="ghost" :disabled="discarding" @click="guardOpen = false">Stay</Button>
+          <Button variant="destructive" :disabled="discarding" @click="discardAndGo"><BusyLabel :busy="discarding">Discard and continue</BusyLabel></Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <Dialog v-model:open="saveOpen">
+      <DialogContent class="max-w-sm">
+        <DialogHeader>
+          <DialogTitle>Save tour</DialogTitle>
+          <DialogDescription>Saves this review as a tour.json file anyone can open in gitura.</DialogDescription>
+        </DialogHeader>
+        <label class="flex items-center gap-2 text-sm">
+          <Checkbox v-model="withResults" />
+          Include my verdicts, comments and conversation
+        </label>
+        <DialogFooter>
+          <Button variant="ghost" @click="saveOpen = false">Cancel</Button>
+          <Button @click="save">Save…</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  </div>
+</template>

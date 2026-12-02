@@ -19,6 +19,8 @@ export const KEYBINDING_ACTIONS = [
   { id: 'nextComment', label: 'Next comment, or the next thread', view: 'Conversation', default: 'n' },
   { id: 'quickOpen', label: 'Open a pull request', view: 'Anywhere', default: 'Ctrl+K', kind: 'chord' },
   { id: 'merge', label: 'Merge or close the pull request', view: 'Anywhere', default: 'Ctrl+Shift+M', kind: 'chord' },
+  { id: 'prevStop', label: 'Previous stop', view: 'Guided review', default: 'Alt+[', kind: 'chord' },
+  { id: 'nextStop', label: 'Next stop', view: 'Guided review', default: 'Alt+]', kind: 'chord' },
   { id: 'vimDown', label: 'Next row, or scroll down', view: 'Vim', default: 'j', kind: 'sequence' },
   { id: 'vimUp', label: 'Previous row, or scroll up', view: 'Vim', default: 'k', kind: 'sequence' },
   { id: 'vimLeft', label: 'Left: previous thread, or the tab before', view: 'Vim', default: 'h', kind: 'sequence' },

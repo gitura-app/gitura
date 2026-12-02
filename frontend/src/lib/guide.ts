@@ -1,0 +1,56 @@
+import type * as model from '@/bindings/gitura/internal/model'
+
+export type StopVerdict = '' | 'approve' | 'comment' | 'request_changes' | 'skip'
+export type ReviewVerdict = 'APPROVE' | 'COMMENT' | 'REQUEST_CHANGES'
+
+export const VERDICT_LABELS: Record<Exclude<StopVerdict, ''>, string> = {
+  approve: 'Approve',
+  comment: 'Comment',
+  request_changes: 'Request changes',
+  skip: 'Skip',
+}
+
+/** Splits a canonical `owner/repo#N` reference. */
+export function parsePRRef(ref: string): { owner: string; repo: string; number: number } | null {
+  const m = /^([^/\s]+)\/([^/#\s]+)#(\d+)$/.exec(ref)
+  return m ? { owner: m[1], repo: m[2], number: Number(m[3]) } : null
+}
+
+/** Stops with the same key are reviewed in the same loaded PR or checkout. */
+export function targetKey(stop: model.GuideStop, localPath = ''): string {
+  return stop.pr ? `pr:${stop.pr}` : `local:${localPath}:${stop.local?.base ?? ''}`
+}
+
+/** Stops in order, gathered under their group; a group shows where its first stop is. */
+export function groupStops(stops: model.GuideStop[]): { group: string; stops: { stop: model.GuideStop; index: number }[] }[] {
+  const groups: { group: string; stops: { stop: model.GuideStop; index: number }[] }[] = []
+  stops.forEach((stop, index) => {
+    const group = stop.group ?? ''
+    let g = groups.find((x) => x.group === group)
+    if (!g) groups.push((g = { group, stops: [] }))
+    g.stops.push({ stop, index })
+  })
+  return groups
+}
+
+const RANK: Record<string, number> = { approve: 1, comment: 2, request_changes: 3 }
+const REVIEW: Record<string, ReviewVerdict> = { approve: 'APPROVE', comment: 'COMMENT', request_changes: 'REQUEST_CHANGES' }
+
+/**
+ * The GitHub review each PR would get from its stops' verdicts: the strongest of them, with the stops' comments as
+ * the body. Skipped and undecided stops don't count; a PR with none decided gets no review.
+ */
+export function publishChoices(stops: model.GuideStop[]): model.GuidePublishChoice[] {
+  const byPR = new Map<string, model.GuideStop[]>()
+  for (const s of stops) {
+    if (s.pr && s.verdict && RANK[s.verdict]) byPR.set(s.pr, [...(byPR.get(s.pr) ?? []), s])
+  }
+  return [...byPR].map(([pr, decided]) => {
+    const strongest = decided.reduce((a, b) => (RANK[b.verdict ?? ''] > RANK[a.verdict ?? ''] ? b : a))
+    const commented = decided.filter((s) => s.comment?.trim())
+    const body = commented.length === 1 && decided.length === 1
+      ? commented[0].comment!.trim()
+      : commented.map((s) => `**${s.title}**\n\n${s.comment!.trim()}`).join('\n\n')
+    return { pr, verdict: REVIEW[strongest.verdict ?? ''], body }
+  })
+}

@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest'
+import type * as model from '@/bindings/gitura/internal/model'
+import { groupStops, parsePRRef, publishChoices } from './guide'
+
+const stop = (s: Partial<model.GuideStop>): model.GuideStop => ({ id: s.title ?? 'x', title: 'x', ...s }) as model.GuideStop
+
+describe('publishChoices', () => {
+  it('takes the strongest verdict per PR and joins the comments', () => {
+    const choices = publishChoices([
+      stop({ title: 'API', pr: 'a/b#1', verdict: 'approve', comment: 'ok' }),
+      stop({ title: 'DB', pr: 'a/b#1', verdict: 'request_changes', comment: 'missing index' }),
+      stop({ title: 'Web', pr: 'a/c#2', verdict: 'comment', comment: 'nit' }),
+      stop({ title: 'Skipped', pr: 'a/d#3', verdict: 'skip' }),
+      stop({ title: 'Open', pr: 'a/e#4' }),
+      stop({ title: 'Local', local: { base: 'HEAD' } as model.GuideLocalTarget, verdict: 'approve' }),
+    ])
+    expect(choices).toEqual([
+      { pr: 'a/b#1', verdict: 'REQUEST_CHANGES', body: '**API**\n\nok\n\n**DB**\n\nmissing index' },
+      { pr: 'a/c#2', verdict: 'COMMENT', body: 'nit' },
+    ])
+  })
+})
+
+describe('groupStops', () => {
+  it('keeps stop order and gathers each group where it first appears', () => {
+    const groups = groupStops([stop({ title: 'a', group: 'A' }), stop({ title: 'b', group: 'B' }), stop({ title: 'c', group: 'A' })])
+    expect(groups.map((g) => [g.group, g.stops.map((s) => s.index)])).toEqual([['A', [0, 2]], ['B', [1]]])
+  })
+})
+
+describe('parsePRRef', () => {
+  it('splits a canonical reference', () => {
+    expect(parsePRRef('acme/api#12')).toEqual({ owner: 'acme', repo: 'api', number: 12 })
+    expect(parsePRRef('acme#12')).toBeNull()
+  })
+})

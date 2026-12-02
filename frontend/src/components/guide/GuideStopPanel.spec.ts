@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest'
+import { mount } from '@vue/test-utils'
+import type * as model from '@/bindings/gitura/internal/model'
+import GuideStopPanel from './GuideStopPanel.vue'
+
+const stop = (s: Partial<model.GuideStop> = {}) =>
+  ({ id: 'api', title: 'API', pr: 'acme/api#1', focus: [{ path: 'a.go', side: 'RIGHT', start_line: 3, end_line: 9 }], ...s }) as model.GuideStop
+
+const verdictButton = (w: ReturnType<typeof mount>, label: string) => w.findAll('[role=group] button').find((b) => b.text() === label)!
+
+describe('GuideStopPanel', () => {
+  it('records a verdict with the comment, and clears it when clicked again', async () => {
+    const w = mount(GuideStopPanel, { props: { stop: stop(), messages: [], agent: false } })
+    await w.find('textarea').setValue('needs a test')
+    await verdictButton(w, 'Request changes').trigger('click')
+    expect(w.emitted('decide')?.[0]).toEqual(['request_changes', 'needs a test'])
+
+    await w.setProps({ stop: stop({ verdict: 'request_changes', comment: 'needs a test' }) })
+    await verdictButton(w, 'Request changes').trigger('click')
+    expect(w.emitted('decide')?.[1]).toEqual(['', 'needs a test'])
+  })
+
+  it('saves an edited comment on blur and keeps the verdict', async () => {
+    const w = mount(GuideStopPanel, { props: { stop: stop({ verdict: 'approve' }), messages: [], agent: false } })
+    await w.find('textarea').setValue('lgtm')
+    await w.find('textarea').trigger('blur')
+    expect(w.emitted('decide')?.[0]).toEqual(['approve', 'lgtm'])
+  })
+
+  it('shows the focus range and the conversation only when an agent follows', async () => {
+    const w = mount(GuideStopPanel, { props: { stop: stop(), messages: [], agent: false } })
+    expect(w.text()).toContain('a.go:3–9')
+    expect(w.text()).not.toContain('Ask the agent')
+    await w.find('[title="Show a.go:3–9"]').trigger('click')
+    expect(w.emitted('focus')?.[0]).toEqual([stop().focus![0]])
+
+    await w.setProps({ agent: true, messages: [{ seq: 1, stop_id: 'api', author: 'agent', body: 'Look at the retry.', created_at: '' }] })
+    expect(w.text()).toContain('Look at the retry.')
+  })
+})
