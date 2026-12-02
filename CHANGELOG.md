@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.15.4](https://github.com/viicslen/gitura/compare/v1.15.3...v1.15.4) (2026-12-02)
+
+
+### Bug Fixes
+
+* **github:** address review findings on the new caches ([bad7a74](https://github.com/viicslen/gitura/commit/bad7a74be6dbc4b89525a2e30eceb648dc45aded))
+* **github:** cut API calls that exhausted the rate limit ([2ae640d](https://github.com/viicslen/gitura/commit/2ae640d7048e00ec1ea1d6146105cc6206214d7d))
+* **github:** stop gitura from exhausting the GitHub rate limit ([#120](https://github.com/viicslen/gitura/issues/120)) ([a39322e](https://github.com/viicslen/gitura/commit/a39322e307f2a2a8aefdac5bdfe87c7ea390fad1))
+* **github:** wait for the GraphQL rate-limit reset before retrying submodule marks ([#121](https://github.com/viicslen/gitura/issues/121)) ([dfd34ac](https://github.com/viicslen/gitura/commit/dfd34ac654c489891d12f7d22e5a0c3b79a7142b))
+* **github:** wait for the reset when GraphQL is rate-limited ([439ad49](https://github.com/viicslen/gitura/commit/439ad49b7719ffa424d5ecd330e5f5b1d424137e))
+
 ## [1.15.3](https://github.com/viicslen/gitura/compare/v1.15.2...v1.15.3) (2026-12-01)
 
 
