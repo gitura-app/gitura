@@ -52,9 +52,14 @@ const emit = defineEmits<{
 const review = ref<model.GuideReview | null>(null)
 const loadError = ref('')
 
+// Reviews GitHub accepted this session; kept even if recording one failed, so the summary never offers a repost.
+const postedNow: string[] = []
+
 async function load(): Promise<void> {
   try {
-    review.value = await GetGuide(props.guideId)
+    const r = await GetGuide(props.guideId)
+    r.published = [...new Set([...(r.published ?? []), ...postedNow])]
+    review.value = r
     loadError.value = ''
     emit('title', review.value.title)
   } catch (err) {
@@ -173,14 +178,19 @@ watch([stop, prMeta], ([s, meta]) => emit('update-pr-meta', s?.pr ? meta : null)
 // ── Verdicts, messages, inline comments ─────────────────────────────────────
 // Bound calls run concurrently, so saves are chained: a comment's blur save and the verdict click right after it land in order.
 let saving = Promise.resolve()
+let saveFailed = false
 function decide(verdict: StopVerdict, comment: string): Promise<void> {
   const s = stop.value
   if (!s) return saving
   Object.assign(s, { verdict, comment })
-  saving = saving.then(() => SetGuideVerdict(props.guideId, s.id, verdict, comment)).catch((err) => {
-    toast.error('Could not save the verdict: ' + errorMessage(err))
-    void load()
-  })
+  saving = saving
+    .then(() => SetGuideVerdict(props.guideId, s.id, verdict, comment))
+    .then(() => void (saveFailed = false))
+    .catch((err) => {
+      saveFailed = true
+      toast.error('Could not save the verdict: ' + errorMessage(err))
+      void load()
+    })
   return saving
 }
 
@@ -215,6 +225,8 @@ async function publish(choices: model.GuidePublishChoice[]): Promise<void> {
     for (const c of choices) {
       try {
         const url = await PublishGuideReview(props.guideId, c)
+        postedNow.push(url)
+        if (review.value && !review.value.published.includes(url)) review.value.published.push(url)
         toast(`Review posted on ${c.pr}`, { action: { label: 'Open', onClick: () => void Browser.OpenURL(url) } })
       } catch (err) {
         toast.error(`Could not post on ${c.pr}: ${errorMessage(err)}`)
@@ -229,6 +241,10 @@ async function finish(): Promise<void> {
   busy.value = true
   try {
     await saving
+    if (saveFailed) {
+      toast.error('A verdict did not save. Check the stops, then finish again.')
+      return
+    }
     review.value = await FinishGuide(props.guideId)
     toast(review.value.agent ? 'Review finished; the agent has your verdicts' : 'Review finished')
   } catch (err) {
