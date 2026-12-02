@@ -1,6 +1,8 @@
 package app
 
 import (
+	"container/list"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +12,7 @@ import (
 	pathpkg "path"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/go-github/v93/github"
@@ -28,9 +31,12 @@ var avatarHTTPClient = &http.Client{
 }
 
 func assetProxyMiddleware(app *App) func(http.Handler) http.Handler {
+	images := newRepoImageCache()
 	handler := http.NewServeMux()
 	handler.HandleFunc("/__avatar", handleAvatarProxy)
-	handler.HandleFunc("/__markdown-image", app.handleMarkdownImageProxy)
+	handler.HandleFunc("/__markdown-image", func(w http.ResponseWriter, r *http.Request) {
+		app.handleMarkdownImageProxy(w, r, images)
+	})
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/__avatar" || r.URL.Path == "/__markdown-image" {
@@ -62,19 +68,13 @@ func handleAvatarProxy(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (a *App) handleMarkdownImageProxy(w http.ResponseWriter, r *http.Request) {
+func (a *App) handleMarkdownImageProxy(w http.ResponseWriter, r *http.Request, images *repoImageCache) {
+	client := a.ghClient
 	if u, ok := parseMarkdownImageRequestURL(r); ok {
-		// Private-repo file URLs 404 without auth, so fetch them through the API.
-		if owner, repo, candidates := repoFileFromURL(u); len(candidates) > 0 && a.ghClient != nil {
-			logger.L.Debug("markdown image proxy repo url", "url", u.String())
-			for _, c := range candidates {
-				if streamRepositoryMarkdownImageRawAPI(w, r, a.ghClient, owner, repo, c.ref, c.path) {
-					return
-				}
-			}
+		if !serveRepoImageURL(w, r, client, images, u) {
+			logger.L.Debug("markdown image proxy remote", "url", u.String())
+			streamRemoteMarkdownImage(w, r, u)
 		}
-		logger.L.Debug("markdown image proxy remote", "url", u.String())
-		streamRemoteMarkdownImage(w, r, u)
 		return
 	}
 
@@ -83,12 +83,38 @@ func (a *App) handleMarkdownImageProxy(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid markdown image request", http.StatusBadRequest)
 		return
 	}
-	if a.ghClient == nil {
+	if client == nil {
 		http.Error(w, "github client unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	logger.L.Debug("markdown image proxy repo", "owner", owner, "repo", repo, "ref", ref, "path", path)
-	streamRepositoryMarkdownImage(w, r, a.ghClient, owner, repo, ref, path)
+	img, err := images.load(r.Context(), client, repoImageKey{owner, repo, ref, path}, fetchRepoImage)
+	switch {
+	case err != nil:
+		http.Error(w, "failed to fetch markdown image", http.StatusBadGateway)
+	case img.notFound:
+		http.Error(w, "markdown image not found", http.StatusNotFound)
+	default:
+		writeRepoImage(w, img)
+	}
+}
+
+// serveRepoImageURL serves a repo file URL through the API, since private-repo file URLs 404
+// without auth. Cached 404s make the per-split probing of slash-containing refs a one-time cost.
+func serveRepoImageURL(w http.ResponseWriter, r *http.Request, client *github.Client, images *repoImageCache, u *url.URL) bool {
+	owner, repo, candidates := repoFileFromURL(u)
+	if client == nil || len(candidates) == 0 {
+		return false
+	}
+	logger.L.Debug("markdown image proxy repo url", "url", u.String())
+	for _, c := range candidates {
+		img, err := images.load(r.Context(), client, repoImageKey{owner, repo, c.ref, c.path}, fetchRepoImageRaw)
+		if err == nil && !img.notFound {
+			writeRepoImage(w, img)
+			return true
+		}
+	}
+	return false
 }
 
 func streamRemoteMarkdownImage(w http.ResponseWriter, r *http.Request, u *url.URL) {
@@ -102,111 +128,219 @@ func streamRemoteMarkdownImage(w http.ResponseWriter, r *http.Request, u *url.UR
 	streamMarkdownImageBody(w, resp.Body)
 }
 
-func streamRepositoryMarkdownImage(w http.ResponseWriter, r *http.Request, client *github.Client, owner, repo, ref, path string) {
-	if streamRepositoryMarkdownImageRawAPI(w, r, client, owner, repo, ref, path) {
-		return
-	}
+const (
+	repoImageCacheMaxBytes = 64 << 20
+	repoImageMaxEntryBytes = 8 << 20
+	// repoImageMaxBytes bounds the memory one image request buffers.
+	repoImageMaxBytes  = 32 << 20
+	repoImageBranchTTL = 10 * time.Minute
+)
 
-	if streamRepositoryMarkdownImageContent(w, r, client, owner, repo, ref, path) {
-		return
-	}
+type repoImageKey struct{ owner, repo, ref, path string }
 
-	streamRepositoryMarkdownImageDownload(w, r, client, owner, repo, ref, path)
+// repoImage is a resolved repo file, or a remembered 404 when notFound is set.
+type repoImage struct {
+	body        []byte
+	contentType string
+	notFound    bool
 }
 
-func streamRepositoryMarkdownImageRawAPI(w http.ResponseWriter, r *http.Request, client *github.Client, owner, repo, ref, path string) bool {
-	rawPath := githubContentsRawPath(owner, repo, path, ref)
-	req, err := client.NewRequest(r.Context(), http.MethodGet, rawPath, nil)
+type repoImageCacheEntry struct {
+	key     repoImageKey
+	img     *repoImage
+	size    int
+	expires time.Time
+}
+
+type repoImageFetcher func(ctx context.Context, client *github.Client, k repoImageKey) (*repoImage, error)
+
+// repoImageCache is a byte-bounded LRU of repo images so re-renders skip the GitHub API.
+// ponytail: concurrent misses on one key each fetch; add singleflight if that shows up.
+type repoImageCache struct {
+	mu       sync.Mutex
+	client   *github.Client
+	order    *list.List
+	entries  map[repoImageKey]*list.Element
+	size     int
+	maxBytes int
+	ttl      time.Duration
+	now      func() time.Time
+}
+
+func newRepoImageCache() *repoImageCache {
+	return &repoImageCache{
+		order:    list.New(),
+		entries:  map[repoImageKey]*list.Element{},
+		maxBytes: repoImageCacheMaxBytes,
+		ttl:      repoImageBranchTTL,
+		now:      time.Now,
+	}
+}
+
+// load returns the cached image for k or fetches it; fetch errors (auth, 5xx, rate limit) are not cached.
+func (c *repoImageCache) load(ctx context.Context, client *github.Client, k repoImageKey, fetch repoImageFetcher) (*repoImage, error) {
+	if img, ok := c.get(client, k); ok {
+		return img, nil
+	}
+	img, err := fetch(ctx, client, k)
 	if err != nil {
-		logger.L.Warn("markdown image raw api request build failed", "err", err, "request_path", rawPath)
-		return false
+		logger.L.Warn("markdown image fetch failed", "err", err, "owner", k.owner, "repo", k.repo, "ref", k.ref, "path", k.path)
+		return nil, err
+	}
+	c.put(client, k, img)
+	return img, nil
+}
+
+func (c *repoImageCache) get(client *github.Client, k repoImageKey) (*repoImage, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.resetFor(client)
+	el, ok := c.entries[k]
+	if !ok {
+		return nil, false
+	}
+	e := el.Value.(*repoImageCacheEntry)
+	if !e.expires.IsZero() && !c.now().Before(e.expires) {
+		c.remove(el)
+		return nil, false
+	}
+	c.order.MoveToFront(el)
+	return e.img, true
+}
+
+func (c *repoImageCache) put(client *github.Client, k repoImageKey, img *repoImage) {
+	size := len(img.body) + len(k.owner) + len(k.repo) + len(k.ref) + len(k.path)
+	if size > repoImageMaxEntryBytes {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.resetFor(client)
+	if el, ok := c.entries[k]; ok {
+		c.remove(el)
+	}
+	e := &repoImageCacheEntry{key: k, img: img, size: size}
+	if !isCommitSHA(k.ref) {
+		e.expires = c.now().Add(c.ttl)
+	}
+	c.entries[k] = c.order.PushFront(e)
+	c.size += size
+	for c.size > c.maxBytes {
+		c.remove(c.order.Back())
+	}
+}
+
+// resetFor drops every entry when the signed-in client changes, so another account never sees
+// private images or 404s cached for the previous one.
+func (c *repoImageCache) resetFor(client *github.Client) {
+	if c.client == client {
+		return
+	}
+	c.client = client
+	c.order.Init()
+	clear(c.entries)
+	c.size = 0
+}
+
+func (c *repoImageCache) remove(el *list.Element) {
+	e := c.order.Remove(el).(*repoImageCacheEntry)
+	delete(c.entries, e.key)
+	c.size -= e.size
+}
+
+func isCommitSHA(ref string) bool {
+	return len(ref) == 40 && strings.Trim(strings.ToLower(ref), "0123456789abcdef") == ""
+}
+
+func writeRepoImage(w http.ResponseWriter, img *repoImage) {
+	w.Header().Set("Content-Type", img.contentType)
+	w.WriteHeader(http.StatusOK)
+	if _, err := w.Write(img.body); err != nil {
+		logger.L.Debug("markdown image write failed", "err", err)
+	}
+}
+
+// fetchRepoImage falls back to the contents API only when the raw request fails for a reason
+// other than 404, since every fallback reads the same contents endpoint.
+func fetchRepoImage(ctx context.Context, client *github.Client, k repoImageKey) (*repoImage, error) {
+	img, err := fetchRepoImageRaw(ctx, client, k)
+	if err == nil {
+		return img, nil
+	}
+	logger.L.Warn("markdown image raw api failed", "err", err, "owner", k.owner, "repo", k.repo, "ref", k.ref, "path", k.path)
+	if img, err = fetchRepoImageContent(ctx, client, k); err == nil {
+		return img, nil
+	}
+	logger.L.Warn("markdown image get contents failed", "err", err, "owner", k.owner, "repo", k.repo, "ref", k.ref, "path", k.path)
+	return fetchRepoImageDownload(ctx, client, k)
+}
+
+func fetchRepoImageRaw(ctx context.Context, client *github.Client, k repoImageKey) (*repoImage, error) {
+	rawPath := githubContentsRawPath(k.owner, k.repo, k.path, k.ref)
+	req, err := client.NewRequest(ctx, http.MethodGet, rawPath, nil)
+	if err != nil {
+		return nil, fmt.Errorf("build raw api request %s: %w", rawPath, err)
 	}
 	req.Header.Set("Accept", "application/vnd.github.raw")
 
 	resp, err := client.Client().Do(req)
 	if err != nil {
-		logger.L.Warn("markdown image raw api request failed", "err", err, "request_path", rawPath)
-		return false
+		return nil, fmt.Errorf("raw api request %s: %w", rawPath, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		logger.L.Warn("markdown image raw api non-200", "status", resp.StatusCode, "request_path", rawPath)
-		return false
+	switch resp.StatusCode {
+	case http.StatusOK:
+		return readRepoImage(resp.Body, k.path)
+	case http.StatusNotFound:
+		return &repoImage{notFound: true}, nil
+	default:
+		return nil, fmt.Errorf("raw api request %s: status %d", rawPath, resp.StatusCode)
 	}
-
-	copyAvatarHeaders(w, resp)
-	setMarkdownImageContentType(w, path)
-	streamMarkdownImageBody(w, resp.Body)
-	return true
 }
 
-func streamRepositoryMarkdownImageContent(w http.ResponseWriter, r *http.Request, client *github.Client, owner, repo, ref, path string) bool {
-	fileContent, _, resp, err := client.Repositories.GetContents(
-		r.Context(),
-		owner,
-		repo,
-		path,
-		&github.RepositoryContentGetOptions{Ref: ref},
-	)
-	if err != nil || fileContent == nil || resp == nil || resp.StatusCode != http.StatusOK {
-		logger.L.Warn(
-			"markdown image get contents failed",
-			"err", err,
-			"status", githubStatusCode(resp),
-			"owner", owner,
-			"repo", repo,
-			"ref", ref,
-			"path", path,
-		)
-		return false
+func fetchRepoImageContent(ctx context.Context, client *github.Client, k repoImageKey) (*repoImage, error) {
+	opts := &github.RepositoryContentGetOptions{Ref: k.ref}
+	fileContent, _, _, err := client.Repositories.GetContents(ctx, k.owner, k.repo, k.path, opts)
+	if err != nil {
+		return nil, fmt.Errorf("get contents: %w", err)
 	}
-
+	if fileContent == nil {
+		return nil, errors.New("get contents: path is a directory")
+	}
 	content, err := fileContent.GetContent()
 	if err != nil {
-		logger.L.Warn("markdown image content decode failed", "err", err, "owner", owner, "repo", repo, "ref", ref, "path", path)
-		return false
+		return nil, fmt.Errorf("decode contents: %w", err)
 	}
-
-	copyAvatarHeaders(w, resp.Response)
-	setMarkdownImageContentType(w, path)
-	streamMarkdownImageBody(w, strings.NewReader(content))
-	return true
+	return &repoImage{body: []byte(content), contentType: repoImageContentType(k.path)}, nil
 }
 
-func streamRepositoryMarkdownImageDownload(w http.ResponseWriter, r *http.Request, client *github.Client, owner, repo, ref, path string) {
-	reader, resp, err := client.Repositories.DownloadContents(
-		r.Context(),
-		owner,
-		repo,
-		path,
-		&github.RepositoryContentGetOptions{Ref: ref},
-	)
+func fetchRepoImageDownload(ctx context.Context, client *github.Client, k repoImageKey) (*repoImage, error) {
+	opts := &github.RepositoryContentGetOptions{Ref: k.ref}
+	reader, _, err := client.Repositories.DownloadContents(ctx, k.owner, k.repo, k.path, opts)
 	if err != nil {
-		logger.L.Warn("markdown image download contents failed", "err", err, "owner", owner, "repo", repo, "ref", ref, "path", path)
-		http.Error(w, "failed to fetch markdown image", http.StatusBadGateway)
-		return
+		return nil, fmt.Errorf("download contents: %w", err)
 	}
 	defer func() { _ = reader.Close() }()
-	if resp == nil || resp.StatusCode != http.StatusOK {
-		logger.L.Warn("markdown image download contents non-200", "status", githubStatusCode(resp), "owner", owner, "repo", repo, "ref", ref, "path", path)
-		http.Error(w, "upstream markdown image request failed", http.StatusBadGateway)
-		return
-	}
-
-	copyAvatarHeaders(w, resp.Response)
-	setMarkdownImageContentType(w, path)
-	streamMarkdownImageBody(w, reader)
+	return readRepoImage(reader, k.path)
 }
 
-func setMarkdownImageContentType(w http.ResponseWriter, path string) {
-	if w.Header().Get("Content-Type") != "" {
-		return
+func readRepoImage(body io.Reader, path string) (*repoImage, error) {
+	data, err := io.ReadAll(io.LimitReader(body, repoImageMaxBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("read markdown image body: %w", err)
 	}
+	if len(data) > repoImageMaxBytes {
+		return nil, fmt.Errorf("markdown image %s is over %d bytes", path, repoImageMaxBytes)
+	}
+	return &repoImage{body: data, contentType: repoImageContentType(path)}, nil
+}
+
+// repoImageContentType goes by extension: API responses carry the API media type, not the file's.
+func repoImageContentType(path string) string {
 	if contentType := mime.TypeByExtension(filepath.Ext(path)); contentType != "" {
-		w.Header().Set("Content-Type", contentType)
-		return
+		return contentType
 	}
-	w.Header().Set("Content-Type", "application/octet-stream")
+	return "application/octet-stream"
 }
 
 func streamMarkdownImageBody(w http.ResponseWriter, body io.Reader) {
@@ -353,13 +487,6 @@ func githubContentsRawPath(owner, repo, path, ref string) string {
 		strings.Join(escapedSegments, "/"),
 		url.QueryEscape(ref),
 	)
-}
-
-func githubStatusCode(resp *github.Response) int {
-	if resp == nil {
-		return 0
-	}
-	return resp.StatusCode
 }
 
 func fetchAvatarResponse(w http.ResponseWriter, r *http.Request, u *url.URL) (*http.Response, bool) {

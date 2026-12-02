@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -2057,7 +2058,7 @@ func TestLoadSubViewed_OuterSubmoduleFailsToLoad_KeepsNestedMarksUntilItLoadsAga
 	require.NoError(t, viewedErr(app.SetFileViewed("lib/deps/core", "lib/deps/core/x.txt", false, true)))
 
 	compareFails.Store(true)
-	app.prFilesCache, app.prSubmodules, app.prSubmoduleOf = nil, nil, nil
+	app.prFilesCache, app.prSubmodules, app.prSubmoduleOf, app.subChanges = nil, nil, nil, subChangesCache{}
 	files, err := app.GetPRFiles()
 	require.NoError(t, err)
 	require.Len(t, files, 1)
@@ -2322,4 +2323,104 @@ func TestSubmoduleDrafts_FoldOnlySubmodulePRRetargetedToIncludeTheFile_RoutesDra
 	require.NoError(t, err)
 	assert.Equal(t, []string{"DELETE /repos/so/sr/pulls/5/reviews/10", "POST /repos/so/sr/pulls/5/reviews"}, writes,
 		"the orphan goes before the draft is posted to the retargeted PR")
+}
+
+func TestLoadPRFiles_SameBumpAfterLoadPR_FetchesItsChangesOnce(t *testing.T) {
+	var fetches atomic.Int32
+	app := subApp(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/repos/o/r/pulls/1/files":
+			_, _ = w.Write([]byte(`[{"filename":"lib","status":"modified","patch":"@@ -1 +1 @@\n-Subproject commit old\n+Subproject commit new"}]`))
+		case "/repos/o/r/contents/lib":
+			fetches.Add(1)
+			_, _ = w.Write([]byte(`{"type":"submodule","html_url":"https://github.com/so/sr/tree/new"}`))
+		case "/repos/so/sr/git/trees/old", "/repos/so/sr/git/trees/new":
+			fetches.Add(1)
+			_, _ = w.Write([]byte(flatTree))
+		case "/repos/so/sr/compare/old...new":
+			fetches.Add(1)
+			_, _ = w.Write([]byte(`{"status":"ahead","files":[{"filename":"a.txt","status":"modified","patch":"@@ -1 +1 @@\n-x\n+y"}]}`))
+		case "/repos/so/sr/commits/new/pulls":
+			_, _ = w.Write([]byte(`[]`))
+		default:
+			w.WriteHeader(http.StatusTeapot)
+		}
+	})
+	app.prFilesCache, app.prSubmodules, app.prSubmoduleOf = nil, nil, nil
+	first, err := app.GetPRFiles()
+	require.NoError(t, err)
+	n := fetches.Load()
+	require.Positive(t, n)
+	app.prFilesCache, app.prSubmodules, app.prSubmoduleOf = nil, nil, nil
+
+	again, err := app.GetPRFiles()
+
+	require.NoError(t, err)
+	assert.Equal(t, n, fetches.Load())
+	assert.Equal(t, first, again)
+	other, err := github.NewClient()
+	require.NoError(t, err)
+	_, ok := app.subChanges.get(other, subChangesKey{"o", "r", "lib", "old", "new"})
+	assert.False(t, ok, "another account fetches for itself")
+}
+
+func TestBackOff_RepeatedFailures_DoublesUpToTheCap(t *testing.T) {
+	s := &prSubmodule{}
+	var got []time.Duration
+	for range 7 {
+		s.backOff(errors.New("boom"))
+		got = append(got, time.Until(s.retryAt).Round(time.Second))
+	}
+	assert.Equal(t, []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute, 10 * time.Minute, 10 * time.Minute}, got)
+}
+
+func TestBackOff_RateLimited_WaitsUntilTheLimitLifts(t *testing.T) {
+	reset := time.Now().Add(time.Hour)
+	s := &prSubmodule{}
+	s.backOff(fmt.Errorf("github: compare: %w", &github.RateLimitError{Rate: github.Rate{Reset: github.Timestamp{Time: reset}}}))
+	assert.Equal(t, reset, s.retryAt)
+
+	s.backOff(&github.AbuseRateLimitError{RetryAfter: new(20 * time.Minute)})
+	assert.Equal(t, 20*time.Minute, time.Until(s.retryAt).Round(time.Minute))
+}
+
+func TestReloadSubmodule_FailsAgain_KeepsCountingFailures(t *testing.T) {
+	app := subApp(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/repos/o/r/contents/lib" {
+			_, _ = w.Write([]byte(`{"type":"submodule","html_url":"https://github.com/so/sr/tree/new"}`))
+			return
+		}
+		w.WriteHeader(http.StatusBadGateway)
+	})
+	app.prSubmodules["lib"] = &prSubmodule{path: "lib", from: "old", to: "new", failed: true, failures: 2}
+
+	loaded := app.reloadSubmodule(app.prSubmodules["lib"])
+
+	require.Len(t, loaded, 1)
+	assert.True(t, loaded[0].failed)
+	assert.Equal(t, 3, loaded[0].failures)
+	assert.Equal(t, 2*time.Minute, time.Until(loaded[0].retryAt).Round(time.Second))
+}
+
+func TestSubmoduleDrafts_FoldingPRCheckedRecently_SkipsTheRecheck(t *testing.T) {
+	var gets atomic.Int32
+	app := subAppRaw(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/repos/so/sr/pulls/5" {
+			w.WriteHeader(http.StatusTeapot)
+			return
+		}
+		gets.Add(1)
+		_, _ = w.Write([]byte(`{"number":5,"state":"open","head":{"sha":"new"}}`))
+	})
+	app.pendingComments = []model.DraftCommentDTO{{Submodule: "lib", Bump: "..new", Path: "lib/b.txt", Line: 1, Side: "RIGHT", Body: "b"}}
+	app.prSubmodules["lib"].checkedAt = time.Now()
+
+	_, err := app.SubmoduleDrafts(false)
+	require.NoError(t, err)
+	assert.Zero(t, gets.Load())
+
+	app.prSubmodules["lib"].checkedAt = time.Now().Add(-2 * time.Minute)
+	_, err = app.SubmoduleDrafts(false)
+	require.NoError(t, err)
+	assert.Equal(t, int32(1), gets.Load())
 }

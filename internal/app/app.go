@@ -70,11 +70,15 @@ type App struct {
 	// inside one belongs to; both are rebuilt with prFilesCache.
 	prSubmodules  map[string]*prSubmodule
 	prSubmoduleOf map[*github.CommitFile]*prSubmodule
+	// subChanges caches fetched submodule bumps across LoadPR.
+	subChanges subChangesCache
 	// prFilesTruncated is set when the parent PR's file list hit prFileListCap, so bumps may be missing from it.
 	prFilesTruncated bool
 	// subViewed caches the loaded PR's viewed marks kept in the database (submodule files no
 	// submodule PR can hold): file to the fingerprint of the change marked.
 	subViewed map[fileID]string
+	// headFiles caches GetFileAtHead across loads; it has its own lock, so reads don't hold prMu.
+	headFiles fileCache
 	// subReviewURLs are reviews SubmitReview already posted on submodule PRs while the parent
 	// review has yet to go through.
 	subReviewURLs []string

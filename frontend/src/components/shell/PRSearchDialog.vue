@@ -9,6 +9,7 @@ import { SearchPRs } from '@/bindings/gitura/internal/app/app'
 import type * as model from '@/bindings/gitura/internal/model'
 import { myOpenPRs, parsePRNumber } from '@/lib/prQuery'
 import { errorMessage } from '@/lib/utils'
+import { useAuth } from '@/composables/useAuth'
 import type { PRRef } from '@/types/pr'
 
 const open = defineModel<boolean>('open', { required: true })
@@ -82,27 +83,35 @@ const remoteText = computed(() => {
   return t.length < 2 || asked.value ? '' : t
 })
 
+// GitHub allows 30 searches a minute, so a query searched within the last minute is answered from here.
+const searchFreshMs = 60_000
+const searched = new Map<string, { items: model.PRListItem[]; at: number }>()
+const { authState } = useAuth()
 let requestId = 0
 watchDebounced(
   remoteText,
   async (text) => {
     const id = ++requestId
-    remote.value = []
+    const key = `${authState.value.login}\0${text}`
+    const hit = searched.get(key)
+    const fresh = hit && Date.now() - hit.at < searchFreshMs
+    remote.value = fresh ? hit.items : []
     searchError.value = ''
-    searching.value = !!text
-    if (!text) return
+    searching.value = !!text && !fresh
+    if (!searching.value) return
     try {
       const res = await SearchPRs(text)
       if (id !== requestId) return
       remote.value = res.items ?? []
       searchError.value = res.error ?? ''
+      if (!res.error) searched.set(key, { items: remote.value, at: Date.now() })
     } catch (e) {
       if (id === requestId) searchError.value = errorMessage(e)
     } finally {
       if (id === requestId) searching.value = false
     }
   },
-  { debounce: 350 },
+  { debounce: 600 },
 )
 
 const groups = computed(() => [
