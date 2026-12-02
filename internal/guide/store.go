@@ -64,8 +64,8 @@ func (s *Store) stamp() string {
 	return s.now().UTC().Format(timeLayout)
 }
 
-// Create stores a new review from a normalized tour; agent marks one an agent started.
-// Verdicts, comments and messages a saved tour carries are kept.
+// Create stores a new review from a normalized tour; agent marks one an agent started. Verdicts,
+// comments and messages a saved tour carries are kept, except from an agent: those are the user's to give.
 func (s *Store) Create(ctx context.Context, t model.GuideTour, agent bool) (model.GuideReview, error) {
 	id := uuid.NewString()
 	now := s.stamp()
@@ -75,8 +75,11 @@ func (s *Store) Create(ctx context.Context, t model.GuideTour, agent bool) (mode
 		}); err != nil {
 			return err
 		}
-		if err := insertStops(ctx, q, id, t.Stops, 0); err != nil {
+		if err := insertStops(ctx, q, id, t.Stops, 0, !agent); err != nil {
 			return err
+		}
+		if agent {
+			return nil
 		}
 		for _, m := range t.Messages {
 			kind := KindUserMessage
@@ -95,9 +98,12 @@ func (s *Store) Create(ctx context.Context, t model.GuideTour, agent bool) (mode
 	return s.Get(ctx, id)
 }
 
-func insertStops(ctx context.Context, q *db.Queries, id string, stops []model.GuideStop, from int) error {
+func insertStops(ctx context.Context, q *db.Queries, id string, stops []model.GuideStop, from int, keepResults bool) error {
 	for i, st := range stops {
 		verdict, comment := st.Verdict, st.Comment
+		if !keepResults {
+			verdict, comment = "", ""
+		}
 		st.Verdict, st.Comment = "", ""
 		spec, err := json.Marshal(st)
 		if err != nil {
@@ -112,9 +118,13 @@ func insertStops(ctx context.Context, q *db.Queries, id string, stops []model.Gu
 	return nil
 }
 
-// AddStops inserts normalized stops after the stop afterID, or at the end when afterID is "".
+// AddStops inserts an agent's stops after the stop afterID, or at the end when afterID is "". Their
+// verdicts and comments are dropped, and a finished review takes no more stops.
 func (s *Store) AddStops(ctx context.Context, id string, stops []model.GuideStop, afterID string) (model.GuideReview, error) {
 	err := s.tx(ctx, id, false, func(q *db.Queries) error {
+		if err := checkOpen(ctx, q, id); err != nil {
+			return err
+		}
 		rows, err := q.ListGuideStops(ctx, id)
 		if err != nil {
 			return err
@@ -131,7 +141,7 @@ func (s *Store) AddStops(ctx context.Context, id string, stops []model.GuideStop
 				return err
 			}
 		}
-		if err := insertStops(ctx, q, id, stops, at); err != nil {
+		if err := insertStops(ctx, q, id, stops, at, false); err != nil {
 			return err
 		}
 		ids := make([]string, len(stops))
@@ -145,6 +155,15 @@ func (s *Store) AddStops(ctx context.Context, id string, stops []model.GuideStop
 		return model.GuideReview{}, err
 	}
 	return s.Get(ctx, id)
+}
+
+// checkOpen refuses changes to review id once it is finished.
+func checkOpen(ctx context.Context, q *db.Queries, id string) error {
+	r, err := q.GetGuideReview(ctx, id)
+	if err == nil && r.Status == "finished" {
+		return fmt.Errorf("validation: review is finished; start a new review")
+	}
+	return err
 }
 
 // insertionPoint returns the stop IDs in rows and the position just after afterID, or the end when it is "".

@@ -93,6 +93,30 @@ func TestResolveGuideLocal_PathOrClone_ReturnsCheckout(t *testing.T) {
 	assert.ErrorContains(t, err, "validation:")
 }
 
+func TestResolveGuideLocal_PathOfAnotherRepo_IsNotUsed(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	a := newTestAppWithGuides(t)
+	clone, other := t.TempDir(), t.TempDir()
+	for dir, origin := range map[string]string{clone: "https://github.com/Acme/Web.git", other: "git@github.com:acme/api.git"} {
+		gitRun(t, dir, "init", "-q")
+		gitRun(t, dir, "remote", "add", "origin", origin)
+	}
+	tour, err := guide.NormalizeTour(model.GuideTour{Title: "t", Stops: []model.GuideStop{
+		{ID: "clone", Title: "c", Local: &model.GuideLocalTarget{Path: clone, Repo: "acme/web"}},
+		{ID: "other", Title: "o", Local: &model.GuideLocalTarget{Path: other, Repo: "acme/web"}},
+	}})
+	require.NoError(t, err)
+	r, err := a.guides.Create(a.ctx, tour, false)
+	require.NoError(t, err)
+
+	got, err := a.ResolveGuideLocal(r.ID, "clone")
+	require.NoError(t, err)
+	assert.Equal(t, clone, got)
+	got, err = a.ResolveGuideLocal(r.ID, "other")
+	require.NoError(t, err)
+	assert.Empty(t, got, "a path holding another repository must not be reviewed as acme/web")
+}
+
 func TestPublishGuideReview_BadChoice_ReturnsValidationError(t *testing.T) {
 	a := newTestAppWithGuides(t)
 	for _, c := range []model.GuidePublishChoice{
@@ -103,15 +127,20 @@ func TestPublishGuideReview_BadChoice_ReturnsValidationError(t *testing.T) {
 		_, err := a.PublishGuideReview("id", c)
 		assert.ErrorContains(t, err, "validation:", c)
 	}
-	tour, err := guide.NormalizeTour(model.GuideTour{Title: "t", Stops: []model.GuideStop{{ID: "a", Title: "a", PR: "acme/api#1"}}})
+	tour, err := guide.NormalizeTour(model.GuideTour{Title: "t", Stops: []model.GuideStop{
+		{ID: "a", Title: "a", PR: "acme/api#1"},
+		{ID: "b", Title: "b", PR: "acme/api#2"},
+	}})
 	require.NoError(t, err)
 	r, err := a.guides.Create(a.ctx, tour, false)
 	require.NoError(t, err)
+	_, err = a.PublishGuideReview(r.ID, model.GuidePublishChoice{PR: "acme/api#3", Verdict: "APPROVE"})
+	assert.ErrorContains(t, err, "not a PR in this review")
 	require.NoError(t, a.guides.AddPublished(a.ctx, r.ID, []string{"https://github.com/acme/api/pull/2#pullrequestreview-9"}))
 	_, err = a.PublishGuideReview(r.ID, model.GuidePublishChoice{PR: "acme/api#2", Verdict: "APPROVE"})
 	assert.ErrorContains(t, err, "already posted", "a retry must not post a second review")
-	_, err = a.PublishGuideReview(r.ID, model.GuidePublishChoice{PR: "acme/api#1", Verdict: "APPROVE"})
-	assert.ErrorContains(t, err, "auth:")
+	_, err = a.PublishGuideReview(r.ID, model.GuidePublishChoice{PR: "ACME/api#1", Verdict: "APPROVE"})
+	assert.ErrorContains(t, err, "auth:", "a stop's PR matches regardless of casing")
 }
 
 func TestAbsIn_RelativeToDot_ReturnsAbsolutePath(t *testing.T) {

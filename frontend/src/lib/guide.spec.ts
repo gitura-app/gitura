@@ -51,3 +51,14 @@ describe('postedThisSession', () => {
     expect(postedThisSession('g2').size).toBe(0)
   })
 })
+
+describe('publishChoices casing', () => {
+  it('treats owner/repo spelled in different casing as one PR, with the strongest verdict', () => {
+    const choices = publishChoices([
+      stop({ title: 'a', pr: 'Acme/API#1', verdict: 'approve' }),
+      stop({ title: 'b', pr: 'acme/api#1', verdict: 'request_changes', comment: 'missing index' }),
+    ])
+    expect(choices).toHaveLength(1)
+    expect(choices[0]).toMatchObject({ pr: 'Acme/API#1', verdict: 'REQUEST_CHANGES' })
+  })
+})

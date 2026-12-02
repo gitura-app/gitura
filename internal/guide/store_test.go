@@ -3,6 +3,8 @@ package guide
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -80,6 +82,67 @@ func TestStoreAddStops_AfterStop_InsertsInPlace(t *testing.T) {
 	assert.ErrorContains(t, err, "used twice")
 	_, err = s.AddStops(ctx, r.ID, []model.GuideStop{{ID: "d", Title: "d", PR: "acme/api#2"}}, "zz")
 	assert.ErrorIs(t, err, ErrNotFound)
+}
+
+func TestStoreCreate_ByAgent_DropsResults(t *testing.T) {
+	s := newTestStore(t)
+	tour := testTour(t, "a")
+	tour.Stops[0].Verdict, tour.Stops[0].Comment = "approve", "fine"
+	tour.Messages = []model.GuideMessage{{StopID: "a", Author: "user", Body: "ship it"}}
+	r, err := s.Create(context.Background(), tour, true)
+	require.NoError(t, err)
+	assert.Empty(t, r.Stops[0].Verdict)
+	assert.Empty(t, r.Stops[0].Comment)
+	assert.Empty(t, r.Messages)
+}
+
+func TestStoreAddStops_WithVerdict_DropsIt(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	r, err := s.Create(ctx, testTour(t, "a"), true)
+	require.NoError(t, err)
+	r, err = s.AddStops(ctx, r.ID, []model.GuideStop{{ID: "b", Title: "b", PR: "acme/api#2", Verdict: "approve", Comment: "ok"}}, "")
+	require.NoError(t, err)
+	assert.Empty(t, r.Stops[1].Verdict)
+	assert.Empty(t, r.Stops[1].Comment)
+}
+
+func TestStoreAddStops_FinishedReview_ReturnsValidationError(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	r, err := s.Create(ctx, testTour(t, "a"), true)
+	require.NoError(t, err)
+	require.NoError(t, s.Finish(ctx, r.ID))
+	_, err = s.AddStops(ctx, r.ID, []model.GuideStop{{ID: "b", Title: "b", PR: "acme/api#2"}}, "")
+	assert.ErrorContains(t, err, "validation: review is finished")
+}
+
+func TestStore_ConcurrentWrites_AllSucceed(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	r, err := s.Create(ctx, testTour(t, "a"), true)
+	require.NoError(t, err)
+	var wg sync.WaitGroup
+	errs := make(chan error, 200)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		for i := range 100 {
+			errs <- s.SetVerdict(ctx, r.ID, "a", "comment", fmt.Sprint(i))
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for i := range 100 {
+			_, err := s.AddMessage(ctx, r.ID, "a", "user", fmt.Sprint(i))
+			errs <- err
+		}
+	}()
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		require.NoError(t, err)
+	}
 }
 
 func TestStoreSetVerdict_Changed_LogsOneEvent(t *testing.T) {

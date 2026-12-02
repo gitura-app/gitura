@@ -12,6 +12,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"gitura/internal/ghapi"
+	"gitura/internal/gitlocal"
 	"gitura/internal/guide"
 	"gitura/internal/logger"
 	"gitura/internal/model"
@@ -147,8 +148,9 @@ func (a *App) FinishGuide(id string) (model.GuideReview, error) {
 	return s.Get(a.ctx, id)
 }
 
-// ResolveGuideLocal returns the checkout a local stop reviews: its path when that exists here, else a
-// clone of its repository found on this machine; "" when there is none, so the reviewer picks one.
+// ResolveGuideLocal returns the checkout a local stop reviews: its path when that exists here and, for a
+// stop naming its repository, is a clone of it; else a clone of that repository found on this machine;
+// "" when there is none, so the reviewer picks one.
 //
 // Error prefixes: "db:", "notfound:", "validation:".
 func (a *App) ResolveGuideLocal(id, stopID string) (string, error) {
@@ -164,13 +166,21 @@ func (a *App) ResolveGuideLocal(id, stopID string) (string, error) {
 	if l == nil {
 		return "", fmt.Errorf("validation: stop %q is not a local stop", stopID)
 	}
-	if l.Path != "" && isDir(l.Path) {
+	owner, repo, hasRepo := strings.Cut(l.Repo, "/")
+	if l.Path != "" && isDir(l.Path) && (!hasRepo || a.isCloneOf(l.Path, owner, repo)) {
 		return l.Path, nil
 	}
-	if owner, repo, ok := strings.Cut(l.Repo, "/"); ok {
+	if hasRepo {
 		return a.repoClone(owner, repo), nil
 	}
 	return "", nil
+}
+
+// isCloneOf reports whether dir's origin remote is owner/repo; a shared tour's path may name another
+// repository on this machine.
+func (a *App) isCloneOf(dir, owner, repo string) bool {
+	o, r, err := gitlocal.OriginRepo(a.ctx, dir)
+	return err == nil && strings.EqualFold(o, owner) && strings.EqualFold(r, repo)
 }
 
 // ImportGuideFile asks for a tour.json file and starts a guided review from it; "" when cancelled.
@@ -249,7 +259,11 @@ func (a *App) PublishGuideReview(id string, choice model.GuidePublishChoice) (st
 	if a.ghClient == nil {
 		return "", fmt.Errorf("auth: not authenticated")
 	}
-	verdict, err := a.publishableVerdict(owner, repo, number, choice.Verdict)
+	pr, err := ghapi.FetchPR(a.ctx, a.ghClient, owner, repo, number)
+	if err != nil {
+		return "", err
+	}
+	verdict, err := a.publishableVerdict(pr.AuthorLogin, choice.Verdict)
 	if err != nil {
 		return "", err
 	}
@@ -257,7 +271,7 @@ func (a *App) PublishGuideReview(id string, choice model.GuidePublishChoice) (st
 		return "", fmt.Errorf("validation: a review on your own PR needs a comment, since GitHub refuses its author an approval")
 	}
 	a.prMu.Lock()
-	review, err := a.createReview(owner, repo, number, &github.PullRequestReviewRequest{Body: &choice.Body, Event: &verdict})
+	review, err := a.createReview(owner, repo, number, &github.PullRequestReviewRequest{CommitID: &pr.HeadSHA, Body: &choice.Body, Event: &verdict})
 	a.prMu.Unlock()
 	if err != nil {
 		return "", fmt.Errorf("github: post review on %s: %w", choice.PR, err)
@@ -286,15 +300,22 @@ func checkPublish(ctx context.Context, s *guide.Store, id string, choice model.G
 	if err != nil {
 		return "", "", 0, err
 	}
-	if u := postedTo(r.Published, owner, repo, number); u != "" {
+	stopPRs := make([]string, 0, len(r.Stops))
+	for _, st := range r.Stops {
+		stopPRs = append(stopPRs, st.PR)
+	}
+	if findPR(stopPRs, owner, repo, number) == "" {
+		return "", "", 0, fmt.Errorf("validation: %s is not a PR in this review", choice.PR)
+	}
+	if u := findPR(r.Published, owner, repo, number); u != "" {
 		return "", "", 0, fmt.Errorf("validation: this review already posted to %s: %s", choice.PR, u)
 	}
 	return owner, repo, number, nil
 }
 
-// postedTo returns the review URL among published that is on owner/repo#number, or "".
-func postedTo(published []string, owner, repo string, number int) string {
-	for _, u := range published {
+// findPR returns the PR reference or URL among refs that is on owner/repo#number, or "".
+func findPR(refs []string, owner, repo string, number int) string {
+	for _, u := range refs {
 		if o, r, n, err := guide.ParsePRRef(u); err == nil && strings.EqualFold(o, owner) && strings.EqualFold(r, repo) && n == number {
 			return u
 		}
@@ -302,21 +323,17 @@ func postedTo(published []string, owner, repo string, number int) string {
 	return ""
 }
 
-// publishableVerdict is verdict, or COMMENT when the viewer wrote the PR and verdict is one GitHub
-// refuses its author.
-func (a *App) publishableVerdict(owner, repo string, number int, verdict string) (string, error) {
+// publishableVerdict is verdict, or COMMENT when the viewer is the PR's author and verdict is one
+// GitHub refuses its author.
+func (a *App) publishableVerdict(author, verdict string) (string, error) {
 	if verdict == "COMMENT" {
 		return verdict, nil
-	}
-	pr, err := ghapi.FetchPR(a.ctx, a.ghClient, owner, repo, number)
-	if err != nil {
-		return "", err
 	}
 	login, err := a.viewerLogin()
 	if err != nil {
 		return "", err
 	}
-	if strings.EqualFold(pr.AuthorLogin, login) {
+	if strings.EqualFold(author, login) {
 		return "COMMENT", nil
 	}
 	return verdict, nil

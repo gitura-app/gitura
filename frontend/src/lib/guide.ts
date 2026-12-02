@@ -52,11 +52,16 @@ const REVIEW: Record<string, ReviewVerdict> = { approve: 'APPROVE', comment: 'CO
  * the body. Skipped and undecided stops don't count; a PR with none decided gets no review.
  */
 export function publishChoices(stops: model.GuideStop[]): model.GuidePublishChoice[] {
+  // Keyed case-insensitively: GitHub treats owner/repo that way, so stops spelling it differently are one PR.
   const byPR = new Map<string, model.GuideStop[]>()
   for (const s of stops) {
-    if (s.pr && s.verdict && RANK[s.verdict]) byPR.set(s.pr, [...(byPR.get(s.pr) ?? []), s])
+    if (s.pr && s.verdict && RANK[s.verdict]) {
+      const key = s.pr.toLowerCase()
+      byPR.set(key, [...(byPR.get(key) ?? []), s])
+    }
   }
-  return [...byPR].map(([pr, decided]) => {
+  return [...byPR.values()].map((decided) => {
+    const pr = decided[0].pr!
     const strongest = decided.reduce((a, b) => (RANK[b.verdict ?? ''] > RANK[a.verdict ?? ''] ? b : a))
     const commented = decided.filter((s) => s.comment?.trim())
     const body = commented.length === 1 && decided.length === 1

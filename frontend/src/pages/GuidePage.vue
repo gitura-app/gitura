@@ -74,6 +74,18 @@ watch(step, (s) => (savedSteps.value = { ...savedSteps.value, [props.guideId]: s
 const stops = computed(() => review.value?.stops ?? [])
 const stop = computed(() => stops.value[step.value] ?? null)
 const lastStep = computed(() => stops.value.length)
+// The shown stop's ID (null on the overview or summary), so stops an agent inserts don't shift the reviewer onto another.
+let shownId: string | null = null
+watch(step, (s) => (shownId = stops.value[s]?.id ?? null))
+watch(stops, (list, old) => {
+  if (!old.length) {
+    shownId = list[step.value]?.id ?? null
+    return
+  }
+  const i = shownId === null ? -1 : list.findIndex((s) => s.id === shownId)
+  if (i >= 0) step.value = i
+  else if (step.value >= 0) step.value = list.length
+})
 const stepLabel = computed(() => (stop.value ? `${step.value + 1} of ${stops.value.length} · ${stop.value.title}` : step.value < 0 ? 'Overview' : 'Summary'))
 
 // The stop whose PR or checkout is mounted; it stays mounted over the overview and summary, so its drafts survive.
