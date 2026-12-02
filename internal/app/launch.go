@@ -239,10 +239,13 @@ func (a *App) resolveLaunchPR(t *launchTarget) (*model.PullRequestSummary, error
 	return ghapi.FetchPR(a.ctx, a.ghClient, owner, repo, number)
 }
 
-// absIn is path resolved against dir when it is relative.
+// absIn is path resolved against dir when it is relative, made absolute against the working directory.
 func absIn(dir, path string) string {
 	if filepath.IsAbs(path) {
 		return path
+	}
+	if abs, err := filepath.Abs(filepath.Join(dir, path)); err == nil {
+		return abs
 	}
 	return filepath.Join(dir, path)
 }

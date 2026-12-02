@@ -1,11 +1,14 @@
 package guide
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -122,7 +125,9 @@ func TestBridge_RunningServer_CarriesSession(t *testing.T) {
 	assert.Error(t, err, "a second listener must not steal the socket")
 	info, err := os.Stat(filepath.Dir(path))
 	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o700), info.Mode().Perm())
+	if runtime.GOOS != "windows" {
+		assert.Equal(t, os.FileMode(0o700), info.Mode().Perm())
+	}
 
 	clientIn, bridgeOut := io.Pipe()
 	bridgeIn, clientOut := io.Pipe()
@@ -133,8 +138,33 @@ func TestBridge_RunningServer_CarriesSession(t *testing.T) {
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil).Connect(ctx, &mcp.IOTransport{Reader: clientIn, Writer: clientOut}, nil)
 	require.NoError(t, err)
 	defer func() { _ = cs.Close() }()
-	list, _ := call[listOut](t, cs, "list_reviews", map[string]any{})
+	list, res := call[listOut](t, cs, "list_reviews", map[string]any{})
+	require.False(t, res.IsError, res.Content)
 	assert.Empty(t, list.Reviews)
+}
+
+func TestBridge_StdinEnds_DeliversPendingReply(t *testing.T) {
+	dir, err := os.MkdirTemp("", "gsock")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	path := filepath.Join(dir, "mcp.sock")
+	ln, err := Listen(path)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+		_, _ = io.ReadAll(conn)
+		time.Sleep(50 * time.Millisecond)
+		_, _ = conn.Write([]byte("reply"))
+	}()
+
+	var out bytes.Buffer
+	require.NoError(t, Bridge(path, strings.NewReader("request"), &out, func() error { return nil }, time.Second))
+	assert.Equal(t, "reply", out.String())
 }
 
 func TestBridge_NothingListening_LaunchesThenFails(t *testing.T) {

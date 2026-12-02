@@ -121,6 +121,20 @@ func TestStoreWait_EventArrives_ReturnsIt(t *testing.T) {
 	assert.Empty(t, events)
 }
 
+func TestStoreWait_ReviewDeleted_ReturnsNotFound(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	r, err := s.Create(ctx, testTour(t, "a"), true)
+	require.NoError(t, err)
+
+	go func() {
+		time.Sleep(20 * time.Millisecond)
+		_ = s.Delete(ctx, r.ID)
+	}()
+	_, err = s.Wait(ctx, r.ID, r.LastSeq, 5*time.Second)
+	assert.ErrorIs(t, err, ErrNotFound)
+}
+
 func TestStoreFinish_WithVerdicts_LogsSummary(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()

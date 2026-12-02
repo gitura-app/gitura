@@ -24,7 +24,7 @@ request_changes, skip) and a comment, and can message you.
 1. start_review with the stops in the order the user should review them (dependencies first; use group
    for separate merge tracks, risk for how carefully to read). Put setup notes and known failures in
    intro_md and the post-merge checklist in outro_md.
-2. Loop on wait_for_events with the last_seq you got. On user_message, answer with send_message on the
+2. Loop on wait_for_events with the last_seq from start_review, then from each wait_for_events. On user_message, answer with send_message on the
    same stop_id. A verdict event carries the user's verdict and comment for a stop. Use add_stops if the
    review shows something else needs looking at.
 3. The finished event means the user is done; it carries every stop's verdict. Summarize the outcome
@@ -97,12 +97,18 @@ type addStopsIn struct {
 	AfterStopID string            `json:"after_stop_id,omitempty" jsonschema:"insert after this stop; omit to append"`
 }
 
-func (t tools) addStops(ctx context.Context, _ *mcp.CallToolRequest, in addStopsIn) (*mcp.CallToolResult, reviewRef, error) {
+// addStopsOut has no last_seq: the log may hold events the agent has not received yet.
+type addStopsOut struct {
+	ReviewID string `json:"review_id"`
+	Stops    int    `json:"stops"`
+}
+
+func (t tools) addStops(ctx context.Context, _ *mcp.CallToolRequest, in addStopsIn) (*mcp.CallToolResult, addStopsOut, error) {
 	r, err := t.store.AddStops(ctx, in.ReviewID, in.Stops, in.AfterStopID)
 	if err != nil {
-		return nil, reviewRef{}, err
+		return nil, addStopsOut{}, err
 	}
-	return nil, reviewRef{ReviewID: r.ID, LastSeq: r.LastSeq, Stops: len(r.Stops)}, nil
+	return nil, addStopsOut{ReviewID: r.ID, Stops: len(r.Stops)}, nil
 }
 
 type reviewIDIn struct {

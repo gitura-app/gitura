@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"slices"
 	"strconv"
@@ -50,6 +51,9 @@ func ParseTour(data []byte) (model.GuideTour, error) {
 	if err := dec.Decode(&t); err != nil {
 		return model.GuideTour{}, fmt.Errorf("validation: tour.json: %w", err)
 	}
+	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return model.GuideTour{}, errors.New("validation: tour.json has content after the tour")
+	}
 	if t.Version != TourVersion {
 		return model.GuideTour{}, fmt.Errorf("validation: tour version %d is not supported (want %d)", t.Version, TourVersion)
 	}
@@ -59,7 +63,11 @@ func ParseTour(data []byte) (model.GuideTour, error) {
 // MarshalTour encodes t as an indented tour.json file.
 func MarshalTour(t model.GuideTour) ([]byte, error) {
 	t.Version = TourVersion
-	return json.MarshalIndent(t, "", "  ")
+	b, err := json.MarshalIndent(t, "", "  ")
+	if err == nil && len(b) > MaxTourBytes {
+		return nil, fmt.Errorf("validation: the tour is larger than the %d bytes a tour.json can hold", MaxTourBytes)
+	}
+	return b, err
 }
 
 // NormalizeTour validates t and returns it with defaults filled in and PR references in canonical
@@ -81,13 +89,16 @@ func NormalizeTour(t model.GuideTour) (model.GuideTour, error) {
 		return t, err
 	}
 	t.Stops = stops
-	return t, checkMessages(t.Messages)
+	return t, checkMessages(t.Messages, t.Stops)
 }
 
-func checkMessages(messages []model.GuideMessage) error {
+func checkMessages(messages []model.GuideMessage, stops []model.GuideStop) error {
 	for i, m := range messages {
 		if m.Author != "user" && m.Author != "agent" {
 			return fmt.Errorf("validation: messages[%d].author must be user or agent", i)
+		}
+		if m.StopID != "" && !slices.ContainsFunc(stops, func(s model.GuideStop) bool { return s.ID == m.StopID }) {
+			return fmt.Errorf("validation: messages[%d].stop_id %q names no stop", i, m.StopID)
 		}
 		if err := checkLen(fmt.Sprintf("messages[%d].body", i), m.Body, maxMarkdown); err != nil {
 			return err

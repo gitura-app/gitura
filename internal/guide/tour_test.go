@@ -52,6 +52,8 @@ func TestParseTour_Invalid_ReturnsError(t *testing.T) {
 		"bad range":     `{"version": 1, "title": "t", "stops": [{"id": "a", "title": "a", "pr": "a/b#1", "focus": [{"path": "f", "start_line": 5, "end_line": 2}]}]}`,
 		"bad verdict":   `{"version": 1, "title": "t", "stops": [{"id": "a", "title": "a", "pr": "a/b#1", "verdict": "lgtm"}]}`,
 		"bad risk":      `{"version": 1, "title": "t", "stops": [{"id": "a", "title": "a", "pr": "a/b#1", "risk": "huge"}]}`,
+		"trailing":      `{"version": 1, "title": "t", "stops": [{"id": "a", "title": "a", "pr": "a/b#1"}]} {}`,
+		"message stop":  `{"version": 1, "title": "t", "stops": [{"id": "a", "title": "a", "pr": "a/b#1"}], "messages": [{"stop_id": "zz", "author": "user", "body": "x"}]}`,
 	}
 	for name, body := range cases {
 		_, err := ParseTour([]byte(body))
@@ -72,4 +74,10 @@ func TestMarshalTour_RoundTrip_ParsesBack(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "approve", out.Stops[0].Verdict)
 	assert.Equal(t, TourVersion, out.Version)
+}
+
+func TestMarshalTour_TooLarge_ReturnsError(t *testing.T) {
+	in := model.GuideTour{Title: "t", IntroMD: strings.Repeat("x", MaxTourBytes)}
+	_, err := MarshalTour(in)
+	assert.ErrorContains(t, err, "larger than")
 }

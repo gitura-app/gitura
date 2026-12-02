@@ -165,7 +165,17 @@ func insertionPoint(rows []db.ListGuideStopsRow, afterID string) (map[string]boo
 
 // Get returns a review with its stops, conversation and published review links.
 func (s *Store) Get(ctx context.Context, id string) (model.GuideReview, error) {
-	r, err := s.q.GetGuideReview(ctx, id)
+	// One read transaction, so last_seq never runs ahead of the stops it is read with.
+	tx, err := s.sql.BeginTx(ctx, nil)
+	if err != nil {
+		return model.GuideReview{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	return get(ctx, s.q.WithTx(tx), id)
+}
+
+func get(ctx context.Context, q *db.Queries, id string) (model.GuideReview, error) {
+	r, err := q.GetGuideReview(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return model.GuideReview{}, ErrNotFound
 	}
@@ -176,14 +186,14 @@ func (s *Store) Get(ctx context.Context, id string) (model.GuideReview, error) {
 		ID: r.ID, Title: r.Title, IntroMD: r.IntroMd, OutroMD: r.OutroMd, Status: r.Status, Agent: r.Agent,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Stops: []model.GuideStop{}, Messages: []model.GuideMessage{}, Published: []string{},
 	}
-	if out.Stops, err = s.stops(ctx, id); err != nil {
+	if out.Stops, err = stops(ctx, q, id); err != nil {
 		return model.GuideReview{}, err
 	}
-	events, err := s.Events(ctx, id, 0)
+	log, err := events(ctx, q, id, 0)
 	if err != nil {
 		return model.GuideReview{}, err
 	}
-	for _, e := range events {
+	for _, e := range log {
 		out.LastSeq = e.Seq
 		switch e.Kind {
 		case KindUserMessage, KindAgentMessage:
@@ -205,8 +215,8 @@ func (s *Store) Get(ctx context.Context, id string) (model.GuideReview, error) {
 	return out, nil
 }
 
-func (s *Store) stops(ctx context.Context, id string) ([]model.GuideStop, error) {
-	rows, err := s.q.ListGuideStops(ctx, id)
+func stops(ctx context.Context, q *db.Queries, id string) ([]model.GuideStop, error) {
+	rows, err := q.ListGuideStops(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -367,7 +377,11 @@ func (s *Store) AttachAgent(ctx context.Context, id string) error {
 
 // Events returns a review's log entries after seq.
 func (s *Store) Events(ctx context.Context, id string, after int64) ([]Event, error) {
-	rows, err := s.q.ListGuideEvents(ctx, db.ListGuideEventsParams{ReviewID: id, Seq: after})
+	return events(ctx, s.q, id, after)
+}
+
+func events(ctx context.Context, q *db.Queries, id string, after int64) ([]Event, error) {
+	rows, err := q.ListGuideEvents(ctx, db.ListGuideEventsParams{ReviewID: id, Seq: after})
 	if err != nil {
 		return nil, err
 	}
@@ -381,14 +395,14 @@ func (s *Store) Events(ctx context.Context, id string, after int64) ([]Event, er
 // Wait returns a review's log entries after seq, waiting up to timeout for one to arrive; it
 // returns none when the timeout passes first.
 func (s *Store) Wait(ctx context.Context, id string, after int64, timeout time.Duration) ([]Event, error) {
-	if _, err := s.q.GetGuideReview(ctx, id); errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	for {
 		// Watch before reading, so an event logged between the read and the wait still wakes it.
 		woke := s.watch(id)
+		if _, err := s.q.GetGuideReview(ctx, id); errors.Is(err, sql.ErrNoRows) {
+			return nil, ErrNotFound
+		}
 		events, err := s.Events(ctx, id, after)
 		if err != nil || len(events) > 0 {
 			return events, err

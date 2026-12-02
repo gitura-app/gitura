@@ -56,7 +56,7 @@ On the review itself, `intro_md` holds the merge order, setup and known failures
 
 ### 4. Start and stay
 
-Call `start_review` with the tour. gitura opens it in front of the user. Then loop on `wait_for_events`, passing the `last_seq` you were given:
+Call `start_review` with the tour. gitura opens it in front of the user. Then loop on `wait_for_events`, passing the `last_seq` from `start_review`, then from each `wait_for_events`:
 
 - **`user_message`:** read the code it is about, then answer with `send_message` on the same `stop_id`. The user is waiting at that stop.
 - **`verdict`:** the user's verdict and comment for a stop. Note any `request_changes` and the reasons.

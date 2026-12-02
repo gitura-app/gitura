@@ -103,8 +103,23 @@ func TestPublishGuideReview_BadChoice_ReturnsValidationError(t *testing.T) {
 		_, err := a.PublishGuideReview("id", c)
 		assert.ErrorContains(t, err, "validation:", c)
 	}
-	_, err := a.PublishGuideReview("id", model.GuidePublishChoice{PR: "acme/api#1", Verdict: "APPROVE"})
+	tour, err := guide.NormalizeTour(model.GuideTour{Title: "t", Stops: []model.GuideStop{{ID: "a", Title: "a", PR: "acme/api#1"}}})
+	require.NoError(t, err)
+	r, err := a.guides.Create(a.ctx, tour, false)
+	require.NoError(t, err)
+	require.NoError(t, a.guides.AddPublished(a.ctx, r.ID, []string{"https://github.com/acme/api/pull/2#pullrequestreview-9"}))
+	_, err = a.PublishGuideReview(r.ID, model.GuidePublishChoice{PR: "acme/api#2", Verdict: "APPROVE"})
+	assert.ErrorContains(t, err, "already posted", "a retry must not post a second review")
+	_, err = a.PublishGuideReview(r.ID, model.GuidePublishChoice{PR: "acme/api#1", Verdict: "APPROVE"})
 	assert.ErrorContains(t, err, "auth:")
+}
+
+func TestAbsIn_RelativeToDot_ReturnsAbsolutePath(t *testing.T) {
+	wd, err := os.Getwd()
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(wd, "x.tour.json"), absIn(".", "x.tour.json"))
+	assert.Equal(t, "/abs/x.json", absIn("/w", "/abs/x.json"))
+	assert.Equal(t, "/w/x.json", absIn("/w", "x.json"))
 }
 
 func TestGuideBindings_NoDatabase_ReturnDBError(t *testing.T) {

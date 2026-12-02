@@ -242,15 +242,9 @@ func (a *App) PublishGuideReview(id string, choice model.GuidePublishChoice) (st
 	if err != nil {
 		return "", err
 	}
-	owner, repo, number, err := guide.ParsePRRef(choice.PR)
+	owner, repo, number, err := checkPublish(a.ctx, s, id, choice)
 	if err != nil {
 		return "", err
-	}
-	if !slices.Contains([]string{"APPROVE", "COMMENT", "REQUEST_CHANGES"}, choice.Verdict) {
-		return "", fmt.Errorf("validation: verdict %q must be APPROVE, COMMENT or REQUEST_CHANGES", choice.Verdict)
-	}
-	if choice.Verdict != "APPROVE" && strings.TrimSpace(choice.Body) == "" {
-		return "", fmt.Errorf("validation: a %s review needs a comment", strings.ToLower(choice.Verdict))
 	}
 	if a.ghClient == nil {
 		return "", fmt.Errorf("auth: not authenticated")
@@ -259,6 +253,9 @@ func (a *App) PublishGuideReview(id string, choice model.GuidePublishChoice) (st
 	if err != nil {
 		return "", err
 	}
+	if verdict == "COMMENT" && strings.TrimSpace(choice.Body) == "" {
+		return "", fmt.Errorf("validation: a review on your own PR needs a comment, since GitHub refuses its author an approval")
+	}
 	a.prMu.Lock()
 	review, err := a.createReview(owner, repo, number, &github.PullRequestReviewRequest{Body: &choice.Body, Event: &verdict})
 	a.prMu.Unlock()
@@ -266,7 +263,43 @@ func (a *App) PublishGuideReview(id string, choice model.GuidePublishChoice) (st
 		return "", fmt.Errorf("github: post review on %s: %w", choice.PR, err)
 	}
 	url := review.GetHTMLURL()
-	return url, s.AddPublished(a.ctx, id, []string{url})
+	// GitHub has the review either way; failing here would invite a second, duplicate post.
+	if err := s.AddPublished(a.ctx, id, []string{url}); err != nil {
+		logger.L.Warn("guide: posted review not recorded", "url", url, "err", err)
+	}
+	return url, nil
+}
+
+// checkPublish validates choice and returns its PR, refusing one the review already posted to.
+func checkPublish(ctx context.Context, s *guide.Store, id string, choice model.GuidePublishChoice) (string, string, int, error) {
+	owner, repo, number, err := guide.ParsePRRef(choice.PR)
+	if err != nil {
+		return "", "", 0, err
+	}
+	if !slices.Contains([]string{"APPROVE", "COMMENT", "REQUEST_CHANGES"}, choice.Verdict) {
+		return "", "", 0, fmt.Errorf("validation: verdict %q must be APPROVE, COMMENT or REQUEST_CHANGES", choice.Verdict)
+	}
+	if choice.Verdict != "APPROVE" && strings.TrimSpace(choice.Body) == "" {
+		return "", "", 0, fmt.Errorf("validation: a %s review needs a comment", strings.ToLower(choice.Verdict))
+	}
+	r, err := s.Get(ctx, id)
+	if err != nil {
+		return "", "", 0, err
+	}
+	if u := postedTo(r.Published, owner, repo, number); u != "" {
+		return "", "", 0, fmt.Errorf("validation: this review already posted to %s: %s", choice.PR, u)
+	}
+	return owner, repo, number, nil
+}
+
+// postedTo returns the review URL among published that is on owner/repo#number, or "".
+func postedTo(published []string, owner, repo string, number int) string {
+	for _, u := range published {
+		if o, r, n, err := guide.ParsePRRef(u); err == nil && strings.EqualFold(o, owner) && strings.EqualFold(r, repo) && n == number {
+			return u
+		}
+	}
+	return ""
 }
 
 // publishableVerdict is verdict, or COMMENT when the viewer wrote the PR and verdict is one GitHub

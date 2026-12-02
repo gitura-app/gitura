@@ -88,19 +88,28 @@ func Bridge(path string, stdin io.Reader, stdout io.Writer, launch func() error,
 		}
 	}
 	defer func() { _ = conn.Close() }()
-	done := make(chan error, 2)
+	in, out := make(chan error, 1), make(chan error, 1)
 	go func() {
 		_, err := io.Copy(conn, stdin)
 		if uc, ok := conn.(*net.UnixConn); ok {
 			_ = uc.CloseWrite()
 		}
-		done <- err
+		in <- err
 	}()
 	go func() {
 		_, err := io.Copy(stdout, conn)
-		done <- err
+		out <- err
 	}()
-	return <-done
+	select {
+	case err := <-out:
+		return err
+	case err := <-in:
+		if err != nil {
+			return err
+		}
+		// stdin ended cleanly: deliver what the app still sends before it closes the connection.
+		return <-out
+	}
 }
 
 func dialUntil(path string, wait time.Duration) (net.Conn, error) {
