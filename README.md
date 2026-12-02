@@ -72,7 +72,7 @@ or in an MCP config file:
 { "mcpServers": { "gitura": { "command": "gitura", "args": ["mcp"] } } }
 ```
 
-Then ask the agent to walk you through a set of PRs. It calls `start_review` with the stops in order, `wait_for_events` to see your verdicts and questions, `send_message` to answer, and `add_stops` when something else needs a look; `get_review` and `list_reviews` let it pick a review back up. Only the main gitura window serves agents, on a socket in a directory only you can open.
+To teach an agent in any project how to build a good review (merge order, hotspots, review questions) and keep the review going, install the [`gitura-guided-review`](skills/gitura-guided-review/SKILL.md) skill: copy `skills/gitura-guided-review/` into `~/.claude/skills/`, or into a project's `.claude/skills/`. Then ask the agent to walk you through a set of PRs. It calls `start_review` with the stops in order, `wait_for_events` to see your verdicts and questions, `send_message` to answer, and `add_stops` when something else needs a look; `get_review` and `list_reviews` let it pick a review back up. Only the main gitura window serves agents, on a socket in a directory only you can open.
 
 ### Sharing a tour
 
@@ -219,6 +219,7 @@ cd frontend && bun run typecheck && bun run test && bun run build
 │   ├── runner/             # CLI command execution for review comments
 │   ├── settings/           # User preferences (settings.toml)
 │   └── unidiff/            # Unified-diff hunk parser
+├── skills/                 # Agent skills published for other projects (gitura-guided-review)
 ├── frontend/src/
 │   ├── components/         # comment/, diff/, guide/, markdown/, pr/, run/, shell/, ui/ (shadcn-vue)
 │   ├── composables/        # useAuth, useCommentThreads, useDiffReview, usePRFilters, …
