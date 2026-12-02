@@ -8,10 +8,12 @@ import { Textarea } from '@/components/ui/textarea'
 import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import type * as model from '@/bindings/gitura/internal/model'
-import { isPublished, publishChoices } from '@/lib/guide'
+import { isPublished, publishChoices, type SummaryChoice } from '@/lib/guide'
 import GuideStopTable from './GuideStopTable.vue'
 
-const props = defineProps<{ review: model.GuideReview; busy: boolean }>()
+const props = withDefaults(defineProps<{ review: model.GuideReview; busy: boolean; kept?: Map<string, SummaryChoice> }>(), {
+  kept: () => new Map(),
+})
 const emit = defineEmits<{
   (e: 'select', index: number): void
   (e: 'finish'): void
@@ -23,19 +25,29 @@ const REVIEW_LABELS: Record<string, string> = { APPROVE: 'Approve', COMMENT: 'Co
 // Rebuilt when the verdicts or comments change: a body the reviewer edited is kept, one they didn't follows the stops.
 // A PR already posted on is left out, so it can't get a second review.
 const choices = ref<(model.GuidePublishChoice & { post: boolean })[]>([])
-const generated = new Map<string, string>()
+const keyOf = (pr: string) => pr.toLowerCase()
 watch(
   () => publishChoices(props.review.stops).filter((c) => !isPublished(c.pr, props.review.published)),
   (next) => {
-    const before = new Map(choices.value.map((c) => [c.pr, c]))
     choices.value = next.map((c) => {
-      const prev = before.get(c.pr)
-      const edited = prev && prev.body !== generated.get(c.pr)
-      generated.set(c.pr, c.body)
-      return { ...c, body: edited ? prev.body : c.body, post: prev?.post ?? false }
+      const prev = props.kept.get(keyOf(c.pr))
+      const edited = prev && prev.body !== prev.generated
+      const choice = { ...c, body: edited ? prev.body : c.body, post: prev?.post ?? false }
+      props.kept.set(keyOf(c.pr), { body: choice.body, generated: c.body, post: choice.post })
+      return choice
     })
   },
   { immediate: true, deep: true },
+)
+watch(
+  choices,
+  (list) => {
+    for (const c of list) {
+      const k = props.kept.get(keyOf(c.pr))
+      if (k) Object.assign(k, { body: c.body, post: c.post })
+    }
+  },
+  { deep: true },
 )
 const toPost = computed(() => choices.value.filter((c) => c.post))
 const blocked = computed(() => toPost.value.find((c) => c.verdict !== 'APPROVE' && !c.body.trim()))

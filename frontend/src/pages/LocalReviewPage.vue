@@ -22,6 +22,8 @@ const props = defineProps<{
   /** The guided stop shown; a new stop on the same checkout starts again from its own base. */
   stopId?: string
   focus?: model.GuideFocus[]
+  /** False while a guided review keeps this page mounted but hidden: its title-strip controls and shortcuts are off. */
+  shown?: boolean
 }>()
 const emit = defineEmits<{ (e: 'sent', token: symbol, drafts: model.DraftCommentDTO[]): void; (e: 'submitting', token: symbol): void }>()
 
@@ -123,7 +125,7 @@ onUnmounted(() => {
 
 <template>
   <div class="flex flex-col h-full">
-    <Teleport defer to="#title-strip-actions">
+    <Teleport v-if="shown !== false" defer to="#title-strip-actions">
       <Select v-model="base">
         <SelectTrigger class="h-7 w-40 text-xs" aria-label="Changes to review" style="--wails-draggable: no-drag">
           <SelectValue />
@@ -184,7 +186,7 @@ onUnmounted(() => {
             :show-threads="false"
             :is-own-pr="false"
             head-sha=""
-            :active="true"
+            :active="shown !== false"
             :unsent-comments="unsentComments"
             class="flex-1 min-h-0 overflow-hidden"
             :focus="focus"

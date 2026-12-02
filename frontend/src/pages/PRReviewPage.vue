@@ -50,7 +50,13 @@ const props = defineProps<{
   prItem: PRRef
   /** Set by a guided review: the review opens on Files at these files and lines. */
   focus?: model.GuideFocus[]
+  /**
+   * False while a guided review keeps this page mounted but hidden: its title-strip controls and shortcuts are off, and
+   * the controls mount again with the strip's targets when it shows.
+   */
+  shown?: boolean
 }>()
+const shown = computed(() => props.shown !== false)
 
 const emit = defineEmits<{
   (e: 'close-review'): void
@@ -122,7 +128,7 @@ const detailPanel = ref<InstanceType<typeof CommentDetailPanel> | null>(null)
 function jumpComment(dir: 1 | -1): void {
   if (!detailPanel.value?.jumpComment(dir)) void (dir > 0 ? goNext() : goPrev())
 }
-useViewShortcuts(() => reviewTab.value === 'conversation', () => ({
+useViewShortcuts(() => shown.value && reviewTab.value === 'conversation', () => ({
   [bindings.value.nextThread]: goNext,
   [bindings.value.prevThread]: goPrev,
   [bindings.value.nextComment]: () => jumpComment(1),
@@ -207,7 +213,7 @@ const STAMP_MS = 2600
 const prOpen = computed(() => (prSummary.value?.state ?? props.prItem.state ?? 'open') === 'open')
 const mergeMenuOpen = ref(false)
 useEventListener(window, 'keydown', (event: KeyboardEvent) => {
-  if (event.defaultPrevented || !prOpen.value || chordOf(event) !== bindings.value.merge || document.activeElement?.closest('[role="dialog"]')) return
+  if (event.defaultPrevented || !shown.value || !prOpen.value || chordOf(event) !== bindings.value.merge || document.activeElement?.closest('[role="dialog"]')) return
   event.preventDefault()
   mergeMenuOpen.value = true
 })
@@ -350,7 +356,7 @@ watch(
 <template>
   <div class="relative flex flex-col h-full">
     <!-- Refresh affects the whole PR, so it lives in the title strip. -->
-    <Teleport defer to="#title-strip-pr-actions">
+    <Teleport v-if="shown" defer to="#title-strip-pr-actions">
       <Button
         variant="ghost"
         size="icon"
@@ -364,7 +370,7 @@ watch(
         <RefreshCw :class="['h-3.5 w-3.5', (loading || refreshing) && 'animate-spin']" />
       </Button>
     </Teleport>
-    <Teleport defer to="#title-strip-actions">
+    <Teleport v-if="shown" defer to="#title-strip-actions">
       <!-- In the strip from the start, not once the PR has loaded: the list only holds open PRs, so an unknown state counts
            as open. It closes up once the PR is merged or closed. -->
       <Transition v-bind="collapseX('-ml-0.5!')">
@@ -529,7 +535,7 @@ watch(
               v-model:show-threads="showDiffThreads"
               :is-own-pr="isOwnPR"
               :head-sha="prSummary?.head_sha ?? ''"
-              :active="reviewTab === 'files'"
+              :active="shown && reviewTab === 'files'"
               :unsent-comments="unsentComments"
               class="min-h-0 min-w-0 overflow-hidden [grid-area:1/1]"
               @resolve="handleResolve"

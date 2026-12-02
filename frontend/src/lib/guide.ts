@@ -148,3 +148,11 @@ export function readOrder() {
     },
   }
 }
+
+/** What the reviewer chose for a PR's post, kept by the guide so leaving the summary doesn't reset it. */
+export interface SummaryChoice {
+  body: string
+  /** The body last generated from the stop comments; a body that differs was edited. */
+  generated: string
+  post: boolean
+}

@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { Bot, ExternalLink, FileCode, FolderOpen, Send, User } from '@lucide/vue'
+import { ExternalLink, FileCode, FolderOpen, Send } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import type * as model from '@/bindings/gitura/internal/model'
 import { nextRevision, VERDICT_LABELS, type StopVerdict, type UnsavedComment } from '@/lib/guide'
+import GuideMessageList from './GuideMessageList.vue'
 import GuideRiskBadge from './GuideRiskBadge.vue'
 import GuideVerdictIcon from './GuideVerdictIcon.vue'
 
@@ -22,6 +23,8 @@ const props = defineProps<{
   verdictsBlocked?: string
   /** Comment text whose save failed, shown in place of the saved comment until it saves. */
   unsaved?: UnsavedComment
+  /** An unsent message to the agent, kept by the guide while the reviewer looks at other stops. */
+  draft?: string
 }>()
 
 const emit = defineEmits<{
@@ -32,6 +35,7 @@ const emit = defineEmits<{
   (e: 'focus', focus: model.GuideFocus): void
   (e: 'open-pr'): void
   (e: 'pick-folder'): void
+  (e: 'update:draft', text: string): void
 }>()
 
 const comment = ref('')
@@ -76,7 +80,8 @@ function saveComment(): void {
 onBeforeUnmount(saveComment)
 defineExpose({ flush: saveComment })
 
-const draft = ref('')
+const draft = ref(props.draft ?? '')
+watch(draft, (text) => emit('update:draft', text))
 const sending = ref(false)
 function send(): void {
   if (!draft.value.trim() || sending.value) return
@@ -171,16 +176,7 @@ const target = computed(() => props.stop.pr || props.localPath || props.stop.loc
 
     <section v-if="agent || messages.length" class="space-y-2">
       <h3 class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{{ agent ? 'Ask the agent' : 'Conversation' }}</h3>
-      <ol v-if="messages.length" class="space-y-2">
-        <li v-for="m in messages" :key="m.seq" class="rounded-md border border-border p-2" :class="m.author === 'agent' && 'bg-muted/40'">
-          <div class="mb-1 flex items-center gap-1 text-xs text-muted-foreground">
-            <component :is="m.author === 'agent' ? Bot : User" class="size-3.5" aria-hidden="true" />
-            {{ m.author === 'agent' ? 'Agent' : m.imported ? 'Reviewer' : 'You' }}
-            <span v-if="m.imported">· from the shared tour</span>
-          </div>
-          <PlainMarkdownBody :content="m.body" />
-        </li>
-      </ol>
+      <GuideMessageList v-if="messages.length" :messages="messages" />
       <template v-if="agent">
         <Textarea
           v-model="draft"

@@ -475,3 +475,34 @@ describe('DiffReviewView rendered head', () => {
     wrapper.unmount()
   })
 })
+
+describe('DiffReviewView settling before a switch', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    api.GetPRFiles.mockResolvedValue([])
+    api.GetViewedFiles.mockResolvedValue({ files: [] })
+    api.SubmoduleDrafts.mockResolvedValue([])
+    api.SyncPendingReview.mockResolvedValue(null)
+  })
+
+  it('waits for a comment box still posting, then counts it if the post failed', async () => {
+    const unsent = reactive(new Map()) as UnsentComments
+    const wrapper = mount(DiffReviewView, {
+      props: { threads: [], showThreads: true, isOwnPr: false, headSha: '', active: true, unsentComments: unsent },
+      global: { stubs: { DiffFileSidebar: true, DiffFileView: FileViewStub } },
+    })
+    await flushPromises()
+    const entry = { target: {} as never, body: 'x', sending: true }
+    unsent.set('a.go', entry)
+    let done = false
+    void wrapper.vm.draftsSettled().then(() => (done = true))
+    await flushPromises()
+    expect(done).toBe(false)
+    entry.sending = false
+    unsent.set('a.go', { ...entry })
+    await flushPromises()
+    expect(done).toBe(true)
+    expect(wrapper.vm.unsentCount()).toBe(1)
+    wrapper.unmount()
+  })
+})

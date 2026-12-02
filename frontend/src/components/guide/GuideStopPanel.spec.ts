@@ -170,4 +170,16 @@ describe('GuideStopPanel', () => {
     ;(w.vm as unknown as { flush: () => void }).flush()
     expect(args(w, 'comment')).toEqual(['api', 'left behind'])
   })
+
+  it('hands an unsent message to the guide and shows it again when the stop is reopened', async () => {
+    const w = mount(GuideStopPanel, { props: { stop: stop(), messages: [], agent: true } })
+    await w.find('[aria-label="Message to the agent"]').setValue('Why the retry?')
+    const kept = w.emitted('update:draft')!.at(-1)![0] as string
+    expect(kept).toBe('Why the retry?')
+    w.unmount()
+
+    const back = mount(GuideStopPanel, { props: { stop: stop(), messages: [], agent: true, draft: kept } })
+    expect((back.find('[aria-label="Message to the agent"]').element as HTMLTextAreaElement).value).toBe('Why the retry?')
+  })
 })
+

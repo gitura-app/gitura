@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
+import GuideMessageList from '@/components/guide/GuideMessageList.vue'
 import GuideStopPanel from '@/components/guide/GuideStopPanel.vue'
 import GuideStopTable from '@/components/guide/GuideStopTable.vue'
 import GuideSummary from '@/components/guide/GuideSummary.vue'
@@ -38,7 +39,7 @@ import {
 } from '@/bindings/gitura/internal/app/app'
 import type * as model from '@/bindings/gitura/internal/model'
 import { chordOf, keyLabel, useKeybindings } from '@/composables/useKeybindings'
-import { groupStops, parsePRRef, postedThisSession, readOrder, saveChain, targetKey, withPosted, type StopVerdict, type UnsavedComment } from '@/lib/guide'
+import { groupStops, parsePRRef, postedThisSession, readOrder, saveChain, targetKey, withPosted, type StopVerdict, type SummaryChoice, type UnsavedComment } from '@/lib/guide'
 import { errorMessage } from '@/lib/utils'
 import type { PRRef } from '@/types/pr'
 
@@ -193,12 +194,16 @@ function arrive(next: model.GuideStop | 'overview' | 'summary'): void {
  * Runs then once the stop's comment is saved and the reviewer has kept or discarded the mounted PR's or checkout's
  * unsent drafts; for leaving the guide. A failed stop save keeps the reviewer here unless they choose to leave anyway.
  */
+// A "Leave anyway" offer belongs to the attempt that made it: clicked later, from wherever, it would replay that exit.
+let leaveOffer: string | number | undefined
+const dropLeaveOffer = () => leaveOffer !== undefined && toast.dismiss(leaveOffer)
 async function leave(then: () => void): Promise<void> {
+  dropLeaveOffer()
   panel.value?.flush()
   await saves.settled()
   const go = async () => guarded(await unsentNow(), then)
   if (!saveFailed()) return go()
-  toast.error("A stop's verdict or comment did not save. Leaving drops it.", { action: { label: 'Leave anyway', onClick: () => void go() }, duration: Infinity })
+  leaveOffer = toast.error("A stop's verdict or comment did not save. Leaving drops it.", { action: { label: 'Leave anyway', onClick: () => void go() }, duration: Infinity })
 }
 defineExpose({ leave })
 
@@ -299,7 +304,11 @@ async function message(body: string, done: (sent: boolean) => void): Promise<voi
   }
 }
 
+// Unsent messages to the agent, by stop: the panel remounts for each stop.
+const messageDrafts = ref(new Map<string, string>())
 const stopMessages = computed(() => review.value?.messages.filter((m) => m.stop_id === stop.value?.id) ?? [])
+// An agent may write about the whole review rather than one stop; the overview shows those.
+const reviewMessages = computed(() => review.value?.messages.filter((m) => !m.stop_id) ?? [])
 
 // The stop each sending started from, by its token: the reviewer may move to another stop on the same change and
 // send from there before GitHub answers the first. The page is keyed by review, so the stop ID is enough.
@@ -317,6 +326,8 @@ async function reportSent(token: symbol, drafts: model.DraftCommentDTO[]): Promi
 
 // ── Summary ─────────────────────────────────────────────────────────────────
 const busy = ref(false)
+// The summary remounts each time the reviewer comes back to it; what they chose and wrote for each PR stays here.
+const summaryChoices = new Map<string, SummaryChoice>()
 
 async function publish(choices: model.GuidePublishChoice[]): Promise<void> {
   busy.value = true
@@ -394,7 +405,10 @@ onMounted(async () => {
     active.value = stop.value
   }
 })
-onUnmounted(off)
+onUnmounted(() => {
+  off()
+  dropLeaveOffer()
+})
 </script>
 
 <template>
@@ -466,6 +480,8 @@ onUnmounted(off)
           :local-path="localPaths.get(stop.id)"
           :verdicts-blocked="verdictsBlocked"
           :unsaved="unsaved.get(stop.id)"
+          :draft="messageDrafts.get(stop.id)"
+          @update:draft="(t: string) => (t ? messageDrafts.set(stop!.id, t) : messageDrafts.delete(stop!.id))"
           @decide="decide"
           @comment="saveComment"
           @message="message"
@@ -483,6 +499,7 @@ onUnmounted(off)
             :key="`pr:${active?.pr}`"
             :pr-item="activePR"
             :focus="active?.focus ?? []"
+            :shown="!!stop"
             @update-pr-meta="(m) => (prMeta = m)"
             @sent="reportSent"
             @submitting="(token) => sendingFrom.set(token, active?.id ?? '')"
@@ -495,6 +512,7 @@ onUnmounted(off)
             :base="active.local.base === 'HEAD' ? 'HEAD' : 'merge-base'"
             :stop-id="active.id"
             :focus="active.focus ?? []"
+            :shown="!!stop"
             @sent="reportSent"
             @submitting="(token) => sendingFrom.set(token, active?.id ?? '')"
           />
@@ -512,11 +530,15 @@ onUnmounted(off)
             </header>
             <PlainMarkdownBody v-if="review.intro_md" :content="review.intro_md" />
             <GuideStopTable :stops="stops" @select="go" />
+            <section v-if="reviewMessages.length" class="space-y-2">
+              <h2 class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Conversation</h2>
+              <GuideMessageList :messages="reviewMessages" />
+            </section>
             <div><Button @click="go(0)">Start with stop 1<ChevronRight class="size-4" /></Button></div>
           </div>
         </div>
         <div v-else-if="step >= lastStep" data-vim-pane class="absolute inset-0 overflow-y-auto">
-          <GuideSummary :review="review" :busy="busy" @select="go" @publish="publish" @finish="finish" />
+          <GuideSummary :review="review" :busy="busy" :kept="summaryChoices" @select="go" @publish="publish" @finish="finish" />
         </div>
       </div>
     </div>

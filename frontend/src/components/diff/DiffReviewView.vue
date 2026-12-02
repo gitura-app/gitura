@@ -31,7 +31,7 @@ import { useKeybindings, keyLabel } from '@/composables/useKeybindings'
 import type * as model from '@/bindings/gitura/internal/model'
 import { hideWhitespaceChanges, type LineSelection, type UnsentComments } from '@/lib/diffLayout'
 import { toast } from 'vue-sonner'
-import { useLocalStorage, useWindowSize } from '@vueuse/core'
+import { until, useLocalStorage, useWindowSize } from '@vueuse/core'
 import { toggleRef } from '@/composables/useToggles'
 import { GetCommands, RunCommands, SubmoduleDrafts } from '@/bindings/gitura/internal/app/app'
 import { defaultCommandFor, loadDefaultCommands } from '@/composables/useCommands'
@@ -599,6 +599,19 @@ useViewShortcuts(() => props.active, () => ({
 }))
 
 // ── Exposed interface for parent ──────────────────────────────────────────
+const commentSending = computed(() => [...props.unsentComments.values()].some((c) => c.sending))
+/**
+ * Settles once no draft write and no comment box is on its way. A box posting now keeps its sending mark until
+ * GitHub answers, then reports it sent or keeps it unsent, so a switch counted after this loses neither.
+ */
+async function commentsSettled(): Promise<void> {
+  for (;;) {
+    await draftsSettled()
+    if (!commentSending.value) return
+    await until(commentSending).toBe(false)
+  }
+}
+
 /** Pending drafts plus comment forms holding text that isn't in the review yet. */
 function unsentCount(): number {
   fileView.value?.stash()
@@ -613,7 +626,7 @@ function clearFocus(): void {
 // The diff on screen failed to load, as opposed to still loading.
 const loadFailed = computed(() => !!filesError.value || !!diffError.value)
 
-defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocus, clearFocus, renderedHead, loadFailed, pendingCount, unsentCount, draftsSettled, discardPendingReview })
+defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocus, clearFocus, renderedHead, loadFailed, pendingCount, unsentCount, draftsSettled: commentsSettled, discardPendingReview })
 </script>
 
 <template>

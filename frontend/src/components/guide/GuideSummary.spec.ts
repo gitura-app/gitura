@@ -42,4 +42,17 @@ describe('GuideSummary', () => {
     expect(w.text()).not.toContain('Post verdicts to GitHub')
     expect(w.text()).toContain('acme/api/pull/1')
   })
+
+  it('keeps an edited body and the ticked PRs when the summary is opened again', async () => {
+    const kept = new Map()
+    const r = review([{ verdict: 'request_changes', comment: 'missing index' }])
+    const w = mount(GuideSummary, { props: { review: r, busy: false, kept } })
+    await w.find('button[role=checkbox]').trigger('click')
+    await w.find('textarea').setValue('my words')
+    w.unmount()
+
+    const back = mount(GuideSummary, { props: { review: r, busy: false, kept } })
+    expect(body(back)).toBe('my words')
+  })
 })
+
