@@ -53,9 +53,59 @@ and hand a comment straight to your coding agent — without a browser tab in si
 - **Configurable shortcuts** — rebind or remove the keys that move between files, changes, threads and comments, mark a file viewed, open the merge menu or a PR, and every vim key in Settings → Keybindings, where vim keys can also be turned off
 - **Vim keys** — by default `j`/`k` move through rows or scroll, `h`/`l` go left and right, `gg`/`G` jump to the first or last row, `Ctrl+D`/`Ctrl+U` scroll half a page, `Ctrl+H`/`Ctrl+L` switch panes, `gt`/`gT` switch review views, `/` opens a PR, `q` goes back to the list and `Esc` leaves a text field
 - **Preferences in one place** — theme, line wrapping, hiding viewed or test files, and the PR list's default filters live in Settings and `settings.toml`; the quick toggles in the app use the same values. Settings → Review → Leave the review after merging goes back to the PR list once you merge from the review (a `--focus` window closes instead)
-- **Open a PR from the command line** — `gitura 123` or `gitura my-branch` opens that PR straight away; the repository comes from the current directory's `origin` remote, or pass `--repo owner/repo`. A running window is reused unless you pass `--new-window`. `--focus` opens it in its own window with only that review: no PR list, nothing to navigate away to, and the main window is left alone. `gitura --local [path]` reviews the local changes of a checkout instead (default: the current directory)
+- **Open a PR from the command line** — `gitura 123` or `gitura my-branch` opens that PR straight away; the repository comes from the current directory's `origin` remote, or pass `--repo owner/repo`. A running window is reused unless you pass `--new-window`. `--focus` opens it in its own window with only that review: no PR list, nothing to navigate away to, and the main window is left alone. `gitura --local [path]` reviews the local changes of a checkout instead (default: the current directory), and `gitura --tour file.json` opens a shared guided review
+- **Guided reviews** — an AI agent (or a `tour.json` someone shared) walks you through several PRs and local changes, across repositories, in the order it sets: at each stop you see its notes and questions and the diff at the lines that matter, record a verdict and comment, and can ask the agent why. The summary can post each PR's verdict to GitHub, and the agent gets your verdicts back. See [Agent-guided reviews](#agent-guided-reviews)
 - **Dark, light, and system themes**
 - **Readable type** — Inter and JetBrains Mono by default; switch to Atkinson Hyperlegible or system fonts and scale the text size in Settings
+
+## Agent-guided reviews
+
+gitura is an MCP server for agents. Add it to your agent with the command `gitura mcp`, which speaks MCP on stdio, relays to the running gitura and starts gitura if it isn't running. For Claude Code:
+
+```sh
+claude mcp add gitura -- gitura mcp
+```
+
+or in an MCP config file:
+
+```json
+{ "mcpServers": { "gitura": { "command": "gitura", "args": ["mcp"] } } }
+```
+
+Then ask the agent to walk you through a set of PRs. It calls `start_review` with the stops in order, `wait_for_events` to see your verdicts and questions, `send_message` to answer, and `add_stops` when something else needs a look; `get_review` and `list_reviews` let it pick a review back up. Only the main gitura window serves agents, on a socket in a directory only you can open.
+
+### Sharing a tour
+
+**Save tour…** in a review's menu writes it as a `tour.json` file, optionally with your verdicts, comments and conversation. Open one with **Open tour…** on the Guided reviews page or `gitura --tour file.json`. A stop on local changes names its repository, so it finds your own checkout of it, or asks you to pick one.
+
+```json
+{
+  "version": 1,
+  "title": "Billing stack",
+  "intro_md": "Merge order: #12 then #13. `make test` already fails on main in `TestFlaky`.",
+  "outro_md": "- [ ] Run the migration on staging",
+  "stops": [
+    {
+      "id": "api",
+      "title": "Add the invoices endpoint",
+      "group": "Backend",
+      "risk": "high",
+      "pr": "acme/api#12",
+      "focus": [{ "path": "internal/invoices/handler.go", "start_line": 40, "end_line": 88 }],
+      "notes_md": "Adds pagination; covered by `TestListInvoices`.",
+      "questions": ["Is the cursor stable when invoices share a timestamp?"]
+    },
+    {
+      "id": "web",
+      "title": "Show invoices",
+      "group": "Frontend",
+      "local": { "repo": "acme/web", "base": "merge-base" }
+    }
+  ]
+}
+```
+
+Each stop has exactly one of `pr` (`owner/repo#N` or a PR URL) and `local` (`repo` as `owner/repo` and/or an absolute `path`, with `base` `merge-base` or `HEAD`). `focus` sides are `RIGHT` (new file, default) or `LEFT`; `risk` is `low`, `medium` or `high`.
 
 ## Install
 
@@ -161,6 +211,7 @@ cd frontend && bun run typecheck && bun run test && bun run build
 │   ├── db/                 # SQLite app state (sqlc.yaml + generated queries)
 │   ├── fonts/              # System font listing
 │   ├── ghapi/              # GitHub REST + GraphQL API client
+│   ├── guide/              # Guided reviews: tour.json format, store, MCP server and `gitura mcp` bridge
 │   ├── gitlocal/           # Local git working-tree diffs
 │   ├── keyring/            # OS keychain token storage (go-keyring)
 │   ├── logger/             # Structured slog logger (GITURA_LOG_LEVEL)
@@ -169,10 +220,10 @@ cd frontend && bun run typecheck && bun run test && bun run build
 │   ├── settings/           # User preferences (settings.toml)
 │   └── unidiff/            # Unified-diff hunk parser
 ├── frontend/src/
-│   ├── components/         # comment/, diff/, markdown/, pr/, run/, shell/, ui/ (shadcn-vue)
+│   ├── components/         # comment/, diff/, guide/, markdown/, pr/, run/, shell/, ui/ (shadcn-vue)
 │   ├── composables/        # useAuth, useCommentThreads, useDiffReview, usePRFilters, …
 │   ├── lib/                # Framework-free helpers (markdown, highlight, fileTree, …)
-│   ├── pages/              # AuthPage, PRListPage, PRReviewPage, LocalReviewPage, SettingsPage
+│   ├── pages/              # AuthPage, PRListPage, PRReviewPage, LocalReviewPage, GuideListPage, GuidePage, SettingsPage
 │   ├── types/              # Shared frontend types
 │   └── bindings/           # Generated Wails bindings (`just bindings`; do not edit)
 └── build/                  # config.yml, platform Taskfiles, icons and packaging assets used by `wails3`

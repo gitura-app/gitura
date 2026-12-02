@@ -18,6 +18,7 @@ See the tree in README.md. Root holds only what tooling requires there: `main.go
 
 - `App` in `internal/app` is registered as a Wails service; only binding methods may be exported on `App`, since Wails exposes every exported method to the frontend. The exception is `ServiceStartup`, a Wails lifecycle hook that is not bound.
 - Backend→frontend events are registered with typed payloads via `application.RegisterEvent` in `internal/app/app.go`; register any new event there.
+- Guided reviews live in `internal/guide`: the `tour.json` format and its validation (`ParseTour`/`NormalizeTour`, the one validator for MCP input and shared files), the SQLite store with its per-review event log, and the MCP server. The main window serves that MCP server on a Unix socket (`guide.SocketPath`); `gitura mcp` (handled in `main.go` before Wails starts) is the stdio bridge agents run. MCP tools and frontend bindings both go through `guide.Store`, which emits `guide:updated` on every change.
 - Generated bindings live in `frontend/src/bindings/` (committed, do not edit); regenerate with `just bindings` after changing a bound method or its types.
 - Go test fixtures go in the package's `testdata/`.
 - Frontend components are grouped by feature folder under `frontend/src/components/`.
