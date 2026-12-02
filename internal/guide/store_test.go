@@ -1,0 +1,179 @@
+package guide
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"gitura/internal/db"
+	"gitura/internal/model"
+)
+
+func newTestStore(t *testing.T) *Store {
+	t.Helper()
+	sqlDB, err := db.Open(t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	return NewStore(sqlDB)
+}
+
+func testTour(t *testing.T, ids ...string) model.GuideTour {
+	t.Helper()
+	tour := model.GuideTour{Title: "Stack", IntroMD: "intro"}
+	for _, id := range ids {
+		tour.Stops = append(tour.Stops, model.GuideStop{ID: id, Title: id, PR: "acme/api#1"})
+	}
+	tour, err := NormalizeTour(tour)
+	require.NoError(t, err)
+	return tour
+}
+
+func stopIDs(r model.GuideReview) []string {
+	ids := make([]string, len(r.Stops))
+	for i, s := range r.Stops {
+		ids[i] = s.ID
+	}
+	return ids
+}
+
+func TestStoreCreate_NewTour_StoresStopsInOrder(t *testing.T) {
+	s := newTestStore(t)
+	r, err := s.Create(context.Background(), testTour(t, "a", "b", "c"), true)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a", "b", "c"}, stopIDs(r))
+	assert.Equal(t, "open", r.Status)
+	assert.True(t, r.Agent)
+	assert.Equal(t, "intro", r.IntroMD)
+
+	list, err := s.List(context.Background())
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	assert.Equal(t, 3, list[0].Stops)
+}
+
+func TestStoreCreate_TourWithResults_KeepsVerdictsAndMessages(t *testing.T) {
+	s := newTestStore(t)
+	tour := testTour(t, "a")
+	tour.Stops[0].Verdict, tour.Stops[0].Comment = "approve", "fine"
+	tour.Messages = []model.GuideMessage{{StopID: "a", Author: "agent", Body: "hi"}}
+	r, err := s.Create(context.Background(), tour, false)
+	require.NoError(t, err)
+	assert.Equal(t, "approve", r.Stops[0].Verdict)
+	require.Len(t, r.Messages, 1)
+	assert.Equal(t, "agent", r.Messages[0].Author)
+}
+
+func TestStoreAddStops_AfterStop_InsertsInPlace(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	r, err := s.Create(ctx, testTour(t, "a", "c"), true)
+	require.NoError(t, err)
+	r, err = s.AddStops(ctx, r.ID, []model.GuideStop{{ID: "b", Title: "b", PR: "acme/api#2"}}, "a")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"a", "b", "c"}, stopIDs(r))
+
+	_, err = s.AddStops(ctx, r.ID, []model.GuideStop{{ID: "a", Title: "a", PR: "acme/api#2"}}, "")
+	assert.ErrorContains(t, err, "used twice")
+	_, err = s.AddStops(ctx, r.ID, []model.GuideStop{{ID: "d", Title: "d", PR: "acme/api#2"}}, "zz")
+	assert.ErrorIs(t, err, ErrNotFound)
+}
+
+func TestStoreSetVerdict_Changed_LogsOneEvent(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	r, err := s.Create(ctx, testTour(t, "a"), true)
+	require.NoError(t, err)
+
+	require.NoError(t, s.SetVerdict(ctx, r.ID, "a", "request_changes", "nit"))
+	require.NoError(t, s.SetVerdict(ctx, r.ID, "a", "request_changes", "nit"))
+	events, err := s.Events(ctx, r.ID, 0)
+	require.NoError(t, err)
+	require.Len(t, events, 1)
+	assert.Equal(t, KindVerdict, events[0].Kind)
+	assert.JSONEq(t, `{"verdict":"request_changes","comment":"nit"}`, string(events[0].Data))
+
+	assert.ErrorIs(t, s.SetVerdict(ctx, r.ID, "zz", "approve", ""), ErrNotFound)
+	assert.Error(t, s.SetVerdict(ctx, r.ID, "a", "lgtm", ""))
+	assert.ErrorIs(t, s.SetVerdict(ctx, "missing", "a", "approve", ""), ErrNotFound)
+}
+
+func TestStoreWait_EventArrives_ReturnsIt(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	r, err := s.Create(ctx, testTour(t, "a"), true)
+	require.NoError(t, err)
+
+	go func() {
+		time.Sleep(20 * time.Millisecond)
+		_, _ = s.AddMessage(ctx, r.ID, "a", "user", "why?")
+	}()
+	events, err := s.Wait(ctx, r.ID, 0, 5*time.Second)
+	require.NoError(t, err)
+	require.Len(t, events, 1)
+	assert.Equal(t, KindUserMessage, events[0].Kind)
+
+	events, err = s.Wait(ctx, r.ID, events[0].Seq, 10*time.Millisecond)
+	require.NoError(t, err)
+	assert.Empty(t, events)
+}
+
+func TestStoreFinish_WithVerdicts_LogsSummary(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	r, err := s.Create(ctx, testTour(t, "a", "b"), true)
+	require.NoError(t, err)
+	require.NoError(t, s.SetVerdict(ctx, r.ID, "a", "approve", ""))
+	require.NoError(t, s.Finish(ctx, r.ID))
+	require.NoError(t, s.AddPublished(ctx, r.ID, []string{"https://github.com/acme/api/pull/1#pullrequestreview-1"}))
+
+	got, err := s.Get(ctx, r.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "finished", got.Status)
+	assert.Len(t, got.Published, 1)
+	events, err := s.Events(ctx, r.ID, 0)
+	require.NoError(t, err)
+	var summary struct {
+		Stops []struct{ ID, Verdict string }
+	}
+	require.NoError(t, json.Unmarshal(events[1].Data, &summary))
+	assert.Equal(t, "approve", summary.Stops[0].Verdict)
+	assert.Equal(t, "", summary.Stops[1].Verdict)
+}
+
+func TestStoreExport_WithAndWithoutResults_ParsesBack(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	r, err := s.Create(ctx, testTour(t, "a"), true)
+	require.NoError(t, err)
+	require.NoError(t, s.SetVerdict(ctx, r.ID, "a", "approve", "ok"))
+	_, err = s.AddMessage(ctx, r.ID, "a", "agent", "see line 3")
+	require.NoError(t, err)
+
+	bare, err := s.Export(ctx, r.ID, false)
+	require.NoError(t, err)
+	assert.Empty(t, bare.Stops[0].Verdict)
+	assert.Empty(t, bare.Messages)
+
+	full, err := s.Export(ctx, r.ID, true)
+	require.NoError(t, err)
+	b, err := MarshalTour(full)
+	require.NoError(t, err)
+	back, err := ParseTour(b)
+	require.NoError(t, err)
+	assert.Equal(t, "approve", back.Stops[0].Verdict)
+	assert.Equal(t, "see line 3", back.Messages[0].Body)
+}
+
+func TestStoreDelete_Review_RemovesEverything(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	r, err := s.Create(ctx, testTour(t, "a"), false)
+	require.NoError(t, err)
+	require.NoError(t, s.Delete(ctx, r.ID))
+	_, err = s.Get(ctx, r.ID)
+	assert.ErrorIs(t, err, ErrNotFound)
+}
