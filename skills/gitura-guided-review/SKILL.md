@@ -43,14 +43,14 @@ Nothing comes back to you live. Ask the user to save the tour with their results
 
 ### 2. Investigate
 
-For every PR in scope, gather what a reviewer needs before reading the code:
+For every PR and local change in scope, gather what a reviewer needs before reading the code. Pass `-R owner/repo` to every `gh` command, since the PRs may live in several repositories:
 
-- **Order:** `gh pr view <n> --json baseRefName,headRefName,title,additions,deletions,files`. A PR whose base is another PR's head comes after it. Independent chains are separate **tracks**.
-- **Hotspots:** `gh pr diff <n>`. Note the files and the new-side line ranges where the risky logic sits.
+- **Order:** `gh pr view <n> -R owner/repo --json baseRefName,headRefName,title,additions,deletions,files`. A PR whose base is another PR's head comes after it. Independent chains are separate **tracks**.
+- **Hotspots:** `gh pr diff <n> -R owner/repo`, or for a local change `git -C <path> log --oneline <base>...HEAD` and `git -C <path> diff <base>...HEAD` (plain `git -C <path> diff HEAD` for uncommitted work). Note the files and the new-side line ranges where the risky logic sits.
 - **Tests:** which tests cover each change, and whether any are missing.
 - **Setup:** how to run it, and failures that already happen on the base branch, so the user doesn't blame the PR for them.
 
-The step is complete when every PR has a place in the order, a risk rating, and at least one hotspot or a reason it has none.
+The step is complete when every PR and local change has a place in the order, a risk rating, and at least one hotspot or a reason it has none.
 
 ### 3. Build the stops
 

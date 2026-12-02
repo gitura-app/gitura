@@ -371,11 +371,18 @@ const shownFocus = computed<LineSelection | null>(() => {
   return f?.start_line ? { side: f.side === 'LEFT' ? 'LEFT' : 'RIGHT', from: f.start_line, to: f.end_line || f.start_line } : null
 })
 /** Opens the file a focus entry names, scrolled to its lines; false when the change has no such file. */
+// Set while showFocus opens its file, so entering Files for it doesn't jump to the first unviewed file instead.
+let focusOpening = false
 async function showFocus(f: model.GuideFocus): Promise<boolean> {
   const key = keyOf('', f.path, false)
   if (!files.value.some((file) => fileKey(file) === key)) return false
   activeFocus.value = f
-  await selectFile(key)
+  focusOpening = true
+  try {
+    await selectFile(key)
+  } finally {
+    focusOpening = false
+  }
   return true
 }
 
@@ -533,7 +540,7 @@ watch(() => props.active, async (active) => {
   if (!active) return
   const from = document.activeElement
   const start = startFile.value
-  if (currentFile.value?.viewed && start && !start.viewed) await selectFile(fileKey(start))
+  if (currentFile.value?.viewed && start && !start.viewed && !focusOpening) await selectFile(fileKey(start))
   await nextTick()
   // Focus moved by the user while the file loaded stays put; body means the view they left hid it.
   const now = document.activeElement

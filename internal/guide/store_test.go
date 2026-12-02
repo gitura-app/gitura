@@ -177,20 +177,25 @@ func TestStoreSetVerdict_Changed_LogsOneEvent(t *testing.T) {
 	assert.ErrorIs(t, s.SetVerdict(ctx, "missing", "a", "approve", "", ""), ErrNotFound)
 }
 
-func TestStoreSetVerdict_SameVerdictNewHead_RecordsHeadWithoutEvent(t *testing.T) {
+func TestStoreSetVerdict_CommentOnly_KeepsTheVerdictsHead(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
 	r, err := s.Create(ctx, testTour(t, "a"), true)
 	require.NoError(t, err)
+	shaOf := func() string {
+		shas, err := s.ReviewedSHAs(ctx, r.ID)
+		require.NoError(t, err)
+		return shas["a"]
+	}
 
 	require.NoError(t, s.SetVerdict(ctx, r.ID, "a", "approve", "ok", "sha1"))
 	require.NoError(t, s.SetVerdict(ctx, r.ID, "a", "approve", "ok", "sha2"))
-	shas, err := s.ReviewedSHAs(ctx, r.ID)
-	require.NoError(t, err)
-	assert.Equal(t, map[string]string{"a": "sha2"}, shas)
-	events, err := s.Events(ctx, r.ID, 0)
-	require.NoError(t, err)
-	assert.Len(t, events, 1, "only the verdict itself is news to the agent")
+	require.NoError(t, s.SetVerdict(ctx, r.ID, "a", "approve", "ok, edited", "sha2"))
+	assert.Equal(t, "sha1", shaOf(), "the approval was given at sha1; a later comment edit doesn't move it")
+
+	require.NoError(t, s.SetVerdict(ctx, r.ID, "a", "comment", "ok, edited", "sha2"))
+	require.NoError(t, s.SetVerdict(ctx, r.ID, "a", "approve", "ok, edited", "sha2"))
+	assert.Equal(t, "sha2", shaOf(), "choosing the verdict again records the head seen now")
 }
 
 func TestStoreWait_EventArrives_ReturnsIt(t *testing.T) {
@@ -318,4 +323,71 @@ func TestStoreFollow_ChangeFromAnotherProcess_WakesWaitAndReports(t *testing.T) 
 		t.Fatal("Wait did not wake on the other process's message")
 	}
 	assert.Equal(t, r.ID, <-reported)
+}
+
+func openShared(t *testing.T, dir string) *Store {
+	t.Helper()
+	sqlDB, err := db.Open(dir)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	return NewStore(sqlDB)
+}
+
+func TestStoreFollow_AttachOrDeleteElsewhere_Reports(t *testing.T) {
+	dir := t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	writer, follower := openShared(t, dir), openShared(t, dir)
+	r, err := writer.Create(ctx, testTour(t, "a"), false)
+	require.NoError(t, err)
+	reported := make(chan string, 8)
+	follower.OnChange = func(id string) { reported <- id }
+	go follower.Follow(ctx, 10*time.Millisecond)
+	time.Sleep(30 * time.Millisecond)
+	next := func() string {
+		select {
+		case id := <-reported:
+			return id
+		case <-time.After(3 * time.Second):
+			t.Fatal("no change reported")
+			return ""
+		}
+	}
+
+	time.Sleep(5 * time.Millisecond) // updated_at has millisecond resolution
+	require.NoError(t, writer.AttachAgent(ctx, r.ID))
+	assert.Equal(t, r.ID, next(), "an agent attaching logs no event, but the other window must show the message box")
+	require.NoError(t, writer.Delete(ctx, r.ID))
+	assert.Equal(t, "", next(), "a deleted review changes the list")
+}
+
+func TestStorePost_ClaimAcrossProcessesAndRestarts(t *testing.T) {
+	dir := t.TempDir()
+	ctx := context.Background()
+	one, two := openShared(t, dir), openShared(t, dir)
+	r, err := one.Create(ctx, testTour(t, "a"), false)
+	require.NoError(t, err)
+
+	prior, err := one.ClaimPost(ctx, r.ID, "Acme/API#1")
+	require.NoError(t, err)
+	assert.Empty(t, prior)
+	_, err = two.ClaimPost(ctx, r.ID, "acme/api#1")
+	assert.ErrorContains(t, err, "in progress", "another window is sending to this PR")
+
+	sent := PostAttempt{StartedAt: time.Now().UTC().Truncate(time.Millisecond), Event: "APPROVE", Body: "lgtm", CommitID: "h1"}
+	require.NoError(t, one.AddPostAttempt(ctx, r.ID, "acme/api#1", sent))
+	require.NoError(t, one.EndPost(ctx, r.ID, "acme/api#1", ""))
+
+	prior, err = openShared(t, dir).ClaimPost(ctx, r.ID, "acme/api#1")
+	require.NoError(t, err)
+	require.Len(t, prior, 1, "an uncertain attempt survives a restart")
+	assert.True(t, sent.StartedAt.Equal(prior[0].StartedAt))
+	assert.Equal(t, "lgtm", prior[0].Body)
+
+	two.now = func() time.Time { return time.Now().Add(3 * time.Minute) }
+	_, err = two.ClaimPost(ctx, r.ID, "acme/api#1")
+	require.NoError(t, err, "a claim left by a window that quit mid-send expires")
+	require.NoError(t, two.EndPost(ctx, r.ID, "acme/api#1", "https://github.com/acme/api/pull/1#pullrequestreview-1"))
+	_, err = one.ClaimPost(ctx, r.ID, "acme/api#1")
+	assert.ErrorContains(t, err, "already posted")
 }

@@ -1,0 +1,122 @@
+package guide
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"gitura/internal/db"
+)
+
+// Post states in guide_post.
+const (
+	postSending   = "sending"
+	postUncertain = "uncertain"
+	postPosted    = "posted"
+)
+
+// postClaimTTL is how long a post being sent holds its claim; one older belongs to a window that quit or
+// crashed mid-send, so it counts as uncertain.
+const postClaimTTL = 2 * time.Minute
+
+// PostAttempt is one request sent to post a review on a PR, kept so a retry can look for it on GitHub
+// before sending another.
+type PostAttempt struct {
+	StartedAt time.Time `json:"started_at"`
+	Event     string    `json:"event"`
+	Body      string    `json:"body"`
+	CommitID  string    `json:"commit_id"`
+}
+
+type postRow struct {
+	state    string
+	attempts []PostAttempt
+	url      string
+	updated  time.Time
+}
+
+// ClaimPost claims review id's post to pr for the caller, across windows and restarts. It refuses a PR
+// already posted to or being posted from elsewhere, and returns the earlier attempts that may have
+// reached GitHub, oldest first. The caller ends the claim with EndPost.
+func (s *Store) ClaimPost(ctx context.Context, id, pr string) ([]PostAttempt, error) {
+	var prior []PostAttempt
+	err := s.updatePost(ctx, id, pr, func(p *postRow) error {
+		switch {
+		case p.state == postPosted:
+			return fmt.Errorf("validation: this review already posted to %s: %s", pr, p.url)
+		case p.state == postSending && s.now().Sub(p.updated) < postClaimTTL:
+			return fmt.Errorf("validation: a post to %s is already in progress", pr)
+		}
+		prior, p.state = p.attempts, postSending
+		return nil
+	})
+	return prior, err
+}
+
+// AddPostAttempt records a request about to be sent under the caller's claim on pr.
+func (s *Store) AddPostAttempt(ctx context.Context, id, pr string, a PostAttempt) error {
+	return s.updatePost(ctx, id, pr, func(p *postRow) error {
+		p.attempts = append(p.attempts, a)
+		return nil
+	})
+}
+
+// EndPost ends the caller's claim on pr: posted at url, or, when url is "", uncertain, so the next claim
+// looks for its attempts first.
+func (s *Store) EndPost(ctx context.Context, id, pr, url string) error {
+	return s.updatePost(ctx, id, pr, func(p *postRow) error {
+		p.state, p.url = postUncertain, url
+		if url != "" {
+			p.state = postPosted
+		}
+		return nil
+	})
+}
+
+// updatePost applies fn to review id's post row for pr (compared lowercased) in one transaction.
+func (s *Store) updatePost(ctx context.Context, id, pr string, fn func(*postRow) error) error {
+	tx, err := s.sql.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	q := s.q.WithTx(tx)
+	key := strings.ToLower(pr)
+	p, err := readPost(ctx, q, id, key)
+	if err != nil {
+		return err
+	}
+	if err := fn(&p); err != nil {
+		return err
+	}
+	attempts, err := json.Marshal(p.attempts)
+	if err != nil {
+		return err
+	}
+	if err := q.SaveGuidePost(ctx, db.SaveGuidePostParams{
+		ReviewID: id, PR: key, State: p.state, Attempts: string(attempts), Url: p.url, UpdatedAt: s.stamp(),
+	}); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func readPost(ctx context.Context, q *db.Queries, id, pr string) (postRow, error) {
+	r, err := q.GetGuidePost(ctx, db.GetGuidePostParams{ReviewID: id, PR: pr})
+	if errors.Is(err, sql.ErrNoRows) {
+		return postRow{attempts: []PostAttempt{}}, nil
+	}
+	if err != nil {
+		return postRow{}, err
+	}
+	p := postRow{state: r.State, url: r.Url}
+	if err := json.Unmarshal([]byte(r.Attempts), &p.attempts); err != nil {
+		return postRow{}, err
+	}
+	p.updated, err = time.Parse(timeLayout, r.UpdatedAt)
+	return p, err
+}

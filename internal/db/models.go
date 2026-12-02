@@ -13,6 +13,15 @@ type GuideEvent struct {
 	CreatedAt string
 }
 
+type GuidePost struct {
+	ReviewID  string
+	PR        string
+	State     string
+	Attempts  string
+	Url       string
+	UpdatedAt string
+}
+
 type GuideReview struct {
 	ID        string
 	Title     string
@@ -20,6 +29,7 @@ type GuideReview struct {
 	OutroMd   string
 	Status    string
 	Agent     bool
+	Imported  bool
 	CreatedAt string
 	UpdatedAt string
 }

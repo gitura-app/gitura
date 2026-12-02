@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -85,7 +84,7 @@ func TestResolveGuideLocal_PathOrClone_ReturnsCheckout(t *testing.T) {
 		{ID: "pr", Title: "p", PR: "acme/api#1"},
 	}})
 	require.NoError(t, err)
-	r, err := a.guides.Create(a.ctx, tour, false)
+	r, err := a.guides.Create(a.ctx, tour, true)
 	require.NoError(t, err)
 
 	got, err := a.ResolveGuideLocal(r.ID, "here")
@@ -96,6 +95,13 @@ func TestResolveGuideLocal_PathOrClone_ReturnsCheckout(t *testing.T) {
 	assert.Empty(t, got, "no clone of acme/web is known")
 	_, err = a.ResolveGuideLocal(r.ID, "pr")
 	assert.ErrorContains(t, err, "validation:")
+
+	imported, err := a.guides.Create(a.ctx, tour, false)
+	require.NoError(t, err)
+	require.NoError(t, a.guides.AttachAgent(a.ctx, imported.ID))
+	got, err = a.ResolveGuideLocal(imported.ID, "here")
+	require.NoError(t, err)
+	assert.Empty(t, got, "a path a shared tour names is never opened by itself, even once an agent follows it")
 }
 
 func TestResolveGuideLocal_PathOfAnotherRepo_IsNotUsed(t *testing.T) {
@@ -111,7 +117,7 @@ func TestResolveGuideLocal_PathOfAnotherRepo_IsNotUsed(t *testing.T) {
 		{ID: "other", Title: "o", Local: &model.GuideLocalTarget{Path: other, Repo: "acme/web"}},
 	}})
 	require.NoError(t, err)
-	r, err := a.guides.Create(a.ctx, tour, false)
+	r, err := a.guides.Create(a.ctx, tour, true)
 	require.NoError(t, err)
 
 	got, err := a.ResolveGuideLocal(r.ID, "clone")
@@ -166,6 +172,10 @@ func TestSetGuideVerdict_LoadedPR_RecordsItsHead(t *testing.T) {
 
 	a.prFilesCache = []*github.CommitFile{}
 	require.NoError(t, a.SetGuideVerdict(r.ID, "a", "approve", "ok"))
+	shas, err = a.guides.ReviewedSHAs(a.ctx, r.ID)
+	require.NoError(t, err)
+	assert.Empty(t, shas["a"], "a comment edit doesn't vouch for the head the verdict wasn't given at")
+	require.NoError(t, a.SetGuideVerdict(r.ID, "a", "comment", "ok"))
 	require.NoError(t, a.SetGuideVerdict(r.ID, "b", "approve", ""))
 	shas, err = a.guides.ReviewedSHAs(a.ctx, r.ID)
 	require.NoError(t, err)
@@ -184,7 +194,7 @@ func TestPostOnce_RetryAfterUncertainPost_FindsTheFirstDespiteAnEditedBody(t *te
 			w.WriteHeader(http.StatusInternalServerError)
 		case strings.HasSuffix(r.URL.Path, "/reviews"):
 			_, _ = w.Write([]byte(`[{"id": 7, "state": "APPROVED", "body": "first", "commit_id": "h1", "user": {"login": "me"},
-				"submitted_at": "` + time.Now().UTC().Format(time.RFC3339) + `", "html_url": "https://github.com/o/r/pull/1#pullrequestreview-7"}]`))
+				"submitted_at": "` + time.Now().UTC().Add(time.Second).Format(time.RFC3339) + `", "html_url": "https://github.com/o/r/pull/1#pullrequestreview-7"}]`))
 		default:
 			_, _ = w.Write([]byte(`[]`))
 		}
@@ -193,21 +203,28 @@ func TestPostOnce_RetryAfterUncertainPost_FindsTheFirstDespiteAnEditedBody(t *te
 	base := srv.URL + "/"
 	client, err := github.NewClient(github.WithURLs(&base, nil))
 	require.NoError(t, err)
-	a := &App{ctx: context.Background(), ghClient: client, login: "me"}
+	a := newTestAppWithGuides(t)
+	a.ghClient, a.login = client, "me"
+	tour, err := guide.NormalizeTour(model.GuideTour{Title: "t", Stops: []model.GuideStop{{ID: "a", Title: "a", PR: "o/r#1"}}})
+	require.NoError(t, err)
+	g, err := a.guides.Create(a.ctx, tour, false)
+	require.NoError(t, err)
 	target := publishTarget{owner: "o", repo: "r", number: 1}
 	req := func(body string) *github.PullRequestReviewRequest {
 		event, head := "APPROVE", "h1"
 		return &github.PullRequestReviewRequest{CommitID: &head, Body: &body, Event: &event}
 	}
 
-	_, err = a.postOnce("k", target, req("first"))
+	_, err = a.postOnce(a.guides, g.ID, target, req("first"))
 	require.Error(t, err)
 	lookupFails = false
-	got, err := a.postOnce("k", target, req("edited"))
+	got, err := a.postOnce(a.guides, g.ID, target, req("edited"))
 	require.NoError(t, err)
 	assert.Equal(t, int64(7), got.GetID(), "the first post went through, so the edited one must not be sent")
 	assert.Equal(t, 1, posts)
-	assert.Empty(t, a.failedPosts)
+	_, err = a.postOnce(a.guides, g.ID, target, req("again"))
+	assert.ErrorContains(t, err, "already posted")
+	assert.Equal(t, 1, posts)
 }
 
 func TestStaleStop_VerdictAtOtherHead_NamesIt(t *testing.T) {
@@ -222,9 +239,23 @@ func TestStaleStop_VerdictAtOtherHead_NamesIt(t *testing.T) {
 	assert.Equal(t, "A", staleStop(target, map[string]string{}, "head"), "a verdict with no known head, as a shared tour carries")
 }
 
-func TestPostKey_SamePRAnyCasing_SameKey(t *testing.T) {
-	assert.Equal(t, postKey("g", publishTarget{owner: "Acme", repo: "API", number: 1}), postKey("g", publishTarget{owner: "acme", repo: "api", number: 1}))
-	assert.NotEqual(t, postKey("g", publishTarget{owner: "acme", repo: "api", number: 1}), postKey("h", publishTarget{owner: "acme", repo: "api", number: 1}))
+func TestPRKey_SamePRAnyCasing_SameKey(t *testing.T) {
+	assert.Equal(t, "acme/api#1", prKey(publishTarget{owner: "Acme", repo: "API", number: 1}))
+}
+
+func TestWritePrivate_OverSharedFile_LeavesOwnerOnly(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.tour.json")
+	require.NoError(t, os.WriteFile(path, []byte("old"), 0o644))
+	require.NoError(t, writePrivate(path, []byte("new")))
+	got, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "new", string(got))
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+	left, err := filepath.Glob(filepath.Join(filepath.Dir(path), ".tour-*"))
+	require.NoError(t, err)
+	assert.Empty(t, left)
 }
 
 func TestAbsIn_RelativeToDot_ReturnsAbsolutePath(t *testing.T) {

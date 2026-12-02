@@ -30,11 +30,11 @@ DELETE FROM submodule_file_viewed
 WHERE owner = ? AND repo = ? AND number = ? AND submodule = ? AND path = ? AND pointer = ?;
 
 -- name: InsertGuideReview :exec
-INSERT INTO guide_review (id, title, intro_md, outro_md, agent, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?);
+INSERT INTO guide_review (id, title, intro_md, outro_md, agent, imported, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetGuideReview :one
-SELECT id, title, intro_md, outro_md, status, agent, created_at, updated_at
+SELECT id, title, intro_md, outro_md, status, agent, imported, created_at, updated_at
 FROM guide_review
 WHERE id = ?;
 
@@ -51,7 +51,7 @@ ORDER BY r.updated_at DESC;
 UPDATE guide_review SET status = ?, updated_at = ? WHERE id = ?;
 
 -- name: SetGuideReviewAgent :exec
-UPDATE guide_review SET agent = 1 WHERE id = ?;
+UPDATE guide_review SET agent = 1, updated_at = ? WHERE id = ?;
 
 -- name: TouchGuideReview :exec
 UPDATE guide_review SET updated_at = ? WHERE id = ?;
@@ -86,11 +86,26 @@ FROM guide_event
 WHERE review_id = ? AND seq > ?
 ORDER BY seq;
 
--- name: MaxGuideEventSeq :one
-SELECT CAST(COALESCE(MAX(seq), 0) AS INTEGER) AS seq FROM guide_event;
-
 -- name: ListGuideChangesAfter :many
 SELECT review_id, CAST(MAX(seq) AS INTEGER) AS seq
 FROM guide_event
 WHERE seq > ?
 GROUP BY review_id;
+
+-- name: GuideReviewFingerprint :one
+SELECT COUNT(*) AS reviews, CAST(COALESCE(MAX(updated_at), '') AS TEXT) AS updated
+FROM guide_review;
+
+-- name: ListGuideReviewsUpdatedAfter :many
+SELECT id FROM guide_review WHERE updated_at > ?;
+
+-- name: GetGuidePost :one
+SELECT state, attempts, url, updated_at
+FROM guide_post
+WHERE review_id = ? AND pr = ?;
+
+-- name: SaveGuidePost :exec
+INSERT INTO guide_post (review_id, pr, state, attempts, url, updated_at)
+VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (review_id, pr) DO UPDATE SET
+    state = excluded.state, attempts = excluded.attempts, url = excluded.url, updated_at = excluded.updated_at;

@@ -44,8 +44,38 @@ func (q *Queries) DeleteSubmoduleViewed(ctx context.Context, arg DeleteSubmodule
 	return err
 }
 
+const getGuidePost = `-- name: GetGuidePost :one
+SELECT state, attempts, url, updated_at
+FROM guide_post
+WHERE review_id = ? AND pr = ?
+`
+
+type GetGuidePostParams struct {
+	ReviewID string
+	PR       string
+}
+
+type GetGuidePostRow struct {
+	State     string
+	Attempts  string
+	Url       string
+	UpdatedAt string
+}
+
+func (q *Queries) GetGuidePost(ctx context.Context, arg GetGuidePostParams) (GetGuidePostRow, error) {
+	row := q.db.QueryRowContext(ctx, getGuidePost, arg.ReviewID, arg.PR)
+	var i GetGuidePostRow
+	err := row.Scan(
+		&i.State,
+		&i.Attempts,
+		&i.Url,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getGuideReview = `-- name: GetGuideReview :one
-SELECT id, title, intro_md, outro_md, status, agent, created_at, updated_at
+SELECT id, title, intro_md, outro_md, status, agent, imported, created_at, updated_at
 FROM guide_review
 WHERE id = ?
 `
@@ -60,6 +90,7 @@ func (q *Queries) GetGuideReview(ctx context.Context, id string) (GuideReview, e
 		&i.OutroMd,
 		&i.Status,
 		&i.Agent,
+		&i.Imported,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)
@@ -110,6 +141,23 @@ func (q *Queries) GetRepoLocalPath(ctx context.Context, arg GetRepoLocalPathPara
 	return local_path, err
 }
 
+const guideReviewFingerprint = `-- name: GuideReviewFingerprint :one
+SELECT COUNT(*) AS reviews, CAST(COALESCE(MAX(updated_at), '') AS TEXT) AS updated
+FROM guide_review
+`
+
+type GuideReviewFingerprintRow struct {
+	Reviews int64
+	Updated string
+}
+
+func (q *Queries) GuideReviewFingerprint(ctx context.Context) (GuideReviewFingerprintRow, error) {
+	row := q.db.QueryRowContext(ctx, guideReviewFingerprint)
+	var i GuideReviewFingerprintRow
+	err := row.Scan(&i.Reviews, &i.Updated)
+	return i, err
+}
+
 const insertGuideEvent = `-- name: InsertGuideEvent :one
 INSERT INTO guide_event (review_id, stop_id, kind, data, created_at)
 VALUES (?, ?, ?, ?, ?)
@@ -138,8 +186,8 @@ func (q *Queries) InsertGuideEvent(ctx context.Context, arg InsertGuideEventPara
 }
 
 const insertGuideReview = `-- name: InsertGuideReview :exec
-INSERT INTO guide_review (id, title, intro_md, outro_md, agent, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO guide_review (id, title, intro_md, outro_md, agent, imported, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type InsertGuideReviewParams struct {
@@ -148,6 +196,7 @@ type InsertGuideReviewParams struct {
 	IntroMd   string
 	OutroMd   string
 	Agent     bool
+	Imported  bool
 	CreatedAt string
 	UpdatedAt string
 }
@@ -159,6 +208,7 @@ func (q *Queries) InsertGuideReview(ctx context.Context, arg InsertGuideReviewPa
 		arg.IntroMd,
 		arg.OutroMd,
 		arg.Agent,
+		arg.Imported,
 		arg.CreatedAt,
 		arg.UpdatedAt,
 	)
@@ -326,6 +376,33 @@ func (q *Queries) ListGuideReviews(ctx context.Context) ([]ListGuideReviewsRow, 
 	return items, nil
 }
 
+const listGuideReviewsUpdatedAfter = `-- name: ListGuideReviewsUpdatedAfter :many
+SELECT id FROM guide_review WHERE updated_at > ?
+`
+
+func (q *Queries) ListGuideReviewsUpdatedAfter(ctx context.Context, updatedAt string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listGuideReviewsUpdatedAfter, updatedAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGuideStops = `-- name: ListGuideStops :many
 SELECT id, position, spec, verdict, comment, reviewed_sha
 FROM guide_stop
@@ -419,23 +496,45 @@ func (q *Queries) ListSubmoduleViewed(ctx context.Context, arg ListSubmoduleView
 	return items, nil
 }
 
-const maxGuideEventSeq = `-- name: MaxGuideEventSeq :one
-SELECT CAST(COALESCE(MAX(seq), 0) AS INTEGER) AS seq FROM guide_event
+const saveGuidePost = `-- name: SaveGuidePost :exec
+INSERT INTO guide_post (review_id, pr, state, attempts, url, updated_at)
+VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (review_id, pr) DO UPDATE SET
+    state = excluded.state, attempts = excluded.attempts, url = excluded.url, updated_at = excluded.updated_at
 `
 
-func (q *Queries) MaxGuideEventSeq(ctx context.Context) (int64, error) {
-	row := q.db.QueryRowContext(ctx, maxGuideEventSeq)
-	var seq int64
-	err := row.Scan(&seq)
-	return seq, err
+type SaveGuidePostParams struct {
+	ReviewID  string
+	PR        string
+	State     string
+	Attempts  string
+	Url       string
+	UpdatedAt string
+}
+
+func (q *Queries) SaveGuidePost(ctx context.Context, arg SaveGuidePostParams) error {
+	_, err := q.db.ExecContext(ctx, saveGuidePost,
+		arg.ReviewID,
+		arg.PR,
+		arg.State,
+		arg.Attempts,
+		arg.Url,
+		arg.UpdatedAt,
+	)
+	return err
 }
 
 const setGuideReviewAgent = `-- name: SetGuideReviewAgent :exec
-UPDATE guide_review SET agent = 1 WHERE id = ?
+UPDATE guide_review SET agent = 1, updated_at = ? WHERE id = ?
 `
 
-func (q *Queries) SetGuideReviewAgent(ctx context.Context, id string) error {
-	_, err := q.db.ExecContext(ctx, setGuideReviewAgent, id)
+type SetGuideReviewAgentParams struct {
+	UpdatedAt string
+	ID        string
+}
+
+func (q *Queries) SetGuideReviewAgent(ctx context.Context, arg SetGuideReviewAgentParams) error {
+	_, err := q.db.ExecContext(ctx, setGuideReviewAgent, arg.UpdatedAt, arg.ID)
 	return err
 }
 

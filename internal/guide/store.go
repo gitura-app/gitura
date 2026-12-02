@@ -72,7 +72,7 @@ func (s *Store) Create(ctx context.Context, t model.GuideTour, agent bool) (mode
 	now := s.stamp()
 	err := s.tx(ctx, id, true, func(q *db.Queries) error {
 		if err := q.InsertGuideReview(ctx, db.InsertGuideReviewParams{
-			ID: id, Title: t.Title, IntroMd: t.IntroMD, OutroMd: t.OutroMD, Agent: agent, CreatedAt: now, UpdatedAt: now,
+			ID: id, Title: t.Title, IntroMd: t.IntroMD, OutroMd: t.OutroMD, Agent: agent, Imported: !agent, CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
 			return err
 		}
@@ -277,8 +277,9 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-// SetVerdict records the reviewer's verdict and comment on a stop, with the PR head they saw ("" when
-// unknown); an unchanged pair logs nothing.
+// SetVerdict records the reviewer's verdict and comment on a stop; an unchanged pair logs nothing. A new
+// verdict records reviewedSHA, the PR head the reviewer saw ("" when unknown); a comment-only edit keeps
+// the head the verdict was given at.
 func (s *Store) SetVerdict(ctx context.Context, id, stopID, verdict, comment, reviewedSHA string) error {
 	if err := ValidVerdict(verdict); err != nil {
 		return err
@@ -295,13 +296,16 @@ func (s *Store) SetVerdict(ctx context.Context, id, stopID, verdict, comment, re
 		if i < 0 {
 			return fmt.Errorf("%w: stop %q", ErrNotFound, stopID)
 		}
-		same := rows[i].Verdict == verdict && rows[i].Comment == comment
-		if same && rows[i].ReviewedSha == reviewedSHA {
+		if rows[i].Verdict == verdict && rows[i].Comment == comment {
 			return nil
 		}
+		sha := rows[i].ReviewedSha
+		if rows[i].Verdict != verdict {
+			sha = reviewedSHA
+		}
 		if _, err := q.SetGuideStopVerdict(ctx, db.SetGuideStopVerdictParams{
-			Verdict: verdict, Comment: comment, ReviewedSha: reviewedSHA, ReviewID: id, ID: stopID,
-		}); err != nil || same {
+			Verdict: verdict, Comment: comment, ReviewedSha: sha, ReviewID: id, ID: stopID,
+		}); err != nil {
 			return err
 		}
 		_, err = appendEvent(ctx, q, id, stopID, KindVerdict, map[string]string{"verdict": verdict, "comment": comment}, s.stamp())
@@ -321,6 +325,15 @@ func (s *Store) ReviewedSHAs(ctx context.Context, id string) (map[string]string,
 		out[r.ID] = r.ReviewedSha
 	}
 	return out, nil
+}
+
+// Imported reports whether review id was loaded from a tour.json file, whose local paths someone else chose.
+func (s *Store) Imported(ctx context.Context, id string) (bool, error) {
+	r, err := s.q.GetGuideReview(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, ErrNotFound
+	}
+	return r.Imported, err
 }
 
 // AddMessage appends a message from author ("user" or "agent") to a stop's conversation, or the
@@ -409,7 +422,7 @@ func (s *Store) AttachAgent(ctx context.Context, id string) error {
 	if err != nil || r.Agent {
 		return err
 	}
-	if err := s.q.SetGuideReviewAgent(ctx, id); err != nil {
+	if err := s.q.SetGuideReviewAgent(ctx, db.SetGuideReviewAgentParams{UpdatedAt: s.stamp(), ID: id}); err != nil {
 		return err
 	}
 	s.changed(id)
@@ -551,11 +564,11 @@ func (s *Store) changed(id string) {
 }
 
 // Follow reports, like its own, the review changes other processes sharing the database make: the
-// MCP-serving window's agent, or a reviewer in a --new-window instance. It polls every interval until
-// ctx ends.
+// MCP-serving window's agent, or a reviewer in a --new-window instance. A review added or deleted there
+// is reported as id "", the list changing. It polls every interval until ctx ends.
 func (s *Store) Follow(ctx context.Context, every time.Duration) {
-	last, err := s.q.MaxGuideEventSeq(ctx)
-	if err != nil {
+	var seen followed
+	if err := seen.poll(ctx, s.q, func(string) {}); err != nil {
 		logger.L.Warn("guide: can't follow other windows' changes", "err", err)
 		return
 	}
@@ -567,13 +580,57 @@ func (s *Store) Follow(ctx context.Context, every time.Duration) {
 			return
 		case <-t.C:
 		}
-		rows, err := s.q.ListGuideChangesAfter(ctx, last)
+		_ = seen.poll(ctx, s.q, s.changed)
+	}
+}
+
+// followed is how far Follow has seen the guide tables.
+type followed struct {
+	seq     int64
+	reviews int64
+	updated string
+}
+
+// poll reports to changed each review with events or a review row newer than f, and "" when the number
+// of reviews changed, then moves f up to now.
+func (f *followed) poll(ctx context.Context, q *db.Queries, changed func(string)) error {
+	fp, err := q.GuideReviewFingerprint(ctx)
+	if err != nil {
+		return err
+	}
+	ids := map[string]bool{}
+	if fp.Updated > f.updated {
+		// shortcut: rows touched in the same millisecond as the last one seen are missed; events still cover them.
+		rows, err := q.ListGuideReviewsUpdatedAfter(ctx, f.updated)
 		if err != nil {
-			continue
+			return err
 		}
-		for _, r := range rows {
-			last = max(last, r.Seq)
-			s.changed(r.ReviewID)
+		for _, id := range rows {
+			ids[id] = true
 		}
 	}
+	if err := f.pollEvents(ctx, q, ids); err != nil {
+		return err
+	}
+	if fp.Reviews != f.reviews {
+		ids[""] = true
+	}
+	f.reviews, f.updated = fp.Reviews, max(f.updated, fp.Updated)
+	for id := range ids {
+		changed(id)
+	}
+	return nil
+}
+
+// pollEvents adds to ids each review with events after f's, moving f past them.
+func (f *followed) pollEvents(ctx context.Context, q *db.Queries, ids map[string]bool) error {
+	events, err := q.ListGuideChangesAfter(ctx, f.seq)
+	if err != nil {
+		return err
+	}
+	for _, r := range events {
+		f.seq = max(f.seq, r.Seq)
+		ids[r.ReviewID] = true
+	}
+	return nil
 }

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -176,7 +177,8 @@ func (a *App) FinishGuide(id string) (model.GuideReview, error) {
 
 // ResolveGuideLocal returns the checkout a local stop reviews: its path when that exists here and, for a
 // stop naming its repository, is a clone of it; else a clone of that repository found on this machine;
-// "" when there is none, so the reviewer picks one.
+// "" when there is none, so the reviewer picks one. A tour loaded from a file never opens its own paths:
+// git runs hooks and helpers a checkout configures, and whoever wrote the tour chose them.
 //
 // Error prefixes: "db:", "notfound:", "validation:".
 func (a *App) ResolveGuideLocal(id, stopID string) (string, error) {
@@ -192,14 +194,24 @@ func (a *App) ResolveGuideLocal(id, stopID string) (string, error) {
 	if l == nil {
 		return "", fmt.Errorf("validation: stop %q is not a local stop", stopID)
 	}
+	imported, err := a.guides.Imported(a.ctx, id)
+	if err != nil {
+		return "", err
+	}
+	return a.checkoutOf(*l, !imported), nil
+}
+
+// checkoutOf returns l's checkout on this machine: its own path when usePath allows it and it holds l's
+// repository (when it names one), else a known clone of that repository, else "".
+func (a *App) checkoutOf(l model.GuideLocalTarget, usePath bool) string {
 	owner, repo, hasRepo := strings.Cut(l.Repo, "/")
-	if l.Path != "" && isDir(l.Path) && (!hasRepo || a.isCloneOf(l.Path, owner, repo)) {
-		return l.Path, nil
+	if usePath && l.Path != "" && isDir(l.Path) && (!hasRepo || a.isCloneOf(l.Path, owner, repo)) {
+		return l.Path
 	}
 	if hasRepo {
-		return a.repoClone(owner, repo), nil
+		return a.repoClone(owner, repo)
 	}
-	return "", nil
+	return ""
 }
 
 // isCloneOf reports whether dir's origin remote is owner/repo; a shared tour's path may name another
@@ -262,10 +274,29 @@ func (a *App) SaveGuideFile(id string, withResults bool) (string, error) {
 	if err != nil || path == "" {
 		return "", err
 	}
-	if err := os.WriteFile(path, data, 0o600); err != nil {
+	if err := writePrivate(path, data); err != nil {
 		return "", fmt.Errorf("io: %w", err)
 	}
 	return path, nil
+}
+
+// writePrivate replaces path with data readable by the owner only. os.WriteFile would keep an existing
+// file's mode, leaving a tour saved with results over a shared one readable by others.
+func writePrivate(path string, data []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(path), ".tour-*.json")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(f.Name()) }()
+	_, err = f.Write(data)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	// CreateTemp already makes it 0600; the umask can't widen that.
+	return os.Rename(f.Name(), path)
 }
 
 // PublishGuideReview posts one PR's verdict from a guided review to GitHub as a review and returns its
@@ -291,7 +322,7 @@ func (a *App) PublishGuideReview(id string, choice model.GuidePublishChoice) (st
 	if err != nil {
 		return "", err
 	}
-	review, err := a.postOnce(postKey(id, t), t, req)
+	review, err := a.postOnce(s, id, t, req)
 	if err != nil {
 		return "", fmt.Errorf("github: post review on %s: %w", choice.PR, err)
 	}
@@ -351,7 +382,7 @@ func (a *App) reviewRequest(s *guide.Store, id string, t publishTarget, choice m
 		return nil, err
 	}
 	if title := staleStop(t, shas, pr.HeadSHA); title != "" {
-		return nil, fmt.Errorf("validation: %s changed since your verdict on %q; refresh the PR on that stop, check its files, then record its verdict again", choice.PR, title)
+		return nil, fmt.Errorf("validation: %s changed since your verdict on %q; refresh the PR on that stop, check its files, then choose its verdict again (pick another and back)", choice.PR, title)
 	}
 	verdict, err := a.publishableVerdict(pr.AuthorLogin, choice.Verdict)
 	if err != nil {
@@ -378,44 +409,59 @@ func staleStop(t publishTarget, shas map[string]string, head string) string {
 	return ""
 }
 
-// postKey names a guide's PR in failedPosts.
-func postKey(id string, t publishTarget) string {
-	return id + "\x00" + strings.ToLower(fmt.Sprintf("%s/%s#%d", t.owner, t.repo, t.number))
+// prKey is t's PR as guide_post keys it.
+func prKey(t publishTarget) string {
+	return strings.ToLower(fmt.Sprintf("%s/%s#%d", t.owner, t.repo, t.number))
 }
 
-// failedPost is a post that failed but may have reached GitHub anyway.
-type failedPost struct {
-	start time.Time
-	req   *github.PullRequestReviewRequest
-}
-
-// postOnce posts req, unless an earlier failed post under key reached GitHub after all: then it returns
-// that review. A lookup that fails returns its error rather than risk a second post.
-func (a *App) postOnce(key string, t publishTarget, req *github.PullRequestReviewRequest) (*github.PullRequestReview, error) {
+// postOnce posts req under a claim on t's PR in review id, unless an earlier attempt there, from this
+// window, another or before a restart, reached GitHub after all: then it returns that review. A lookup
+// that fails returns its error rather than risk a second post.
+func (a *App) postOnce(s *guide.Store, id string, t publishTarget, req *github.PullRequestReviewRequest) (*github.PullRequestReview, error) {
+	key := prKey(t)
+	prior, err := s.ClaimPost(a.ctx, id, key)
+	if err != nil {
+		return nil, err
+	}
 	a.prMu.Lock()
 	defer a.prMu.Unlock()
-	if f, ok := a.failedPosts[key]; ok {
-		// Look for what was sent then: the reviewer may have edited the body since.
-		r, err := a.postedReview(t.owner, t.repo, t.number, f.req, f.start)
+	r, err := a.findAttempt(t, prior)
+	if err == nil && r == nil {
+		r, err = a.sendAttempt(s, id, key, t, req)
+	}
+	url := ""
+	if err == nil {
+		url = r.GetHTMLURL()
+	}
+	if eerr := s.EndPost(a.ctx, id, key, url); eerr != nil {
+		logger.L.Warn("guide: post claim not released", "pr", key, "err", eerr)
+	}
+	return r, err
+}
+
+// findAttempt returns the review one of prior posted, or nil when none reached GitHub. It looks for what
+// was sent then, since the reviewer may have edited the body since. Callers hold prMu.
+func (a *App) findAttempt(t publishTarget, prior []guide.PostAttempt) (*github.PullRequestReview, error) {
+	for _, p := range prior {
+		req := &github.PullRequestReviewRequest{Event: &p.Event, Body: &p.Body, CommitID: &p.CommitID}
+		r, err := a.postedReview(t.owner, t.repo, t.number, req, p.StartedAt)
 		if err != nil {
-			return nil, fmt.Errorf("check whether the last attempt went through: %w", err)
+			return nil, fmt.Errorf("check whether an earlier attempt went through: %w", err)
 		}
 		if r != nil {
-			delete(a.failedPosts, key)
 			return r, nil
 		}
 	}
-	start := time.Now()
-	r, err := a.createReview(t.owner, t.repo, t.number, req)
-	if err != nil {
-		if a.failedPosts == nil {
-			a.failedPosts = map[string]failedPost{}
-		}
-		a.failedPosts[key] = failedPost{start, req}
+	return nil, nil
+}
+
+// sendAttempt records req as an attempt, then posts it. Callers hold prMu.
+func (a *App) sendAttempt(s *guide.Store, id, key string, t publishTarget, req *github.PullRequestReviewRequest) (*github.PullRequestReview, error) {
+	attempt := guide.PostAttempt{StartedAt: time.Now(), Event: req.GetEvent(), Body: req.GetBody(), CommitID: req.GetCommitID()}
+	if err := s.AddPostAttempt(a.ctx, id, key, attempt); err != nil {
 		return nil, err
 	}
-	delete(a.failedPosts, key)
-	return r, nil
+	return a.createReview(t.owner, t.repo, t.number, req)
 }
 
 // findPR returns the PR reference or URL among refs that is on owner/repo#number, or "".
