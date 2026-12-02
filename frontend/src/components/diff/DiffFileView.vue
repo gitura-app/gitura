@@ -37,6 +37,8 @@ const props = defineProps<{
   headSha?: string
   /** The range of the submodule holding the file, shown now; pinned like headSha. */
   submoduleRange?: string
+  /** Lines a guided review points at; highlighted and scrolled to. */
+  focus?: LineSelection | null
 }>()
 
 const emit = defineEmits<{
@@ -463,6 +465,14 @@ function jumpChange(dir: 1 | -1, last = false): boolean {
     return scrollToNext(el, last ? tops.slice(-1) : tops, dir, el.clientHeight / 4)
   })
 }
+/** Scrolls the focused lines a quarter down their pane. */
+function scrollToFocus(): void {
+  const el = props.focus && scrollEls[props.focus.side].value
+  const row = el?.querySelector<HTMLElement>('[data-focus-line]')
+  if (el && row) el.scrollTop = Math.max(0, row.offsetTop - el.clientHeight / 4)
+}
+watch([() => props.focus, layout], () => void nextTick(scrollToFocus), { immediate: true, flush: 'post' })
+
 /** Focuses the head pane, so arrow, page and vim keys scroll the diff. */
 function focus(): void {
   scrollEls[sides.value[sides.value.length - 1]].value?.focus({ preventScroll: true })
@@ -720,6 +730,7 @@ function statusVariant(status: string): 'default' | 'secondary' | 'destructive' 
               :language="language"
               :commentable="commentable"
               :selection="selection"
+              :focus="props.focus"
               :inline-keys="inlineKeys"
               :wrap="wrapLines"
               @press="(hunk, line, shift) => onPress(side, hunk, line, shift)"

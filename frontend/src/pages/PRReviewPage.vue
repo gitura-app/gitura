@@ -48,6 +48,8 @@ watch(reviewTab, (to, from) => {
 
 const props = defineProps<{
   prItem: PRRef
+  /** Set by a guided review: the review opens on Files at these files and lines. */
+  focus?: model.GuideFocus[]
 }>()
 
 const emit = defineEmits<{
@@ -61,9 +63,10 @@ const emit = defineEmits<{
     is_draft?: boolean
     html_url?: string
   }): void
+  (e: 'sent', drafts: model.DraftCommentDTO[]): void
 }>()
 
-reviewTab.value = 'overview'
+reviewTab.value = props.focus ? 'files' : 'overview'
 
 // ── Commands ────────────────────────────────────────────────────────────────
 const commands = computed(() => sharedCommands.value ?? [])
@@ -295,6 +298,15 @@ watch(prSummary, async (summary) => {
   }
 })
 
+defineExpose({
+  showFocus: (f: model.GuideFocus) => {
+    reviewTab.value = 'files'
+    return diffReviewRef.value?.showFocus(f) ?? Promise.resolve(false)
+  },
+  pendingCount: () => diffReviewRef.value?.pendingCount ?? 0,
+  discardPendingReview: () => diffReviewRef.value?.discardPendingReview(),
+})
+
 // Fetched once the timeline is first shown, then kept in step with the overview, which every review activity refreshes.
 const timeline = ref<model.PRTimelineDTO | null>(null)
 watch([() => reviewTab.value === 'overview' && overviewMode.value === 'timeline', overview], async ([open], [, before]) => {
@@ -515,6 +527,8 @@ watch(
               @reply-sent="handleReplySent"
               @threads-changed="handleReviewActivity"
               @ran="handleRan"
+              :focus="focus"
+              @sent="emit('sent', $event)"
             />
           </Transition>
         </div>

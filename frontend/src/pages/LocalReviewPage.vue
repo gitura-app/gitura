@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { errorMessage } from '@/lib/utils'
-import { onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useLocalStorage } from '@vueuse/core'
 import { FolderX, RefreshCw, Terminal } from '@lucide/vue'
 import { toast } from 'vue-sonner'
@@ -11,12 +11,25 @@ import RunPanel from '@/components/run/RunPanel.vue'
 import { reducedMotion, vPointer } from '@/components/motion/wow'
 import type { UnsentComments } from '@/lib/diffLayout'
 import { StartLocalReview, StopLocalReview } from '@/bindings/gitura/internal/app/app'
+import type * as model from '@/bindings/gitura/internal/model'
 import { Events } from '@wailsio/runtime'
 import { loadCommands } from '@/composables/useCommands'
 
-const props = defineProps<{ path: string }>()
+const props = defineProps<{
+  path: string
+  /** Set by a guided review: which changes to review, and the files and lines to open at. */
+  base?: 'merge-base' | 'HEAD'
+  focus?: model.GuideFocus[]
+}>()
+const emit = defineEmits<{ (e: 'sent', drafts: model.DraftCommentDTO[]): void }>()
 
-const base = useLocalStorage<'merge-base' | 'HEAD'>('gitura.localBase', 'merge-base')
+const savedBase = useLocalStorage<'merge-base' | 'HEAD'>('gitura.localBase', 'merge-base')
+// A guided stop's base applies to that stop only, so it doesn't change the saved choice.
+const stopBase = ref(props.base)
+const base = computed({
+  get: () => stopBase.value ?? savedBase.value,
+  set: (v) => (props.base ? (stopBase.value = v) : (savedBase.value = v)),
+})
 const started = ref(false)
 const starting = ref(false)
 const error = ref('')
@@ -78,6 +91,12 @@ watch([base, () => props.path], async ([scope], [previous]) => {
   if (error.value) return
   await reload()
   if (scope !== previous) slideIn(scope === 'HEAD')
+})
+
+defineExpose({
+  showFocus: (f: model.GuideFocus) => diffReviewRef.value?.showFocus(f) ?? Promise.resolve(false),
+  pendingCount: () => diffReviewRef.value?.pendingCount ?? 0,
+  discardPendingReview: () => diffReviewRef.value?.discardPendingReview(),
 })
 
 const offChanged = Events.On('local:changed', () => void reload())
@@ -157,7 +176,9 @@ onUnmounted(() => {
             :active="true"
             :unsent-comments="unsentComments"
             class="flex-1 min-h-0 overflow-hidden"
+            :focus="focus"
             @ran="runPanelOpen = true"
+            @sent="emit('sent', $event)"
           />
           <RunPanel :open="runPanelOpen" @close="runPanelOpen = false" />
         </div>

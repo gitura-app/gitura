@@ -14,6 +14,8 @@ const props = defineProps<{
   language: string
   commentable?: boolean
   selection?: LineSelection | null
+  /** Lines a guided review points the reviewer at. */
+  focus?: LineSelection | null
   /** Anchor keys that have inline rows (threads, drafts, comment form) under their line. */
   inlineKeys: Set<string>
   /** Wrap long lines; otherwise the pane scrolls sideways. */
@@ -60,6 +62,10 @@ const SELECTED_BAR = {
   left: 'shadow-[inset_3px_0_0_var(--color-primary)]',
   right: 'shadow-[inset_-3px_0_0_var(--color-primary)]',
 }
+const FOCUS_BAR = {
+  left: 'shadow-[inset_3px_0_0_var(--color-amber-500)]',
+  right: 'shadow-[inset_-3px_0_0_var(--color-amber-500)]',
+}
 // Sticky line numbers need an opaque cell; the tint is repeated underneath the number.
 const STICKY_TINT: Record<BlockKind, string> = {
   added: 'before:bg-emerald-500/15',
@@ -83,10 +89,9 @@ function changeLabel(block: number): string {
   return block >= 0 ? ` (${props.blockKinds[block]})` : ''
 }
 
-function isSelected(no: number): boolean {
-  const s = props.selection
-  return !!s && s.side === props.side && no >= s.from && no <= s.to
-}
+const inRange = (s: LineSelection | null | undefined, no: number) => !!s && s.side === props.side && no >= s.from && no <= s.to
+const isSelected = (no: number) => inRange(props.selection, no)
+const isFocused = (no: number) => inRange(props.focus, no)
 
 // Line numbers sit against the connector gutter on both sides.
 const numbersRight = computed(() => props.split && props.side === 'LEFT')
@@ -110,7 +115,9 @@ const numbersRight = computed(() => props.split && props.side === 'LEFT')
             kindOf(item.block) ? LINE_BG[kindOf(item.block)!] : '',
             numbersRight ? 'flex-row-reverse' : '',
             isSelected(item.no) ? [SELECTED_BAR[numbersRight ? 'right' : 'left'], 'bg-primary/15!'] : '',
+            !isSelected(item.no) && isFocused(item.no) ? FOCUS_BAR[numbersRight ? 'right' : 'left'] : '',
           ]"
+          :data-focus-line="isFocused(item.no) ? item.no : undefined"
         >
           <button
             type="button"
@@ -123,6 +130,7 @@ const numbersRight = computed(() => props.split && props.side === 'LEFT')
                 isSelected(item.no)
                   ? ['before:bg-primary/15', SELECTED_BAR[numbersRight ? 'right' : 'left']]
                   : kindOf(item.block) ? STICKY_TINT[kindOf(item.block)!] : '',
+                !isSelected(item.no) && isFocused(item.no) ? FOCUS_BAR[numbersRight ? 'right' : 'left'] : '',
               ],
               commentable ? 'cursor-pointer hover:bg-primary hover:text-primary-foreground' : 'cursor-default',
             ]"

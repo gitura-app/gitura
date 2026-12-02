@@ -29,7 +29,7 @@ import { useViewShortcuts } from '@/composables/useViewShortcuts'
 import { useReviewTabs } from '@/composables/useReviewTabs'
 import { useKeybindings, keyLabel } from '@/composables/useKeybindings'
 import type * as model from '@/bindings/gitura/internal/model'
-import { hideWhitespaceChanges, type UnsentComments } from '@/lib/diffLayout'
+import { hideWhitespaceChanges, type LineSelection, type UnsentComments } from '@/lib/diffLayout'
 import { toast } from 'vue-sonner'
 import { useLocalStorage, useWindowSize } from '@vueuse/core'
 import { toggleRef } from '@/composables/useToggles'
@@ -55,6 +55,8 @@ const props = defineProps<{
   unsentComments: UnsentComments
   /** Reviewing a local working tree: comments go to a command or the clipboard instead of GitHub. */
   local?: boolean
+  /** Files and lines a guided review points at: the first opens on load, and its lines are highlighted. */
+  focus?: model.GuideFocus[]
 }>()
 
 const emit = defineEmits<{
@@ -65,6 +67,8 @@ const emit = defineEmits<{
   (e: 'threads-changed'): void
   (e: 'update:showThreads', value: boolean): void
   (e: 'ran'): void
+  /** Drafts that just went out, in a submitted review or to a command. */
+  (e: 'sent', drafts: model.DraftCommentDTO[]): void
 }>()
 
 const {
@@ -357,10 +361,29 @@ function sendOff(from: DOMRect): void {
 }
 const changedKeys = computed(() => new Set(files.value.map(fileKey)))
 
+// ── Guided review focus ───────────────────────────────────────────────────
+const activeFocus = ref<model.GuideFocus | null>(null)
+const shownFocus = computed<LineSelection | null>(() => {
+  const file = shownFile.value
+  if (!file || repoOf(file)) return null
+  const at = (f: model.GuideFocus | null | undefined) => !!f?.start_line && f.path === file.filename
+  const f = at(activeFocus.value) ? activeFocus.value : props.focus?.find(at)
+  return f?.start_line ? { side: f.side === 'LEFT' ? 'LEFT' : 'RIGHT', from: f.start_line, to: f.end_line || f.start_line } : null
+})
+/** Opens the file a focus entry names, scrolled to its lines; false when the change has no such file. */
+async function showFocus(f: model.GuideFocus): Promise<boolean> {
+  const key = keyOf('', f.path, false)
+  if (!files.value.some((file) => fileKey(file) === key)) return false
+  activeFocus.value = f
+  await selectFile(key)
+  return true
+}
+
 // ── Lifecycle ─────────────────────────────────────────────────────────────
 let firstSync: Promise<void> = Promise.resolve()
 onMounted(() => {
   firstSync = loadFiles().then(loadPendingReview)
+  void firstSync.then(() => props.focus?.[0] && showFocus(props.focus[0]))
 })
 
 // ── Comment handlers ──────────────────────────────────────────────────────
@@ -390,6 +413,7 @@ async function postComment(comment: model.DraftCommentDTO, mode: 'draft' | 'imme
 async function handleSubmitReview(event: MouseEvent): Promise<void> {
   const from = (event.currentTarget as HTMLElement).getBoundingClientRect()
   submitLoading.value = true
+  const drafts = pendingReview.value?.comments ?? []
   try {
     const result = await submitReview({
       verdict: verdict.value,
@@ -399,6 +423,7 @@ async function handleSubmitReview(event: MouseEvent): Promise<void> {
     submitted = true
     submitPanelOpen.value = false
     sendOff(from)
+    emit('sent', drafts)
     if (verdict.value === 'APPROVE') confetti()
     const extra = !!result.submodule_review_urls?.length || !!result.submodule_comment_urls?.length || !!result.folded_comments
     toast('Review submitted', extra ? { description: markRaw(ReviewSubmittedNote), componentProps: { result }, duration: 10000 } : {})
@@ -447,8 +472,10 @@ async function copyLocalReview(): Promise<void> {
 async function sendLocalReview(event: MouseEvent): Promise<void> {
   const from = (event.currentTarget as HTMLElement).getBoundingClientRect()
   submitLoading.value = true
+  const drafts = pendingReview.value?.comments ?? []
   try {
     await RunCommands([commandName.value], localMarkdown.value, {} as model.RunContext)
+    emit('sent', drafts)
     await discardPendingReview()
     submitted = true
     submitPanelOpen.value = false
@@ -537,7 +564,7 @@ useViewShortcuts(() => props.active, () => ({
 }))
 
 // ── Exposed interface for parent ──────────────────────────────────────────
-defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload })
+defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocus, pendingCount, discardPendingReview })
 </script>
 
 <template>
@@ -741,6 +768,7 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload })
                 :unsent-comments="unsentComments"
                 :head-sha="diffPin.headSha"
                 :submodule-range="diffPin.range"
+                :focus="shownFocus"
                 class="flex-1 min-h-0 overflow-hidden"
                 :post-comment="postComment"
                 @resolve="emit('resolve', $event)"
