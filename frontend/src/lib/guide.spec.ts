@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type * as model from '@/bindings/gitura/internal/model'
-import { groupStops, isPublished, parsePRRef, postedThisSession, publishChoices, withPosted } from './guide'
+import { groupStops, isPublished, parsePRRef, postedThisSession, publishChoices, saveChain, withPosted } from './guide'
 
 const stop = (s: Partial<model.GuideStop>): model.GuideStop => ({ id: s.title ?? 'x', title: 'x', ...s }) as model.GuideStop
 
@@ -62,3 +62,31 @@ describe('publishChoices casing', () => {
     expect(choices[0]).toMatchObject({ pr: 'Acme/API#1', verdict: 'REQUEST_CHANGES' })
   })
 })
+
+describe('saveChain', () => {
+  it('runs saves in order past a failure, and calls a read current only once every save queued before it landed', async () => {
+    const chain = saveChain()
+    const order: string[] = []
+    let finish!: () => void
+    const first = chain.add(() => new Promise<void>((resolve) => (finish = () => (order.push('first'), resolve()))))
+    const failing = chain.add(() => Promise.reject(new Error('no')))
+    const third = chain.add(async () => void order.push('third'))
+
+    const before = chain.mark()
+    expect(chain.current(before)).toBe(false)
+    await new Promise((resolve) => setTimeout(resolve))
+    finish()
+    await first
+    await expect(failing).rejects.toThrow('no')
+    await third
+    expect(order).toEqual(['first', 'third'])
+    expect(chain.current(before)).toBe(true)
+
+    const read = chain.mark()
+    void chain.add(async () => {})
+    expect(chain.current(read)).toBe(false)
+    await chain.settled()
+    expect(chain.current(read)).toBe(false)
+  })
+})
+

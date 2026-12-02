@@ -3,7 +3,9 @@ package app
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -317,7 +319,10 @@ func (a *App) PublishGuideReview(id string, choice model.GuidePublishChoice) (st
 	if err != nil {
 		return "", err
 	}
-	review, err := a.postOnce(s, id, t, req)
+	review, err := a.postOnce(s, id, t, req, choice.Force)
+	if errors.Is(err, errUnconfirmed) {
+		return "", err
+	}
 	if err != nil {
 		return "", fmt.Errorf("github: post review on %s: %w", choice.PR, err)
 	}
@@ -403,29 +408,56 @@ func prKey(t publishTarget) string {
 // can only take a claim over once its send can no longer land.
 const postSendTimeout = guide.PostClaimTTL * 3 / 4
 
+// errUnconfirmed refuses a post while an earlier one's outcome is unknown and no lookup finds it.
+var errUnconfirmed = errors.New("conflict: couldn't confirm whether an earlier post reached GitHub; check the PR on GitHub, then choose Post anyway")
+
 // postOnce posts req under a claim on t's PR in review id, unless an earlier attempt there, from this
 // window, another or before a restart, reached GitHub after all: then it returns that review. A lookup
-// that fails returns its error rather than risk a second post.
-func (a *App) postOnce(s *guide.Store, id string, t publishTarget, req *github.PullRequestReviewRequest) (*github.PullRequestReview, error) {
+// that fails returns its error rather than risk a second post, and so does an earlier attempt that got no
+// answer and no lookup finds, unless force: GitHub may have taken it without listing it yet.
+func (a *App) postOnce(s *guide.Store, id string, t publishTarget, req *github.PullRequestReviewRequest, force bool) (*github.PullRequestReview, error) {
 	key := prKey(t)
-	token, prior, err := s.ClaimPost(a.ctx, id, key)
+	token, prior, unknown, err := s.ClaimPost(a.ctx, id, key)
 	if err != nil {
 		return nil, err
 	}
 	a.prMu.Lock()
 	defer a.prMu.Unlock()
 	r, err := a.findAttempt(t, prior)
-	if err == nil && r == nil {
-		r, err = a.sendAttempt(s, id, key, token, t, req)
+	sent := false
+	switch {
+	case err != nil || r != nil:
+	case unknown && !force:
+		err = errUnconfirmed
+	default:
+		r, sent, err = a.sendAttempt(s, id, key, token, t, req)
 	}
 	url := ""
 	if err == nil {
 		url = r.GetHTMLURL()
 	}
-	if eerr := s.EndPost(a.ctx, id, key, token, url); eerr != nil {
+	if eerr := s.EndPost(a.ctx, id, key, token, url, unconfirmed(err, sent, unknown)); eerr != nil {
 		logger.L.Warn("guide: post claim not released", "pr", key, "err", eerr)
 	}
 	return r, err
+}
+
+// unconfirmed reports whether a post that ended with err may still have reached GitHub: one sent that got
+// no definite refusal, or, when none was sent, an earlier unknown one still unfound.
+func unconfirmed(err error, sent, unknown bool) bool {
+	if err == nil {
+		return false
+	}
+	if !sent {
+		return unknown
+	}
+	var er *github.ErrorResponse
+	if errors.As(err, &er) && er.Response != nil {
+		return er.Response.StatusCode >= http.StatusInternalServerError
+	}
+	var rl *github.RateLimitError
+	var ab *github.AbuseRateLimitError
+	return !errors.As(err, &rl) && !errors.As(err, &ab)
 }
 
 // findAttempt returns the review one of prior posted, or nil when none reached GitHub. It looks for what
@@ -445,15 +477,16 @@ func (a *App) findAttempt(t publishTarget, prior []guide.PostAttempt) (*github.P
 }
 
 // sendAttempt records req as an attempt under token's claim, which refuses when another window took it
-// over meanwhile, then posts it. Callers hold prMu.
-func (a *App) sendAttempt(s *guide.Store, id, key, token string, t publishTarget, req *github.PullRequestReviewRequest) (*github.PullRequestReview, error) {
+// over meanwhile, then posts it; sent reports whether it reached the point of sending. Callers hold prMu.
+func (a *App) sendAttempt(s *guide.Store, id, key, token string, t publishTarget, req *github.PullRequestReviewRequest) (*github.PullRequestReview, bool, error) {
 	attempt := guide.PostAttempt{StartedAt: time.Now(), Event: req.GetEvent(), Body: req.GetBody(), CommitID: req.GetCommitID()}
 	if err := s.AddPostAttempt(a.ctx, id, key, token, t.verdict, attempt); err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, postSendTimeout)
 	defer cancel()
-	return a.createReviewIn(ctx, t.owner, t.repo, t.number, req)
+	r, err := a.createReviewIn(ctx, t.owner, t.repo, t.number, req)
+	return r, true, err
 }
 
 // findPR returns the PR reference or URL among refs that is on owner/repo#number, or "".

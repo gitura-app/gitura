@@ -38,7 +38,7 @@ import {
 } from '@/bindings/gitura/internal/app/app'
 import type * as model from '@/bindings/gitura/internal/model'
 import { chordOf, keyLabel, useKeybindings } from '@/composables/useKeybindings'
-import { groupStops, parsePRRef, postedThisSession, targetKey, withPosted, type StopVerdict } from '@/lib/guide'
+import { groupStops, parsePRRef, postedThisSession, saveChain, targetKey, withPosted, type StopVerdict } from '@/lib/guide'
 import { errorMessage } from '@/lib/utils'
 import type { PRRef } from '@/types/pr'
 
@@ -57,7 +57,10 @@ const posted = postedThisSession(props.guideId)
 
 async function load(): Promise<void> {
   try {
+    const mark = saves.mark()
     const r = await GetGuide(props.guideId)
+    // Read before a save landed: applying it would put back the verdict or comment the save replaced.
+    if (!saves.current(mark)) return void saves.settled().then(load)
     review.value = withPosted(r, posted)
     loadError.value = ''
     emit('title', review.value.title)
@@ -195,8 +198,19 @@ watch([stop, prMeta], ([s, meta]) => emit('update-pr-meta', s?.pr ? meta : null)
 
 // ── Verdicts, messages, inline comments ─────────────────────────────────────
 // Bound calls run concurrently, so saves are chained: a comment's blur save and the verdict click right after it land in order.
-let saving = Promise.resolve()
-const failedStops = new Set<string>()
+const saves = saveChain()
+// Stops whose last verdict or comment write failed, by what it wrote: a later comment save keeps the stored
+// verdict, so it mustn't clear a failed verdict save, nor a verdict save a failed comment save of other text.
+const failedVerdicts = new Set<string>()
+const failedComments = new Set<string>()
+const saveFailed = () => failedVerdicts.size + failedComments.size > 0
+// Waits for queued saves; false, with a toast saying why, when one failed.
+async function settled(then: string): Promise<boolean> {
+  await saves.settled()
+  if (!saveFailed()) return true
+  toast.error(`A stop's verdict or comment did not save. Check the stops, then ${then} again.`)
+  return false
+}
 // The PR head of the diff the reviewer sees at s, read when they act: a refresh may land before the save does.
 function shownHead(s: model.GuideStop): string {
   return s.pr && active.value?.id === s.id ? (pane.value as { renderedHead?: string } | null)?.renderedHead ?? '' : ''
@@ -208,28 +222,29 @@ const verdictsBlocked = computed(() => {
 })
 function decide(stopId: string, verdict: StopVerdict, comment: string): Promise<void> {
   const s = stops.value.find((x) => x.id === stopId)
-  if (!s) return saving
+  if (!s) return saves.settled()
   const head = shownHead(s)
   Object.assign(s, { verdict, comment })
-  return queueSave(s, () => SetGuideVerdict(props.guideId, s.id, verdict, comment, head))
+  // A verdict save writes the comment too.
+  return queueSave(s, [failedVerdicts, failedComments], () => SetGuideVerdict(props.guideId, s.id, verdict, comment, head))
 }
 // A comment edit keeps the stored verdict, which another window may have changed since this one loaded it.
 function saveComment(stopId: string, comment: string): Promise<void> {
   const s = stops.value.find((x) => x.id === stopId)
-  if (!s) return saving
+  if (!s) return saves.settled()
   s.comment = comment
-  return queueSave(s, () => SetGuideComment(props.guideId, s.id, comment))
+  return queueSave(s, [failedComments], () => SetGuideComment(props.guideId, s.id, comment))
 }
-function queueSave(s: model.GuideStop, call: () => Promise<void>): Promise<void> {
-  saving = saving
-    .then(call)
-    .then(() => void failedStops.delete(s.id))
-    .catch((err) => {
-      failedStops.add(s.id)
-      toast.error('Could not save the stop: ' + errorMessage(err))
-      void load()
-    })
-  return saving
+function queueSave(s: model.GuideStop, writes: Set<string>[], call: () => Promise<void>): Promise<void> {
+  return saves.add(() =>
+    call()
+      .then(() => writes.forEach((set) => set.delete(s.id)))
+      .catch((err) => {
+        writes[0].add(s.id)
+        toast.error('Could not save the stop: ' + errorMessage(err))
+        void load()
+      }),
+  )
 }
 
 async function message(body: string, done: (sent: boolean) => void): Promise<void> {
@@ -262,11 +277,7 @@ const busy = ref(false)
 async function publish(choices: model.GuidePublishChoice[]): Promise<void> {
   busy.value = true
   try {
-    await saving
-    if (failedStops.size) {
-      toast.error('A verdict did not save. Check the stops, then post again.')
-      return
-    }
+    if (!(await settled('post'))) return
     for (const c of choices) {
       try {
         const url = await PublishGuideReview(props.guideId, c)
@@ -274,7 +285,10 @@ async function publish(choices: model.GuidePublishChoice[]): Promise<void> {
         if (review.value && !review.value.published.includes(url)) review.value.published.push(url)
         toast(`Review posted on ${c.pr}`, { action: { label: 'Open', onClick: () => void Browser.OpenURL(url) } })
       } catch (err) {
-        toast.error(`Could not post on ${c.pr}: ${errorMessage(err)}`)
+        const message = errorMessage(err)
+        // An earlier post may have reached GitHub unseen; only the reviewer, having looked there, can send again.
+        const action = message.includes('Post anyway') ? { label: 'Post anyway', onClick: () => void publish([{ ...c, force: true }]) } : undefined
+        toast.error(`Could not post on ${c.pr}: ${message}`, action ? { action, duration: Infinity } : {})
       }
     }
   } finally {
@@ -285,11 +299,7 @@ async function publish(choices: model.GuidePublishChoice[]): Promise<void> {
 async function finish(): Promise<void> {
   busy.value = true
   try {
-    await saving
-    if (failedStops.size) {
-      toast.error('A verdict did not save. Check the stops, then finish again.')
-      return
-    }
+    if (!(await settled('finish'))) return
     review.value = withPosted(await FinishGuide(props.guideId), posted)
     toast(review.value.agent ? 'Review finished; the agent has your verdicts' : 'Review finished')
   } catch (err) {
@@ -306,6 +316,7 @@ const withResults = ref(false)
 watch(saveOpen, (open) => open && (withResults.value = false))
 async function save(): Promise<void> {
   try {
+    if (!(await settled('save'))) return
     const path = await SaveGuideFile(props.guideId, withResults.value)
     if (!path) return
     saveOpen.value = false

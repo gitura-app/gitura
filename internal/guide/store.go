@@ -186,13 +186,18 @@ func insertionPoint(rows []db.ListGuideStopsRow, afterID string) (map[string]boo
 
 // Get returns a review with its stops, conversation and published review links.
 func (s *Store) Get(ctx context.Context, id string) (model.GuideReview, error) {
-	// One read transaction, so last_seq never runs ahead of the stops it is read with.
-	tx, err := s.sql.BeginTx(ctx, nil)
+	// One read transaction, so last_seq never runs ahead of the stops it is read with. A plain BEGIN on its
+	// own connection: BeginTx takes the write lock (the DSN's _txlock=immediate), which a read needn't wait on.
+	conn, err := s.sql.Conn(ctx)
 	if err != nil {
 		return model.GuideReview{}, err
 	}
-	defer func() { _ = tx.Rollback() }()
-	return get(ctx, s.q.WithTx(tx), id)
+	defer func() { _ = conn.Close() }()
+	if _, err := conn.ExecContext(ctx, "BEGIN"); err != nil {
+		return model.GuideReview{}, err
+	}
+	defer func() { _, _ = conn.ExecContext(context.WithoutCancel(ctx), "ROLLBACK") }()
+	return get(ctx, db.New(conn), id)
 }
 
 func get(ctx context.Context, q *db.Queries, id string) (model.GuideReview, error) {
@@ -401,6 +406,10 @@ func (s *Store) AddInlineComments(ctx context.Context, id, stopID string, commen
 // Finish marks a review finished and logs the reviewer's verdicts for the agent.
 func (s *Store) Finish(ctx context.Context, id string) error {
 	return s.tx(ctx, id, false, func(q *db.Queries) error {
+		// Another window may have finished it already; the agent has its summary then.
+		if r, err := q.GetGuideReview(ctx, id); err != nil || r.Status == "finished" {
+			return err
+		}
 		now := s.stamp()
 		if err := q.SetGuideReviewStatus(ctx, db.SetGuideReviewStatusParams{Status: "finished", UpdatedAt: now, ID: id}); err != nil {
 			return err

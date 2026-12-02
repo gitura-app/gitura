@@ -704,6 +704,12 @@ export class GuidePublishChoice {
     "verdict": string;
     "body": string;
 
+    /**
+     * Force posts even though an earlier attempt's outcome is unknown and no lookup found it: the reviewer
+     * checked GitHub.
+     */
+    "force"?: boolean;
+
     /** Creates a new GuidePublishChoice instance. */
     constructor($$source: Partial<GuidePublishChoice> = {}) {
         if (!("pr" in $$source)) {

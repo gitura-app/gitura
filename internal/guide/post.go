@@ -19,6 +19,7 @@ import (
 const (
 	postSending   = "sending"
 	postUncertain = "uncertain"
+	postUnknown   = "unknown"
 	postPosted    = "posted"
 )
 
@@ -45,21 +46,24 @@ type postRow struct {
 
 // ClaimPost claims review id's post to pr for the caller, across windows and restarts, returning the
 // claim's token. It refuses a PR already posted to or being posted from elsewhere, and returns the
-// earlier attempts that may have reached GitHub, oldest first. The caller ends the claim with EndPost.
-func (s *Store) ClaimPost(ctx context.Context, id, pr string) (string, []PostAttempt, error) {
-	var prior []PostAttempt
-	token := uuid.NewString()
-	err := s.updatePost(ctx, id, pr, func(_ *db.Queries, p *postRow) error {
+// earlier attempts that may have reached GitHub, oldest first, and whether one of them ended with no
+// answer to go by, so it may have posted even when a lookup can't find it. The caller ends the claim
+// with EndPost.
+func (s *Store) ClaimPost(ctx context.Context, id, pr string) (token string, prior []PostAttempt, unknown bool, err error) {
+	token = uuid.NewString()
+	err = s.updatePost(ctx, id, pr, func(_ *db.Queries, p *postRow) error {
 		switch {
 		case p.state == postPosted:
 			return fmt.Errorf("validation: this review already posted to %s: %s", pr, p.url)
 		case p.state == postSending && s.now().Sub(p.updated) < PostClaimTTL:
 			return fmt.Errorf("validation: a post to %s is already in progress", pr)
 		}
+		// A claim left sending belongs to a window that quit mid-send: its outcome is unknown too.
+		unknown = p.state == postUnknown || p.state == postSending
 		prior, p.state, p.token = p.attempts, postSending, token
 		return nil
 	})
-	return token, prior, err
+	return token, prior, unknown, err
 }
 
 // AddPostAttempt records a request about to be sent under the claim token holds on pr, renewing it. It
@@ -133,16 +137,22 @@ func onPR(ref, owner, repo string, number int) bool {
 	return err == nil && strings.EqualFold(o, owner) && strings.EqualFold(r, repo) && n == number
 }
 
-// EndPost ends the claim token holds on pr: posted at url, or, when url is "", uncertain, so the next
-// claim looks for its attempts first.
-func (s *Store) EndPost(ctx context.Context, id, pr, token, url string) error {
+// EndPost ends the claim token holds on pr: posted at url, or, when url is "", not posted, so the next
+// claim looks for its attempts first. unknown marks a claim whose attempts may have posted though no
+// lookup finds them; the next claim then reports it.
+func (s *Store) EndPost(ctx context.Context, id, pr, token, url string, unknown bool) error {
 	return s.updatePost(ctx, id, pr, func(_ *db.Queries, p *postRow) error {
 		if err := p.owned(pr, token); err != nil {
 			return err
 		}
-		p.state, p.url = postUncertain, url
-		if url != "" {
+		p.url = url
+		switch {
+		case url != "":
 			p.state = postPosted
+		case unknown:
+			p.state = postUnknown
+		default:
+			p.state = postUncertain
 		}
 		return nil
 	})

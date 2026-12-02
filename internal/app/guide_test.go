@@ -211,16 +211,65 @@ func TestPostOnce_RetryAfterUncertainPost_FindsTheFirstDespiteAnEditedBody(t *te
 		return &github.PullRequestReviewRequest{CommitID: &head, Body: &body, Event: &event}
 	}
 
-	_, err = a.postOnce(a.guides, g.ID, target, req("first"))
+	_, err = a.postOnce(a.guides, g.ID, target, req("first"), false)
 	require.Error(t, err)
 	lookupFails = false
-	got, err := a.postOnce(a.guides, g.ID, target, req("edited"))
+	got, err := a.postOnce(a.guides, g.ID, target, req("edited"), false)
 	require.NoError(t, err)
 	assert.Equal(t, int64(7), got.GetID(), "the first post went through, so the edited one must not be sent")
 	assert.Equal(t, 1, posts)
-	_, err = a.postOnce(a.guides, g.ID, target, req("again"))
+	_, err = a.postOnce(a.guides, g.ID, target, req("again"), false)
 	assert.ErrorContains(t, err, "already posted")
 	assert.Equal(t, 1, posts)
+}
+
+func TestPostOnce_UnfoundPostWithNoAnswer_SendsAgainOnlyWhenForced(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		resend bool
+	}{
+		{"no answer to go by", http.StatusBadGateway, false},
+		{"definite refusal", http.StatusUnprocessableEntity, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var posts int
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method == http.MethodPost {
+					posts++
+					w.WriteHeader(tc.status)
+					return
+				}
+				_, _ = w.Write([]byte(`[]`))
+			}))
+			defer srv.Close()
+			base := srv.URL + "/"
+			client, err := github.NewClient(github.WithURLs(&base, nil))
+			require.NoError(t, err)
+			a := newTestAppWithGuides(t)
+			a.ghClient, a.login = client, "me"
+			tour, err := guide.NormalizeTour(model.GuideTour{Title: "t", Stops: []model.GuideStop{{ID: "a", Title: "a", PR: "o/r#1"}}})
+			require.NoError(t, err)
+			g, err := a.guides.Create(a.ctx, tour, false, true)
+			require.NoError(t, err)
+			require.NoError(t, a.guides.SetVerdict(a.ctx, g.ID, "a", "approve", "", "h1"))
+			target := publishTarget{owner: "o", repo: "r", number: 1, verdict: "APPROVE"}
+			event, head, body := "APPROVE", "h1", ""
+			req := &github.PullRequestReviewRequest{CommitID: &head, Body: &body, Event: &event}
+
+			_, err = a.postOnce(a.guides, g.ID, target, req, false)
+			require.Error(t, err)
+			_, err = a.postOnce(a.guides, g.ID, target, req, false)
+			if !tc.resend {
+				assert.ErrorIs(t, err, errUnconfirmed, "GitHub may have taken the first without listing it yet")
+				assert.Equal(t, 1, posts)
+				_, err = a.postOnce(a.guides, g.ID, target, req, true)
+			}
+			require.Error(t, err)
+			assert.NotErrorIs(t, err, errUnconfirmed)
+			assert.Equal(t, 2, posts, "a definite refusal, or Post anyway, sends again")
+		})
+	}
 }
 
 func TestSetGuideComment_KeepsTheVerdictAnotherWindowGave(t *testing.T) {

@@ -88,3 +88,29 @@ export function withPosted(review: model.GuideReview, urls: Set<string>): model.
   review.published = [...new Set([...(review.published ?? []), ...urls])]
   return review
 }
+
+/**
+ * Runs saves one after another, in order, and tells whether a read is current: one started before a save that
+ * hasn't landed, or that landed since, may hold what the save replaced.
+ */
+export function saveChain() {
+  let tail = Promise.resolve()
+  let queued = 0
+  let landed = 0
+  return {
+    /** Queues call, after every save queued before it, failed or not; the result settles as call does. */
+    add(call: () => Promise<void>): Promise<void> {
+      queued++
+      const run = tail.then(call).finally(() => void landed++)
+      tail = run.catch(() => {})
+      return run
+    },
+    /** Settles once every save queued so far has. */
+    settled: (): Promise<void> => tail,
+    /** A mark to take before a read. */
+    mark: (): number => queued,
+    /** Whether a read started at mark can be applied: no save was queued since, and none is still running. */
+    current: (mark: number): boolean => mark === queued && landed === queued,
+  }
+}
+

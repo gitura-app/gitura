@@ -3,6 +3,7 @@ package guide
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sync"
 	"testing"
@@ -255,6 +256,46 @@ func TestStoreFinish_WithVerdicts_LogsSummary(t *testing.T) {
 	assert.Equal(t, "", summary.Stops[1].Verdict)
 }
 
+func TestStoreFinish_AlreadyFinished_LogsNothing(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	r, err := s.Create(ctx, testTour(t, "a"), true, false)
+	require.NoError(t, err)
+	require.NoError(t, s.Finish(ctx, r.ID))
+	require.NoError(t, s.Finish(ctx, r.ID), "another window finishing it too")
+	events, err := s.Events(ctx, r.ID, 0)
+	require.NoError(t, err)
+	assert.Len(t, events, 1, "one finished event")
+}
+
+func TestStoreGet_WhileAnotherConnectionWrites_DoesNotWait(t *testing.T) {
+	dir := t.TempDir()
+	ctx := context.Background()
+	reader, writer := openShared(t, dir), openShared(t, dir)
+	r, err := reader.Create(ctx, testTour(t, "a"), true, false)
+	require.NoError(t, err)
+	tx, err := writer.sql.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+	_, err = tx.ExecContext(ctx, "UPDATE guide_review SET title = 'mid-write' WHERE id = ?", r.ID)
+	require.NoError(t, err)
+
+	done := make(chan error, 1)
+	go func() {
+		got, err := reader.Get(ctx, r.ID)
+		if err == nil && got.Title != "Stack" {
+			err = errors.New("read an uncommitted write")
+		}
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(time.Second):
+		t.Fatal("Get waited on another connection's write transaction")
+	}
+}
+
 func TestStoreExport_WithAndWithoutResults_ParsesBack(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
@@ -369,32 +410,53 @@ func TestStorePost_ClaimAcrossProcessesAndRestarts(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, one.SetVerdict(ctx, r.ID, "a", "approve", "", "h1"))
 
-	token, prior, err := one.ClaimPost(ctx, r.ID, "Acme/API#1")
+	token, prior, unknown, err := one.ClaimPost(ctx, r.ID, "Acme/API#1")
 	require.NoError(t, err)
 	assert.Empty(t, prior)
-	_, _, err = two.ClaimPost(ctx, r.ID, "acme/api#1")
+	assert.False(t, unknown)
+	_, _, _, err = two.ClaimPost(ctx, r.ID, "acme/api#1")
 	assert.ErrorContains(t, err, "in progress", "another window is sending to this PR")
 
 	sent := PostAttempt{StartedAt: time.Now().UTC().Truncate(time.Millisecond), Event: "APPROVE", Body: "lgtm", CommitID: "h1"}
 	require.NoError(t, one.AddPostAttempt(ctx, r.ID, "acme/api#1", token, "APPROVE", sent))
-	require.NoError(t, one.EndPost(ctx, r.ID, "acme/api#1", token, ""))
+	require.NoError(t, one.EndPost(ctx, r.ID, "acme/api#1", token, "", false))
 
-	token, prior, err = openShared(t, dir).ClaimPost(ctx, r.ID, "acme/api#1")
+	token, prior, unknown, err = openShared(t, dir).ClaimPost(ctx, r.ID, "acme/api#1")
 	require.NoError(t, err)
 	require.Len(t, prior, 1, "an uncertain attempt survives a restart")
+	assert.False(t, unknown, "a definite failure leaves nothing unknown")
 	assert.True(t, sent.StartedAt.Equal(prior[0].StartedAt))
 	assert.Equal(t, "lgtm", prior[0].Body)
 
 	two.now = func() time.Time { return time.Now().Add(PostClaimTTL + time.Minute) }
-	taken, _, err := two.ClaimPost(ctx, r.ID, "acme/api#1")
+	taken, _, unknown, err := two.ClaimPost(ctx, r.ID, "acme/api#1")
 	require.NoError(t, err, "a claim left by a window that quit mid-send expires")
+	assert.True(t, unknown, "the window that quit mid-send may have posted")
 	assert.ErrorContains(t, one.AddPostAttempt(ctx, r.ID, "acme/api#1", token, "APPROVE", sent), "conflict:",
 		"the window whose claim expired must not send once another took it over")
-	assert.ErrorContains(t, one.EndPost(ctx, r.ID, "acme/api#1", token, ""), "conflict:")
-	require.NoError(t, two.EndPost(ctx, r.ID, "acme/api#1", taken, "https://github.com/acme/api/pull/1#pullrequestreview-1"))
-	_, _, err = one.ClaimPost(ctx, r.ID, "acme/api#1")
+	assert.ErrorContains(t, one.EndPost(ctx, r.ID, "acme/api#1", token, "", false), "conflict:")
+	require.NoError(t, two.EndPost(ctx, r.ID, "acme/api#1", taken, "https://github.com/acme/api/pull/1#pullrequestreview-1", false))
+	_, _, _, err = one.ClaimPost(ctx, r.ID, "acme/api#1")
 	assert.ErrorContains(t, err, "already posted")
-	assert.ErrorContains(t, two.EndPost(ctx, r.ID, "acme/api#1", taken, ""), "conflict:", "a posted claim is over")
+	assert.ErrorContains(t, two.EndPost(ctx, r.ID, "acme/api#1", taken, "", false), "conflict:", "a posted claim is over")
+}
+
+func TestStorePost_UnknownOutcome_ReportedUntilResolved(t *testing.T) {
+	ctx := context.Background()
+	s := newTestStore(t)
+	r, err := s.Create(ctx, testTour(t, "a"), false, true)
+	require.NoError(t, err)
+	token, _, _, err := s.ClaimPost(ctx, r.ID, "acme/api#1")
+	require.NoError(t, err)
+	require.NoError(t, s.EndPost(ctx, r.ID, "acme/api#1", token, "", true))
+
+	token, _, unknown, err := s.ClaimPost(ctx, r.ID, "acme/api#1")
+	require.NoError(t, err)
+	assert.True(t, unknown, "a send with no answer stays unknown for the next claim")
+	require.NoError(t, s.EndPost(ctx, r.ID, "acme/api#1", token, "", false))
+	_, _, unknown, err = s.ClaimPost(ctx, r.ID, "acme/api#1")
+	require.NoError(t, err)
+	assert.False(t, unknown, "a later definite failure settles it")
 }
 
 func TestStorePost_VerdictChangedAfterTheCheck_RefusesTheAttempt(t *testing.T) {
@@ -403,7 +465,7 @@ func TestStorePost_VerdictChangedAfterTheCheck_RefusesTheAttempt(t *testing.T) {
 	r, err := s.Create(ctx, testTour(t, "a", "b"), false, true)
 	require.NoError(t, err)
 	require.NoError(t, s.SetVerdict(ctx, r.ID, "a", "approve", "", "h1"))
-	token, _, err := s.ClaimPost(ctx, r.ID, "acme/api#1")
+	token, _, _, err := s.ClaimPost(ctx, r.ID, "acme/api#1")
 	require.NoError(t, err)
 	sent := PostAttempt{StartedAt: time.Now(), Event: "APPROVE", CommitID: "h1"}
 

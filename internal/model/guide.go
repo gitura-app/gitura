@@ -106,6 +106,9 @@ type GuidePublishChoice struct {
 	// Verdict is "APPROVE", "COMMENT" or "REQUEST_CHANGES".
 	Verdict string `json:"verdict"`
 	Body    string `json:"body"`
+	// Force posts even though an earlier attempt's outcome is unknown and no lookup found it: the reviewer
+	// checked GitHub.
+	Force bool `json:"force,omitempty"`
 }
 
 // GuideUpdate is the payload of the "guide:updated" event.
