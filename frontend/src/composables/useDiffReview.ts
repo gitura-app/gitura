@@ -187,9 +187,21 @@ export function useDiffReview(local = false) {
     }
   }
 
+  // Draft writes still on their way: a switch to another change waits for them before counting what it would drop.
+  const draftWrites = new Set<Promise<unknown>>()
+  function trackDraftWrite<T>(write: Promise<T>): Promise<T> {
+    draftWrites.add(write)
+    void write.catch(() => {}).finally(() => draftWrites.delete(write))
+    return write
+  }
+  /** Settles once every draft add, edit or delete issued so far has, failed or not. */
+  async function draftsSettled(): Promise<void> {
+    await Promise.allSettled([...draftWrites])
+  }
+
   async function addDraftComment(comment: model.DraftCommentDTO): Promise<void> {
     try {
-      pendingReview.value = await App.AddDraftComment(comment)
+      pendingReview.value = await trackDraftWrite(App.AddDraftComment(comment))
     } catch (err) {
       throw new Error(errorMessage(err))
     }
@@ -208,11 +220,11 @@ export function useDiffReview(local = false) {
   const draftIndex = (draft: model.DraftCommentDTO) => pendingReview.value?.comments?.indexOf(draft) ?? -1
 
   async function updateDraftComment(draft: model.DraftCommentDTO, base: string, next: string): Promise<void> {
-    pendingReview.value = await App.UpdateDraftComment(draftIndex(draft), base, next)
+    pendingReview.value = await trackDraftWrite(App.UpdateDraftComment(draftIndex(draft), base, next))
   }
 
   async function deleteDraftComment(draft: model.DraftCommentDTO): Promise<void> {
-    pendingReview.value = await App.DeleteDraftComment(draftIndex(draft), draft.body)
+    pendingReview.value = await trackDraftWrite(App.DeleteDraftComment(draftIndex(draft), draft.body))
   }
 
   async function discardPendingReview(): Promise<void> {
@@ -273,5 +285,6 @@ export function useDiffReview(local = false) {
     draftIndex,
     updateDraftComment,
     deleteDraftComment,
+    draftsSettled,
   }
 }

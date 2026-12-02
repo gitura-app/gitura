@@ -137,16 +137,28 @@ func endsOnPointerLine(hunk string) bool {
 func (a *App) AddDraftComment(comment model.DraftCommentDTO) (model.PendingReviewDTO, error) {
 	a.prMu.Lock()
 	defer a.prMu.Unlock()
-	if l := a.local.Load(); l != nil {
-		if err := l.checkSubmodule(comment); err != nil {
-			return model.PendingReviewDTO{}, err
-		}
-	} else if err := a.prDraft(&comment); err != nil {
+	if err := a.draftTarget(&comment); err != nil {
 		return model.PendingReviewDTO{}, err
 	}
 	a.pendingComments = append(a.pendingComments, a.withID(comment))
 	logger.L.Info("AddDraftComment (local)", "path", comment.Path, "line", comment.Line, "total", len(a.pendingComments))
 	return a.pendingReviewState(), nil
+}
+
+// draftTarget checks that comment was written on the PR or checkout now loaded, which a switch between them may
+// have replaced while the call was on its way, and that it can join that change's drafts. Callers hold prMu.
+func (a *App) draftTarget(comment *model.DraftCommentDTO) error {
+	l := a.local.Load()
+	if l == nil {
+		if comment.Session != 0 {
+			return fmt.Errorf("conflict: the checkout this comment was written on is no longer open")
+		}
+		return a.prDraft(comment)
+	}
+	if comment.HeadSHA != "" || (comment.Session != 0 && comment.Session != l.session) {
+		return fmt.Errorf("conflict: the change this comment was written on is no longer open")
+	}
+	return l.checkSubmodule(*comment)
 }
 
 // withID is d numbered as a new pending draft.

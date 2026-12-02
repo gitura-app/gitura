@@ -38,7 +38,7 @@ import {
 } from '@/bindings/gitura/internal/app/app'
 import type * as model from '@/bindings/gitura/internal/model'
 import { chordOf, keyLabel, useKeybindings } from '@/composables/useKeybindings'
-import { groupStops, parsePRRef, postedThisSession, saveChain, targetKey, withPosted, type StopVerdict } from '@/lib/guide'
+import { groupStops, parsePRRef, postedThisSession, readOrder, saveChain, targetKey, withPosted, type StopVerdict, type UnsavedComment } from '@/lib/guide'
 import { errorMessage } from '@/lib/utils'
 import type { PRRef } from '@/types/pr'
 
@@ -66,12 +66,16 @@ function reloadAfterSaves(): void {
   })
 }
 
+const reads = readOrder()
 async function load(): Promise<void> {
   try {
     const mark = saves.mark()
+    const ticket = reads.start()
     const r = await GetGuide(props.guideId)
     // Read before a save landed: applying it would put back the verdict or comment the save replaced.
     if (!saves.current(mark)) return reloadAfterSaves()
+    // Overlapping reads can resolve out of order; an older one would hide what a newer one showed.
+    if (!reads.accept(ticket, r.last_seq)) return
     review.value = withPosted(r, posted)
     loadError.value = ''
     emit('title', review.value.title)
@@ -105,8 +109,9 @@ const stepLabel = computed(() => (stop.value ? `${step.value + 1} of ${stops.val
 
 // The stop whose PR or checkout is mounted; it stays mounted over the overview and summary, so its drafts survive.
 const active = ref<model.GuideStop | null>(null)
-const localPaths = ref<Record<string, string>>({})
-const activePath = computed(() => (active.value ? localPaths.value[active.value.id] ?? '' : ''))
+// Maps, not objects: stop IDs come from tours, and one like "constructor" would read Object.prototype.
+const localPaths = ref(new Map<string, string>())
+const activePath = computed(() => (active.value ? localPaths.value.get(active.value.id) ?? '' : ''))
 const activePR = computed<PRRef | null>(() => {
   const pr = active.value?.pr ? parsePRRef(active.value.pr) : null
   return pr && { ...pr, title: active.value?.title ?? '' }
@@ -114,9 +119,9 @@ const activePR = computed<PRRef | null>(() => {
 const pane = ref<InstanceType<typeof PRReviewPage> | InstanceType<typeof LocalReviewPage> | null>(null)
 
 async function resolveLocal(s: model.GuideStop): Promise<void> {
-  if (!s.local || localPaths.value[s.id] !== undefined) return
+  if (!s.local || localPaths.value.has(s.id)) return
   try {
-    localPaths.value = { ...localPaths.value, [s.id]: await ResolveGuideLocal(props.guideId, s.id) }
+    localPaths.value.set(s.id, await ResolveGuideLocal(props.guideId, s.id))
   } catch (err) {
     toast.error('Could not find the checkout: ' + errorMessage(err))
   }
@@ -126,10 +131,10 @@ async function pickFolder(): Promise<void> {
   const s = stop.value
   if (!s) return
   try {
-    const path = await OpenFolderPicker(`Choose the checkout for “${s.title}”`, localPaths.value[s.id] ?? '')
+    const path = await OpenFolderPicker(`Choose the checkout for “${s.title}”`, localPaths.value.get(s.id) ?? '')
     if (!path) return
-    guarded(unsentLeaving(s, path), () => {
-      localPaths.value = { ...localPaths.value, [s.id]: path }
+    guarded(await unsentLeaving(s, path), () => {
+      localPaths.value.set(s.id, path)
       active.value = s
     })
   } catch (err) {
@@ -143,9 +148,14 @@ const guardOpen = ref(false)
 const discarding = ref(false)
 
 /** What would be lost by replacing the mounted PR or checkout with `next`'s. */
-function unsentLeaving(next: model.GuideStop | undefined, path = next && localPaths.value[next.id]): number {
+async function unsentLeaving(next: model.GuideStop | undefined, path = next && localPaths.value.get(next.id)): Promise<number> {
   const moving = next && active.value && targetKey(next, path) !== targetKey(active.value, activePath.value)
-  return moving ? pane.value?.unsentCount() ?? 0 : 0
+  return moving ? unsentNow() : 0
+}
+// A draft still being added counts neither as sent nor as unsent, so wait for it to land first.
+async function unsentNow(): Promise<number> {
+  await pane.value?.draftsSettled()
+  return pane.value?.unsentCount() ?? 0
 }
 
 function guarded(count: number, then: () => void): void {
@@ -158,7 +168,7 @@ async function go(to: number): Promise<void> {
   if (!review.value || to < -1 || to > lastStep.value) return
   const next = stops.value[to]
   if (next) await resolveLocal(next)
-  guarded(unsentLeaving(next), () => arrive(next ?? (to < 0 ? 'overview' : 'summary')))
+  guarded(await unsentLeaving(next), () => arrive(next ?? (to < 0 ? 'overview' : 'summary')))
 }
 
 // Takes the stop itself, not its index: an agent may insert stops while the checkout resolves or the guard waits.
@@ -170,7 +180,7 @@ function arrive(next: model.GuideStop | 'overview' | 'summary'): void {
   const at = stops.value.findIndex((s) => s.id === next.id)
   if (at < 0) return
   step.value = at
-  const same = active.value && targetKey(next, localPaths.value[next.id]) === targetKey(active.value, activePath.value)
+  const same = active.value && targetKey(next, localPaths.value.get(next.id)) === targetKey(active.value, activePath.value)
   active.value = next
   // A new PR or checkout opens at the stop's focus itself; one already open is moved there, or off the last one.
   if (!same) return
@@ -180,7 +190,7 @@ function arrive(next: model.GuideStop | 'overview' | 'summary'): void {
 
 /** Runs then once the reviewer has kept or discarded the mounted PR's or checkout's unsent drafts; for leaving the guide. */
 function leave(then: () => void): void {
-  guarded(pane.value?.unsentCount() ?? 0, then)
+  void unsentNow().then((count) => guarded(count, then))
 }
 defineExpose({ leave })
 
@@ -221,7 +231,7 @@ const saves = saveChain()
 const failedVerdicts = new Set<string>()
 const failedComments = new Set<string>()
 // Comment text whose save failed, by stop, so the reload after the failure doesn't replace what was typed.
-const unsaved = ref<Record<string, string>>({})
+const unsaved = ref(new Map<string, UnsavedComment>())
 const saveFailed = () => failedVerdicts.size + failedComments.size > 0
 // Waits for queued saves; false, with a toast saying why, when one failed.
 async function settled(then: string): Promise<boolean> {
@@ -239,32 +249,32 @@ const verdictsBlocked = computed(() => {
   const failed = active.value?.id === stop.value.id && (pane.value as { loadFailed?: boolean } | null)?.loadFailed
   return failed ? "The PR's changes didn't load; refresh it to choose a verdict" : 'Loading the latest changes…'
 })
-function decide(stopId: string, verdict: StopVerdict, comment: string): Promise<void> {
+function decide(stopId: string, verdict: StopVerdict, comment: string, revision: number): Promise<void> {
   const s = stops.value.find((x) => x.id === stopId)
   if (!s) return saves.settled()
   const head = shownHead(s)
   const edited = comment !== (s.comment ?? '')
   Object.assign(s, { verdict, comment })
   // A verdict save writes the comment too.
-  return queueSave(s, [failedVerdicts, failedComments], edited ? comment : undefined, () => SetGuideVerdict(props.guideId, s.id, verdict, comment, head))
+  return queueSave(s, [failedVerdicts, failedComments], edited ? { text: comment, revision } : undefined, () => SetGuideVerdict(props.guideId, s.id, verdict, comment, head))
 }
 // A comment edit keeps the stored verdict, which another window may have changed since this one loaded it.
-function saveComment(stopId: string, comment: string): Promise<void> {
+function saveComment(stopId: string, comment: string, revision: number): Promise<void> {
   const s = stops.value.find((x) => x.id === stopId)
   if (!s) return saves.settled()
   s.comment = comment
-  return queueSave(s, [failedComments], comment, () => SetGuideComment(props.guideId, s.id, comment))
+  return queueSave(s, [failedComments], { text: comment, revision }, () => SetGuideComment(props.guideId, s.id, comment))
 }
-function queueSave(s: model.GuideStop, writes: Set<string>[], comment: string | undefined, call: () => Promise<void>): Promise<void> {
+function queueSave(s: model.GuideStop, writes: Set<string>[], comment: UnsavedComment | undefined, call: () => Promise<void>): Promise<void> {
   return saves.add(() =>
     call()
       .then(() => {
         writes.forEach((set) => set.delete(s.id))
-        if (s.id in unsaved.value) unsaved.value = Object.fromEntries(Object.entries(unsaved.value).filter(([id]) => id !== s.id))
+        unsaved.value.delete(s.id)
       })
       .catch((err) => {
         writes[0].add(s.id)
-        if (comment !== undefined) unsaved.value = { ...unsaved.value, [s.id]: comment }
+        if (comment !== undefined) unsaved.value.set(s.id, comment)
         toast.error('Could not save the stop: ' + errorMessage(err))
         void load()
       }),
@@ -324,8 +334,10 @@ async function finish(): Promise<void> {
   busy.value = true
   try {
     if (!(await settled('finish'))) return
-    review.value = withPosted(await FinishGuide(props.guideId), posted)
-    toast(review.value.agent ? 'Review finished; the agent has your verdicts' : 'Review finished')
+    const ticket = reads.start()
+    const r = await FinishGuide(props.guideId)
+    if (reads.accept(ticket, r.last_seq)) review.value = withPosted(r, posted)
+    toast(r.agent ? 'Review finished; the agent has your verdicts' : 'Review finished')
   } catch (err) {
     toast.error('Could not finish: ' + errorMessage(err))
   } finally {
@@ -440,9 +452,9 @@ onUnmounted(off)
           :stop="stop"
           :messages="stopMessages"
           :agent="review.agent"
-          :local-path="localPaths[stop.id]"
+          :local-path="localPaths.get(stop.id)"
           :verdicts-blocked="verdictsBlocked"
-          :unsaved="unsaved[stop.id]"
+          :unsaved="unsaved.get(stop.id)"
           @decide="decide"
           @comment="saveComment"
           @message="message"

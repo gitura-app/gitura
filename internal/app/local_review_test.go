@@ -245,3 +245,25 @@ func TestStopLocalReview_LateStopOfAReplacedSession_KeepsTheNewOne(t *testing.T)
 	app.StopLocalReview(current)
 	assert.Nil(t, app.local.Load())
 }
+
+func TestAddDraftComment_WrittenOnAReplacedSessionOrAPR_IsRefused(t *testing.T) {
+	dir := typeChangeRepo(t, true)
+	app := &App{ctx: context.Background()}
+	old, err := app.StartLocalReview(dir, "HEAD")
+	require.NoError(t, err)
+	current, err := app.StartLocalReview(dir, "HEAD")
+	require.NoError(t, err)
+	t.Cleanup(app.stopLocal)
+
+	_, err = app.AddDraftComment(model.DraftCommentDTO{Path: "lib", Line: 1, Side: "RIGHT", Body: "late", Session: old})
+	assert.ErrorContains(t, err, "conflict:")
+	_, err = app.AddDraftComment(model.DraftCommentDTO{Path: "lib", Line: 1, Side: "RIGHT", Body: "from a PR", HeadSHA: "abc"})
+	assert.ErrorContains(t, err, "conflict:")
+	review, err := app.AddDraftComment(model.DraftCommentDTO{Path: "lib", Line: 1, Side: "RIGHT", Body: "here", Session: current})
+	require.NoError(t, err)
+	assert.Len(t, review.Comments, 1)
+
+	app.StopLocalReview(current)
+	_, err = app.AddDraftComment(model.DraftCommentDTO{Path: "lib", Line: 1, Side: "RIGHT", Body: "after", Session: current})
+	assert.ErrorContains(t, err, "conflict:")
+}

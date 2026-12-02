@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type * as model from '@/bindings/gitura/internal/model'
-import { groupStops, isPublished, parsePRRef, postedThisSession, publishChoices, saveChain, withPosted } from './guide'
+import { groupStops, isPublished, parsePRRef, postedThisSession, publishChoices, readOrder, saveChain, withPosted } from './guide'
 
 const stop = (s: Partial<model.GuideStop>): model.GuideStop => ({ id: s.title ?? 'x', title: 'x', ...s }) as model.GuideStop
 
@@ -91,3 +91,16 @@ describe('saveChain', () => {
   })
 })
 
+describe('readOrder', () => {
+  it('drops a read that resolves after a newer one, by event cursor and then by request order', () => {
+    const order = readOrder()
+    const older = order.start()
+    const newer = order.start()
+    expect(order.accept(newer, 5)).toBe(true)
+    expect(order.accept(older, 4)).toBe(false)
+    expect(order.accept(older, 5)).toBe(false)
+    const later = order.start()
+    expect(order.accept(later, 5)).toBe(true)
+    expect(order.accept(order.start(), 6)).toBe(true)
+  })
+})

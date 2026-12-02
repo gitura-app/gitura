@@ -6,7 +6,7 @@ import { Textarea } from '@/components/ui/textarea'
 import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import type * as model from '@/bindings/gitura/internal/model'
-import { VERDICT_LABELS, type StopVerdict } from '@/lib/guide'
+import { nextRevision, VERDICT_LABELS, type StopVerdict, type UnsavedComment } from '@/lib/guide'
 import GuideRiskBadge from './GuideRiskBadge.vue'
 import GuideVerdictIcon from './GuideVerdictIcon.vue'
 
@@ -21,12 +21,13 @@ const props = defineProps<{
   /** Why only Skip can be chosen: the PR's diff on screen isn't known to be current, so a verdict couldn't say what it covers. */
   verdictsBlocked?: string
   /** Comment text whose save failed, shown in place of the saved comment until it saves. */
-  unsaved?: string
+  unsaved?: UnsavedComment
 }>()
 
 const emit = defineEmits<{
-  (e: 'decide', stopId: string, verdict: StopVerdict, comment: string): void
-  (e: 'comment', stopId: string, comment: string): void
+  /** revision is the edit the comment text came from, handed back with a failure of this save. */
+  (e: 'decide', stopId: string, verdict: StopVerdict, comment: string, revision: number): void
+  (e: 'comment', stopId: string, comment: string, revision: number): void
   (e: 'message', body: string, done: (sent: boolean) => void): void
   (e: 'focus', focus: model.GuideFocus): void
   (e: 'open-pr'): void
@@ -37,37 +38,36 @@ const comment = ref('')
 // Typed since the last save: a reload then keeps the text, and leaving the stop saves it. A clean field follows
 // the saved comment, which another window may have changed.
 let dirty = false
-// Counts edits, so a save's failure, which arrives later, only restores its text if nothing was typed since.
-let revision = 0
-let sentRevision = 0
+// The box's edit revision: a save's failure, which arrives later, restores its text only if the box still holds
+// the edit that save sent, not one typed or sent after it.
+let revision = nextRevision()
 watch(() => props.stop.id, () => {
-  comment.value = props.unsaved ?? props.stop.comment ?? ''
+  comment.value = props.unsaved?.text ?? props.stop.comment ?? ''
   dirty = props.unsaved !== undefined
 }, { immediate: true })
-watch(() => props.unsaved, (text) => {
-  if (text === undefined || revision !== sentRevision) return
-  comment.value = text
+watch(() => props.unsaved, (failed) => {
+  if (!failed || failed.revision !== revision) return
+  comment.value = failed.text
   dirty = true
 })
 watch(() => props.stop.comment, (saved) => {
-  if (!dirty) comment.value = saved ?? ''
+  // A failed save's text stays until it saves; the store still holds the comment it would have replaced.
+  if (!dirty && props.unsaved === undefined) comment.value = saved ?? ''
 })
 function edited(): void {
   dirty = true
-  revision++
+  revision = nextRevision()
 }
 
 const VERDICTS = Object.keys(VERDICT_LABELS) as Exclude<StopVerdict, ''>[]
 function decide(v: StopVerdict): void {
   dirty = false
-  sentRevision = revision
-  emit('decide', props.stop.id, v === props.stop.verdict ? '' : v, comment.value)
+  emit('decide', props.stop.id, v === props.stop.verdict ? '' : v, comment.value, revision)
 }
 function saveComment(): void {
   if (!dirty) return
   dirty = false
-  sentRevision = revision
-  if (comment.value !== (props.stop.comment ?? '')) emit('comment', props.stop.id, comment.value)
+  if (comment.value !== (props.stop.comment ?? '')) emit('comment', props.stop.id, comment.value, revision)
 }
 // A stop-change shortcut can replace the panel while its comment box still has focus, so blur never saves it.
 onBeforeUnmount(saveComment)

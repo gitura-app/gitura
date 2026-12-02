@@ -42,7 +42,7 @@ const diffReviewRef = ref<InstanceType<typeof DiffReviewView> | null>(null)
 const unsentComments: UnsentComments = reactive(new Map())
 
 // The session this page started: stopping only it leaves alone one a page that replaced this one started.
-let session = 0
+const session = ref(0)
 let unmounted = false
 
 // A failed start keeps its message on screen until the retry answers.
@@ -50,8 +50,8 @@ async function start(): Promise<void> {
   if (starting.value) return
   starting.value = true
   try {
-    session = await StartLocalReview(props.path, base.value)
-    if (unmounted) return void StopLocalReview(session)
+    session.value = await StartLocalReview(props.path, base.value)
+    if (unmounted) return void StopLocalReview(session.value)
     started.value = true
     error.value = ''
   } catch (err) {
@@ -105,6 +105,7 @@ defineExpose({
   showFocus: (f: model.GuideFocus) => diffReviewRef.value?.showFocus(f) ?? Promise.resolve(false),
   clearFocus: () => diffReviewRef.value?.clearFocus(),
   unsentCount: () => diffReviewRef.value?.unsentCount() ?? [...unsentComments.values()].filter((c) => !c.sending).length,
+  draftsSettled: () => diffReviewRef.value?.draftsSettled() ?? Promise.resolve(),
   discardPendingReview: () => diffReviewRef.value?.discardPendingReview(),
 })
 
@@ -116,7 +117,7 @@ onMounted(() => {
 onUnmounted(() => {
   unmounted = true
   offChanged()
-  if (session) void StopLocalReview(session)
+  if (session.value) void StopLocalReview(session.value)
 })
 </script>
 
@@ -187,6 +188,7 @@ onUnmounted(() => {
             :unsent-comments="unsentComments"
             class="flex-1 min-h-0 overflow-hidden"
             :focus="focus"
+            :session="session"
             @ran="runPanelOpen = true"
             @sent="emit('sent', $event)"
             @submitting="emit('submitting')"

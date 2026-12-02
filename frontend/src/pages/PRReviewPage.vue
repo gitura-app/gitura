@@ -309,6 +309,7 @@ defineExpose({
     diffReviewRef.value?.clearFocus()
   },
   unsentCount: () => diffReviewRef.value?.unsentCount() ?? [...unsentComments.values()].filter((c) => !c.sending).length,
+  draftsSettled: () => diffReviewRef.value?.draftsSettled() ?? Promise.resolve(),
   discardPendingReview: () => diffReviewRef.value?.discardPendingReview(),
   /** The PR head of the diff on screen; '' while unknown. */
   renderedHead: computed(() => diffReviewRef.value?.renderedHead ?? ''),

@@ -117,3 +117,34 @@ export function saveChain() {
   }
 }
 
+
+let revisions = 0
+/** A new edit revision, unique across stop panels, so a save's late failure can tell whether the box changed since. */
+export const nextRevision = (): number => ++revisions
+
+/** Comment text whose save failed, with the edit revision that save carried. */
+export interface UnsavedComment {
+  text: string
+  revision: number
+}
+
+/**
+ * Orders review reads, which can resolve out of order: one is applied only if it is at least as new as the last
+ * applied, by its event cursor and, on a tie, by when it was requested.
+ */
+export function readOrder() {
+  let requested = 0
+  let seq = -1
+  let request = 0
+  return {
+    /** A ticket to take when a read starts. */
+    start: (): number => ++requested,
+    /** Whether the read with ticket, at event cursor lastSeq, is newer than what was applied; records it if so. */
+    accept(ticket: number, lastSeq: number): boolean {
+      if (lastSeq < seq || (lastSeq === seq && ticket < request)) return false
+      seq = lastSeq
+      request = ticket
+      return true
+    },
+  }
+}

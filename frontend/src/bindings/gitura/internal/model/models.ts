@@ -488,6 +488,11 @@ export class DraftCommentDTO {
     "head_sha"?: string;
 
     /**
+     * Session is the local review session the comment was written in (StartLocalReview's ID); 0 on a PR.
+     */
+    "session"?: number;
+
+    /**
      * Range is the submodule's "old..new" (SubmoduleRange) the comment was written against; a mismatch means the bump changed meanwhile.
      */
     "range"?: string;

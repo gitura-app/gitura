@@ -57,6 +57,8 @@ const props = defineProps<{
   local?: boolean
   /** Files and lines a guided review points at: the first opens on load, and its lines are highlighted. */
   focus?: model.GuideFocus[]
+  /** The local review session drafts are written in, so a draft landing after a checkout switch is refused. */
+  session?: number
 }>()
 
 const emit = defineEmits<{
@@ -109,6 +111,7 @@ const {
   draftIndex,
   updateDraftComment,
   deleteDraftComment,
+  draftsSettled,
 } = useDiffReview(props.local)
 
 const allViewed = () => files.value.length > 0 && files.value.every((f) => f.viewed)
@@ -408,10 +411,12 @@ onMounted(() => {
 async function postComment(comment: model.DraftCommentDTO, mode: 'draft' | 'immediate'): Promise<boolean> {
   try {
     if (mode === 'draft') {
-      await addDraftComment(comment)
+      await addDraftComment(props.session ? { ...comment, session: props.session } : comment)
       toast('Comment added to review')
     } else {
+      emit('submitting')
       const url = (await postImmediateComment(comment)).html_url
+      emit('sent', [comment])
       toast(url ? `Comment posted on ${prLabel(url)}` : 'Comment posted', url ? { action: { label: 'Open', onClick: () => void Browser.OpenURL(url) } } : {})
       emit('threads-changed')
       // Checking the submodule PR again can move or dismiss Viewed marks.
@@ -605,7 +610,7 @@ function clearFocus(): void {
 // The diff on screen failed to load, as opposed to still loading.
 const loadFailed = computed(() => !!filesError.value || !!diffError.value)
 
-defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocus, clearFocus, renderedHead, loadFailed, pendingCount, unsentCount, discardPendingReview })
+defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocus, clearFocus, renderedHead, loadFailed, pendingCount, unsentCount, draftsSettled, discardPendingReview })
 </script>
 
 <template>

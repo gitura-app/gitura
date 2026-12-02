@@ -6,6 +6,11 @@ import GuideStopPanel from './GuideStopPanel.vue'
 const stop = (s: Partial<model.GuideStop> = {}) =>
   ({ id: 'api', title: 'API', pr: 'acme/api#1', focus: [{ path: 'a.go', side: 'RIGHT', start_line: 3, end_line: 9 }], ...s }) as model.GuideStop
 
+// Emitted payloads without the trailing edit revision.
+const args = (w: ReturnType<typeof mount>, e: string, i = 0) => (w.emitted(e)?.at(i) as unknown[] | undefined)?.slice(0, -1)
+// The edit revision a comment save carried, as the page hands it back with a failure.
+const revisionOf = (w: ReturnType<typeof mount>, i = 0) => (w.emitted('comment')!.at(i) as unknown[]).at(-1) as number
+
 const verdictButton = (w: ReturnType<typeof mount>, label: string) => w.findAll('[role=group] button').find((b) => b.text() === label)!
 
 describe('GuideStopPanel', () => {
@@ -13,18 +18,18 @@ describe('GuideStopPanel', () => {
     const w = mount(GuideStopPanel, { props: { stop: stop(), messages: [], agent: false } })
     await w.find('textarea').setValue('needs a test')
     await verdictButton(w, 'Request changes').trigger('click')
-    expect(w.emitted('decide')?.[0]).toEqual(['api', 'request_changes', 'needs a test'])
+    expect(args(w, 'decide', 0)).toEqual(['api', 'request_changes', 'needs a test'])
 
     await w.setProps({ stop: stop({ verdict: 'request_changes', comment: 'needs a test' }) })
     await verdictButton(w, 'Request changes').trigger('click')
-    expect(w.emitted('decide')?.[1]).toEqual(['api', '', 'needs a test'])
+    expect(args(w, 'decide', 1)).toEqual(['api', '', 'needs a test'])
   })
 
   it('saves an edited comment on blur on its own, leaving the stored verdict alone', async () => {
     const w = mount(GuideStopPanel, { props: { stop: stop({ verdict: 'approve' }), messages: [], agent: false } })
     await w.find('textarea').setValue('lgtm')
     await w.find('textarea').trigger('blur')
-    expect(w.emitted('comment')?.[0]).toEqual(['api', 'lgtm'])
+    expect(args(w, 'comment')).toEqual(['api', 'lgtm'])
     expect(w.emitted('decide')).toBeUndefined()
   })
 
@@ -82,7 +87,7 @@ describe('GuideStopPanel', () => {
     const w = mount(GuideStopPanel, { props: { stop: stop({ verdict: 'approve' }), messages: [], agent: false } })
     await w.find('textarea').setValue('check the retry')
     w.unmount()
-    expect(w.emitted('comment')?.[0]).toEqual(['api', 'check the retry'])
+    expect(args(w, 'comment')).toEqual(['api', 'check the retry'])
   })
 
   it('follows a newer saved comment while untouched, and saves nothing it was not given', async () => {
@@ -102,16 +107,30 @@ describe('GuideStopPanel', () => {
     expect(verdictButton(w, 'Skip').attributes('disabled')).toBeUndefined()
     await w.setProps({ verdictsBlocked: '' })
     await verdictButton(w, 'Approve').trigger('click')
-    expect(w.emitted('decide')?.[0]).toEqual(['api', 'approve', ''])
+    expect(args(w, 'decide')).toEqual(['api', 'approve', ''])
   })
 
   it('keeps comment text whose save failed over the reloaded saved comment, and saves it on leaving', async () => {
     const w = mount(GuideStopPanel, { props: { stop: stop({ comment: 'old' }), messages: [], agent: false } })
-    await w.setProps({ unsaved: 'the text that failed' })
+    const box = w.find('textarea')
+    await box.setValue('the text that failed')
+    await box.trigger('blur')
+    await w.setProps({ unsaved: { text: 'the text that failed', revision: revisionOf(w) } })
     await w.setProps({ stop: stop({ comment: 'old' }) })
-    expect((w.find('textarea').element as HTMLTextAreaElement).value).toBe('the text that failed')
+    expect((box.element as HTMLTextAreaElement).value).toBe('the text that failed')
     w.unmount()
-    expect(w.emitted('comment')?.[0]).toEqual(['api', 'the text that failed'])
+    expect(args(w, 'comment', -1)).toEqual(['api', 'the text that failed'])
+  })
+
+  it('keeps the text when the same save fails twice', async () => {
+    const w = mount(GuideStopPanel, { props: { stop: stop({ comment: 'old' }), messages: [], agent: false } })
+    const box = w.find('textarea')
+    await box.setValue('again')
+    await box.trigger('blur')
+    await w.setProps({ unsaved: { text: 'again', revision: revisionOf(w) } })
+    await box.trigger('blur')
+    await w.setProps({ unsaved: { text: 'again', revision: revisionOf(w, 1) }, stop: stop({ comment: 'old' }) })
+    expect((box.element as HTMLTextAreaElement).value).toBe('again')
   })
 
   it('keeps text typed after a save when that save fails', async () => {
@@ -119,11 +138,28 @@ describe('GuideStopPanel', () => {
     const box = w.find('textarea')
     await box.setValue('first')
     await box.trigger('blur')
-    expect(w.emitted('comment')?.[0]).toEqual(['api', 'first'])
+    expect(args(w, 'comment')).toEqual(['api', 'first'])
     await box.setValue('first and more')
-    await w.setProps({ unsaved: 'first' })
+    await w.setProps({ unsaved: { text: 'first', revision: revisionOf(w) } })
     expect((box.element as HTMLTextAreaElement).value).toBe('first and more')
     w.unmount()
-    expect(w.emitted('comment')?.at(-1)).toEqual(['api', 'first and more'])
+    expect(args(w, 'comment', -1)).toEqual(['api', 'first and more'])
+  })
+
+  it('keeps a later sent comment when an earlier save fails after it', async () => {
+    const w = mount(GuideStopPanel, { props: { stop: stop({ comment: 'old' }), messages: [], agent: false } })
+    const box = w.find('textarea')
+    await box.setValue('A')
+    await box.trigger('blur')
+    await box.setValue('B')
+    await box.trigger('blur')
+    await w.setProps({ unsaved: { text: 'A', revision: revisionOf(w, 0) } })
+    expect((box.element as HTMLTextAreaElement).value).toBe('B')
+    // B saves: the page drops the failure and the reload carries B.
+    await w.setProps({ unsaved: undefined, stop: stop({ comment: 'B' }) })
+    const comments = w.emitted('comment')!
+    w.unmount()
+    // Nothing left to save: leaving doesn't send A back.
+    expect(comments).toHaveLength(2)
   })
 })
