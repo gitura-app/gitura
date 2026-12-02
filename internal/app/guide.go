@@ -326,12 +326,7 @@ func (a *App) PublishGuideReview(id string, choice model.GuidePublishChoice) (st
 	if err != nil {
 		return "", fmt.Errorf("github: post review on %s: %w", choice.PR, err)
 	}
-	url := review.GetHTMLURL()
-	// GitHub has the review either way; failing here would invite a second, duplicate post.
-	if err := s.AddPublished(a.ctx, id, []string{url}); err != nil {
-		logger.L.Warn("guide: posted review not recorded", "url", url, "err", err)
-	}
-	return url, nil
+	return review.GetHTMLURL(), nil
 }
 
 // publishTarget is the PR a publish choice names, with the review's stops and the summary's verdict.
@@ -432,24 +427,24 @@ func (a *App) postOnce(s *guide.Store, id string, t publishTarget, req *github.P
 	default:
 		r, sent, err = a.sendAttempt(s, id, key, token, t, req)
 	}
-	url := ""
 	if err == nil {
-		url = r.GetHTMLURL()
+		// GitHub has the review either way; failing here leaves the claim to expire, and the attempt to be found.
+		if cerr := s.CompletePost(a.ctx, id, key, token, r.GetHTMLURL()); cerr != nil {
+			logger.L.Warn("guide: posted review not recorded", "url", r.GetHTMLURL(), "err", cerr)
+		}
+		return r, nil
 	}
-	if eerr := s.EndPost(a.ctx, id, key, token, url, unconfirmed(err, sent, unknown)); eerr != nil {
+	if eerr := s.EndPost(a.ctx, id, key, token, unconfirmed(err, sent)); eerr != nil {
 		logger.L.Warn("guide: post claim not released", "pr", key, "err", eerr)
 	}
 	return r, err
 }
 
-// unconfirmed reports whether a post that ended with err may still have reached GitHub: one sent that got
-// no definite refusal, or, when none was sent, an earlier unknown one still unfound.
-func unconfirmed(err error, sent, unknown bool) bool {
-	if err == nil {
+// unconfirmed reports whether a send that ended with err may still have reached GitHub: one that got no
+// definite refusal.
+func unconfirmed(err error, sent bool) bool {
+	if err == nil || !sent {
 		return false
-	}
-	if !sent {
-		return unknown
 	}
 	var er *github.ErrorResponse
 	if errors.As(err, &er) && er.Response != nil {

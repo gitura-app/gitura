@@ -72,15 +72,16 @@ describe('saveChain', () => {
     const failing = chain.add(() => Promise.reject(new Error('no')))
     const third = chain.add(async () => void order.push('third'))
 
-    const before = chain.mark()
-    expect(chain.current(before)).toBe(false)
+    const during = chain.mark()
+    expect(chain.current(during)).toBe(false)
     await new Promise((resolve) => setTimeout(resolve))
     finish()
     await first
     await expect(failing).rejects.toThrow('no')
     await third
     expect(order).toEqual(['first', 'third'])
-    expect(chain.current(before)).toBe(true)
+    expect(chain.current(during), 'a read begun while a save ran may predate its write').toBe(false)
+    expect(chain.current(chain.mark())).toBe(true)
 
     const read = chain.mark()
     void chain.add(async () => {})

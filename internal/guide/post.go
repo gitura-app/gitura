@@ -28,12 +28,15 @@ const (
 const PostClaimTTL = 2 * time.Minute
 
 // PostAttempt is one request sent to post a review on a PR, kept so a retry can look for it on GitHub
-// before sending another.
+// before sending another. Token is the claim it was sent under; Unknown marks one that got no answer to
+// go by, so it may have posted though no lookup finds it.
 type PostAttempt struct {
 	StartedAt time.Time `json:"started_at"`
 	Event     string    `json:"event"`
 	Body      string    `json:"body"`
 	CommitID  string    `json:"commit_id"`
+	Token     string    `json:"token,omitempty"`
+	Unknown   bool      `json:"unknown,omitempty"`
 }
 
 type postRow struct {
@@ -58,8 +61,11 @@ func (s *Store) ClaimPost(ctx context.Context, id, pr string) (token string, pri
 		case p.state == postSending && s.now().Sub(p.updated) < PostClaimTTL:
 			return fmt.Errorf("validation: a post to %s is already in progress", pr)
 		}
-		// A claim left sending belongs to a window that quit mid-send: its outcome is unknown too.
-		unknown = p.state == postUnknown || p.state == postSending
+		// A claim left sending belongs to a window that quit: unknown if it got as far as sending.
+		if p.state == postSending {
+			p.markUnknown(p.token)
+		}
+		unknown = p.unknown()
 		prior, p.state, p.token = p.attempts, postSending, token
 		return nil
 	})
@@ -86,6 +92,7 @@ func (s *Store) AddPostAttempt(ctx context.Context, id, pr, token, verdict strin
 		if err := CheckPost(stops, shas, pr, verdict, a.CommitID); err != nil {
 			return err
 		}
+		a.Token = token
 		p.attempts = append(p.attempts, a)
 		return nil
 	})
@@ -137,25 +144,59 @@ func onPR(ref, owner, repo string, number int) bool {
 	return err == nil && strings.EqualFold(o, owner) && strings.EqualFold(r, repo) && n == number
 }
 
-// EndPost ends the claim token holds on pr: posted at url, or, when url is "", not posted, so the next
-// claim looks for its attempts first. unknown marks a claim whose attempts may have posted though no
-// lookup finds them; the next claim then reports it.
-func (s *Store) EndPost(ctx context.Context, id, pr, token, url string, unknown bool) error {
+// EndPost ends the claim token holds on pr without a post, so the next claim looks for its attempts
+// first. unknown marks the attempts sent under it as ones that may have posted though no lookup finds
+// them; an earlier such attempt stays unknown until a post is confirmed.
+func (s *Store) EndPost(ctx context.Context, id, pr, token string, unknown bool) error {
 	return s.updatePost(ctx, id, pr, func(_ *db.Queries, p *postRow) error {
 		if err := p.owned(pr, token); err != nil {
 			return err
 		}
-		p.url = url
-		switch {
-		case url != "":
-			p.state = postPosted
-		case unknown:
+		if unknown {
+			p.markUnknown(token)
+		}
+		p.state = postUncertain
+		if p.unknown() {
 			p.state = postUnknown
-		default:
-			p.state = postUncertain
 		}
 		return nil
 	})
+}
+
+// CompletePost ends the claim token holds on pr as posted at url, and logs it as published in the same
+// transaction, so a restart can't leave the post refused as done yet missing from the review.
+func (s *Store) CompletePost(ctx context.Context, id, pr, token, url string) error {
+	err := s.updatePost(ctx, id, pr, func(q *db.Queries, p *postRow) error {
+		if err := p.owned(pr, token); err != nil {
+			return err
+		}
+		p.state, p.url = postPosted, url
+		if _, err := appendEvent(ctx, q, id, "", KindPublished, map[string]any{"urls": []string{url}}, s.stamp()); err != nil {
+			return err
+		}
+		return q.TouchGuideReview(ctx, db.TouchGuideReviewParams{UpdatedAt: s.stamp(), ID: id})
+	})
+	if err == nil {
+		s.changed(id)
+	}
+	return err
+}
+
+func (p *postRow) markUnknown(token string) {
+	for i := range p.attempts {
+		if p.attempts[i].Token == token {
+			p.attempts[i].Unknown = true
+		}
+	}
+}
+
+func (p *postRow) unknown() bool {
+	for _, a := range p.attempts {
+		if a.Unknown {
+			return true
+		}
+	}
+	return false
 }
 
 func (p *postRow) owned(pr, token string) error {

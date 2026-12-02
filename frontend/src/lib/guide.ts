@@ -108,9 +108,12 @@ export function saveChain() {
     /** Settles once every save queued so far has. */
     settled: (): Promise<void> => tail,
     /** A mark to take before a read. */
-    mark: (): number => queued,
-    /** Whether a read started at mark can be applied: no save was queued since, and none is still running. */
-    current: (mark: number): boolean => mark === queued && landed === queued,
+    mark: () => ({ queued, landed }),
+    /**
+     * Whether a read started at mark can be applied: no save was running then, as one that lands after the
+     * read began may not be in it, and none was queued since or is running now.
+     */
+    current: (mark: { queued: number; landed: number }): boolean => mark.landed === mark.queued && mark.queued === queued && landed === queued,
   }
 }
 

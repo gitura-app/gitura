@@ -272,6 +272,41 @@ func TestPostOnce_UnfoundPostWithNoAnswer_SendsAgainOnlyWhenForced(t *testing.T)
 	}
 }
 
+func TestPostOnce_ForcedRetryRefused_KeepsTheFirstUnconfirmed(t *testing.T) {
+	statuses := []int{http.StatusBadGateway, http.StatusUnprocessableEntity}
+	var posts int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			w.WriteHeader(statuses[min(posts, len(statuses)-1)])
+			posts++
+			return
+		}
+		_, _ = w.Write([]byte(`[]`))
+	}))
+	defer srv.Close()
+	base := srv.URL + "/"
+	client, err := github.NewClient(github.WithURLs(&base, nil))
+	require.NoError(t, err)
+	a := newTestAppWithGuides(t)
+	a.ghClient, a.login = client, "me"
+	tour, err := guide.NormalizeTour(model.GuideTour{Title: "t", Stops: []model.GuideStop{{ID: "a", Title: "a", PR: "o/r#1"}}})
+	require.NoError(t, err)
+	g, err := a.guides.Create(a.ctx, tour, false, true)
+	require.NoError(t, err)
+	require.NoError(t, a.guides.SetVerdict(a.ctx, g.ID, "a", "approve", "", "h1"))
+	target := publishTarget{owner: "o", repo: "r", number: 1, verdict: "APPROVE"}
+	event, head, body := "APPROVE", "h1", ""
+	req := &github.PullRequestReviewRequest{CommitID: &head, Body: &body, Event: &event}
+
+	_, err = a.postOnce(a.guides, g.ID, target, req, false)
+	require.Error(t, err, "the first post gets no answer")
+	_, err = a.postOnce(a.guides, g.ID, target, req, true)
+	require.Error(t, err, "Post anyway is refused outright")
+	_, err = a.postOnce(a.guides, g.ID, target, req, false)
+	assert.ErrorIs(t, err, errUnconfirmed, "the first post may still have landed")
+	assert.Equal(t, 2, posts)
+}
+
 func TestSetGuideComment_KeepsTheVerdictAnotherWindowGave(t *testing.T) {
 	a := newTestAppWithGuides(t)
 	tour, err := guide.NormalizeTour(model.GuideTour{Title: "t", Stops: []model.GuideStop{{ID: "a", Title: "a", PR: "acme/api#1"}}})

@@ -20,6 +20,8 @@ const props = defineProps<{
   localPath?: string
   /** Why only Skip can be chosen: the PR's diff on screen isn't known to be current, so a verdict couldn't say what it covers. */
   verdictsBlocked?: string
+  /** Comment text whose save failed, shown in place of the saved comment until it saves. */
+  unsaved?: string
 }>()
 
 const emit = defineEmits<{
@@ -36,9 +38,14 @@ const comment = ref('')
 // the saved comment, which another window may have changed.
 let dirty = false
 watch(() => props.stop.id, () => {
-  comment.value = props.stop.comment ?? ''
-  dirty = false
+  comment.value = props.unsaved ?? props.stop.comment ?? ''
+  dirty = props.unsaved !== undefined
 }, { immediate: true })
+watch(() => props.unsaved, (text) => {
+  if (text === undefined) return
+  comment.value = text
+  dirty = true
+})
 watch(() => props.stop.comment, (saved) => {
   if (!dirty) comment.value = saved ?? ''
 })

@@ -203,6 +203,8 @@ const saves = saveChain()
 // verdict, so it mustn't clear a failed verdict save, nor a verdict save a failed comment save of other text.
 const failedVerdicts = new Set<string>()
 const failedComments = new Set<string>()
+// Comment text whose save failed, by stop, so the reload after the failure doesn't replace what was typed.
+const unsaved = ref<Record<string, string>>({})
 const saveFailed = () => failedVerdicts.size + failedComments.size > 0
 // Waits for queued saves; false, with a toast saying why, when one failed.
 async function settled(then: string): Promise<boolean> {
@@ -224,23 +226,28 @@ function decide(stopId: string, verdict: StopVerdict, comment: string): Promise<
   const s = stops.value.find((x) => x.id === stopId)
   if (!s) return saves.settled()
   const head = shownHead(s)
+  const edited = comment !== (s.comment ?? '')
   Object.assign(s, { verdict, comment })
   // A verdict save writes the comment too.
-  return queueSave(s, [failedVerdicts, failedComments], () => SetGuideVerdict(props.guideId, s.id, verdict, comment, head))
+  return queueSave(s, [failedVerdicts, failedComments], edited ? comment : undefined, () => SetGuideVerdict(props.guideId, s.id, verdict, comment, head))
 }
 // A comment edit keeps the stored verdict, which another window may have changed since this one loaded it.
 function saveComment(stopId: string, comment: string): Promise<void> {
   const s = stops.value.find((x) => x.id === stopId)
   if (!s) return saves.settled()
   s.comment = comment
-  return queueSave(s, [failedComments], () => SetGuideComment(props.guideId, s.id, comment))
+  return queueSave(s, [failedComments], comment, () => SetGuideComment(props.guideId, s.id, comment))
 }
-function queueSave(s: model.GuideStop, writes: Set<string>[], call: () => Promise<void>): Promise<void> {
+function queueSave(s: model.GuideStop, writes: Set<string>[], comment: string | undefined, call: () => Promise<void>): Promise<void> {
   return saves.add(() =>
     call()
-      .then(() => writes.forEach((set) => set.delete(s.id)))
+      .then(() => {
+        writes.forEach((set) => set.delete(s.id))
+        if (s.id in unsaved.value) unsaved.value = Object.fromEntries(Object.entries(unsaved.value).filter(([id]) => id !== s.id))
+      })
       .catch((err) => {
         writes[0].add(s.id)
+        if (comment !== undefined) unsaved.value = { ...unsaved.value, [s.id]: comment }
         toast.error('Could not save the stop: ' + errorMessage(err))
         void load()
       }),
@@ -418,6 +425,7 @@ onUnmounted(off)
           :agent="review.agent"
           :local-path="localPaths[stop.id]"
           :verdicts-blocked="verdictsBlocked"
+          :unsaved="unsaved[stop.id]"
           @decide="decide"
           @comment="saveComment"
           @message="message"

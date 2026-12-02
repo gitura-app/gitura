@@ -104,4 +104,13 @@ describe('GuideStopPanel', () => {
     await verdictButton(w, 'Approve').trigger('click')
     expect(w.emitted('decide')?.[0]).toEqual(['api', 'approve', ''])
   })
+
+  it('keeps comment text whose save failed over the reloaded saved comment, and saves it on leaving', async () => {
+    const w = mount(GuideStopPanel, { props: { stop: stop({ comment: 'old' }), messages: [], agent: false } })
+    await w.setProps({ unsaved: 'the text that failed' })
+    await w.setProps({ stop: stop({ comment: 'old' }) })
+    expect((w.find('textarea').element as HTMLTextAreaElement).value).toBe('the text that failed')
+    w.unmount()
+    expect(w.emitted('comment')?.[0]).toEqual(['api', 'the text that failed'])
+  })
 })

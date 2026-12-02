@@ -419,7 +419,7 @@ func TestStorePost_ClaimAcrossProcessesAndRestarts(t *testing.T) {
 
 	sent := PostAttempt{StartedAt: time.Now().UTC().Truncate(time.Millisecond), Event: "APPROVE", Body: "lgtm", CommitID: "h1"}
 	require.NoError(t, one.AddPostAttempt(ctx, r.ID, "acme/api#1", token, "APPROVE", sent))
-	require.NoError(t, one.EndPost(ctx, r.ID, "acme/api#1", token, "", false))
+	require.NoError(t, one.EndPost(ctx, r.ID, "acme/api#1", token, false))
 
 	token, prior, unknown, err = openShared(t, dir).ClaimPost(ctx, r.ID, "acme/api#1")
 	require.NoError(t, err)
@@ -428,35 +428,55 @@ func TestStorePost_ClaimAcrossProcessesAndRestarts(t *testing.T) {
 	assert.True(t, sent.StartedAt.Equal(prior[0].StartedAt))
 	assert.Equal(t, "lgtm", prior[0].Body)
 
-	two.now = func() time.Time { return time.Now().Add(PostClaimTTL + time.Minute) }
+	later := func(d time.Duration) func() time.Time { return func() time.Time { return time.Now().Add(d) } }
+	two.now = later(PostClaimTTL + time.Minute)
 	taken, _, unknown, err := two.ClaimPost(ctx, r.ID, "acme/api#1")
-	require.NoError(t, err, "a claim left by a window that quit mid-send expires")
-	assert.True(t, unknown, "the window that quit mid-send may have posted")
+	require.NoError(t, err, "a claim left by a window that quit expires")
+	assert.False(t, unknown, "a window that quit before sending can't have posted")
 	assert.ErrorContains(t, one.AddPostAttempt(ctx, r.ID, "acme/api#1", token, "APPROVE", sent), "conflict:",
 		"the window whose claim expired must not send once another took it over")
-	assert.ErrorContains(t, one.EndPost(ctx, r.ID, "acme/api#1", token, "", false), "conflict:")
-	require.NoError(t, two.EndPost(ctx, r.ID, "acme/api#1", taken, "https://github.com/acme/api/pull/1#pullrequestreview-1", false))
-	_, _, _, err = one.ClaimPost(ctx, r.ID, "acme/api#1")
+	assert.ErrorContains(t, one.EndPost(ctx, r.ID, "acme/api#1", token, false), "conflict:")
+
+	require.NoError(t, two.AddPostAttempt(ctx, r.ID, "acme/api#1", taken, "APPROVE", sent))
+	one.now = later(2*PostClaimTTL + time.Minute)
+	token, _, unknown, err = one.ClaimPost(ctx, r.ID, "acme/api#1")
+	require.NoError(t, err)
+	assert.True(t, unknown, "a window that quit mid-send may have posted")
+
+	url := "https://github.com/acme/api/pull/1#pullrequestreview-1"
+	require.NoError(t, one.CompletePost(ctx, r.ID, "acme/api#1", token, url))
+	_, _, _, err = two.ClaimPost(ctx, r.ID, "acme/api#1")
 	assert.ErrorContains(t, err, "already posted")
-	assert.ErrorContains(t, two.EndPost(ctx, r.ID, "acme/api#1", taken, "", false), "conflict:", "a posted claim is over")
+	assert.ErrorContains(t, one.EndPost(ctx, r.ID, "acme/api#1", token, false), "conflict:", "a posted claim is over")
+	got, err := two.Get(ctx, r.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{url}, got.Published, "the post and its published event land together")
 }
 
-func TestStorePost_UnknownOutcome_ReportedUntilResolved(t *testing.T) {
+func TestStorePost_UnknownOutcome_StaysUntilAPostIsConfirmed(t *testing.T) {
 	ctx := context.Background()
 	s := newTestStore(t)
 	r, err := s.Create(ctx, testTour(t, "a"), false, true)
 	require.NoError(t, err)
+	require.NoError(t, s.SetVerdict(ctx, r.ID, "a", "approve", "", "h1"))
+	attempt := PostAttempt{StartedAt: time.Now(), Event: "APPROVE", CommitID: "h1"}
 	token, _, _, err := s.ClaimPost(ctx, r.ID, "acme/api#1")
 	require.NoError(t, err)
-	require.NoError(t, s.EndPost(ctx, r.ID, "acme/api#1", token, "", true))
+	require.NoError(t, s.AddPostAttempt(ctx, r.ID, "acme/api#1", token, "APPROVE", attempt))
+	require.NoError(t, s.EndPost(ctx, r.ID, "acme/api#1", token, true))
 
 	token, _, unknown, err := s.ClaimPost(ctx, r.ID, "acme/api#1")
 	require.NoError(t, err)
 	assert.True(t, unknown, "a send with no answer stays unknown for the next claim")
-	require.NoError(t, s.EndPost(ctx, r.ID, "acme/api#1", token, "", false))
-	_, _, unknown, err = s.ClaimPost(ctx, r.ID, "acme/api#1")
+	require.NoError(t, s.AddPostAttempt(ctx, r.ID, "acme/api#1", token, "APPROVE", attempt))
+	require.NoError(t, s.EndPost(ctx, r.ID, "acme/api#1", token, false))
+
+	token, _, unknown, err = s.ClaimPost(ctx, r.ID, "acme/api#1")
 	require.NoError(t, err)
-	assert.False(t, unknown, "a later definite failure settles it")
+	assert.True(t, unknown, "a later definite failure doesn't settle whether the first one posted")
+	require.NoError(t, s.CompletePost(ctx, r.ID, "acme/api#1", token, "https://github.com/acme/api/pull/1#pullrequestreview-1"))
+	_, _, _, err = s.ClaimPost(ctx, r.ID, "acme/api#1")
+	assert.ErrorContains(t, err, "already posted")
 }
 
 func TestStorePost_VerdictChangedAfterTheCheck_RefusesTheAttempt(t *testing.T) {
