@@ -59,7 +59,7 @@ func TestMCPServer_ReviewLoop_AgentSeesUserActions(t *testing.T) {
 	assert.Equal(t, ref.ReviewID, opened)
 	assert.Equal(t, 2, ref.Stops)
 
-	require.NoError(t, store.SetVerdict(ctx, ref.ReviewID, "api", "approve", "looks right"))
+	require.NoError(t, store.SetVerdict(ctx, ref.ReviewID, "api", "approve", "looks right", ""))
 	_, err := store.AddMessage(ctx, ref.ReviewID, "api", "user", "why the retry?")
 	require.NoError(t, err)
 

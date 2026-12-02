@@ -143,6 +143,10 @@ type App struct {
 	guides *guide.Store
 	// guideOpen is the guided review to show next; see TakeGuideOpen.
 	guideOpen atomic.Pointer[string]
+	// publishMu serializes PublishGuideReview from its duplicate check to recording the post.
+	publishMu sync.Mutex
+	// failedPosts maps a guide and PR (postKey) to when a post there failed: it may have reached GitHub anyway.
+	failedPosts map[string]time.Time
 
 	// Device-flow state, held in memory only during the OAuth flow.
 	deviceCode string

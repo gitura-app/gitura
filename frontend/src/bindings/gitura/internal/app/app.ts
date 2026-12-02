@@ -463,7 +463,7 @@ export function PostImmediateComment(comment: model$0.DraftCommentDTO): $Cancell
 /**
  * PublishGuideReview posts one PR's verdict from a guided review to GitHub as a review and returns its
  * URL. Approving or requesting changes on the reviewer's own PR is posted as a comment instead, since
- * GitHub refuses those.
+ * GitHub refuses those. It refuses when the PR's head moved on since a verdict on it was recorded.
  * 
  * Error prefixes: "auth:", "db:", "notfound:", "validation:", "github:".
  */
@@ -524,8 +524,9 @@ export function ReportGuideInlineComments(id: string, stopID: string, comments: 
 }
 
 /**
- * ResolveGuideLocal returns the checkout a local stop reviews: its path when that exists here, else a
- * clone of its repository found on this machine; "" when there is none, so the reviewer picks one.
+ * ResolveGuideLocal returns the checkout a local stop reviews: its path when that exists here and, for a
+ * stop naming its repository, is a clone of it; else a clone of that repository found on this machine;
+ * "" when there is none, so the reviewer picks one.
  * 
  * Error prefixes: "db:", "notfound:", "validation:".
  */
@@ -613,7 +614,8 @@ export function SetFileViewed(submodule: string, path: string, pointer: boolean,
 
 /**
  * SetGuideVerdict records the reviewer's verdict ("", "approve", "comment", "request_changes" or
- * "skip") and comment on a stop.
+ * "skip") and comment on a stop, with the head of its PR when that is the one loaded, so a post can
+ * tell when the PR moved on since.
  * 
  * Error prefixes: "db:", "notfound:", "validation:".
  */

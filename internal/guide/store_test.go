@@ -67,6 +67,19 @@ func TestStoreCreate_TourWithResults_KeepsVerdictsAndMessages(t *testing.T) {
 	assert.Equal(t, "approve", r.Stops[0].Verdict)
 	require.Len(t, r.Messages, 1)
 	assert.Equal(t, "agent", r.Messages[0].Author)
+	assert.True(t, r.Messages[0].Imported, "a shared tour's conversation is history")
+	shas, err := s.ReviewedSHAs(context.Background(), r.ID)
+	require.NoError(t, err)
+	assert.Empty(t, shas["a"], "a carried verdict was seen at no known head")
+
+	m, err := s.AddMessage(context.Background(), r.ID, "a", "user", "and now?")
+	require.NoError(t, err)
+	got, err := s.Get(context.Background(), r.ID)
+	require.NoError(t, err)
+	assert.False(t, got.Messages[1].Imported, m.Body)
+	exported, err := s.Export(context.Background(), r.ID, true)
+	require.NoError(t, err)
+	assert.False(t, exported.Messages[0].Imported)
 }
 
 func TestStoreAddStops_AfterStop_InsertsInPlace(t *testing.T) {
@@ -128,7 +141,7 @@ func TestStore_ConcurrentWrites_AllSucceed(t *testing.T) {
 	go func() {
 		defer wg.Done()
 		for i := range 100 {
-			errs <- s.SetVerdict(ctx, r.ID, "a", "comment", fmt.Sprint(i))
+			errs <- s.SetVerdict(ctx, r.ID, "a", "comment", fmt.Sprint(i), "")
 		}
 	}()
 	go func() {
@@ -151,17 +164,33 @@ func TestStoreSetVerdict_Changed_LogsOneEvent(t *testing.T) {
 	r, err := s.Create(ctx, testTour(t, "a"), true)
 	require.NoError(t, err)
 
-	require.NoError(t, s.SetVerdict(ctx, r.ID, "a", "request_changes", "nit"))
-	require.NoError(t, s.SetVerdict(ctx, r.ID, "a", "request_changes", "nit"))
+	require.NoError(t, s.SetVerdict(ctx, r.ID, "a", "request_changes", "nit", ""))
+	require.NoError(t, s.SetVerdict(ctx, r.ID, "a", "request_changes", "nit", ""))
 	events, err := s.Events(ctx, r.ID, 0)
 	require.NoError(t, err)
 	require.Len(t, events, 1)
 	assert.Equal(t, KindVerdict, events[0].Kind)
 	assert.JSONEq(t, `{"verdict":"request_changes","comment":"nit"}`, string(events[0].Data))
 
-	assert.ErrorIs(t, s.SetVerdict(ctx, r.ID, "zz", "approve", ""), ErrNotFound)
-	assert.Error(t, s.SetVerdict(ctx, r.ID, "a", "lgtm", ""))
-	assert.ErrorIs(t, s.SetVerdict(ctx, "missing", "a", "approve", ""), ErrNotFound)
+	assert.ErrorIs(t, s.SetVerdict(ctx, r.ID, "zz", "approve", "", ""), ErrNotFound)
+	assert.Error(t, s.SetVerdict(ctx, r.ID, "a", "lgtm", "", ""))
+	assert.ErrorIs(t, s.SetVerdict(ctx, "missing", "a", "approve", "", ""), ErrNotFound)
+}
+
+func TestStoreSetVerdict_SameVerdictNewHead_RecordsHeadWithoutEvent(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	r, err := s.Create(ctx, testTour(t, "a"), true)
+	require.NoError(t, err)
+
+	require.NoError(t, s.SetVerdict(ctx, r.ID, "a", "approve", "ok", "sha1"))
+	require.NoError(t, s.SetVerdict(ctx, r.ID, "a", "approve", "ok", "sha2"))
+	shas, err := s.ReviewedSHAs(ctx, r.ID)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"a": "sha2"}, shas)
+	events, err := s.Events(ctx, r.ID, 0)
+	require.NoError(t, err)
+	assert.Len(t, events, 1, "only the verdict itself is news to the agent")
 }
 
 func TestStoreWait_EventArrives_ReturnsIt(t *testing.T) {
@@ -203,7 +232,7 @@ func TestStoreFinish_WithVerdicts_LogsSummary(t *testing.T) {
 	ctx := context.Background()
 	r, err := s.Create(ctx, testTour(t, "a", "b"), true)
 	require.NoError(t, err)
-	require.NoError(t, s.SetVerdict(ctx, r.ID, "a", "approve", ""))
+	require.NoError(t, s.SetVerdict(ctx, r.ID, "a", "approve", "", ""))
 	require.NoError(t, s.Finish(ctx, r.ID))
 	require.NoError(t, s.AddPublished(ctx, r.ID, []string{"https://github.com/acme/api/pull/1#pullrequestreview-1"}))
 
@@ -226,7 +255,7 @@ func TestStoreExport_WithAndWithoutResults_ParsesBack(t *testing.T) {
 	ctx := context.Background()
 	r, err := s.Create(ctx, testTour(t, "a"), true)
 	require.NoError(t, err)
-	require.NoError(t, s.SetVerdict(ctx, r.ID, "a", "approve", "ok"))
+	require.NoError(t, s.SetVerdict(ctx, r.ID, "a", "approve", "ok", ""))
 	_, err = s.AddMessage(ctx, r.ID, "a", "agent", "see line 3")
 	require.NoError(t, err)
 

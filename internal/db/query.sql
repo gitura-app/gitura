@@ -64,7 +64,7 @@ INSERT INTO guide_stop (review_id, id, position, spec, verdict, comment)
 VALUES (?, ?, ?, ?, ?, ?);
 
 -- name: ListGuideStops :many
-SELECT id, position, spec, verdict, comment
+SELECT id, position, spec, verdict, comment, reviewed_sha
 FROM guide_stop
 WHERE review_id = ?
 ORDER BY position;
@@ -73,7 +73,7 @@ ORDER BY position;
 UPDATE guide_stop SET position = ? WHERE review_id = ? AND id = ?;
 
 -- name: SetGuideStopVerdict :execrows
-UPDATE guide_stop SET verdict = ?, comment = ? WHERE review_id = ? AND id = ?;
+UPDATE guide_stop SET verdict = ?, comment = ?, reviewed_sha = ? WHERE review_id = ? AND id = ?;
 
 -- name: InsertGuideEvent :one
 INSERT INTO guide_event (review_id, stop_id, kind, data, created_at)

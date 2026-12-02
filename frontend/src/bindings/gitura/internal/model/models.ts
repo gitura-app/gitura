@@ -660,6 +660,11 @@ export class GuideMessage {
     "body": string;
     "created_at": string;
 
+    /**
+     * Imported marks a message a shared tour carried: history from whoever reviewed before, not a live request.
+     */
+    "imported"?: boolean;
+
     /** Creates a new GuideMessage instance. */
     constructor($$source: Partial<GuideMessage> = {}) {
         if (!("seq" in $$source)) {

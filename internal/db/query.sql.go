@@ -292,18 +292,19 @@ func (q *Queries) ListGuideReviews(ctx context.Context) ([]ListGuideReviewsRow, 
 }
 
 const listGuideStops = `-- name: ListGuideStops :many
-SELECT id, position, spec, verdict, comment
+SELECT id, position, spec, verdict, comment, reviewed_sha
 FROM guide_stop
 WHERE review_id = ?
 ORDER BY position
 `
 
 type ListGuideStopsRow struct {
-	ID       string
-	Position int64
-	Spec     string
-	Verdict  string
-	Comment  string
+	ID          string
+	Position    int64
+	Spec        string
+	Verdict     string
+	Comment     string
+	ReviewedSha string
 }
 
 func (q *Queries) ListGuideStops(ctx context.Context, reviewID string) ([]ListGuideStopsRow, error) {
@@ -321,6 +322,7 @@ func (q *Queries) ListGuideStops(ctx context.Context, reviewID string) ([]ListGu
 			&i.Spec,
 			&i.Verdict,
 			&i.Comment,
+			&i.ReviewedSha,
 		); err != nil {
 			return nil, err
 		}
@@ -422,20 +424,22 @@ func (q *Queries) SetGuideStopPosition(ctx context.Context, arg SetGuideStopPosi
 }
 
 const setGuideStopVerdict = `-- name: SetGuideStopVerdict :execrows
-UPDATE guide_stop SET verdict = ?, comment = ? WHERE review_id = ? AND id = ?
+UPDATE guide_stop SET verdict = ?, comment = ?, reviewed_sha = ? WHERE review_id = ? AND id = ?
 `
 
 type SetGuideStopVerdictParams struct {
-	Verdict  string
-	Comment  string
-	ReviewID string
-	ID       string
+	Verdict     string
+	Comment     string
+	ReviewedSha string
+	ReviewID    string
+	ID          string
 }
 
 func (q *Queries) SetGuideStopVerdict(ctx context.Context, arg SetGuideStopVerdictParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, setGuideStopVerdict,
 		arg.Verdict,
 		arg.Comment,
+		arg.ReviewedSha,
 		arg.ReviewID,
 		arg.ID,
 	)

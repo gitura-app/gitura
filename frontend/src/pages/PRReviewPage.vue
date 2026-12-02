@@ -66,7 +66,7 @@ const emit = defineEmits<{
   (e: 'sent', drafts: model.DraftCommentDTO[]): void
 }>()
 
-reviewTab.value = props.focus ? 'files' : 'overview'
+reviewTab.value = props.focus?.length ? 'files' : 'overview'
 
 // ── Commands ────────────────────────────────────────────────────────────────
 const commands = computed(() => sharedCommands.value ?? [])

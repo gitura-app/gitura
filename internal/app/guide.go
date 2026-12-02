@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/go-github/v93/github"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -101,7 +102,8 @@ func (a *App) DeleteGuide(id string) error {
 }
 
 // SetGuideVerdict records the reviewer's verdict ("", "approve", "comment", "request_changes" or
-// "skip") and comment on a stop.
+// "skip") and comment on a stop, with the head of its PR when that is the one loaded, so a post can
+// tell when the PR moved on since.
 //
 // Error prefixes: "db:", "notfound:", "validation:".
 func (a *App) SetGuideVerdict(id, stopID, verdict, comment string) error {
@@ -109,7 +111,29 @@ func (a *App) SetGuideVerdict(id, stopID, verdict, comment string) error {
 	if err != nil {
 		return err
 	}
-	return s.SetVerdict(a.ctx, id, stopID, verdict, comment)
+	r, err := s.Get(a.ctx, id)
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(r.Stops, func(st model.GuideStop) bool { return st.ID == stopID })
+	if i < 0 {
+		return fmt.Errorf("%w: stop %q", guide.ErrNotFound, stopID)
+	}
+	return s.SetVerdict(a.ctx, id, stopID, verdict, comment, a.loadedHead(r.Stops[i].PR))
+}
+
+// loadedHead returns the head SHA of PR ref when it is the loaded PR, else "".
+func (a *App) loadedHead(ref string) string {
+	owner, repo, number, err := guide.ParsePRRef(ref)
+	if err != nil {
+		return ""
+	}
+	a.prMu.Lock()
+	defer a.prMu.Unlock()
+	if !a.isLoadedPR(owner, repo, number) {
+		return ""
+	}
+	return a.prCache.HeadSHA
 }
 
 // PostGuideMessage sends the reviewer's message to the agent, about stopID or, when "", the whole review.
@@ -244,7 +268,7 @@ func (a *App) SaveGuideFile(id string, withResults bool) (string, error) {
 
 // PublishGuideReview posts one PR's verdict from a guided review to GitHub as a review and returns its
 // URL. Approving or requesting changes on the reviewer's own PR is posted as a comment instead, since
-// GitHub refuses those.
+// GitHub refuses those. It refuses when the PR's head moved on since a verdict on it was recorded.
 //
 // Error prefixes: "auth:", "db:", "notfound:", "validation:", "github:".
 func (a *App) PublishGuideReview(id string, choice model.GuidePublishChoice) (string, error) {
@@ -252,27 +276,20 @@ func (a *App) PublishGuideReview(id string, choice model.GuidePublishChoice) (st
 	if err != nil {
 		return "", err
 	}
-	owner, repo, number, err := checkPublish(a.ctx, s, id, choice)
+	a.publishMu.Lock()
+	defer a.publishMu.Unlock()
+	t, err := checkPublish(a.ctx, s, id, choice)
 	if err != nil {
 		return "", err
 	}
 	if a.ghClient == nil {
 		return "", fmt.Errorf("auth: not authenticated")
 	}
-	pr, err := ghapi.FetchPR(a.ctx, a.ghClient, owner, repo, number)
+	req, err := a.reviewRequest(s, id, t, choice)
 	if err != nil {
 		return "", err
 	}
-	verdict, err := a.publishableVerdict(pr.AuthorLogin, choice.Verdict)
-	if err != nil {
-		return "", err
-	}
-	if verdict == "COMMENT" && strings.TrimSpace(choice.Body) == "" {
-		return "", fmt.Errorf("validation: a review on your own PR needs a comment, since GitHub refuses its author an approval")
-	}
-	a.prMu.Lock()
-	review, err := a.createReview(owner, repo, number, &github.PullRequestReviewRequest{CommitID: &pr.HeadSHA, Body: &choice.Body, Event: &verdict})
-	a.prMu.Unlock()
+	review, err := a.postOnce(postKey(id, t), t, req)
 	if err != nil {
 		return "", fmt.Errorf("github: post review on %s: %w", choice.PR, err)
 	}
@@ -284,33 +301,114 @@ func (a *App) PublishGuideReview(id string, choice model.GuidePublishChoice) (st
 	return url, nil
 }
 
+// publishTarget is the PR a publish choice names, with the review's stops.
+type publishTarget struct {
+	owner, repo string
+	number      int
+	stops       []model.GuideStop
+}
+
 // checkPublish validates choice and returns its PR, refusing one the review already posted to.
-func checkPublish(ctx context.Context, s *guide.Store, id string, choice model.GuidePublishChoice) (string, string, int, error) {
+func checkPublish(ctx context.Context, s *guide.Store, id string, choice model.GuidePublishChoice) (publishTarget, error) {
 	owner, repo, number, err := guide.ParsePRRef(choice.PR)
 	if err != nil {
-		return "", "", 0, err
+		return publishTarget{}, err
 	}
 	if !slices.Contains([]string{"APPROVE", "COMMENT", "REQUEST_CHANGES"}, choice.Verdict) {
-		return "", "", 0, fmt.Errorf("validation: verdict %q must be APPROVE, COMMENT or REQUEST_CHANGES", choice.Verdict)
+		return publishTarget{}, fmt.Errorf("validation: verdict %q must be APPROVE, COMMENT or REQUEST_CHANGES", choice.Verdict)
 	}
 	if choice.Verdict != "APPROVE" && strings.TrimSpace(choice.Body) == "" {
-		return "", "", 0, fmt.Errorf("validation: a %s review needs a comment", strings.ToLower(choice.Verdict))
+		return publishTarget{}, fmt.Errorf("validation: a %s review needs a comment", strings.ToLower(choice.Verdict))
 	}
 	r, err := s.Get(ctx, id)
 	if err != nil {
-		return "", "", 0, err
+		return publishTarget{}, err
 	}
 	stopPRs := make([]string, 0, len(r.Stops))
 	for _, st := range r.Stops {
 		stopPRs = append(stopPRs, st.PR)
 	}
 	if findPR(stopPRs, owner, repo, number) == "" {
-		return "", "", 0, fmt.Errorf("validation: %s is not a PR in this review", choice.PR)
+		return publishTarget{}, fmt.Errorf("validation: %s is not a PR in this review", choice.PR)
 	}
 	if u := findPR(r.Published, owner, repo, number); u != "" {
-		return "", "", 0, fmt.Errorf("validation: this review already posted to %s: %s", choice.PR, u)
+		return publishTarget{}, fmt.Errorf("validation: this review already posted to %s: %s", choice.PR, u)
 	}
-	return owner, repo, number, nil
+	return publishTarget{owner, repo, number, r.Stops}, nil
+}
+
+// reviewRequest builds the GitHub review for choice at the PR's current head, refusing when a verdict on
+// the PR was recorded at another head, so an approval never covers code the reviewer didn't see.
+func (a *App) reviewRequest(s *guide.Store, id string, t publishTarget, choice model.GuidePublishChoice) (*github.PullRequestReviewRequest, error) {
+	pr, err := ghapi.FetchPR(a.ctx, a.ghClient, t.owner, t.repo, t.number)
+	if err != nil {
+		return nil, err
+	}
+	shas, err := s.ReviewedSHAs(a.ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if title := staleStop(t, shas, pr.HeadSHA); title != "" {
+		return nil, fmt.Errorf("validation: %s changed since your verdict on %q; check that stop again and record its verdict once more", choice.PR, title)
+	}
+	verdict, err := a.publishableVerdict(pr.AuthorLogin, choice.Verdict)
+	if err != nil {
+		return nil, err
+	}
+	if verdict == "COMMENT" && strings.TrimSpace(choice.Body) == "" {
+		return nil, fmt.Errorf("validation: a review on your own PR needs a comment, since GitHub refuses its author an approval")
+	}
+	head, body := pr.HeadSHA, choice.Body
+	return &github.PullRequestReviewRequest{CommitID: &head, Body: &body, Event: &verdict}, nil
+}
+
+// staleStop returns the title of a decided stop on t's PR whose verdict was recorded at another head
+// than head, or "". One recorded without a known head, like results a shared tour carried, counts too.
+func staleStop(t publishTarget, shas map[string]string, head string) string {
+	for _, st := range t.stops {
+		if st.Verdict == "" || st.Verdict == "skip" || findPR([]string{st.PR}, t.owner, t.repo, t.number) == "" {
+			continue
+		}
+		if shas[st.ID] != head {
+			return st.Title
+		}
+	}
+	return ""
+}
+
+// postKey names a guide's PR in failedPosts.
+func postKey(id string, t publishTarget) string {
+	return id + "\x00" + strings.ToLower(fmt.Sprintf("%s/%s#%d", t.owner, t.repo, t.number))
+}
+
+// postOnce posts req, unless an earlier failed post under key reached GitHub after all: then it returns
+// that review. A lookup that fails returns its error rather than risk a second post.
+func (a *App) postOnce(key string, t publishTarget, req *github.PullRequestReviewRequest) (*github.PullRequestReview, error) {
+	a.prMu.Lock()
+	defer a.prMu.Unlock()
+	if start, ok := a.failedPosts[key]; ok {
+		r, err := a.postedReview(t.owner, t.repo, t.number, req, start)
+		if err != nil {
+			return nil, fmt.Errorf("check whether the last attempt went through: %w", err)
+		}
+		if r != nil {
+			delete(a.failedPosts, key)
+			return r, nil
+		}
+	}
+	start := time.Now()
+	r, err := a.createReview(t.owner, t.repo, t.number, req)
+	if err != nil {
+		if _, ok := a.failedPosts[key]; !ok {
+			if a.failedPosts == nil {
+				a.failedPosts = map[string]time.Time{}
+			}
+			a.failedPosts[key] = start
+		}
+		return nil, err
+	}
+	delete(a.failedPosts, key)
+	return r, nil
 }
 
 // findPR returns the PR reference or URL among refs that is on owner/repo#number, or "".

@@ -95,8 +95,9 @@ func (a *App) LoadPR(owner, repo string, number int) (model.PullRequestSummary, 
 	a.prFilesCache, a.prSubmodules, a.prSubmoduleOf = nil, nil, nil
 	a.commits = nil
 	a.viewedFiles = nil
-	a.prMu.Unlock()
+	// Under prMu, so a StartLocalReview after this load's check can't have its checkout stopped here.
 	a.StopLocalReview()
+	a.prMu.Unlock()
 
 	logger.L.Info("LoadPR complete",
 		"threads", len(filtered),

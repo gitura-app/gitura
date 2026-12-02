@@ -25,12 +25,13 @@ type GuideReview struct {
 }
 
 type GuideStop struct {
-	ReviewID string
-	ID       string
-	Position int64
-	Spec     string
-	Verdict  string
-	Comment  string
+	ReviewID    string
+	ID          string
+	Position    int64
+	Spec        string
+	Verdict     string
+	Comment     string
+	ReviewedSha string
 }
 
 type PRState struct {

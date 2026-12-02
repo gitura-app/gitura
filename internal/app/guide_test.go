@@ -143,6 +143,41 @@ func TestPublishGuideReview_BadChoice_ReturnsValidationError(t *testing.T) {
 	assert.ErrorContains(t, err, "auth:", "a stop's PR matches regardless of casing")
 }
 
+func TestSetGuideVerdict_LoadedPR_RecordsItsHead(t *testing.T) {
+	a := newTestAppWithGuides(t)
+	tour, err := guide.NormalizeTour(model.GuideTour{Title: "t", Stops: []model.GuideStop{
+		{ID: "a", Title: "a", PR: "acme/api#1"},
+		{ID: "b", Title: "b", PR: "acme/api#2"},
+	}})
+	require.NoError(t, err)
+	r, err := a.guides.Create(a.ctx, tour, false)
+	require.NoError(t, err)
+	a.prOwner, a.prRepo, a.prNumber, a.prCache = "acme", "api", 1, &model.PullRequestSummary{HeadSHA: "h1"}
+
+	require.NoError(t, a.SetGuideVerdict(r.ID, "a", "approve", ""))
+	require.NoError(t, a.SetGuideVerdict(r.ID, "b", "approve", ""))
+	shas, err := a.guides.ReviewedSHAs(a.ctx, r.ID)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{"a": "h1", "b": ""}, shas, "only the loaded PR's head is known")
+}
+
+func TestStaleStop_VerdictAtOtherHead_NamesIt(t *testing.T) {
+	target := publishTarget{owner: "acme", repo: "api", number: 1, stops: []model.GuideStop{
+		{ID: "a", Title: "A", PR: "acme/api#1", Verdict: "approve"},
+		{ID: "b", Title: "B", PR: "acme/api#1", Verdict: "skip"},
+		{ID: "c", Title: "C", PR: "acme/api#2", Verdict: "approve"},
+		{ID: "d", Title: "D", PR: "acme/api#1"},
+	}}
+	assert.Empty(t, staleStop(target, map[string]string{"a": "head"}, "head"))
+	assert.Equal(t, "A", staleStop(target, map[string]string{"a": "old"}, "head"))
+	assert.Equal(t, "A", staleStop(target, map[string]string{}, "head"), "a verdict with no known head, as a shared tour carries")
+}
+
+func TestPostKey_SamePRAnyCasing_SameKey(t *testing.T) {
+	assert.Equal(t, postKey("g", publishTarget{owner: "Acme", repo: "API", number: 1}), postKey("g", publishTarget{owner: "acme", repo: "api", number: 1}))
+	assert.NotEqual(t, postKey("g", publishTarget{owner: "acme", repo: "api", number: 1}), postKey("h", publishTarget{owner: "acme", repo: "api", number: 1}))
+}
+
 func TestAbsIn_RelativeToDot_ReturnsAbsolutePath(t *testing.T) {
 	wd, err := os.Getwd()
 	require.NoError(t, err)

@@ -58,6 +58,8 @@ type GuideMessage struct {
 	Author    string `json:"author"`
 	Body      string `json:"body"`
 	CreatedAt string `json:"created_at"`
+	// Imported marks a message a shared tour carried: history from whoever reviewed before, not a live request.
+	Imported bool `json:"imported,omitempty"`
 }
 
 // GuideReview is a stored guided review with the reviewer's progress.

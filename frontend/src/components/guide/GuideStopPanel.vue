@@ -124,27 +124,30 @@ const target = computed(() => props.stop.pr || props.localPath || props.stop.loc
       <Textarea v-model="comment" rows="3" placeholder="Comment for the agent and the review…" aria-label="Comment on this stop" @blur="saveComment" />
     </section>
 
-    <section v-if="agent" class="space-y-2">
-      <h3 class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Ask the agent</h3>
+    <section v-if="agent || messages.length" class="space-y-2">
+      <h3 class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{{ agent ? 'Ask the agent' : 'Conversation' }}</h3>
       <ol v-if="messages.length" class="space-y-2">
         <li v-for="m in messages" :key="m.seq" class="rounded-md border border-border p-2" :class="m.author === 'agent' && 'bg-muted/40'">
           <div class="mb-1 flex items-center gap-1 text-xs text-muted-foreground">
             <component :is="m.author === 'agent' ? Bot : User" class="size-3.5" aria-hidden="true" />
-            {{ m.author === 'agent' ? 'Agent' : 'You' }}
+            {{ m.author === 'agent' ? 'Agent' : m.imported ? 'Reviewer' : 'You' }}
+            <span v-if="m.imported">· from the shared tour</span>
           </div>
           <PlainMarkdownBody :content="m.body" />
         </li>
       </ol>
-      <Textarea
-        v-model="draft"
-        rows="2"
-        placeholder="Ask why, or what to look at… (Ctrl+Enter to send)"
-        aria-label="Message to the agent"
-        @keydown.ctrl.enter.prevent="send"
-      />
-      <Button size="sm" class="h-7 gap-1.5 text-xs" :disabled="!draft.trim() || sending" @click="send">
-        <Send class="size-3.5" /><BusyLabel :busy="sending">Send</BusyLabel>
-      </Button>
+      <template v-if="agent">
+        <Textarea
+          v-model="draft"
+          rows="2"
+          placeholder="Ask why, or what to look at… (Ctrl+Enter to send)"
+          aria-label="Message to the agent"
+          @keydown.ctrl.enter.prevent="send"
+        />
+        <Button size="sm" class="h-7 gap-1.5 text-xs" :disabled="!draft.trim() || sending" @click="send">
+          <Send class="size-3.5" /><BusyLabel :busy="sending">Send</BusyLabel>
+        </Button>
+      </template>
     </section>
   </div>
 </template>

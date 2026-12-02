@@ -67,4 +67,13 @@ describe('GuideStopPanel', () => {
     await w.setProps({ agent: true, messages: [{ seq: 1, stop_id: 'api', author: 'agent', body: 'Look at the retry.', created_at: '' }] })
     expect(w.text()).toContain('Look at the retry.')
   })
+
+  it('shows a shared tour\'s conversation as history without an agent, and no message box', async () => {
+    const w = mount(GuideStopPanel, {
+      props: { stop: stop(), agent: false, messages: [{ seq: 1, stop_id: 'api', author: 'user', body: 'Why the retry?', created_at: '', imported: true }] },
+    })
+    expect(w.text()).toContain('Why the retry?')
+    expect(w.text()).toContain('from the shared tour')
+    expect(w.find('[aria-label="Message to the agent"]').exists()).toBe(false)
+  })
 })

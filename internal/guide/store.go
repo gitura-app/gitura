@@ -86,7 +86,7 @@ func (s *Store) Create(ctx context.Context, t model.GuideTour, agent bool) (mode
 			if m.Author == "agent" {
 				kind = KindAgentMessage
 			}
-			if _, err := appendEvent(ctx, q, id, m.StopID, kind, map[string]string{"body": m.Body}, now); err != nil {
+			if _, err := appendEvent(ctx, q, id, m.StopID, kind, map[string]any{"body": m.Body, "imported": true}, now); err != nil {
 				return err
 			}
 		}
@@ -216,12 +216,15 @@ func get(ctx context.Context, q *db.Queries, id string) (model.GuideReview, erro
 		out.LastSeq = e.Seq
 		switch e.Kind {
 		case KindUserMessage, KindAgentMessage:
-			var m struct{ Body string }
+			var m struct {
+				Body     string
+				Imported bool
+			}
 			if err := json.Unmarshal(e.Data, &m); err != nil {
 				return model.GuideReview{}, err
 			}
 			out.Messages = append(out.Messages, model.GuideMessage{
-				Seq: e.Seq, StopID: e.StopID, Author: strings.TrimSuffix(e.Kind, "_message"), Body: m.Body, CreatedAt: e.CreatedAt,
+				Seq: e.Seq, StopID: e.StopID, Author: strings.TrimSuffix(e.Kind, "_message"), Body: m.Body, CreatedAt: e.CreatedAt, Imported: m.Imported,
 			})
 		case KindPublished:
 			var p struct{ URLs []string }
@@ -273,8 +276,9 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-// SetVerdict records the reviewer's verdict and comment on a stop; an unchanged pair logs nothing.
-func (s *Store) SetVerdict(ctx context.Context, id, stopID, verdict, comment string) error {
+// SetVerdict records the reviewer's verdict and comment on a stop, with the PR head they saw ("" when
+// unknown); an unchanged pair logs nothing.
+func (s *Store) SetVerdict(ctx context.Context, id, stopID, verdict, comment, reviewedSHA string) error {
 	if err := ValidVerdict(verdict); err != nil {
 		return err
 	}
@@ -290,15 +294,32 @@ func (s *Store) SetVerdict(ctx context.Context, id, stopID, verdict, comment str
 		if i < 0 {
 			return fmt.Errorf("%w: stop %q", ErrNotFound, stopID)
 		}
-		if rows[i].Verdict == verdict && rows[i].Comment == comment {
+		same := rows[i].Verdict == verdict && rows[i].Comment == comment
+		if same && rows[i].ReviewedSha == reviewedSHA {
 			return nil
 		}
-		if _, err := q.SetGuideStopVerdict(ctx, db.SetGuideStopVerdictParams{Verdict: verdict, Comment: comment, ReviewID: id, ID: stopID}); err != nil {
+		if _, err := q.SetGuideStopVerdict(ctx, db.SetGuideStopVerdictParams{
+			Verdict: verdict, Comment: comment, ReviewedSha: reviewedSHA, ReviewID: id, ID: stopID,
+		}); err != nil || same {
 			return err
 		}
 		_, err = appendEvent(ctx, q, id, stopID, KindVerdict, map[string]string{"verdict": verdict, "comment": comment}, s.stamp())
 		return err
 	})
+}
+
+// ReviewedSHAs returns, per stop ID, the PR head the reviewer saw when recording its verdict; "" when unknown,
+// as for results a shared tour carried.
+func (s *Store) ReviewedSHAs(ctx context.Context, id string) (map[string]string, error) {
+	rows, err := s.q.ListGuideStops(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(rows))
+	for _, r := range rows {
+		out[r.ID] = r.ReviewedSha
+	}
+	return out, nil
 }
 
 // AddMessage appends a message from author ("user" or "agent") to a stop's conversation, or the
@@ -450,7 +471,8 @@ func (s *Store) Export(ctx context.Context, id string, withResults bool) (model.
 		return t, nil
 	}
 	for _, m := range r.Messages {
-		m.Seq, m.CreatedAt = 0, ""
+		// Importing marks every message it carries, so the file needn't.
+		m.Seq, m.CreatedAt, m.Imported = 0, "", false
 		t.Messages = append(t.Messages, m)
 	}
 	return t, nil

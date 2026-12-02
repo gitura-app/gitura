@@ -42,6 +42,8 @@ CREATE TABLE IF NOT EXISTS guide_stop (
     spec      TEXT    NOT NULL,
     verdict   TEXT    NOT NULL DEFAULT '',
     comment   TEXT    NOT NULL DEFAULT '',
+    -- reviewed_sha is the PR head the reviewer saw when recording the verdict; '' when unknown.
+    reviewed_sha TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (review_id, id)
 );
 

@@ -267,6 +267,8 @@ async function finish(): Promise<void> {
 // ── Save and delete ─────────────────────────────────────────────────────────
 const saveOpen = ref(false)
 const withResults = ref(false)
+// Opting in once must not carry over to a later save meant for sharing.
+watch(saveOpen, (open) => open && (withResults.value = false))
 async function save(): Promise<void> {
   try {
     const path = await SaveGuideFile(props.guideId, withResults.value)

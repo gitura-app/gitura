@@ -44,6 +44,8 @@ func (a *App) StartLocalReview(path, base string) (string, error) {
 		old.mu.Unlock()
 	}
 	a.prMu.Lock()
+	// Supersedes a LoadPR still in flight, which would otherwise replace this checkout when it lands.
+	a.loadGen.Add(1)
 	if !sameDir {
 		a.resetDrafts()
 	}
