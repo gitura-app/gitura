@@ -2360,7 +2360,7 @@ func TestLoadPRFiles_SameBumpAfterLoadPR_FetchesItsChangesOnce(t *testing.T) {
 	assert.Equal(t, first, again)
 	other, err := github.NewClient()
 	require.NoError(t, err)
-	_, ok := app.subChanges.get(other, subChangesKey{"o", "r", "lib", "old", "new"})
+	_, ok := app.subChanges.get(other, subChangesKey{"o", "r", app.prCache.HeadSHA, "lib", "old", "new"})
 	assert.False(t, ok, "another account fetches for itself")
 }
 

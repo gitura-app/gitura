@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -129,6 +130,41 @@ func TestHandleMarkdownImageProxy_TTLElapsed_RefetchesBranchOnly(t *testing.T) {
 	renderMarkdownImage(app, images, branch)
 	renderMarkdownImage(app, images, sha)
 	assert.Equal(t, int32(3), hits.Load(), "only the branch entry expires")
+}
+
+func TestHandleMarkdownImageProxy_DownloadFailsOnce_NotCachedAndRetried(t *testing.T) {
+	var downloads, metadata atomic.Int32
+	var srv *httptest.Server
+	// Per render: the raw request fails, then the contents request, then DownloadContents' identical
+	// contents request succeeds without content and points at /dl.
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/dl/a.png":
+			if downloads.Add(1) == 1 {
+				w.WriteHeader(http.StatusBadGateway)
+				_, _ = w.Write([]byte("upstream error"))
+				return
+			}
+			_, _ = w.Write([]byte("png"))
+		case strings.Contains(r.Header.Get("Accept"), "raw"), metadata.Add(1)%2 == 1:
+			w.WriteHeader(http.StatusInternalServerError)
+		default:
+			_, _ = w.Write([]byte(`{"type":"file","name":"a.png","path":"a.png","download_url":"` + srv.URL + `/dl/a.png"}`))
+		}
+	}))
+	t.Cleanup(srv.Close)
+	base := srv.URL + "/"
+	client, err := github.NewClient(github.WithURLs(&base, nil))
+	require.NoError(t, err)
+	app, images := &App{ghClient: client}, newRepoImageCache()
+	target := "/__markdown-image?owner=o&repo=r&ref=main&path=a.png"
+
+	assert.Equal(t, http.StatusBadGateway, renderMarkdownImage(app, images, target).Code)
+	w := renderMarkdownImage(app, images, target)
+
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.Equal(t, "png", w.Body.String())
+	assert.Equal(t, int32(2), downloads.Load())
 }
 
 func TestRepoImageCachePut_OverBudget_EvictsLeastRecentlyUsed(t *testing.T) {

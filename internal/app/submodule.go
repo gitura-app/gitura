@@ -320,16 +320,13 @@ func (a *App) fillSubmodule(s *prSubmodule) *prSubmodule {
 
 // submoduleChanges fetches what s's bump changes, or copies an earlier fetch of the same bump.
 func (a *App) submoduleChanges(s *prSubmodule) (ghapi.SubmoduleChanges, error) {
-	key := subChangesKey{a.prOwner, a.prRepo, s.in.rel(s.path), s.from, s.to}
-	if s.in != nil {
-		key.owner, key.repo = s.in.Owner, s.in.Repo
-	}
-	if ch, ok := a.subChanges.get(a.ghClient, key); ok {
-		return ch, nil
-	}
 	owner, repo, ref, err := a.holderRef(s)
 	if err != nil {
 		return ghapi.SubmoduleChanges{}, err
+	}
+	key := subChangesKey{owner, repo, ref, s.in.rel(s.path), s.from, s.to}
+	if ch, ok := a.subChanges.get(a.ghClient, key); ok {
+		return ch, nil
 	}
 	ch, err := ghapi.FetchSubmoduleChanges(a.ctx, a.ghClient, owner, repo, ref, key.path, s.from, s.to)
 	// Access may be granted later.
@@ -339,8 +336,8 @@ func (a *App) submoduleChanges(s *prSubmodule) (ghapi.SubmoduleChanges, error) {
 	return ch, err
 }
 
-// subChangesKey is a bump of the submodule at path in owner/repo.
-type subChangesKey struct{ owner, repo, path, from, to string }
+// subChangesKey is a bump of the submodule at path in owner/repo, whose .gitmodules at ref names the submodule's repository.
+type subChangesKey struct{ owner, repo, ref, path, from, to string }
 
 // subChangesCap bounds subChangesCache.
 const subChangesCap = 128
@@ -416,9 +413,10 @@ func (a *App) findSubmodulePR(s *prSubmodule) {
 		s.backOff(err)
 		return
 	}
-	s.prUnknown, s.checkedAt, s.failures = false, time.Now(), 0
+	s.prUnknown, s.checkedAt = false, time.Now()
 	s.pr, s.prFiles = nil, nil
 	if pr == nil {
+		s.failures = 0
 		return
 	}
 	prFiles, err := ghapi.FetchPRFilesRaw(a.ctx, a.ghClient, s.Owner, s.Repo, pr.GetNumber())
@@ -429,6 +427,7 @@ func (a *App) findSubmodulePR(s *prSubmodule) {
 		s.backOff(err)
 		return
 	}
+	s.failures = 0
 	s.setPR(pr, prFiles)
 }
 

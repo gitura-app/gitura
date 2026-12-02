@@ -878,6 +878,7 @@ onMounted(() => {
 // KeepAlive also fires onActivated on first mount, which onMounted already covers.
 let activatedOnce = false
 onActivated(() => {
+  now.value = Date.now()
   if (activatedOnce && !waitSeconds.value && Date.now() - fetchedAt >= listFreshMs) void fetchPRs(true)
   activatedOnce = true
   attached = true

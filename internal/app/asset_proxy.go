@@ -215,12 +215,16 @@ func (c *repoImageCache) put(client *github.Client, k repoImageKey, img *repoIma
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.resetFor(client)
+	// A fetch that began before the account changed must not wipe the new account's entries.
+	if c.client != client {
+		return
+	}
 	if el, ok := c.entries[k]; ok {
 		c.remove(el)
 	}
 	e := &repoImageCacheEntry{key: k, img: img, size: size}
-	if !isCommitSHA(k.ref) {
+	// A 404 can mean no access yet, so it expires even at a commit.
+	if img.notFound || !isCommitSHA(k.ref) {
 		e.expires = c.now().Add(c.ttl)
 	}
 	c.entries[k] = c.order.PushFront(e)
@@ -316,11 +320,14 @@ func fetchRepoImageContent(ctx context.Context, client *github.Client, k repoIma
 
 func fetchRepoImageDownload(ctx context.Context, client *github.Client, k repoImageKey) (*repoImage, error) {
 	opts := &github.RepositoryContentGetOptions{Ref: k.ref}
-	reader, _, err := client.Repositories.DownloadContents(ctx, k.owner, k.repo, k.path, opts)
+	reader, resp, err := client.Repositories.DownloadContents(ctx, k.owner, k.repo, k.path, opts)
 	if err != nil {
 		return nil, fmt.Errorf("download contents: %w", err)
 	}
 	defer func() { _ = reader.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("download contents: status %d", resp.StatusCode)
+	}
 	return readRepoImage(reader, k.path)
 }
 
