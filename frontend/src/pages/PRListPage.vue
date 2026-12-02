@@ -237,7 +237,7 @@
             variant="ghost"
             size="sm"
             class="group/refresh"
-            :disabled="loading"
+            :disabled="refreshBlocked"
             aria-label="Refresh pull request list"
             @click="refresh()"
           >
@@ -297,11 +297,11 @@
                 <Button
                   size="lg"
                   class="group/refresh"
-                  :disabled="loading"
+                  :disabled="refreshBlocked"
                   @click="refresh()"
                 >
                   <RefreshCw :class="[refreshIcon, 'mr-2', spinning && 'animate-spin']" @animationiteration="onSpinTurn" />
-                  Refresh pull requests
+                  {{ waitSeconds ? `Retry in ${waitLabel}` : 'Refresh pull requests' }}
                 </Button>
               </div>
             </div>
@@ -358,7 +358,7 @@
                   size="lg"
                   variant="outline"
                   class="group/refresh relative"
-                  :disabled="loading"
+                  :disabled="refreshBlocked"
                   @click="refresh()"
                 >
                   <RefreshCw :class="[refreshIcon, 'mr-2', spinning && 'animate-spin']" @animationiteration="onSpinTurn" />
@@ -445,7 +445,7 @@
 import { errorMessage } from '@/lib/utils'
 import { ref, computed, nextTick, onMounted, onActivated, onDeactivated, watch } from 'vue'
 import type { ComponentPublicInstance } from 'vue'
-import { useLocalStorage, useTimeoutFn } from '@vueuse/core'
+import { useIntervalFn, useLocalStorage, useTimeoutFn } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import { RefreshCw, GitPullRequest, GitPullRequestDraft, Filter, FolderGit2, CornerDownRight } from '@lucide/vue'
 import { Separator } from '@/components/ui/separator'
@@ -503,6 +503,23 @@ const errorText = computed<string>(() => {
   if (errorMsg.value?.toLowerCase().includes('github service unavailable')) return 'GitHub is temporarily unavailable. This is usually transient.'
   return errorMsg.value ?? ''
 })
+
+// The client refuses calls until the reset anyway, so a refresh before it would only repeat the error.
+const now = ref(Date.now())
+const clock = useIntervalFn(() => (now.value = Date.now()), 1000, { immediate: false })
+watch(rateLimitReset, (reset) => {
+  now.value = Date.now()
+  if (reset) clock.resume()
+  else clock.pause()
+})
+const waitSeconds = computed(() =>
+  rateLimitReset.value ? Math.max(0, Math.ceil((Date.parse(rateLimitReset.value) - now.value) / 1000)) : 0,
+)
+const waitLabel = computed(() => `${Math.floor(waitSeconds.value / 60)}:${String(waitSeconds.value % 60).padStart(2, '0')}`)
+const refreshBlocked = computed(() => loading.value || waitSeconds.value > 0)
+/** When the list last loaded; returning to the page within listFreshMs reuses it, since GitHub allows 30 searches a minute. */
+let fetchedAt = 0
+const listFreshMs = 60_000
 
 // The refresh icon finishes its turn after the answer arrives, so it never snaps back mid-rotation.
 const spinning = ref(true)
@@ -771,6 +788,7 @@ async function fetchPRs(background = false, entrance = false): Promise<void> {
 
     // A failed refresh carries no items; what is on screen stays.
     if (!res.error) {
+      fetchedAt = Date.now()
       const before = new Map(rawResult.value?.items?.map((pr) => [pr.html_url, pr]))
       const changed = (before.size ? res.items ?? [] : []).filter((pr) => {
         const old = before.get(pr.html_url)
@@ -860,7 +878,8 @@ onMounted(() => {
 // KeepAlive also fires onActivated on first mount, which onMounted already covers.
 let activatedOnce = false
 onActivated(() => {
-  if (activatedOnce) void fetchPRs(true)
+  now.value = Date.now()
+  if (activatedOnce && !waitSeconds.value && Date.now() - fetchedAt >= listFreshMs) void fetchPRs(true)
   activatedOnce = true
   attached = true
 })

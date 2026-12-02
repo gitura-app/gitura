@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"strings"
+	"sync"
 
 	"github.com/google/go-github/v93/github"
 
@@ -147,8 +148,49 @@ func (a *App) GetFileAtHead(submodule, path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	key := fileAt{a.ghClient, owner, repo, ref, path}
+	if content, ok := a.headFiles.get(key); ok {
+		return content, nil
+	}
 	content, _, err := ghapi.FetchFileContent(a.ctx, a.ghClient, owner, repo, path, ref)
-	return content, err
+	if err != nil {
+		return "", err
+	}
+	a.headFiles.put(key, content)
+	return content, nil
+}
+
+// fileAt names a file at a commit as client reads it; ref is always a commit SHA, so its content never changes.
+// The client keeps one account's private files from another.
+type fileAt struct {
+	client                 *github.Client
+	owner, repo, ref, path string
+}
+
+// fileCache holds GetFileAtHead's file contents; its zero value is empty and ready to use.
+type fileCache struct {
+	mu sync.Mutex
+	m  map[fileAt]string
+}
+
+// fileCacheCap bounds fileCache, whose entries are whole files.
+const fileCacheCap = 64
+
+func (c *fileCache) get(k fileAt) (string, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	s, ok := c.m[k]
+	return s, ok
+}
+
+func (c *fileCache) put(k fileAt, s string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	// ponytail: drops everything when full; an LRU if refetches after that show up.
+	if c.m == nil || len(c.m) >= fileCacheCap {
+		c.m = make(map[fileAt]string)
+	}
+	c.m[k] = s
 }
 
 // headOf returns the repository, commit and path that GetFileAtHead reads path from.

@@ -53,7 +53,8 @@ function pr(number: number) {
 }
 
 describe('App PR list sync', () => {
-  it('hides a PR merged in the review view and refetches on return', async () => {
+  it('hides a PR merged in the review view, and refetches on return only once the list is a minute old', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
     // Search still returns the merged PR, as GitHub's index lags behind merges.
     listOpenPRs.mockResolvedValue({ items: [pr(1), pr(2)] })
     const TitleStrip = defineComponent({ emits: ['back'], setup: (_, { emit }) => () => h('button', { id: 'back', onClick: () => emit('back') }) })
@@ -69,8 +70,17 @@ describe('App PR list sync', () => {
     await wrapper.get('#back').trigger('click')
     await flushPromises()
 
-    expect(listOpenPRs).toHaveBeenCalledTimes(2)
+    expect(listOpenPRs).toHaveBeenCalledTimes(1)
     expect(rows()).toEqual([expect.stringContaining('PR 2')])
+
+    await wrapper.get('[role="list"] > li button').trigger('click')
+    await flushPromises()
+    vi.advanceTimersByTime(60_000)
+    await wrapper.get('#back').trigger('click')
+    await flushPromises()
+
+    expect(listOpenPRs).toHaveBeenCalledTimes(2)
+    vi.useRealTimers()
   })
 })
 

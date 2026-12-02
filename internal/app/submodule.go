@@ -37,19 +37,43 @@ type prSubmodule struct {
 	checkedAt time.Time
 	// viewedUnknown is set while reading the viewed marks on pr has failed.
 	viewedUnknown bool
-	// retryAt is when a failed load or lookup may be tried again.
-	retryAt time.Time
+	// retryAt is when a failed load or lookup may be tried again; failures counts them, setting the delay.
+	retryAt  time.Time
+	failures int
 }
 
-// submoduleRetryDelay spaces retries of a failed submodule load, which run under prMu.
-const submoduleRetryDelay = 30 * time.Second
+// submoduleRetryDelay is the first wait before retrying a failed submodule load, which runs under prMu; it
+// doubles with each failure up to submoduleMaxRetryDelay.
+const (
+	submoduleRetryDelay    = 30 * time.Second
+	submoduleMaxRetryDelay = 10 * time.Minute
+)
 
 // submodulePRMaxAge is how long a viewed mark or routing trusts that a submodule's PR is still open at the
 // bump, or still missing.
 const submodulePRMaxAge = time.Minute
 
-func (s *prSubmodule) backOff() {
-	s.retryAt = time.Now().Add(submoduleRetryDelay)
+// backOff puts off retrying s after failure err, until a rate limit err reports has reset if later.
+func (s *prSubmodule) backOff(err error) {
+	delay := min(submoduleRetryDelay<<min(s.failures, 5), submoduleMaxRetryDelay)
+	s.failures++
+	s.retryAt = time.Now().Add(delay)
+	if reset := rateLimitReset(err); reset.After(s.retryAt) {
+		s.retryAt = reset
+	}
+}
+
+// rateLimitReset is when the rate limit err hit lifts, zero when err is no rate limit.
+func rateLimitReset(err error) time.Time {
+	var rl *github.RateLimitError
+	var abuse *github.AbuseRateLimitError
+	switch {
+	case errors.As(err, &rl):
+		return rl.Rate.Reset.Time
+	case errors.As(err, &abuse):
+		return time.Now().Add(abuse.GetRetryAfter())
+	}
+	return time.Time{}
 }
 
 func (s *prSubmodule) due() bool {
@@ -212,8 +236,8 @@ func assemblePRFiles(parent []*github.CommitFile, subs map[string]*prSubmodule) 
 }
 
 // retryFailedSubmodules loads again the submodules whose files failed to load, looks up again the PRs
-// of those whose lookup failed, and reads again the viewed marks that failed to read, each at most once
-// per submoduleRetryDelay.
+// of those whose lookup failed, and reads again the viewed marks that failed to read, each once its backoff
+// has passed.
 func (a *App) retryFailedSubmodules() {
 	var retried []*prSubmodule
 	for _, s := range a.prSubmodules {
@@ -244,7 +268,7 @@ func (a *App) retryFailedSubmodules() {
 // reloadSubmodule loads failed bump s again, with the bumps inside it, and returns them all.
 func (a *App) reloadSubmodule(s *prSubmodule) []*prSubmodule {
 	path := s.path
-	if s = a.loadSubmodule(s.in, s.path, s.from, s.to); s == nil {
+	if s = a.fillSubmodule(&prSubmodule{in: s.in, path: path, from: s.from, to: s.to, rng: s.rng, failures: s.failures}); s == nil {
 		delete(a.prSubmodules, path)
 		return nil
 	}
@@ -267,28 +291,90 @@ func (a *App) retrySubmodulePR(s *prSubmodule) {
 // submodule's open PR at the new commit. Failures leave the pointer row in place with the files or PR missing.
 // nil when path holds no submodule, only a file whose patch reads like a pointer change.
 func (a *App) loadSubmodule(in *prSubmodule, path, from, to string) *prSubmodule {
-	s := &prSubmodule{in: in, path: path, from: from, to: to, rng: shortSHA(from) + ".." + shortSHA(to)}
-	owner, repo, ref, err := a.holderRef(s)
-	if err == nil {
-		s.SubmoduleChanges, err = ghapi.FetchSubmoduleChanges(a.ctx, a.ghClient, owner, repo, ref, in.rel(path), from, to)
-	}
+	return a.fillSubmodule(&prSubmodule{in: in, path: path, from: from, to: to, rng: shortSHA(from) + ".." + shortSHA(to)})
+}
+
+// fillSubmodule loads into s what its bump changes and its PR, as loadSubmodule does.
+func (a *App) fillSubmodule(s *prSubmodule) *prSubmodule {
+	var err error
+	s.SubmoduleChanges, err = a.submoduleChanges(s)
 	if errors.Is(err, ghapi.ErrNotSubmodule) {
 		return nil
 	}
-	if err == nil && in != nil {
-		s.MoveUnder(in.path)
+	if err == nil && s.in != nil {
+		s.MoveUnder(s.in.path)
 	}
 	if err != nil {
-		logger.L.Warn("submodule files unavailable", "path", path, "err", err)
+		logger.L.Warn("submodule files unavailable", "path", s.path, "err", err)
 		s.failed = true
-		s.backOff()
+		s.backOff(err)
 		s.Unavailable = cmp.Or(s.Unavailable, "failed to load")
 		return s
 	}
-	if len(s.Files) > 0 && to != "" {
+	s.failures = 0
+	if len(s.Files) > 0 && s.to != "" {
 		a.findSubmodulePR(s)
 	}
 	return s
+}
+
+// submoduleChanges fetches what s's bump changes, or copies an earlier fetch of the same bump.
+func (a *App) submoduleChanges(s *prSubmodule) (ghapi.SubmoduleChanges, error) {
+	owner, repo, ref, err := a.holderRef(s)
+	if err != nil {
+		return ghapi.SubmoduleChanges{}, err
+	}
+	key := subChangesKey{owner, repo, ref, s.in.rel(s.path), s.from, s.to}
+	if ch, ok := a.subChanges.get(a.ghClient, key); ok {
+		return ch, nil
+	}
+	ch, err := ghapi.FetchSubmoduleChanges(a.ctx, a.ghClient, owner, repo, ref, key.path, s.from, s.to)
+	// Access may be granted later.
+	if err == nil && ch.Unavailable != "no access" {
+		a.subChanges.put(a.ghClient, key, ch)
+	}
+	return ch, err
+}
+
+// subChangesKey is a bump of the submodule at path in owner/repo, whose .gitmodules at ref names the submodule's repository.
+type subChangesKey struct{ owner, repo, ref, path, from, to string }
+
+// subChangesCap bounds subChangesCache.
+const subChangesCap = 128
+
+// subChangesCache holds the bumps client fetched; commits never change, so neither does what a bump changes.
+type subChangesCache struct {
+	// client is who fetched them: another account may lack access to the repositories.
+	client *github.Client
+	m      map[subChangesKey]ghapi.SubmoduleChanges
+}
+
+func (c *subChangesCache) get(client *github.Client, k subChangesKey) (ghapi.SubmoduleChanges, bool) {
+	ch, ok := c.m[k]
+	if !ok || c.client != client {
+		return ghapi.SubmoduleChanges{}, false
+	}
+	return cloneChanges(ch), true
+}
+
+func (c *subChangesCache) put(client *github.Client, k subChangesKey, ch ghapi.SubmoduleChanges) {
+	// ponytail: empties when full rather than evicting the oldest; LRU if reviews span that many bumps.
+	if c.client != client || len(c.m) >= subChangesCap {
+		c.client, c.m = client, map[subChangesKey]ghapi.SubmoduleChanges{}
+	}
+	c.m[k] = cloneChanges(ch)
+}
+
+// cloneChanges copies ch deep enough that renaming or filling in its files leaves the original alone.
+func cloneChanges(ch ghapi.SubmoduleChanges) ghapi.SubmoduleChanges {
+	files := make([]*github.CommitFile, len(ch.Files))
+	for i, f := range ch.Files {
+		cp := *f
+		files[i] = &cp
+	}
+	ch.Files = files
+	ch.OldSHAs, ch.Modes = maps.Clone(ch.OldSHAs), maps.Clone(ch.Modes)
+	return ch
 }
 
 // holderRef is the repository holding s and a commit of it where s exists: for a nested submodule the one
@@ -324,12 +410,13 @@ func (a *App) findSubmodulePR(s *prSubmodule) {
 	if err != nil {
 		logger.L.Warn("submodule PR lookup failed", "path", s.path, "err", err)
 		s.prUnknown = true
-		s.backOff()
+		s.backOff(err)
 		return
 	}
 	s.prUnknown, s.checkedAt = false, time.Now()
 	s.pr, s.prFiles = nil, nil
 	if pr == nil {
+		s.failures = 0
 		return
 	}
 	prFiles, err := ghapi.FetchPRFilesRaw(a.ctx, a.ghClient, s.Owner, s.Repo, pr.GetNumber())
@@ -337,9 +424,10 @@ func (a *App) findSubmodulePR(s *prSubmodule) {
 		// Without its files the PR can take neither comments nor viewed marks.
 		logger.L.Warn("submodule PR files unavailable", "path", s.path, "err", err)
 		s.prUnknown = true
-		s.backOff()
+		s.backOff(err)
 		return
 	}
+	s.failures = 0
 	s.setPR(pr, prFiles)
 }
 
@@ -584,9 +672,10 @@ func (a *App) fetchViewedOf(s *prSubmodule) {
 	if err != nil {
 		logger.L.Warn("submodule viewed marks unavailable", "path", s.path, "err", err)
 		s.viewedUnknown = true
-		s.backOff()
+		s.backOff(err)
 		return
 	}
+	s.failures = 0
 	// GitHub omits the files whose mark it dismissed, as on a retarget.
 	for _, f := range s.Files {
 		a.viewedFiles[fileID{repo: s.path, path: f.GetFilename()}] = marks[s.rel(f.GetFilename())]
@@ -941,11 +1030,11 @@ func (a *App) submoduleDraftsEntry(path string, retry bool) (model.SubmoduleDraf
 	return entry, nil
 }
 
-// recheckFoldingPR reads s's PR again when none of its drafts can go there: a retarget may have brought their
-// lines into its diff, and submit rechecks only the PRs drafts go to. A failed read leaves them folding.
-// It reports whether the read moved viewed marks, as recheckViewedRoute does.
+// recheckFoldingPR reads s's PR again past submodulePRMaxAge when none of its drafts can go there: a retarget
+// may have brought their lines into its diff, and submit rechecks only the PRs drafts go to. A failed read
+// leaves them folding. It reports whether the read moved viewed marks, as recheckViewedRoute does.
 func (a *App) recheckFoldingPR(s *prSubmodule) bool {
-	if s.pr == nil || a.draftRoutes()[s.path].toPR > 0 {
+	if s.pr == nil || time.Since(s.checkedAt) <= submodulePRMaxAge || a.draftRoutes()[s.path].toPR > 0 {
 		return false
 	}
 	rerouted, err := a.rerouted(s, func() error {

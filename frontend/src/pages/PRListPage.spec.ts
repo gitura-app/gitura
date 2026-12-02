@@ -122,6 +122,19 @@ describe('PRListPage org filter', () => {
     expect(wrapper.findAll('[role="list"] > li')).toHaveLength(2)
   })
 
+  it('holds refresh until the rate limit resets, counting down on the button', async () => {
+    const wrapper = mount(PRListPage)
+    await flushPromises()
+
+    const reset = new Date(Date.now() + 90_000).toISOString()
+    listOpenPRs.mockResolvedValueOnce({ items: [], error: 'rate limit exceeded', rate_limit_reset: reset })
+    await wrapper.get('button[aria-label="Refresh pull request list"]').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toMatch(/Retry in 1:(29|30)/)
+    expect(wrapper.get('button[aria-label="Refresh pull request list"]').attributes()).toHaveProperty('disabled')
+  })
+
   it('nests a stacked PR under its base PR in the tree layout, and lifts it out when the base is filtered away', async () => {
     const stacked = (number: number, base: string, head: string, author = 'me') =>
       ({ ...pr('FmTod', 'app', number), author_login: author, base_ref: base, head_ref: head, head_repo: 'FmTod/app' })

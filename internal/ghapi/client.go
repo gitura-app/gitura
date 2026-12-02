@@ -17,8 +17,11 @@ func NewClient(token string) (*github.Client, error) {
 }
 
 // NewHTTPClient returns a plain *http.Client authenticated with the given token.
-// Useful for raw HTTP calls such as GitHub GraphQL requests.
+// Useful for raw HTTP calls such as GitHub GraphQL requests. GET responses are
+// cached process-wide and revalidated with their ETag.
 func NewHTTPClient(token string) *http.Client {
 	ts := oauth2.StaticTokenSource(&oauth2.Token{AccessToken: token})
-	return oauth2.NewClient(context.Background(), ts)
+	client := oauth2.NewClient(context.Background(), ts)
+	client.Transport = newETagTransport(client.Transport, token, sharedETagCache)
+	return client
 }
