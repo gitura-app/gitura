@@ -231,7 +231,15 @@ func normalizeRange(f *model.GuideFocus) error {
 
 func isOwnerRepo(s string) bool {
 	owner, repo, ok := strings.Cut(s, "/")
-	return ok && owner != "" && repo != "" && !strings.Contains(repo, "/")
+	return ok && validName(owner) && validName(repo)
+}
+
+// namePattern is what GitHub allows in an owner or repository name; anything else would land
+// unescaped in API paths.
+var namePattern = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+
+func validName(s string) bool {
+	return namePattern.MatchString(s) && s != "." && s != ".."
 }
 
 // ValidVerdict reports whether v is a verdict a stop can have.
@@ -253,7 +261,7 @@ func ParsePRRef(ref string) (owner, repo string, number int, err error) {
 	full, num, ok := strings.Cut(ref, "#")
 	owner, repo, ok2 := strings.Cut(full, "/")
 	number, convErr := strconv.Atoi(num)
-	if !ok || !ok2 || owner == "" || repo == "" || strings.Contains(repo, "/") || convErr != nil || number <= 0 {
+	if !ok || !ok2 || !validName(owner) || !validName(repo) || convErr != nil || number <= 0 {
 		return "", "", 0, fmt.Errorf("validation: pr %q must be owner/repo#number or a GitHub pull request URL", ref)
 	}
 	return owner, repo, number, nil

@@ -191,6 +191,41 @@ func (q *Queries) InsertGuideStop(ctx context.Context, arg InsertGuideStopParams
 	return err
 }
 
+const listGuideChangesAfter = `-- name: ListGuideChangesAfter :many
+SELECT review_id, CAST(MAX(seq) AS INTEGER) AS seq
+FROM guide_event
+WHERE seq > ?
+GROUP BY review_id
+`
+
+type ListGuideChangesAfterRow struct {
+	ReviewID string
+	Seq      int64
+}
+
+func (q *Queries) ListGuideChangesAfter(ctx context.Context, seq int64) ([]ListGuideChangesAfterRow, error) {
+	rows, err := q.db.QueryContext(ctx, listGuideChangesAfter, seq)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGuideChangesAfterRow
+	for rows.Next() {
+		var i ListGuideChangesAfterRow
+		if err := rows.Scan(&i.ReviewID, &i.Seq); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listGuideEvents = `-- name: ListGuideEvents :many
 SELECT seq, stop_id, kind, data, created_at
 FROM guide_event
@@ -382,6 +417,17 @@ func (q *Queries) ListSubmoduleViewed(ctx context.Context, arg ListSubmoduleView
 		return nil, err
 	}
 	return items, nil
+}
+
+const maxGuideEventSeq = `-- name: MaxGuideEventSeq :one
+SELECT CAST(COALESCE(MAX(seq), 0) AS INTEGER) AS seq FROM guide_event
+`
+
+func (q *Queries) MaxGuideEventSeq(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, maxGuideEventSeq)
+	var seq int64
+	err := row.Scan(&seq)
+	return seq, err
 }
 
 const setGuideReviewAgent = `-- name: SetGuideReviewAgent :exec

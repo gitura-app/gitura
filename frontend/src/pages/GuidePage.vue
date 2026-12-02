@@ -143,17 +143,24 @@ async function go(to: number): Promise<void> {
   if (!review.value || to < -1 || to > lastStep.value) return
   const next = stops.value[to]
   if (next) await resolveLocal(next)
-  guarded(unsentLeaving(next), () => arrive(to))
+  guarded(unsentLeaving(next), () => arrive(next ?? (to < 0 ? 'overview' : 'summary')))
 }
 
-function arrive(to: number): void {
-  step.value = to
-  const next = stops.value[to]
-  if (!next) return
+// Takes the stop itself, not its index: an agent may insert stops while the checkout resolves or the guard waits.
+function arrive(next: model.GuideStop | 'overview' | 'summary'): void {
+  if (next === 'overview' || next === 'summary') {
+    step.value = next === 'overview' ? -1 : lastStep.value
+    return
+  }
+  const at = stops.value.findIndex((s) => s.id === next.id)
+  if (at < 0) return
+  step.value = at
   const same = active.value && targetKey(next, localPaths.value[next.id]) === targetKey(active.value, activePath.value)
   active.value = next
-  // A new PR or checkout opens at the stop's focus itself; one already open is moved there.
-  if (same && next.focus?.[0]) void pane.value?.showFocus(next.focus[0])
+  // A new PR or checkout opens at the stop's focus itself; one already open is moved there, or off the last one.
+  if (!same) return
+  if (next.focus?.[0]) void pane.value?.showFocus(next.focus[0])
+  else pane.value?.clearFocus()
 }
 
 async function discardAndGo(): Promise<void> {
@@ -189,8 +196,8 @@ watch([stop, prMeta], ([s, meta]) => emit('update-pr-meta', s?.pr ? meta : null)
 // Bound calls run concurrently, so saves are chained: a comment's blur save and the verdict click right after it land in order.
 let saving = Promise.resolve()
 const failedStops = new Set<string>()
-function decide(verdict: StopVerdict, comment: string): Promise<void> {
-  const s = stop.value
+function decide(stopId: string, verdict: StopVerdict, comment: string): Promise<void> {
+  const s = stops.value.find((x) => x.id === stopId)
   if (!s) return saving
   Object.assign(s, { verdict, comment })
   saving = saving

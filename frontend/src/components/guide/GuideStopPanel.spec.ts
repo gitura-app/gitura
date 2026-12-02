@@ -13,18 +13,18 @@ describe('GuideStopPanel', () => {
     const w = mount(GuideStopPanel, { props: { stop: stop(), messages: [], agent: false } })
     await w.find('textarea').setValue('needs a test')
     await verdictButton(w, 'Request changes').trigger('click')
-    expect(w.emitted('decide')?.[0]).toEqual(['request_changes', 'needs a test'])
+    expect(w.emitted('decide')?.[0]).toEqual(['api', 'request_changes', 'needs a test'])
 
     await w.setProps({ stop: stop({ verdict: 'request_changes', comment: 'needs a test' }) })
     await verdictButton(w, 'Request changes').trigger('click')
-    expect(w.emitted('decide')?.[1]).toEqual(['', 'needs a test'])
+    expect(w.emitted('decide')?.[1]).toEqual(['api', '', 'needs a test'])
   })
 
   it('saves an edited comment on blur and keeps the verdict', async () => {
     const w = mount(GuideStopPanel, { props: { stop: stop({ verdict: 'approve' }), messages: [], agent: false } })
     await w.find('textarea').setValue('lgtm')
     await w.find('textarea').trigger('blur')
-    expect(w.emitted('decide')?.[0]).toEqual(['approve', 'lgtm'])
+    expect(w.emitted('decide')?.[0]).toEqual(['api', 'approve', 'lgtm'])
   })
 
   it('keeps what is being typed when the saved review reloads', async () => {
@@ -75,5 +75,12 @@ describe('GuideStopPanel', () => {
     expect(w.text()).toContain('Why the retry?')
     expect(w.text()).toContain('from the shared tour')
     expect(w.find('[aria-label="Message to the agent"]').exists()).toBe(false)
+  })
+
+  it('saves a typed comment under its own stop when the panel is replaced without a blur', async () => {
+    const w = mount(GuideStopPanel, { props: { stop: stop({ verdict: 'approve' }), messages: [], agent: false } })
+    await w.find('textarea').setValue('check the retry')
+    w.unmount()
+    expect(w.emitted('decide')?.[0]).toEqual(['api', 'approve', 'check the retry'])
   })
 })

@@ -98,6 +98,7 @@ watch([base, () => props.path], async ([scope], [previous]) => {
 
 defineExpose({
   showFocus: (f: model.GuideFocus) => diffReviewRef.value?.showFocus(f) ?? Promise.resolve(false),
+  clearFocus: () => diffReviewRef.value?.clearFocus(),
   unsentCount: () => diffReviewRef.value?.unsentCount() ?? [...unsentComments.values()].filter((c) => !c.sending).length,
   discardPendingReview: () => diffReviewRef.value?.discardPendingReview(),
 })

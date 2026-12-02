@@ -283,3 +283,39 @@ func TestStoreDelete_Review_RemovesEverything(t *testing.T) {
 	_, err = s.Get(ctx, r.ID)
 	assert.ErrorIs(t, err, ErrNotFound)
 }
+
+func TestStoreFollow_ChangeFromAnotherProcess_WakesWaitAndReports(t *testing.T) {
+	dir := t.TempDir()
+	open := func() *Store {
+		sqlDB, err := db.Open(dir)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = sqlDB.Close() })
+		return NewStore(sqlDB)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	writer, follower := open(), open()
+	r, err := writer.Create(ctx, testTour(t, "a"), true)
+	require.NoError(t, err)
+	reported := make(chan string, 4)
+	follower.OnChange = func(id string) { reported <- id }
+	go follower.Follow(ctx, 10*time.Millisecond)
+	time.Sleep(30 * time.Millisecond)
+
+	waited := make(chan []Event, 1)
+	go func() {
+		events, _ := follower.Wait(ctx, r.ID, 0, 5*time.Second)
+		waited <- events
+	}()
+	time.Sleep(30 * time.Millisecond)
+	_, err = writer.AddMessage(ctx, r.ID, "a", "agent", "hello")
+	require.NoError(t, err)
+
+	select {
+	case events := <-waited:
+		require.Len(t, events, 1)
+	case <-time.After(3 * time.Second):
+		t.Fatal("Wait did not wake on the other process's message")
+	}
+	assert.Equal(t, r.ID, <-reported)
+}

@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"gitura/internal/db"
+	"gitura/internal/logger"
 	"gitura/internal/model"
 )
 
@@ -546,5 +547,33 @@ func (s *Store) changed(id string) {
 	s.mu.Unlock()
 	if s.OnChange != nil {
 		s.OnChange(id)
+	}
+}
+
+// Follow reports, like its own, the review changes other processes sharing the database make: the
+// MCP-serving window's agent, or a reviewer in a --new-window instance. It polls every interval until
+// ctx ends.
+func (s *Store) Follow(ctx context.Context, every time.Duration) {
+	last, err := s.q.MaxGuideEventSeq(ctx)
+	if err != nil {
+		logger.L.Warn("guide: can't follow other windows' changes", "err", err)
+		return
+	}
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		rows, err := s.q.ListGuideChangesAfter(ctx, last)
+		if err != nil {
+			continue
+		}
+		for _, r := range rows {
+			last = max(last, r.Seq)
+			s.changed(r.ReviewID)
+		}
 	}
 }

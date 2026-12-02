@@ -1,10 +1,15 @@
 package app
 
 import (
+	"context"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-github/v93/github"
 	"github.com/stretchr/testify/assert"
@@ -155,10 +160,54 @@ func TestSetGuideVerdict_LoadedPR_RecordsItsHead(t *testing.T) {
 	a.prOwner, a.prRepo, a.prNumber, a.prCache = "acme", "api", 1, &model.PullRequestSummary{HeadSHA: "h1"}
 
 	require.NoError(t, a.SetGuideVerdict(r.ID, "a", "approve", ""))
-	require.NoError(t, a.SetGuideVerdict(r.ID, "b", "approve", ""))
 	shas, err := a.guides.ReviewedSHAs(a.ctx, r.ID)
 	require.NoError(t, err)
+	assert.Empty(t, shas["a"], "before its files are served, the pane may still show the last head's diff")
+
+	a.prFilesCache = []*github.CommitFile{}
+	require.NoError(t, a.SetGuideVerdict(r.ID, "a", "approve", "ok"))
+	require.NoError(t, a.SetGuideVerdict(r.ID, "b", "approve", ""))
+	shas, err = a.guides.ReviewedSHAs(a.ctx, r.ID)
+	require.NoError(t, err)
 	assert.Equal(t, map[string]string{"a": "h1", "b": ""}, shas, "only the loaded PR's head is known")
+}
+
+func TestPostOnce_RetryAfterUncertainPost_FindsTheFirstDespiteAnEditedBody(t *testing.T) {
+	var posts int
+	lookupFails := true
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost:
+			posts++
+			w.WriteHeader(http.StatusBadGateway)
+		case lookupFails:
+			w.WriteHeader(http.StatusInternalServerError)
+		case strings.HasSuffix(r.URL.Path, "/reviews"):
+			_, _ = w.Write([]byte(`[{"id": 7, "state": "APPROVED", "body": "first", "commit_id": "h1", "user": {"login": "me"},
+				"submitted_at": "` + time.Now().UTC().Format(time.RFC3339) + `", "html_url": "https://github.com/o/r/pull/1#pullrequestreview-7"}]`))
+		default:
+			_, _ = w.Write([]byte(`[]`))
+		}
+	}))
+	defer srv.Close()
+	base := srv.URL + "/"
+	client, err := github.NewClient(github.WithURLs(&base, nil))
+	require.NoError(t, err)
+	a := &App{ctx: context.Background(), ghClient: client, login: "me"}
+	target := publishTarget{owner: "o", repo: "r", number: 1}
+	req := func(body string) *github.PullRequestReviewRequest {
+		event, head := "APPROVE", "h1"
+		return &github.PullRequestReviewRequest{CommitID: &head, Body: &body, Event: &event}
+	}
+
+	_, err = a.postOnce("k", target, req("first"))
+	require.Error(t, err)
+	lookupFails = false
+	got, err := a.postOnce("k", target, req("edited"))
+	require.NoError(t, err)
+	assert.Equal(t, int64(7), got.GetID(), "the first post went through, so the edited one must not be sent")
+	assert.Equal(t, 1, posts)
+	assert.Empty(t, a.failedPosts)
 }
 
 func TestStaleStop_VerdictAtOtherHead_NamesIt(t *testing.T) {

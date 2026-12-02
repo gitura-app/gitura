@@ -574,7 +574,12 @@ function unsentCount(): number {
   return pendingCount.value + [...props.unsentComments.values()].filter((c) => !c.sending).length
 }
 
-defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocus, pendingCount, unsentCount, discardPendingReview })
+/** Drops the highlighted focus, for a stop on the same change that has none. */
+function clearFocus(): void {
+  activeFocus.value = null
+}
+
+defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocus, clearFocus, pendingCount, unsentCount, discardPendingReview })
 </script>
 
 <template>

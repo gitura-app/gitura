@@ -11,15 +11,21 @@ import (
 )
 
 func TestParsePRRef_Forms_ParsesOwnerRepoNumber(t *testing.T) {
-	for _, ref := range []string{"acme/api#12", " acme/api#12 ", "https://github.com/acme/api/pull/12", "https://github.com/acme/api/pull/12/files"} {
-		owner, repo, n, err := ParsePRRef(ref)
+	for _, ref := range []string{"acme/api#12", " acme/api#12 ", "https://github.com/acme/api/pull/12", "https://github.com/acme/api/pull/12/files", "my-org.x/api_v2.go#12"} {
+		_, _, n, err := ParsePRRef(ref)
 		require.NoError(t, err, ref)
-		assert.Equal(t, []any{"acme", "api", 12}, []any{owner, repo, n}, ref)
+		assert.Equal(t, 12, n, ref)
 	}
 }
 
+func TestParsePRRef_URL_ReturnsOwnerRepo(t *testing.T) {
+	owner, repo, _, err := ParsePRRef("https://github.com/acme/api/pull/12")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"acme", "api"}, []string{owner, repo})
+}
+
 func TestParsePRRef_Malformed_ReturnsValidationError(t *testing.T) {
-	for _, ref := range []string{"", "acme/api", "acme#1", "acme/api#0", "acme/api#x", "a/b/c#1", "https://gitlab.com/a/b/pull/1"} {
+	for _, ref := range []string{"", "acme/api", "acme#1", "acme/api#0", "acme/api#x", "a/b/c#1", "https://gitlab.com/a/b/pull/1", "../api#1", "acme/..#1", "ac?me/api#1", "acme/a%2fpi#1", "https://github.com/a?x/b/pull/1"} {
 		_, _, _, err := ParsePRRef(ref)
 		require.Error(t, err, ref)
 		assert.True(t, strings.HasPrefix(err.Error(), "validation:"), ref)

@@ -28,6 +28,8 @@ type localReview struct {
 //
 // Error prefixes: "validation:" — unknown base; "git:" — not a repository or git failed.
 func (a *App) StartLocalReview(path, base string) (string, error) {
+	// Numbered with LoadPR's, so of overlapping PR and checkout loads only the last one started lands.
+	gen := a.loadGen.Add(1)
 	dir, err := gitlocal.TopLevel(a.ctx, path)
 	if err != nil {
 		return "", err
@@ -44,15 +46,16 @@ func (a *App) StartLocalReview(path, base string) (string, error) {
 		old.mu.Unlock()
 	}
 	a.prMu.Lock()
-	// Supersedes a LoadPR still in flight, which would otherwise replace this checkout when it lands.
-	a.loadGen.Add(1)
+	defer a.prMu.Unlock()
+	if a.loadGen.Load() != gen {
+		return "", fmt.Errorf("conflict: a later load of a pull request or checkout superseded this one")
+	}
 	if !sameDir {
 		a.resetDrafts()
 	}
 	a.prCache = nil
 	a.prFilesCache, a.prSubmodules, a.prSubmoduleOf = nil, nil, nil
 	a.viewedFiles = nil
-	a.prMu.Unlock()
 
 	ctx, cancel := context.WithCancel(a.ctx)
 	// One swap, not a stop then a store, so two overlapping starts can't leave a watcher running.

@@ -85,3 +85,12 @@ SELECT seq, stop_id, kind, data, created_at
 FROM guide_event
 WHERE review_id = ? AND seq > ?
 ORDER BY seq;
+
+-- name: MaxGuideEventSeq :one
+SELECT CAST(COALESCE(MAX(seq), 0) AS INTEGER) AS seq FROM guide_event;
+
+-- name: ListGuideChangesAfter :many
+SELECT review_id, CAST(MAX(seq) AS INTEGER) AS seq
+FROM guide_event
+WHERE seq > ?
+GROUP BY review_id;

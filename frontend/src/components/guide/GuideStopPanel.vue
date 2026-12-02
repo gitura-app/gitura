@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Bot, ExternalLink, FileCode, FolderOpen, Send, User } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -21,7 +21,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: 'decide', verdict: StopVerdict, comment: string): void
+  (e: 'decide', stopId: string, verdict: StopVerdict, comment: string): void
   (e: 'message', body: string, done: (sent: boolean) => void): void
   (e: 'focus', focus: model.GuideFocus): void
   (e: 'open-pr'): void
@@ -34,11 +34,13 @@ watch(() => props.stop.id, () => (comment.value = props.stop.comment ?? ''), { i
 
 const VERDICTS = Object.keys(VERDICT_LABELS) as Exclude<StopVerdict, ''>[]
 function decide(v: StopVerdict): void {
-  emit('decide', v === props.stop.verdict ? '' : v, comment.value)
+  emit('decide', props.stop.id, v === props.stop.verdict ? '' : v, comment.value)
 }
 function saveComment(): void {
-  if (comment.value !== (props.stop.comment ?? '')) emit('decide', (props.stop.verdict ?? '') as StopVerdict, comment.value)
+  if (comment.value !== (props.stop.comment ?? '')) emit('decide', props.stop.id, (props.stop.verdict ?? '') as StopVerdict, comment.value)
 }
+// A stop-change shortcut can replace the panel while its comment box still has focus, so blur never saves it.
+onBeforeUnmount(saveComment)
 
 const draft = ref('')
 const sending = ref(false)

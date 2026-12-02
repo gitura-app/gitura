@@ -303,6 +303,10 @@ defineExpose({
     reviewTab.value = 'files'
     return diffReviewRef.value?.showFocus(f) ?? Promise.resolve(false)
   },
+  clearFocus: () => {
+    reviewTab.value = 'overview'
+    diffReviewRef.value?.clearFocus()
+  },
   unsentCount: () => diffReviewRef.value?.unsentCount() ?? [...unsentComments.values()].filter((c) => !c.sending).length,
   discardPendingReview: () => diffReviewRef.value?.discardPendingReview(),
 })

@@ -23,6 +23,7 @@ import (
 func (a *App) startGuides(ctx context.Context, sqlDB *sql.DB) {
 	a.guides = guide.NewStore(sqlDB)
 	a.guides.OnChange = func(id string) { a.emit("guide:updated", model.GuideUpdate{ReviewID: id}) }
+	go a.guides.Follow(ctx, time.Second)
 	if !a.serveMCP {
 		return
 	}
@@ -130,7 +131,8 @@ func (a *App) loadedHead(ref string) string {
 	}
 	a.prMu.Lock()
 	defer a.prMu.Unlock()
-	if !a.isLoadedPR(owner, repo, number) {
+	// Files not yet served for this head (a refresh reloading them, or that failed) still show the last head's diff.
+	if !a.isLoadedPR(owner, repo, number) || a.prFilesCache == nil {
 		return ""
 	}
 	return a.prCache.HeadSHA
@@ -349,7 +351,7 @@ func (a *App) reviewRequest(s *guide.Store, id string, t publishTarget, choice m
 		return nil, err
 	}
 	if title := staleStop(t, shas, pr.HeadSHA); title != "" {
-		return nil, fmt.Errorf("validation: %s changed since your verdict on %q; check that stop again and record its verdict once more", choice.PR, title)
+		return nil, fmt.Errorf("validation: %s changed since your verdict on %q; refresh the PR on that stop, check its files, then record its verdict again", choice.PR, title)
 	}
 	verdict, err := a.publishableVerdict(pr.AuthorLogin, choice.Verdict)
 	if err != nil {
@@ -381,13 +383,20 @@ func postKey(id string, t publishTarget) string {
 	return id + "\x00" + strings.ToLower(fmt.Sprintf("%s/%s#%d", t.owner, t.repo, t.number))
 }
 
+// failedPost is a post that failed but may have reached GitHub anyway.
+type failedPost struct {
+	start time.Time
+	req   *github.PullRequestReviewRequest
+}
+
 // postOnce posts req, unless an earlier failed post under key reached GitHub after all: then it returns
 // that review. A lookup that fails returns its error rather than risk a second post.
 func (a *App) postOnce(key string, t publishTarget, req *github.PullRequestReviewRequest) (*github.PullRequestReview, error) {
 	a.prMu.Lock()
 	defer a.prMu.Unlock()
-	if start, ok := a.failedPosts[key]; ok {
-		r, err := a.postedReview(t.owner, t.repo, t.number, req, start)
+	if f, ok := a.failedPosts[key]; ok {
+		// Look for what was sent then: the reviewer may have edited the body since.
+		r, err := a.postedReview(t.owner, t.repo, t.number, f.req, f.start)
 		if err != nil {
 			return nil, fmt.Errorf("check whether the last attempt went through: %w", err)
 		}
@@ -399,12 +408,10 @@ func (a *App) postOnce(key string, t publishTarget, req *github.PullRequestRevie
 	start := time.Now()
 	r, err := a.createReview(t.owner, t.repo, t.number, req)
 	if err != nil {
-		if _, ok := a.failedPosts[key]; !ok {
-			if a.failedPosts == nil {
-				a.failedPosts = map[string]time.Time{}
-			}
-			a.failedPosts[key] = start
+		if a.failedPosts == nil {
+			a.failedPosts = map[string]failedPost{}
 		}
+		a.failedPosts[key] = failedPost{start, req}
 		return nil, err
 	}
 	delete(a.failedPosts, key)
