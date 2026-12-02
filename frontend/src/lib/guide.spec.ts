@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type * as model from '@/bindings/gitura/internal/model'
-import { groupStops, isPublished, parsePRRef, publishChoices } from './guide'
+import { groupStops, isPublished, parsePRRef, postedThisSession, publishChoices, withPosted } from './guide'
 
 const stop = (s: Partial<model.GuideStop>): model.GuideStop => ({ id: s.title ?? 'x', title: 'x', ...s }) as model.GuideStop
 
@@ -40,5 +40,14 @@ describe('isPublished', () => {
     const urls = ['https://github.com/Acme/API/pull/1#pullrequestreview-9']
     expect(isPublished('acme/api#1', urls)).toBe(true)
     expect(isPublished('acme/api#12', urls)).toBe(false)
+  })
+})
+
+describe('postedThisSession', () => {
+  it('keeps a guide\'s posted URLs across reopenings and merges them into a reloaded review', () => {
+    postedThisSession('g1').add('https://github.com/a/b/pull/1#r')
+    const review = withPosted({ published: ['https://github.com/a/b/pull/2#r'] } as model.GuideReview, postedThisSession('g1'))
+    expect(review.published).toEqual(['https://github.com/a/b/pull/2#r', 'https://github.com/a/b/pull/1#r'])
+    expect(postedThisSession('g2').size).toBe(0)
   })
 })

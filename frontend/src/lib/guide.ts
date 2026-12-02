@@ -65,3 +65,21 @@ export function publishChoices(stops: model.GuideStop[]): model.GuidePublishChoi
     return { pr, verdict: REVIEW[strongest.verdict ?? ''], body }
   })
 }
+
+const posted = new Map<string, Set<string>>()
+
+/**
+ * Review URLs GitHub accepted for a guide while the app runs. The store records them too, but a failed record write
+ * must still never lead the summary to offer a repost, even after the guide is closed and reopened.
+ */
+export function postedThisSession(guideId: string): Set<string> {
+  let s = posted.get(guideId)
+  if (!s) posted.set(guideId, (s = new Set()))
+  return s
+}
+
+/** The review with `urls` added to its posted reviews. */
+export function withPosted(review: model.GuideReview, urls: Set<string>): model.GuideReview {
+  review.published = [...new Set([...(review.published ?? []), ...urls])]
+  return review
+}
