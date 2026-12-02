@@ -197,6 +197,7 @@ func ReadTourFile(path string) (model.GuideTour, error) {
 	if !filepath.IsAbs(path) {
 		return model.GuideTour{}, fmt.Errorf("validation: tour path %q must be absolute", path)
 	}
+	// #nosec G304 -- the caller already runs as this user; only a valid, size-capped tour is returned.
 	f, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return model.GuideTour{}, fmt.Errorf("notfound: %w", err)

@@ -36,6 +36,7 @@ func Listen(path string) (net.Listener, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
+	// #nosec G302 -- a directory needs its search bit; 0700 is owner-only.
 	if err := os.Chmod(dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -119,7 +120,7 @@ func LaunchApp() error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(exe)
+	cmd := exec.Command(exe) // #nosec G204 -- this binary itself, no arguments.
 	cmd.SysProcAttr = detached()
 	if err := cmd.Start(); err != nil {
 		return err
