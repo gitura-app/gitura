@@ -46,8 +46,10 @@ watch(() => props.stop.id, () => {
   dirty = props.unsaved !== undefined
 }, { immediate: true })
 watch(() => props.unsaved, (failed) => {
-  if (!failed || failed.revision !== revision) return
-  comment.value = failed.text
+  if (!failed) return
+  if (failed.revision === revision) comment.value = failed.text
+  // A box remounted on this stop has a new revision, but showing the failed text it still owes that save.
+  else if (comment.value !== failed.text) return
   dirty = true
 })
 watch(() => props.stop.comment, (saved) => {
@@ -67,10 +69,12 @@ function decide(v: StopVerdict): void {
 function saveComment(): void {
   if (!dirty) return
   dirty = false
-  if (comment.value !== (props.stop.comment ?? '')) emit('comment', props.stop.id, comment.value, revision)
+  // After a failed save the stop may still hold the optimistic text, yet the store doesn't: send it again.
+  if (comment.value !== (props.stop.comment ?? '') || props.unsaved) emit('comment', props.stop.id, comment.value, revision)
 }
 // A stop-change shortcut can replace the panel while its comment box still has focus, so blur never saves it.
 onBeforeUnmount(saveComment)
+defineExpose({ flush: saveComment })
 
 const draft = ref('')
 const sending = ref(false)

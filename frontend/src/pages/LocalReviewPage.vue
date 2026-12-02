@@ -23,7 +23,7 @@ const props = defineProps<{
   stopId?: string
   focus?: model.GuideFocus[]
 }>()
-const emit = defineEmits<{ (e: 'sent', drafts: model.DraftCommentDTO[]): void; (e: 'submitting'): void }>()
+const emit = defineEmits<{ (e: 'sent', token: symbol, drafts: model.DraftCommentDTO[]): void; (e: 'submitting', token: symbol): void }>()
 
 const savedBase = useLocalStorage<'merge-base' | 'HEAD'>('gitura.localBase', 'merge-base')
 // A guided stop's base applies to that stop only, so it doesn't change the saved choice.
@@ -190,8 +190,8 @@ onUnmounted(() => {
             :focus="focus"
             :session="session"
             @ran="runPanelOpen = true"
-            @sent="emit('sent', $event)"
-            @submitting="emit('submitting')"
+            @sent="(token, drafts) => emit('sent', token, drafts)"
+            @submitting="(token) => emit('submitting', token)"
           />
           <RunPanel :open="runPanelOpen" @close="runPanelOpen = false" />
         </div>

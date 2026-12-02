@@ -69,10 +69,10 @@ const emit = defineEmits<{
   (e: 'threads-changed'): void
   (e: 'update:showThreads', value: boolean): void
   (e: 'ran'): void
-  /** Drafts that just went out, in a submitted review or to a command. */
-  (e: 'sent', drafts: model.DraftCommentDTO[]): void
-  /** A review or command run starts sending the drafts its `sent` will report. */
-  (e: 'submitting'): void
+  /** Drafts that just went out, in a submitted review or to a command; token is the one its `submitting` carried. */
+  (e: 'sent', token: symbol, drafts: model.DraftCommentDTO[]): void
+  /** A review, comment or command run starts sending the drafts its `sent`, with the same token, will report. */
+  (e: 'submitting', token: symbol): void
 }>()
 
 const {
@@ -414,9 +414,10 @@ async function postComment(comment: model.DraftCommentDTO, mode: 'draft' | 'imme
       await addDraftComment(props.session ? { ...comment, session: props.session } : comment)
       toast('Comment added to review')
     } else {
-      emit('submitting')
+      const token = Symbol('comment')
+      emit('submitting', token)
       const url = (await postImmediateComment(comment)).html_url
-      emit('sent', [comment])
+      emit('sent', token, [comment])
       toast(url ? `Comment posted on ${prLabel(url)}` : 'Comment posted', url ? { action: { label: 'Open', onClick: () => void Browser.OpenURL(url) } } : {})
       emit('threads-changed')
       // Checking the submodule PR again can move or dismiss Viewed marks.
@@ -436,7 +437,8 @@ async function handleSubmitReview(event: MouseEvent): Promise<void> {
   const from = (event.currentTarget as HTMLElement).getBoundingClientRect()
   submitLoading.value = true
   const drafts = pendingReview.value?.comments ?? []
-  emit('submitting')
+  const token = Symbol('review')
+  emit('submitting', token)
   try {
     const result = await submitReview({
       verdict: verdict.value,
@@ -446,7 +448,7 @@ async function handleSubmitReview(event: MouseEvent): Promise<void> {
     submitted = true
     submitPanelOpen.value = false
     sendOff(from)
-    emit('sent', drafts)
+    emit('sent', token, drafts)
     if (verdict.value === 'APPROVE') confetti()
     const extra = !!result.submodule_review_urls?.length || !!result.submodule_comment_urls?.length || !!result.folded_comments
     toast('Review submitted', extra ? { description: markRaw(ReviewSubmittedNote), componentProps: { result }, duration: 10000 } : {})
@@ -462,7 +464,7 @@ async function handleSubmitReview(event: MouseEvent): Promise<void> {
     const draftKey = (d: model.DraftCommentDTO) => JSON.stringify([d.submodule, d.path, d.side, d.start_line, d.line, d.body])
     const left = new Set((pendingReview.value?.comments ?? []).map(draftKey))
     const posted = synced ? drafts.filter((d) => !left.has(draftKey(d))) : []
-    if (posted.length) emit('sent', posted)
+    if (posted.length) emit('sent', token, posted)
     toast.error(errorMessage(err), pendingCount.value < before ?{ description: 'Some comments were already posted and are no longer pending.' } : {})
     submitLoading.value = false
   }
@@ -500,10 +502,11 @@ async function sendLocalReview(event: MouseEvent): Promise<void> {
   const from = (event.currentTarget as HTMLElement).getBoundingClientRect()
   submitLoading.value = true
   const drafts = pendingReview.value?.comments ?? []
-  emit('submitting')
+  const token = Symbol('run')
+  emit('submitting', token)
   try {
     await RunCommands([commandName.value], localMarkdown.value, {} as model.RunContext)
-    emit('sent', drafts)
+    emit('sent', token, drafts)
     await discardPendingReview()
     submitted = true
     submitPanelOpen.value = false

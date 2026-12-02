@@ -117,6 +117,7 @@ const activePR = computed<PRRef | null>(() => {
   return pr && { ...pr, title: active.value?.title ?? '' }
 })
 const pane = ref<InstanceType<typeof PRReviewPage> | InstanceType<typeof LocalReviewPage> | null>(null)
+const panel = ref<InstanceType<typeof GuideStopPanel> | null>(null)
 
 async function resolveLocal(s: model.GuideStop): Promise<void> {
   if (!s.local || localPaths.value.has(s.id)) return
@@ -188,9 +189,16 @@ function arrive(next: model.GuideStop | 'overview' | 'summary'): void {
   else pane.value?.clearFocus()
 }
 
-/** Runs then once the reviewer has kept or discarded the mounted PR's or checkout's unsent drafts; for leaving the guide. */
-function leave(then: () => void): void {
-  void unsentNow().then((count) => guarded(count, then))
+/**
+ * Runs then once the stop's comment is saved and the reviewer has kept or discarded the mounted PR's or checkout's
+ * unsent drafts; for leaving the guide. A failed stop save keeps the reviewer here unless they choose to leave anyway.
+ */
+async function leave(then: () => void): Promise<void> {
+  panel.value?.flush()
+  await saves.settled()
+  const go = async () => guarded(await unsentNow(), then)
+  if (!saveFailed()) return go()
+  toast.error("A stop's verdict or comment did not save. Leaving drops it.", { action: { label: 'Leave anyway', onClick: () => void go() }, duration: Infinity })
 }
 defineExpose({ leave })
 
@@ -293,10 +301,12 @@ async function message(body: string, done: (sent: boolean) => void): Promise<voi
 
 const stopMessages = computed(() => review.value?.messages.filter((m) => m.stop_id === stop.value?.id) ?? [])
 
-// The stop whose pane started sending; the reviewer may move to another stop on it before GitHub answers.
-let sendingFrom = ''
-async function reportSent(drafts: model.DraftCommentDTO[]): Promise<void> {
-  const id = sendingFrom || active.value?.id
+// The stop each sending started from, by its token: the reviewer may move to another stop on the same change and
+// send from there before GitHub answers the first. The page is keyed by review, so the stop ID is enough.
+const sendingFrom = new Map<symbol, string>()
+async function reportSent(token: symbol, drafts: model.DraftCommentDTO[]): Promise<void> {
+  const id = sendingFrom.get(token) || active.value?.id
+  sendingFrom.delete(token)
   if (!id || !drafts.length) return
   try {
     await ReportGuideInlineComments(props.guideId, id, drafts.map((d) => ({ path: d.path, side: d.side, line: d.line, start_line: d.start_line, body: d.body })))
@@ -448,6 +458,7 @@ onUnmounted(off)
     <div v-else-if="review" class="flex min-h-0 flex-1">
       <aside v-if="stop && panelOpen" data-vim-pane class="w-96 shrink-0 overflow-y-auto border-r border-border">
         <GuideStopPanel
+          ref="panel"
           :key="stop.id"
           :stop="stop"
           :messages="stopMessages"
@@ -474,7 +485,7 @@ onUnmounted(off)
             :focus="active?.focus ?? []"
             @update-pr-meta="(m) => (prMeta = m)"
             @sent="reportSent"
-            @submitting="sendingFrom = active?.id ?? ''"
+            @submitting="(token) => sendingFrom.set(token, active?.id ?? '')"
           />
           <LocalReviewPage
             v-else-if="active?.local && activePath"
@@ -485,7 +496,7 @@ onUnmounted(off)
             :stop-id="active.id"
             :focus="active.focus ?? []"
             @sent="reportSent"
-            @submitting="sendingFrom = active?.id ?? ''"
+            @submitting="(token) => sendingFrom.set(token, active?.id ?? '')"
           />
           <div v-else-if="active?.local" class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-sm text-muted-foreground">
             <p>No checkout of {{ active.local.repo || active.local.path }} was found on this machine.</p>

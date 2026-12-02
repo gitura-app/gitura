@@ -63,8 +63,8 @@ const emit = defineEmits<{
     is_draft?: boolean
     html_url?: string
   }): void
-  (e: 'sent', drafts: model.DraftCommentDTO[]): void
-  (e: 'submitting'): void
+  (e: 'sent', token: symbol, drafts: model.DraftCommentDTO[]): void
+  (e: 'submitting', token: symbol): void
 }>()
 
 reviewTab.value = props.focus?.length ? 'files' : 'overview'
@@ -538,8 +538,8 @@ watch(
               @threads-changed="handleReviewActivity"
               @ran="handleRan"
               :focus="focus"
-              @sent="emit('sent', $event)"
-              @submitting="emit('submitting')"
+              @sent="(token, drafts) => emit('sent', token, drafts)"
+              @submitting="(token) => emit('submitting', token)"
             />
           </Transition>
         </div>

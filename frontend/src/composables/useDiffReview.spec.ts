@@ -6,8 +6,10 @@ import { fileKey } from '@/lib/fileTree'
 import { flushPromises } from '@vue/test-utils'
 
 const SetFileViewed = vi.fn()
+const AddDraftComment = vi.fn()
 vi.mock('@/bindings/gitura/internal/app/app', () => ({
   SetFileViewed: (...a: unknown[]) => SetFileViewed(...a),
+  AddDraftComment: (...a: unknown[]) => AddDraftComment(...a),
   GetFileDiff: vi.fn().mockResolvedValue({}),
   GetPRFiles: vi.fn(),
   GetViewedFiles: vi.fn(),
@@ -274,5 +276,25 @@ describe('useDiffReview submodule Viewed marks', () => {
     vi.mocked(App.GetViewedFiles).mockResolvedValueOnce(model.ViewedFilesDTO.createFrom({ files: [] }))
     await review.loadViewed()
     expect(review.files.value.find((f) => f.filename === 'lib')?.submodule_viewed_unknown).toBe(false)
+  })
+})
+
+describe('useDiffReview.draftsSettled', () => {
+  it('waits for a draft write started while it waits', async () => {
+    const done: (() => void)[] = []
+    AddDraftComment.mockImplementation(() => new Promise<void>((resolve) => done.push(resolve)))
+    const review = useDiffReview()
+    const first = review.addDraftComment(model.DraftCommentDTO.createFrom({ path: 'a.go', body: 'one' }))
+    let settled = false
+    void review.draftsSettled().then(() => (settled = true))
+    const second = review.addDraftComment(model.DraftCommentDTO.createFrom({ path: 'b.go', body: 'two' }))
+    done[0]()
+    await first
+    await flushPromises()
+    expect(settled).toBe(false)
+    done[1]()
+    await second
+    await flushPromises()
+    expect(settled).toBe(true)
   })
 })

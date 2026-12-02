@@ -246,6 +246,17 @@ describe('DiffReviewView submit dialog', () => {
     expect(api.GetPRFiles).toHaveBeenCalledTimes(2)
     wrapper.unmount()
   })
+
+  it('hands the sent drafts back with the token their submitting carried', async () => {
+    const { wrapper, submit } = await openDialog()
+    api.SubmitReview.mockResolvedValueOnce({})
+    submit()?.click()
+    await flushPromises()
+    const [token] = wrapper.emitted('submitting')![0] as [symbol]
+    expect(typeof token).toBe('symbol')
+    expect(wrapper.emitted('sent')![0]).toEqual([token, [subDraft('lib/a.c'), draft('main.go')]])
+    wrapper.unmount()
+  })
 })
 
 describe('DiffReviewView Viewed label', () => {

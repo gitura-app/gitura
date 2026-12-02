@@ -162,4 +162,12 @@ describe('GuideStopPanel', () => {
     // Nothing left to save: leaving doesn't send A back.
     expect(comments).toHaveLength(2)
   })
+
+  it('retries a failed save from a remounted box still showing its text, and flushes on demand', async () => {
+    // The box remounted on its stop with the optimistic text; the earlier panel's save fails after that.
+    const w = mount(GuideStopPanel, { props: { stop: stop({ comment: 'left behind' }), messages: [], agent: false } })
+    await w.setProps({ unsaved: { text: 'left behind', revision: -1 } })
+    ;(w.vm as unknown as { flush: () => void }).flush()
+    expect(args(w, 'comment')).toEqual(['api', 'left behind'])
+  })
 })
