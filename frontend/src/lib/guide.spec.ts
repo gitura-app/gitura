@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type * as model from '@/bindings/gitura/internal/model'
-import { groupStops, parsePRRef, publishChoices } from './guide'
+import { groupStops, isPublished, parsePRRef, publishChoices } from './guide'
 
 const stop = (s: Partial<model.GuideStop>): model.GuideStop => ({ id: s.title ?? 'x', title: 'x', ...s }) as model.GuideStop
 
@@ -32,5 +32,13 @@ describe('parsePRRef', () => {
   it('splits a canonical reference', () => {
     expect(parsePRRef('acme/api#12')).toEqual({ owner: 'acme', repo: 'api', number: 12 })
     expect(parsePRRef('acme#12')).toBeNull()
+  })
+})
+
+describe('isPublished', () => {
+  it('matches a posted review URL regardless of the ref\'s casing, and not a longer PR number', () => {
+    const urls = ['https://github.com/Acme/API/pull/1#pullrequestreview-9']
+    expect(isPublished('acme/api#1', urls)).toBe(true)
+    expect(isPublished('acme/api#12', urls)).toBe(false)
   })
 })

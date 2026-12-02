@@ -36,8 +36,12 @@ export function groupStops(stops: model.GuideStop[]): { group: string; stops: { 
 /** Whether one of the posted review URLs is on the `owner/repo#N` PR. */
 export function isPublished(pr: string, urls: string[]): boolean {
   const p = parsePRRef(pr)
-  const prURL = p && `https://github.com/${p.owner}/${p.repo}/pull/${p.number}`
-  return !!prURL && urls.some((u) => u === prURL || u.startsWith(prURL + '#') || u.startsWith(prURL + '/'))
+  // GitHub's URLs use the repo's real casing, which the tour's ref may not.
+  const prURL = p && `https://github.com/${p.owner}/${p.repo}/pull/${p.number}`.toLowerCase()
+  return !!prURL && urls.some((raw) => {
+    const u = raw.toLowerCase()
+    return u === prURL || u.startsWith(prURL + '#') || u.startsWith(prURL + '/')
+  })
 }
 
 const RANK: Record<string, number> = { approve: 1, comment: 2, request_changes: 3 }

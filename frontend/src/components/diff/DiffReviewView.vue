@@ -382,7 +382,7 @@ async function showFocus(f: model.GuideFocus): Promise<boolean> {
 // ── Lifecycle ─────────────────────────────────────────────────────────────
 let firstSync: Promise<void> = Promise.resolve()
 onMounted(() => {
-  firstSync = loadFiles().then(loadPendingReview)
+  firstSync = loadFiles().then(async () => void (await loadPendingReview()))
   void firstSync.then(() => props.focus?.[0] && showFocus(props.focus[0]))
 })
 
@@ -433,12 +433,12 @@ async function handleSubmitReview(event: MouseEvent): Promise<void> {
     const before = pendingCount.value
     // Drafts already posted to a submodule PR before the failure leave the pending review; a submodule PR found
     // closed or moved on no longer takes comments or Viewed marks, which the file list shows too.
-    await loadPendingReview()
+    const synced = await loadPendingReview()
     await Promise.all([loadSubmoduleDrafts(), errorMessage(err).includes('conflict:') && loadFiles()])
     snapshotReview()
     const draftKey = (d: model.DraftCommentDTO) => JSON.stringify([d.submodule, d.path, d.side, d.start_line, d.line, d.body])
     const left = new Set((pendingReview.value?.comments ?? []).map(draftKey))
-    const posted = drafts.filter((d) => !left.has(draftKey(d)))
+    const posted = synced ? drafts.filter((d) => !left.has(draftKey(d))) : []
     if (posted.length) emit('sent', posted)
     toast.error(errorMessage(err), pendingCount.value < before ?{ description: 'Some comments were already posted and are no longer pending.' } : {})
     submitLoading.value = false

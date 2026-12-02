@@ -220,13 +220,16 @@ export function useDiffReview(local = false) {
     pendingReview.value = null
   }
 
-  async function loadPendingReview(): Promise<void> {
+  /** Reloads the pending review; false when the sync failed and it was cleared instead. */
+  async function loadPendingReview(): Promise<boolean> {
     try {
       pendingReview.value = await App.SyncPendingReview()
+      return true
     } catch (err) {
       pendingReview.value = null
       const message = errorMessage(err)
       if (message.includes('conflict:')) toast.error(message)
+      return false
     }
   }
 

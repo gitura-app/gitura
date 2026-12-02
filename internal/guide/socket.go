@@ -17,6 +17,8 @@ import (
 	"gitura/internal/logger"
 )
 
+const drainTimeout = 5 * time.Second
+
 // SocketPath is where the running app listens for `gitura mcp` bridges.
 func SocketPath() (string, error) {
 	if dir := os.Getenv("XDG_RUNTIME_DIR"); dir != "" && runtime.GOOS == "linux" {
@@ -107,8 +109,13 @@ func Bridge(path string, stdin io.Reader, stdout io.Writer, launch func() error,
 		if err != nil {
 			return err
 		}
-		// stdin ended cleanly: deliver what the app still sends before it closes the connection.
-		return <-out
+		// stdin ended cleanly: deliver pending replies, but don't outlive an open wait_for_events (up to 300s).
+		select {
+		case err := <-out:
+			return err
+		case <-time.After(drainTimeout):
+			return nil
+		}
 	}
 }
 
