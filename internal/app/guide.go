@@ -3,7 +3,15 @@ package app
 import (
 	"context"
 	"database/sql"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
 
+	"github.com/google/go-github/v93/github"
+	"github.com/wailsapp/wails/v3/pkg/application"
+
+	"gitura/internal/ghapi"
 	"gitura/internal/guide"
 	"gitura/internal/logger"
 	"gitura/internal/model"
@@ -39,4 +47,244 @@ func (a *App) openGuide(id string) {
 		w.Focus()
 	}
 	a.emit("guide:open")
+}
+
+// store returns the guided review store, or a "db:" error when the state database is unavailable.
+func (a *App) store() (*guide.Store, error) {
+	if a.guides == nil {
+		return nil, fmt.Errorf("db: state database is not available")
+	}
+	return a.guides, nil
+}
+
+// TakeGuideOpen returns the guided review an agent or a launch asked to show, once; "" when none.
+// "guide:open" is emitted when one is queued.
+func (a *App) TakeGuideOpen() string {
+	if id := a.guideOpen.Swap(nil); id != nil {
+		return *id
+	}
+	return ""
+}
+
+// ListGuides returns every guided review, most recently changed first.
+//
+// Error prefix: "db:".
+func (a *App) ListGuides() ([]model.GuideReviewSummary, error) {
+	s, err := a.store()
+	if err != nil {
+		return nil, err
+	}
+	return s.List(a.ctx)
+}
+
+// GetGuide returns a guided review with its stops, verdicts and conversation.
+//
+// Error prefixes: "db:", "notfound:".
+func (a *App) GetGuide(id string) (model.GuideReview, error) {
+	s, err := a.store()
+	if err != nil {
+		return model.GuideReview{}, err
+	}
+	return s.Get(a.ctx, id)
+}
+
+// DeleteGuide removes a guided review.
+//
+// Error prefix: "db:".
+func (a *App) DeleteGuide(id string) error {
+	s, err := a.store()
+	if err != nil {
+		return err
+	}
+	return s.Delete(a.ctx, id)
+}
+
+// SetGuideVerdict records the reviewer's verdict ("", "approve", "comment", "request_changes" or
+// "skip") and comment on a stop.
+//
+// Error prefixes: "db:", "notfound:", "validation:".
+func (a *App) SetGuideVerdict(id, stopID, verdict, comment string) error {
+	s, err := a.store()
+	if err != nil {
+		return err
+	}
+	return s.SetVerdict(a.ctx, id, stopID, verdict, comment)
+}
+
+// PostGuideMessage sends the reviewer's message to the agent, about stopID or, when "", the whole review.
+//
+// Error prefixes: "db:", "notfound:", "validation:".
+func (a *App) PostGuideMessage(id, stopID, body string) (model.GuideMessage, error) {
+	s, err := a.store()
+	if err != nil {
+		return model.GuideMessage{}, err
+	}
+	return s.AddMessage(a.ctx, id, stopID, "user", body)
+}
+
+// ReportGuideInlineComments tells the agent about diff comments the reviewer left at a stop.
+//
+// Error prefixes: "db:", "notfound:".
+func (a *App) ReportGuideInlineComments(id, stopID string, comments []model.GuideInlineComment) error {
+	s, err := a.store()
+	if err != nil {
+		return err
+	}
+	return s.AddInlineComments(a.ctx, id, stopID, comments)
+}
+
+// FinishGuide marks a guided review finished, which hands the reviewer's verdicts to the agent.
+//
+// Error prefixes: "db:", "notfound:".
+func (a *App) FinishGuide(id string) (model.GuideReview, error) {
+	s, err := a.store()
+	if err != nil {
+		return model.GuideReview{}, err
+	}
+	if err := s.Finish(a.ctx, id); err != nil {
+		return model.GuideReview{}, err
+	}
+	return s.Get(a.ctx, id)
+}
+
+// ResolveGuideLocal returns the checkout a local stop reviews: its path when that exists here, else a
+// clone of its repository found on this machine; "" when there is none, so the reviewer picks one.
+//
+// Error prefixes: "db:", "notfound:", "validation:".
+func (a *App) ResolveGuideLocal(id, stopID string) (string, error) {
+	r, err := a.GetGuide(id)
+	if err != nil {
+		return "", err
+	}
+	i := slices.IndexFunc(r.Stops, func(s model.GuideStop) bool { return s.ID == stopID })
+	if i < 0 {
+		return "", guide.ErrNotFound
+	}
+	l := r.Stops[i].Local
+	if l == nil {
+		return "", fmt.Errorf("validation: stop %q is not a local stop", stopID)
+	}
+	if l.Path != "" && isDir(l.Path) {
+		return l.Path, nil
+	}
+	if owner, repo, ok := strings.Cut(l.Repo, "/"); ok {
+		return a.repoClone(owner, repo), nil
+	}
+	return "", nil
+}
+
+// ImportGuideFile asks for a tour.json file and starts a guided review from it; "" when cancelled.
+//
+// Error prefixes: "db:", "validation:", "io:".
+func (a *App) ImportGuideFile() (string, error) {
+	dialog := application.Get().Dialog.OpenFile()
+	if w, ok := mainWindow(); ok {
+		dialog.AttachToWindow(w)
+	}
+	path, err := dialog.SetTitle("Open a guided review").AddFilter("Guided review tour", "*.json").PromptForSingleSelection()
+	if err != nil || path == "" {
+		return "", err
+	}
+	return a.importGuide(path)
+}
+
+func (a *App) importGuide(path string) (string, error) {
+	s, err := a.store()
+	if err != nil {
+		return "", err
+	}
+	tour, err := guide.ReadTourFile(path)
+	if err != nil {
+		return "", err
+	}
+	r, err := s.Create(a.ctx, tour, false)
+	return r.ID, err
+}
+
+// SaveGuideFile asks where to save a guided review as a tour.json file others can open, with the
+// reviewer's verdicts, comments and conversation when withResults is set; "" when cancelled.
+//
+// Error prefixes: "db:", "notfound:", "io:".
+func (a *App) SaveGuideFile(id string, withResults bool) (string, error) {
+	s, err := a.store()
+	if err != nil {
+		return "", err
+	}
+	tour, err := s.Export(a.ctx, id, withResults)
+	if err != nil {
+		return "", err
+	}
+	data, err := guide.MarshalTour(tour)
+	if err != nil {
+		return "", err
+	}
+	dialog := application.Get().Dialog.SaveFile()
+	if w, ok := mainWindow(); ok {
+		dialog.AttachToWindow(w)
+	}
+	path, err := dialog.SetFilename(guide.FileName(tour.Title)).AddFilter("Guided review tour", "*.json").PromptForSingleSelection()
+	if err != nil || path == "" {
+		return "", err
+	}
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		return "", fmt.Errorf("io: %w", err)
+	}
+	return path, nil
+}
+
+// PublishGuideReview posts one PR's verdict from a guided review to GitHub as a review and returns its
+// URL. Approving or requesting changes on the reviewer's own PR is posted as a comment instead, since
+// GitHub refuses those.
+//
+// Error prefixes: "auth:", "db:", "notfound:", "validation:", "github:".
+func (a *App) PublishGuideReview(id string, choice model.GuidePublishChoice) (string, error) {
+	s, err := a.store()
+	if err != nil {
+		return "", err
+	}
+	owner, repo, number, err := guide.ParsePRRef(choice.PR)
+	if err != nil {
+		return "", err
+	}
+	if !slices.Contains([]string{"APPROVE", "COMMENT", "REQUEST_CHANGES"}, choice.Verdict) {
+		return "", fmt.Errorf("validation: verdict %q must be APPROVE, COMMENT or REQUEST_CHANGES", choice.Verdict)
+	}
+	if choice.Verdict != "APPROVE" && strings.TrimSpace(choice.Body) == "" {
+		return "", fmt.Errorf("validation: a %s review needs a comment", strings.ToLower(choice.Verdict))
+	}
+	if a.ghClient == nil {
+		return "", fmt.Errorf("auth: not authenticated")
+	}
+	verdict, err := a.publishableVerdict(owner, repo, number, choice.Verdict)
+	if err != nil {
+		return "", err
+	}
+	a.prMu.Lock()
+	review, err := a.createReview(owner, repo, number, &github.PullRequestReviewRequest{Body: &choice.Body, Event: &verdict})
+	a.prMu.Unlock()
+	if err != nil {
+		return "", fmt.Errorf("github: post review on %s: %w", choice.PR, err)
+	}
+	url := review.GetHTMLURL()
+	return url, s.AddPublished(a.ctx, id, []string{url})
+}
+
+// publishableVerdict is verdict, or COMMENT when the viewer wrote the PR and verdict is one GitHub
+// refuses its author.
+func (a *App) publishableVerdict(owner, repo string, number int, verdict string) (string, error) {
+	if verdict == "COMMENT" {
+		return verdict, nil
+	}
+	pr, err := ghapi.FetchPR(a.ctx, a.ghClient, owner, repo, number)
+	if err != nil {
+		return "", err
+	}
+	login, err := a.viewerLogin()
+	if err != nil {
+		return "", err
+	}
+	if strings.EqualFold(pr.AuthorLogin, login) {
+		return "COMMENT", nil
+	}
+	return verdict, nil
 }

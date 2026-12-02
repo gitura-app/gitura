@@ -34,6 +34,16 @@ export const CommandRunOutput = "command:run:output";
 export const CommandRunPending = "command:run:pending";
 
 /**
+ * Name of the custom event "guide:open".
+ */
+export const GuideOpen = "guide:open";
+
+/**
+ * Name of the custom event "guide:updated".
+ */
+export const GuideUpdated = "guide:updated";
+
+/**
  * Name of the custom event "launch".
  */
 export const Launch = "launch";

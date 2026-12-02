@@ -10,11 +10,13 @@ import { Create as $Create } from "@wailsio/runtime";
 import * as model$0 from "../model/models.js";
 
 /**
- * Launch is what the command line asked to open: a PR, or local changes at LocalPath.
+ * Launch is what the command line asked to open: a PR, local changes at LocalPath, or the guided
+ * review GuideID imported from a tour.json file.
  */
 export class Launch {
     "pr"?: model$0.PullRequestSummary | null;
     "local_path"?: string;
+    "guide_id"?: string;
 
     /** Creates a new Launch instance. */
     constructor($$source: Partial<Launch> = {}) {

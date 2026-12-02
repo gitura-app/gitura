@@ -276,3 +276,17 @@ func checkLen(name, v string, limit int) error {
 	}
 	return nil
 }
+
+var unsafeFileChars = regexp.MustCompile(`[^A-Za-z0-9]+`)
+
+// FileName is the default file name a tour titled title is saved as.
+func FileName(title string) string {
+	slug := strings.Trim(unsafeFileChars.ReplaceAllString(strings.ToLower(title), "-"), "-")
+	if len(slug) > 60 {
+		slug = strings.TrimRight(slug[:60], "-")
+	}
+	if slug == "" {
+		slug = "review"
+	}
+	return slug + ".tour.json"
+}

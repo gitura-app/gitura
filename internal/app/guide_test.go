@@ -1,0 +1,118 @@
+package app
+
+import (
+	"io"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/google/go-github/v93/github"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"gitura/internal/guide"
+	"gitura/internal/model"
+)
+
+func newTestAppWithGuides(t *testing.T) *App {
+	t.Helper()
+	a, sqlDB := newTestAppWithStateDB(t, t.TempDir())
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	a.guides = guide.NewStore(sqlDB)
+	return a
+}
+
+func writeTour(t *testing.T, dir, body string) string {
+	t.Helper()
+	path := filepath.Join(dir, "x.tour.json")
+	require.NoError(t, os.WriteFile(path, []byte(body), 0o600))
+	return path
+}
+
+func TestParseArgs_Tour_ReturnsTourTarget(t *testing.T) {
+	la, err := parseArgs([]string{"--focus", "--tour", "x.json"}, "/w", io.Discard)
+	require.NoError(t, err)
+	assert.True(t, la.focus)
+	assert.Equal(t, &launchTarget{dir: "/w", ref: "x.json", tour: true}, la.target)
+
+	for _, args := range [][]string{{"--tour", "x.json", "12"}, {"--tour", "x.json", "--local"}, {"--tour", "x.json", "--repo", "o/r"}} {
+		_, err := parseArgs(args, "/w", io.Discard)
+		assert.Error(t, err, args)
+	}
+}
+
+func TestTakeLaunch_Tour_ImportsGuide(t *testing.T) {
+	a := newTestAppWithGuides(t)
+	var err error
+	a.ghClient, err = github.NewClient()
+	require.NoError(t, err)
+	dir := t.TempDir()
+	writeTour(t, dir, `{"version":1,"title":"Shared","stops":[{"id":"a","title":"A","pr":"acme/api#1"}]}`)
+	a.launch.Store(&launchTarget{dir: dir, ref: "x.tour.json", tour: true})
+
+	l, err := a.TakeLaunch()
+	require.NoError(t, err)
+	r, err := a.GetGuide(l.GuideID)
+	require.NoError(t, err)
+	assert.Equal(t, "Shared", r.Title)
+	assert.False(t, r.Agent)
+}
+
+func TestTakeLaunch_InvalidTour_ReturnsValidationError(t *testing.T) {
+	a := newTestAppWithGuides(t)
+	var err error
+	a.ghClient, err = github.NewClient()
+	require.NoError(t, err)
+	dir := t.TempDir()
+	writeTour(t, dir, `{"version":1,"title":"x","stops":[]}`)
+	a.launch.Store(&launchTarget{dir: dir, ref: "x.tour.json", tour: true})
+	_, err = a.TakeLaunch()
+	assert.ErrorContains(t, err, "validation:")
+}
+
+func TestResolveGuideLocal_PathOrClone_ReturnsCheckout(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	a := newTestAppWithGuides(t)
+	here := t.TempDir()
+	tour, err := guide.NormalizeTour(model.GuideTour{Title: "t", Stops: []model.GuideStop{
+		{ID: "here", Title: "h", Local: &model.GuideLocalTarget{Path: here}},
+		{ID: "gone", Title: "g", Local: &model.GuideLocalTarget{Path: "/nonexistent/x", Repo: "acme/web"}},
+		{ID: "pr", Title: "p", PR: "acme/api#1"},
+	}})
+	require.NoError(t, err)
+	r, err := a.guides.Create(a.ctx, tour, false)
+	require.NoError(t, err)
+
+	got, err := a.ResolveGuideLocal(r.ID, "here")
+	require.NoError(t, err)
+	assert.Equal(t, here, got)
+	got, err = a.ResolveGuideLocal(r.ID, "gone")
+	require.NoError(t, err)
+	assert.Empty(t, got, "no clone of acme/web is known")
+	_, err = a.ResolveGuideLocal(r.ID, "pr")
+	assert.ErrorContains(t, err, "validation:")
+}
+
+func TestPublishGuideReview_BadChoice_ReturnsValidationError(t *testing.T) {
+	a := newTestAppWithGuides(t)
+	for _, c := range []model.GuidePublishChoice{
+		{PR: "nope", Verdict: "APPROVE"},
+		{PR: "acme/api#1", Verdict: "LGTM"},
+		{PR: "acme/api#1", Verdict: "REQUEST_CHANGES", Body: " "},
+	} {
+		_, err := a.PublishGuideReview("id", c)
+		assert.ErrorContains(t, err, "validation:", c)
+	}
+	_, err := a.PublishGuideReview("id", model.GuidePublishChoice{PR: "acme/api#1", Verdict: "APPROVE"})
+	assert.ErrorContains(t, err, "auth:")
+}
+
+func TestGuideBindings_NoDatabase_ReturnDBError(t *testing.T) {
+	a := New("")
+	_, err := a.ListGuides()
+	assert.ErrorContains(t, err, "db:")
+	assert.Equal(t, "", a.TakeGuideOpen())
+	a.openGuide("abc")
+	assert.Equal(t, "abc", a.TakeGuideOpen())
+	assert.Equal(t, "", a.TakeGuideOpen())
+}

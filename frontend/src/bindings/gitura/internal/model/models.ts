@@ -554,6 +554,405 @@ export class FileKeyDTO {
 }
 
 /**
+ * GuideFocus points a stop at a file and, optionally, a line range on one side of its diff.
+ */
+export class GuideFocus {
+    "path": string;
+
+    /**
+     * Side is "RIGHT" (new file, default) or "LEFT" (old file).
+     */
+    "side"?: string;
+    "start_line"?: number;
+    "end_line"?: number;
+
+    /** Creates a new GuideFocus instance. */
+    constructor($$source: Partial<GuideFocus> = {}) {
+        if (!("path" in $$source)) {
+            this["path"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GuideFocus instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GuideFocus {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new GuideFocus($$parsedSource as Partial<GuideFocus>);
+    }
+}
+
+/**
+ * GuideInlineComment is a diff comment the reviewer left while at a stop, reported to the agent.
+ */
+export class GuideInlineComment {
+    "path": string;
+    "side"?: string;
+    "line": number;
+    "start_line"?: number;
+    "body": string;
+
+    /** Creates a new GuideInlineComment instance. */
+    constructor($$source: Partial<GuideInlineComment> = {}) {
+        if (!("path" in $$source)) {
+            this["path"] = "";
+        }
+        if (!("line" in $$source)) {
+            this["line"] = 0;
+        }
+        if (!("body" in $$source)) {
+            this["body"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GuideInlineComment instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GuideInlineComment {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new GuideInlineComment($$parsedSource as Partial<GuideInlineComment>);
+    }
+}
+
+/**
+ * GuideLocalTarget is a local checkout's uncommitted and unpushed changes. Repo ("owner/repo") keeps a
+ * shared tour portable: the checkout is looked up on the reviewer's machine when Path is absent or missing.
+ */
+export class GuideLocalTarget {
+    "repo"?: string;
+    "path"?: string;
+
+    /**
+     * Base is "merge-base" (default) or "HEAD", as StartLocalReview takes it.
+     */
+    "base"?: string;
+
+    /** Creates a new GuideLocalTarget instance. */
+    constructor($$source: Partial<GuideLocalTarget> = {}) {
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GuideLocalTarget instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GuideLocalTarget {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new GuideLocalTarget($$parsedSource as Partial<GuideLocalTarget>);
+    }
+}
+
+/**
+ * GuideMessage is one entry of a stop's conversation between the reviewer and the agent.
+ */
+export class GuideMessage {
+    "seq": number;
+    "stop_id"?: string;
+
+    /**
+     * Author is "user" or "agent".
+     */
+    "author": string;
+    "body": string;
+    "created_at": string;
+
+    /** Creates a new GuideMessage instance. */
+    constructor($$source: Partial<GuideMessage> = {}) {
+        if (!("seq" in $$source)) {
+            this["seq"] = 0;
+        }
+        if (!("author" in $$source)) {
+            this["author"] = "";
+        }
+        if (!("body" in $$source)) {
+            this["body"] = "";
+        }
+        if (!("created_at" in $$source)) {
+            this["created_at"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GuideMessage instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GuideMessage {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new GuideMessage($$parsedSource as Partial<GuideMessage>);
+    }
+}
+
+/**
+ * GuidePublishChoice asks FinishGuide to post one PR's verdicts to GitHub as a review.
+ */
+export class GuidePublishChoice {
+    "pr": string;
+
+    /**
+     * Verdict is "APPROVE", "COMMENT" or "REQUEST_CHANGES".
+     */
+    "verdict": string;
+    "body": string;
+
+    /** Creates a new GuidePublishChoice instance. */
+    constructor($$source: Partial<GuidePublishChoice> = {}) {
+        if (!("pr" in $$source)) {
+            this["pr"] = "";
+        }
+        if (!("verdict" in $$source)) {
+            this["verdict"] = "";
+        }
+        if (!("body" in $$source)) {
+            this["body"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GuidePublishChoice instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GuidePublishChoice {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new GuidePublishChoice($$parsedSource as Partial<GuidePublishChoice>);
+    }
+}
+
+/**
+ * GuideReview is a stored guided review with the reviewer's progress.
+ */
+export class GuideReview {
+    "id": string;
+    "title": string;
+    "intro_md": string;
+    "outro_md": string;
+
+    /**
+     * Status is "open" or "finished".
+     */
+    "status": string;
+
+    /**
+     * Agent is true once an agent created or connected to the review, so replies can come back.
+     */
+    "agent": boolean;
+    "stops": GuideStop[];
+    "messages": GuideMessage[];
+    "published": string[];
+    "last_seq": number;
+    "created_at": string;
+    "updated_at": string;
+
+    /** Creates a new GuideReview instance. */
+    constructor($$source: Partial<GuideReview> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("intro_md" in $$source)) {
+            this["intro_md"] = "";
+        }
+        if (!("outro_md" in $$source)) {
+            this["outro_md"] = "";
+        }
+        if (!("status" in $$source)) {
+            this["status"] = "";
+        }
+        if (!("agent" in $$source)) {
+            this["agent"] = false;
+        }
+        if (!("stops" in $$source)) {
+            this["stops"] = [];
+        }
+        if (!("messages" in $$source)) {
+            this["messages"] = [];
+        }
+        if (!("published" in $$source)) {
+            this["published"] = [];
+        }
+        if (!("last_seq" in $$source)) {
+            this["last_seq"] = 0;
+        }
+        if (!("created_at" in $$source)) {
+            this["created_at"] = "";
+        }
+        if (!("updated_at" in $$source)) {
+            this["updated_at"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GuideReview instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GuideReview {
+        const $$createField6_0 = $$createType5;
+        const $$createField7_0 = $$createType7;
+        const $$createField8_0 = $$createType8;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("stops" in $$parsedSource) {
+            $$parsedSource["stops"] = $$createField6_0($$parsedSource["stops"]);
+        }
+        if ("messages" in $$parsedSource) {
+            $$parsedSource["messages"] = $$createField7_0($$parsedSource["messages"]);
+        }
+        if ("published" in $$parsedSource) {
+            $$parsedSource["published"] = $$createField8_0($$parsedSource["published"]);
+        }
+        return new GuideReview($$parsedSource as Partial<GuideReview>);
+    }
+}
+
+/**
+ * GuideReviewSummary is one row of the guided review list.
+ */
+export class GuideReviewSummary {
+    "id": string;
+    "title": string;
+    "status": string;
+    "agent": boolean;
+    "stops": number;
+    "decided": number;
+    "updated_at": string;
+
+    /** Creates a new GuideReviewSummary instance. */
+    constructor($$source: Partial<GuideReviewSummary> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("status" in $$source)) {
+            this["status"] = "";
+        }
+        if (!("agent" in $$source)) {
+            this["agent"] = false;
+        }
+        if (!("stops" in $$source)) {
+            this["stops"] = 0;
+        }
+        if (!("decided" in $$source)) {
+            this["decided"] = 0;
+        }
+        if (!("updated_at" in $$source)) {
+            this["updated_at"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GuideReviewSummary instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GuideReviewSummary {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new GuideReviewSummary($$parsedSource as Partial<GuideReviewSummary>);
+    }
+}
+
+/**
+ * GuideStop is one place a guided review walks the reviewer to: a PR or a local checkout's changes,
+ * optionally narrowed to files and line ranges, with the agent's notes and questions.
+ */
+export class GuideStop {
+    /**
+     * ID is unique within its review and chosen by whoever wrote the tour.
+     */
+    "id": string;
+    "title": string;
+
+    /**
+     * Group names the track the stop belongs to, e.g. one merge order of a stacked series.
+     */
+    "group"?: string;
+
+    /**
+     * Risk is "", "low", "medium" or "high".
+     */
+    "risk"?: string;
+
+    /**
+     * PR is "owner/repo#123" or a GitHub pull request URL; exactly one of PR and Local is set.
+     */
+    "pr"?: string;
+    "local"?: GuideLocalTarget | null;
+    "focus"?: GuideFocus[];
+    "notes_md"?: string;
+    "questions"?: string[];
+
+    /**
+     * Verdict is "", "approve", "comment", "request_changes" or "skip".
+     */
+    "verdict"?: string;
+    "comment"?: string;
+
+    /** Creates a new GuideStop instance. */
+    constructor($$source: Partial<GuideStop> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GuideStop instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GuideStop {
+        const $$createField5_0 = $$createType10;
+        const $$createField6_0 = $$createType12;
+        const $$createField8_0 = $$createType8;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("local" in $$parsedSource) {
+            $$parsedSource["local"] = $$createField5_0($$parsedSource["local"]);
+        }
+        if ("focus" in $$parsedSource) {
+            $$parsedSource["focus"] = $$createField6_0($$parsedSource["focus"]);
+        }
+        if ("questions" in $$parsedSource) {
+            $$parsedSource["questions"] = $$createField8_0($$parsedSource["questions"]);
+        }
+        return new GuideStop($$parsedSource as Partial<GuideStop>);
+    }
+}
+
+/**
+ * GuideUpdate is the payload of the "guide:updated" event.
+ */
+export class GuideUpdate {
+    "review_id": string;
+
+    /** Creates a new GuideUpdate instance. */
+    constructor($$source: Partial<GuideUpdate> = {}) {
+        if (!("review_id" in $$source)) {
+            this["review_id"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GuideUpdate instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GuideUpdate {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new GuideUpdate($$parsedSource as Partial<GuideUpdate>);
+    }
+}
+
+/**
  * IgnoredCommenterDTO represents a persisted ignored-commenter entry.
  */
 export class IgnoredCommenterDTO {
@@ -1077,7 +1476,7 @@ export class PRListResult {
      * Creates a new PRListResult instance from a string or object.
      */
     static createFrom($$source: any = {}): PRListResult {
-        const $$createField0_0 = $$createType5;
+        const $$createField0_0 = $$createType14;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("items" in $$parsedSource) {
             $$parsedSource["items"] = $$createField0_0($$parsedSource["items"]);
@@ -1122,10 +1521,10 @@ export class PROverviewDTO {
      * Creates a new PROverviewDTO instance from a string or object.
      */
     static createFrom($$source: any = {}): PROverviewDTO {
-        const $$createField0_0 = $$createType6;
-        const $$createField1_0 = $$createType8;
-        const $$createField2_0 = $$createType10;
-        const $$createField3_0 = $$createType11;
+        const $$createField0_0 = $$createType15;
+        const $$createField1_0 = $$createType17;
+        const $$createField2_0 = $$createType19;
+        const $$createField3_0 = $$createType20;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("summary" in $$parsedSource) {
             $$parsedSource["summary"] = $$createField0_0($$parsedSource["summary"]);
@@ -1176,10 +1575,10 @@ export class PRTimelineDTO {
      * Creates a new PRTimelineDTO instance from a string or object.
      */
     static createFrom($$source: any = {}): PRTimelineDTO {
-        const $$createField0_0 = $$createType13;
-        const $$createField1_0 = $$createType10;
-        const $$createField2_0 = $$createType8;
-        const $$createField3_0 = $$createType11;
+        const $$createField0_0 = $$createType22;
+        const $$createField1_0 = $$createType19;
+        const $$createField2_0 = $$createType17;
+        const $$createField3_0 = $$createType20;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("commits" in $$parsedSource) {
             $$parsedSource["commits"] = $$createField0_0($$parsedSource["commits"]);
@@ -1238,7 +1637,7 @@ export class ParsedDiffDTO {
      * Creates a new ParsedDiffDTO instance from a string or object.
      */
     static createFrom($$source: any = {}): ParsedDiffDTO {
-        const $$createField6_0 = $$createType15;
+        const $$createField6_0 = $$createType24;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("hunks" in $$parsedSource) {
             $$parsedSource["hunks"] = $$createField6_0($$parsedSource["hunks"]);
@@ -1292,8 +1691,8 @@ export class PendingReviewDTO {
      * Creates a new PendingReviewDTO instance from a string or object.
      */
     static createFrom($$source: any = {}): PendingReviewDTO {
-        const $$createField1_0 = $$createType17;
-        const $$createField4_0 = $$createType19;
+        const $$createField1_0 = $$createType26;
+        const $$createField4_0 = $$createType28;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("comments" in $$parsedSource) {
             $$parsedSource["comments"] = $$createField1_0($$parsedSource["comments"]);
@@ -1429,7 +1828,7 @@ export class PullRequestSummary {
      * Creates a new PullRequestSummary instance from a string or object.
      */
     static createFrom($$source: any = {}): PullRequestSummary {
-        const $$createField18_0 = $$createType21;
+        const $$createField18_0 = $$createType30;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("labels" in $$parsedSource) {
             $$parsedSource["labels"] = $$createField18_0($$parsedSource["labels"]);
@@ -1598,7 +1997,7 @@ export class ReviewSubmitRequest {
      * Creates a new ReviewSubmitRequest instance from a string or object.
      */
     static createFrom($$source: any = {}): ReviewSubmitRequest {
-        const $$createField2_0 = $$createType23;
+        const $$createField2_0 = $$createType32;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("submodules" in $$parsedSource) {
             $$parsedSource["submodules"] = $$createField2_0($$parsedSource["submodules"]);
@@ -1645,8 +2044,8 @@ export class ReviewSubmitResult {
      * Creates a new ReviewSubmitResult instance from a string or object.
      */
     static createFrom($$source: any = {}): ReviewSubmitResult {
-        const $$createField2_0 = $$createType24;
-        const $$createField3_0 = $$createType24;
+        const $$createField2_0 = $$createType8;
+        const $$createField3_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("submodule_review_urls" in $$parsedSource) {
             $$parsedSource["submodule_review_urls"] = $$createField2_0($$parsedSource["submodule_review_urls"]);
@@ -1865,7 +2264,7 @@ export class SubmoduleDraftsDTO {
      * Creates a new SubmoduleDraftsDTO instance from a string or object.
      */
     static createFrom($$source: any = {}): SubmoduleDraftsDTO {
-        const $$createField8_0 = $$createType19;
+        const $$createField8_0 = $$createType28;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("in_flight_review" in $$parsedSource) {
             $$parsedSource["in_flight_review"] = $$createField8_0($$parsedSource["in_flight_review"]);
@@ -1986,8 +2385,8 @@ export class ViewedFilesDTO {
      * Creates a new ViewedFilesDTO instance from a string or object.
      */
     static createFrom($$source: any = {}): ViewedFilesDTO {
-        const $$createField0_0 = $$createType26;
-        const $$createField1_0 = $$createType24;
+        const $$createField0_0 = $$createType34;
+        const $$createField1_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("files" in $$parsedSource) {
             $$parsedSource["files"] = $$createField0_0($$parsedSource["files"]);
@@ -2004,26 +2403,34 @@ const $$createType0 = ReviewCommentDTO.createFrom;
 const $$createType1 = $Create.Array($$createType0);
 const $$createType2 = DiffLineDTO.createFrom;
 const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = PRListItem.createFrom;
+const $$createType4 = GuideStop.createFrom;
 const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = PullRequestSummary.createFrom;
-const $$createType7 = IssueCommentDTO.createFrom;
-const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = ReviewDTO.createFrom;
-const $$createType10 = $Create.Array($$createType9);
-const $$createType11 = $Create.Map($Create.Any, $Create.Any);
-const $$createType12 = CommitDTO.createFrom;
-const $$createType13 = $Create.Array($$createType12);
-const $$createType14 = DiffHunkDTO.createFrom;
-const $$createType15 = $Create.Array($$createType14);
-const $$createType16 = DraftCommentDTO.createFrom;
+const $$createType6 = GuideMessage.createFrom;
+const $$createType7 = $Create.Array($$createType6);
+const $$createType8 = $Create.Array($Create.Any);
+const $$createType9 = GuideLocalTarget.createFrom;
+const $$createType10 = $Create.Nullable($$createType9);
+const $$createType11 = GuideFocus.createFrom;
+const $$createType12 = $Create.Array($$createType11);
+const $$createType13 = PRListItem.createFrom;
+const $$createType14 = $Create.Array($$createType13);
+const $$createType15 = PullRequestSummary.createFrom;
+const $$createType16 = IssueCommentDTO.createFrom;
 const $$createType17 = $Create.Array($$createType16);
-const $$createType18 = InFlightReviewDTO.createFrom;
-const $$createType19 = $Create.Nullable($$createType18);
-const $$createType20 = LabelDTO.createFrom;
-const $$createType21 = $Create.Array($$createType20);
-const $$createType22 = SubmoduleReviewChoice.createFrom;
-const $$createType23 = $Create.Array($$createType22);
-const $$createType24 = $Create.Array($Create.Any);
-const $$createType25 = FileKeyDTO.createFrom;
+const $$createType18 = ReviewDTO.createFrom;
+const $$createType19 = $Create.Array($$createType18);
+const $$createType20 = $Create.Map($Create.Any, $Create.Any);
+const $$createType21 = CommitDTO.createFrom;
+const $$createType22 = $Create.Array($$createType21);
+const $$createType23 = DiffHunkDTO.createFrom;
+const $$createType24 = $Create.Array($$createType23);
+const $$createType25 = DraftCommentDTO.createFrom;
 const $$createType26 = $Create.Array($$createType25);
+const $$createType27 = InFlightReviewDTO.createFrom;
+const $$createType28 = $Create.Nullable($$createType27);
+const $$createType29 = LabelDTO.createFrom;
+const $$createType30 = $Create.Array($$createType29);
+const $$createType31 = SubmoduleReviewChoice.createFrom;
+const $$createType32 = $Create.Array($$createType31);
+const $$createType33 = FileKeyDTO.createFrom;
+const $$createType34 = $Create.Array($$createType33);
