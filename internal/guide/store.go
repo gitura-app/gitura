@@ -432,17 +432,6 @@ func (s *Store) Finish(ctx context.Context, id string) error {
 	})
 }
 
-// AddPublished records the GitHub reviews a finished review posted.
-func (s *Store) AddPublished(ctx context.Context, id string, urls []string) error {
-	if len(urls) == 0 {
-		return nil
-	}
-	return s.tx(ctx, id, false, func(q *db.Queries) error {
-		_, err := appendEvent(ctx, q, id, "", KindPublished, map[string]any{"urls": urls}, s.stamp())
-		return err
-	})
-}
-
 // AttachAgent marks that an agent is following the review, so the reviewer can talk to it.
 func (s *Store) AttachAgent(ctx context.Context, id string) error {
 	r, err := s.q.GetGuideReview(ctx, id)

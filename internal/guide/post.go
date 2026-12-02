@@ -164,10 +164,16 @@ func (s *Store) EndPost(ctx context.Context, id, pr, token string, unknown bool)
 }
 
 // CompletePost ends the claim token holds on pr as posted at url, and logs it as published in the same
-// transaction, so a restart can't leave the post refused as done yet missing from the review.
+// transaction, so a restart can't leave the post refused as done yet missing from the review. An empty token
+// records a post GitHub confirmed whoever holds the claim now, unless it is recorded already.
 func (s *Store) CompletePost(ctx context.Context, id, pr, token, url string) error {
+	recorded := false
 	err := s.updatePost(ctx, id, pr, func(q *db.Queries, p *postRow) error {
-		if err := p.owned(pr, token); err != nil {
+		if token == "" && p.state == postPosted {
+			recorded = true
+			return nil
+		}
+		if err := p.owned(pr, token); token != "" && err != nil {
 			return err
 		}
 		p.state, p.url = postPosted, url
@@ -176,7 +182,7 @@ func (s *Store) CompletePost(ctx context.Context, id, pr, token, url string) err
 		}
 		return q.TouchGuideReview(ctx, db.TouchGuideReviewParams{UpdatedAt: s.stamp(), ID: id})
 	})
-	if err == nil {
+	if err == nil && !recorded {
 		s.changed(id)
 	}
 	return err
@@ -245,6 +251,12 @@ func readPost(ctx context.Context, q *db.Queries, id, pr string) (postRow, error
 	p := postRow{token: r.Token, state: r.State, url: r.Url}
 	if err := json.Unmarshal([]byte(r.Attempts), &p.attempts); err != nil {
 		return postRow{}, err
+	}
+	// Rows saved before attempts carried their own flag keep their unknown outcome.
+	if p.state == postUnknown && !p.unknown() {
+		for i := range p.attempts {
+			p.attempts[i].Unknown = true
+		}
 	}
 	p.updated, err = time.Parse(timeLayout, r.UpdatedAt)
 	return p, err

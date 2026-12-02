@@ -685,19 +685,20 @@ export function StartDeviceFlow(): $CancellablePromise<model$0.DeviceFlowInfo> {
  * StartLocalReview switches the Files view to the changes in a local checkout. base is
  * gitlocal.BaseMergeBase or gitlocal.BaseHEAD. Restarting on the same repository keeps
  * draft comments and viewed marks. Emits "local:changed" when the working tree changes.
- * Returns the repository root.
+ * Returns the session's ID, for StopLocalReview.
  * 
  * Error prefixes: "validation:" — unknown base; "git:" — not a repository or git failed.
  */
-export function StartLocalReview(path: string, base: string): $CancellablePromise<string> {
+export function StartLocalReview(path: string, base: string): $CancellablePromise<number> {
     return $Call.ByID(601340373, path, base);
 }
 
 /**
- * StopLocalReview leaves local review mode; its drafts are dropped on the next load.
+ * StopLocalReview leaves the local review session StartLocalReview returned, unless another session has
+ * replaced it: a page closing late must not stop the one that followed it. Its drafts are dropped on the next load.
  */
-export function StopLocalReview(): $CancellablePromise<void> {
-    return $Call.ByID(2289608085);
+export function StopLocalReview(session: number): $CancellablePromise<void> {
+    return $Call.ByID(2289608085, session);
 }
 
 /**

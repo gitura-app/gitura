@@ -240,7 +240,7 @@ func TestStoreFinish_WithVerdicts_LogsSummary(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, s.SetVerdict(ctx, r.ID, "a", "approve", "", ""))
 	require.NoError(t, s.Finish(ctx, r.ID))
-	require.NoError(t, s.AddPublished(ctx, r.ID, []string{"https://github.com/acme/api/pull/1#pullrequestreview-1"}))
+	require.NoError(t, s.CompletePost(ctx, r.ID, "acme/api#1", "", "https://github.com/acme/api/pull/1#pullrequestreview-1"))
 
 	got, err := s.Get(ctx, r.ID)
 	require.NoError(t, err)

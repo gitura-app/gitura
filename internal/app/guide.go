@@ -308,6 +308,9 @@ func (a *App) PublishGuideReview(id string, choice model.GuidePublishChoice) (st
 	}
 	a.publishMu.Lock()
 	defer a.publishMu.Unlock()
+	if url, err := a.recordReceipt(s, id, choice.PR); url != "" || err != nil {
+		return url, err
+	}
 	t, err := checkPublish(a.ctx, s, id, choice)
 	if err != nil {
 		return "", err
@@ -320,7 +323,7 @@ func (a *App) PublishGuideReview(id string, choice model.GuidePublishChoice) (st
 		return "", err
 	}
 	review, err := a.postOnce(s, id, t, req, choice.Force)
-	if errors.Is(err, errUnconfirmed) {
+	if errors.Is(err, errUnconfirmed) || errors.Is(err, errUnrecorded) {
 		return "", err
 	}
 	if err != nil {
@@ -403,6 +406,31 @@ func prKey(t publishTarget) string {
 // can only take a claim over once its send can no longer land.
 const postSendTimeout = guide.PostClaimTTL * 3 / 4
 
+// errUnrecorded reports a post GitHub confirmed that the store couldn't record; postReceipts keeps it.
+var errUnrecorded = errors.New("db: posted to GitHub but couldn't record it; press Post again to record it")
+
+// recordReceipt records the post to pr that GitHub confirmed but an earlier publish failed to record, and
+// returns its URL; "" when there is none. Callers hold publishMu.
+func (a *App) recordReceipt(s *guide.Store, id, pr string) (string, error) {
+	owner, repo, number, err := guide.ParsePRRef(pr)
+	if err != nil {
+		return "", nil
+	}
+	key := prKey(publishTarget{owner: owner, repo: repo, number: number})
+	k := receiptKey(id, key)
+	url := a.postReceipts[k]
+	if url == "" {
+		return "", nil
+	}
+	if err := s.CompletePost(a.ctx, id, key, "", url); err != nil {
+		return "", fmt.Errorf("%w: %w", errUnrecorded, err)
+	}
+	delete(a.postReceipts, k)
+	return url, nil
+}
+
+func receiptKey(id, pr string) string { return id + " " + pr }
+
 // errUnconfirmed refuses a post while an earlier one's outcome is unknown and no lookup finds it.
 var errUnconfirmed = errors.New("conflict: couldn't confirm whether an earlier post reached GitHub; check the PR on GitHub, then choose Post anyway")
 
@@ -428,9 +456,14 @@ func (a *App) postOnce(s *guide.Store, id string, t publishTarget, req *github.P
 		r, sent, err = a.sendAttempt(s, id, key, token, t, req)
 	}
 	if err == nil {
-		// GitHub has the review either way; failing here leaves the claim to expire, and the attempt to be found.
+		// GitHub has the review either way: keep it, so the next press records it rather than posting again.
 		if cerr := s.CompletePost(a.ctx, id, key, token, r.GetHTMLURL()); cerr != nil {
 			logger.L.Warn("guide: posted review not recorded", "url", r.GetHTMLURL(), "err", cerr)
+			if a.postReceipts == nil {
+				a.postReceipts = map[string]string{}
+			}
+			a.postReceipts[receiptKey(id, key)] = r.GetHTMLURL()
+			return r, fmt.Errorf("%w: %w", errUnrecorded, cerr)
 		}
 		return r, nil
 	}

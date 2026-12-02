@@ -147,7 +147,7 @@ func TestPublishGuideReview_BadChoice_ReturnsValidationError(t *testing.T) {
 	require.NoError(t, err)
 	_, err = a.PublishGuideReview(r.ID, model.GuidePublishChoice{PR: "acme/api#3", Verdict: "APPROVE"})
 	assert.ErrorContains(t, err, "not a PR in this review")
-	require.NoError(t, a.guides.AddPublished(a.ctx, r.ID, []string{"https://github.com/acme/api/pull/2#pullrequestreview-9"}))
+	require.NoError(t, a.guides.CompletePost(a.ctx, r.ID, "acme/api#2", "", "https://github.com/acme/api/pull/2#pullrequestreview-9"))
 	_, err = a.PublishGuideReview(r.ID, model.GuidePublishChoice{PR: "acme/api#2", Verdict: "APPROVE"})
 	assert.ErrorContains(t, err, "already posted", "a retry must not post a second review")
 	require.NoError(t, a.guides.SetVerdict(a.ctx, r.ID, "a", "approve", "", ""))
@@ -305,6 +305,43 @@ func TestPostOnce_ForcedRetryRefused_KeepsTheFirstUnconfirmed(t *testing.T) {
 	_, err = a.postOnce(a.guides, g.ID, target, req, false)
 	assert.ErrorIs(t, err, errUnconfirmed, "the first post may still have landed")
 	assert.Equal(t, 2, posts)
+}
+
+func TestPostOnce_PostedButNotRecorded_NextPublishRecordsItWithoutPosting(t *testing.T) {
+	a, sqlDB := newTestAppWithStateDB(t, t.TempDir())
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	a.guides = guide.NewStore(sqlDB)
+	var posts int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		posts++
+		// Another window takes the claim while GitHub takes the post, so recording it fails.
+		_, err := sqlDB.Exec(`UPDATE guide_post SET token = 'other'`)
+		assert.NoError(t, err)
+		_, _ = w.Write([]byte(`{"id": 7, "html_url": "https://github.com/o/r/pull/1#pullrequestreview-7"}`))
+	}))
+	defer srv.Close()
+	base := srv.URL + "/"
+	client, err := github.NewClient(github.WithURLs(&base, nil))
+	require.NoError(t, err)
+	a.ghClient, a.login = client, "me"
+	tour, err := guide.NormalizeTour(model.GuideTour{Title: "t", Stops: []model.GuideStop{{ID: "a", Title: "a", PR: "o/r#1"}}})
+	require.NoError(t, err)
+	g, err := a.guides.Create(a.ctx, tour, false, true)
+	require.NoError(t, err)
+	require.NoError(t, a.guides.SetVerdict(a.ctx, g.ID, "a", "approve", "", "h1"))
+	event, head, body := "APPROVE", "h1", ""
+	req := &github.PullRequestReviewRequest{CommitID: &head, Body: &body, Event: &event}
+
+	_, err = a.postOnce(a.guides, g.ID, publishTarget{owner: "o", repo: "r", number: 1, verdict: "APPROVE"}, req, false)
+	require.ErrorIs(t, err, errUnrecorded)
+
+	url, err := a.PublishGuideReview(g.ID, model.GuidePublishChoice{PR: "o/r#1", Verdict: "APPROVE"})
+	require.NoError(t, err)
+	assert.Equal(t, "https://github.com/o/r/pull/1#pullrequestreview-7", url)
+	assert.Equal(t, 1, posts, "the post GitHub has is recorded, not sent again")
+	got, err := a.guides.Get(a.ctx, g.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{url}, got.Published)
 }
 
 func TestSetGuideComment_KeepsTheVerdictAnotherWindowGave(t *testing.T) {

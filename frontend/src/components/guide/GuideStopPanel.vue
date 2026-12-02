@@ -37,12 +37,15 @@ const comment = ref('')
 // Typed since the last save: a reload then keeps the text, and leaving the stop saves it. A clean field follows
 // the saved comment, which another window may have changed.
 let dirty = false
+// Counts edits, so a save's failure, which arrives later, only restores its text if nothing was typed since.
+let revision = 0
+let sentRevision = 0
 watch(() => props.stop.id, () => {
   comment.value = props.unsaved ?? props.stop.comment ?? ''
   dirty = props.unsaved !== undefined
 }, { immediate: true })
 watch(() => props.unsaved, (text) => {
-  if (text === undefined) return
+  if (text === undefined || revision !== sentRevision) return
   comment.value = text
   dirty = true
 })
@@ -51,16 +54,19 @@ watch(() => props.stop.comment, (saved) => {
 })
 function edited(): void {
   dirty = true
+  revision++
 }
 
 const VERDICTS = Object.keys(VERDICT_LABELS) as Exclude<StopVerdict, ''>[]
 function decide(v: StopVerdict): void {
   dirty = false
+  sentRevision = revision
   emit('decide', props.stop.id, v === props.stop.verdict ? '' : v, comment.value)
 }
 function saveComment(): void {
   if (!dirty) return
   dirty = false
+  sentRevision = revision
   if (comment.value !== (props.stop.comment ?? '')) emit('comment', props.stop.id, comment.value)
 }
 // A stop-change shortcut can replace the panel while its comment box still has focus, so blur never saves it.

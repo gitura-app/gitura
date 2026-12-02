@@ -113,4 +113,17 @@ describe('GuideStopPanel', () => {
     w.unmount()
     expect(w.emitted('comment')?.[0]).toEqual(['api', 'the text that failed'])
   })
+
+  it('keeps text typed after a save when that save fails', async () => {
+    const w = mount(GuideStopPanel, { props: { stop: stop({ comment: 'old' }), messages: [], agent: false } })
+    const box = w.find('textarea')
+    await box.setValue('first')
+    await box.trigger('blur')
+    expect(w.emitted('comment')?.[0]).toEqual(['api', 'first'])
+    await box.setValue('first and more')
+    await w.setProps({ unsaved: 'first' })
+    expect((box.element as HTMLTextAreaElement).value).toBe('first and more')
+    w.unmount()
+    expect(w.emitted('comment')?.at(-1)).toEqual(['api', 'first and more'])
+  })
 })

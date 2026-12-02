@@ -31,7 +31,7 @@ func TestLocalReview_TrackedDirBecomesSubmodule_DiffsViewedAndDraftsPerFile(t *t
 	app := &App{ctx: context.Background()}
 	_, err := app.StartLocalReview(dir, "HEAD")
 	require.NoError(t, err)
-	t.Cleanup(app.StopLocalReview)
+	t.Cleanup(app.stopLocal)
 
 	files, err := app.GetPRFiles()
 	require.NoError(t, err)
@@ -81,7 +81,7 @@ func TestLocalReview_ParentFileAndNestedPointerSharePath_SeparateRows(t *testing
 	app := &App{ctx: context.Background()}
 	_, err := app.StartLocalReview(dir, "HEAD")
 	require.NoError(t, err)
-	t.Cleanup(app.StopLocalReview)
+	t.Cleanup(app.stopLocal)
 
 	files, err := app.GetPRFiles()
 	require.NoError(t, err)
@@ -150,7 +150,7 @@ func TestLocalReview_SubmoduleAndFileSwapAtOnePath_EachRowHasOwnDiffViewedAndDra
 			app := &App{ctx: context.Background()}
 			_, err := app.StartLocalReview(typeChangeRepo(t, fileFirst), "HEAD")
 			require.NoError(t, err)
-			t.Cleanup(app.StopLocalReview)
+			t.Cleanup(app.stopLocal)
 
 			files, err := app.GetPRFiles()
 			require.NoError(t, err)
@@ -204,7 +204,7 @@ func TestLocalReview_RefreshDuringDraftsViewedAndRestarts_NoRace(t *testing.T) {
 	app := &App{ctx: context.Background()}
 	_, err := app.StartLocalReview(dir, "HEAD")
 	require.NoError(t, err)
-	t.Cleanup(app.StopLocalReview)
+	t.Cleanup(app.stopLocal)
 	_, err = app.GetPRFiles()
 	require.NoError(t, err)
 
@@ -222,10 +222,26 @@ func TestLocalReview_RefreshDuringDraftsViewedAndRestarts_NoRace(t *testing.T) {
 		_, _ = app.SetFileViewed("", "a.txt", false, true)
 		_, _ = app.GetViewedFiles()
 		if i%2 == 0 {
-			app.StopLocalReview()
+			app.stopLocal()
 		}
 		_, err = app.StartLocalReview(dir, "HEAD")
 		require.NoError(t, err)
 	}
 	<-done
+}
+
+func TestStopLocalReview_LateStopOfAReplacedSession_KeepsTheNewOne(t *testing.T) {
+	dir := typeChangeRepo(t, true)
+	app := &App{ctx: context.Background()}
+	old, err := app.StartLocalReview(dir, "HEAD")
+	require.NoError(t, err)
+	current, err := app.StartLocalReview(dir, "HEAD")
+	require.NoError(t, err)
+	t.Cleanup(app.stopLocal)
+
+	app.StopLocalReview(old)
+	require.NotNil(t, app.local.Load(), "a stop for the replaced session must leave the new one running")
+
+	app.StopLocalReview(current)
+	assert.Nil(t, app.local.Load())
 }

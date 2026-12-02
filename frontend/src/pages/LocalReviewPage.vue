@@ -41,12 +41,17 @@ const runPanelOpen = ref(false)
 const diffReviewRef = ref<InstanceType<typeof DiffReviewView> | null>(null)
 const unsentComments: UnsentComments = reactive(new Map())
 
+// The session this page started: stopping only it leaves alone one a page that replaced this one started.
+let session = 0
+let unmounted = false
+
 // A failed start keeps its message on screen until the retry answers.
 async function start(): Promise<void> {
   if (starting.value) return
   starting.value = true
   try {
-    await StartLocalReview(props.path, base.value)
+    session = await StartLocalReview(props.path, base.value)
+    if (unmounted) return void StopLocalReview(session)
     started.value = true
     error.value = ''
   } catch (err) {
@@ -109,8 +114,9 @@ onMounted(() => {
   void loadCommands()
 })
 onUnmounted(() => {
+  unmounted = true
   offChanged()
-  void StopLocalReview()
+  if (session) void StopLocalReview(session)
 })
 </script>
 

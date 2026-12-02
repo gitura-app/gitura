@@ -75,6 +75,7 @@
           <GuideListPage v-else-if="page === 'guides' && focused === false" :class="cell" @open="openGuide" />
           <GuidePage
             v-else-if="page === 'guide' && guideId"
+            ref="guidePage"
             :key="guideId"
             :class="cell"
             :guide-id="guideId"
@@ -204,9 +205,19 @@ function fly(pr: PRRef | null) {
   flown?.setAttribute('data-vt-title', '')
 }
 
+const guidePage = ref<InstanceType<typeof GuidePage> | null>(null)
+
 let turns = 0
-/** Changes the page as the view transition `page`; `pr` is the pull request whose title flies between its row and the title strip. */
+/**
+ * Changes the page as the view transition `page`; `pr` is the pull request whose title flies between its row and the
+ * title strip. Leaving a guided review first asks about the unsent drafts of the PR or checkout it has open.
+ */
 async function turnPage(back: boolean, pr: PRRef | null, change: () => void) {
+  if (currentPage.value === 'guide' && guidePage.value) return guidePage.value.leave(() => void turnPageNow(back, pr, change))
+  return turnPageNow(back, pr, change)
+}
+
+async function turnPageNow(back: boolean, pr: PRRef | null, change: () => void) {
   if (!canMorph()) return change()
   const turn = ++turns
   document.documentElement.toggleAttribute('data-vt-back', back)

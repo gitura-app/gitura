@@ -55,12 +55,23 @@ const loadError = ref('')
 
 const posted = postedThisSession(props.guideId)
 
+// At most one reload waits for saves to settle, however many updates arrive meanwhile.
+let reloadQueued = false
+function reloadAfterSaves(): void {
+  if (reloadQueued) return
+  reloadQueued = true
+  void saves.settled().then(() => {
+    reloadQueued = false
+    return load()
+  })
+}
+
 async function load(): Promise<void> {
   try {
     const mark = saves.mark()
     const r = await GetGuide(props.guideId)
     // Read before a save landed: applying it would put back the verdict or comment the save replaced.
-    if (!saves.current(mark)) return void saves.settled().then(load)
+    if (!saves.current(mark)) return reloadAfterSaves()
     review.value = withPosted(r, posted)
     loadError.value = ''
     emit('title', review.value.title)
@@ -166,6 +177,12 @@ function arrive(next: model.GuideStop | 'overview' | 'summary'): void {
   if (next.focus?.[0]) void pane.value?.showFocus(next.focus[0])
   else pane.value?.clearFocus()
 }
+
+/** Runs then once the reviewer has kept or discarded the mounted PR's or checkout's unsent drafts; for leaving the guide. */
+function leave(then: () => void): void {
+  guarded(pane.value?.unsentCount() ?? 0, then)
+}
+defineExpose({ leave })
 
 async function discardAndGo(): Promise<void> {
   const then = guard.value?.then
