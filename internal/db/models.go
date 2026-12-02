@@ -16,6 +16,7 @@ type GuideEvent struct {
 type GuidePost struct {
 	ReviewID  string
 	PR        string
+	Token     string
 	State     string
 	Attempts  string
 	Url       string

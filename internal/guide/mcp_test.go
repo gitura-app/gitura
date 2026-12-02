@@ -82,6 +82,9 @@ func TestMCPServer_ReviewLoop_AgentSeesUserActions(t *testing.T) {
 
 	list, _ := call[listOut](t, cs, "list_reviews", map[string]any{})
 	assert.Len(t, list.Reviews, 1)
+	imported, err := store.Imported(ctx, ref.ReviewID)
+	require.NoError(t, err)
+	assert.False(t, imported, "stops the agent passed inline are its own")
 }
 
 func TestMCPServer_InvalidTour_ReturnsToolError(t *testing.T) {
@@ -106,6 +109,9 @@ func TestMCPServer_TourPath_LoadsFile(t *testing.T) {
 	r, err := store.Get(context.Background(), ref.ReviewID)
 	require.NoError(t, err)
 	assert.Equal(t, "Shared", r.Title)
+	imported, err := store.Imported(context.Background(), ref.ReviewID)
+	require.NoError(t, err)
+	assert.True(t, imported, "a tour read from a file chose its local paths, whoever opens it")
 }
 
 func TestBridge_RunningServer_CarriesSession(t *testing.T) {

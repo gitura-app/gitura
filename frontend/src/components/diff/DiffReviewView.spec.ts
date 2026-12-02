@@ -424,3 +424,43 @@ describe('DiffReviewView nested submodule pointer', () => {
     wrapper.unmount()
   })
 })
+
+describe('DiffReviewView rendered head', () => {
+  const file = { filename: 'a.go', status: 'modified', additions: 1, deletions: 0, viewed: false }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    api.GetPRFiles.mockResolvedValue([file])
+    api.GetViewedFiles.mockResolvedValue({ files: [] })
+    api.GetFileDiff.mockResolvedValue({ hunks: [] })
+    api.SubmoduleDrafts.mockResolvedValue([])
+    api.SyncPendingReview.mockResolvedValue(null)
+  })
+
+  it('names the head of the diff on screen, and none while a refresh reloads it or after it failed', async () => {
+    const wrapper = mountView('old')
+    expect(wrapper.vm.renderedHead).toBe('')
+    await flushPromises()
+    expect(wrapper.vm.renderedHead).toBe('old')
+
+    let diff!: (d: object) => void
+    api.GetFileDiff.mockImplementationOnce(() => new Promise((resolve) => (diff = resolve)))
+    await wrapper.setProps({ headSha: 'new' })
+    const reloading = wrapper.vm.reload()
+    await flushPromises()
+    // The old diff is still up while the new head reloads.
+    expect(wrapper.vm.renderedHead).toBe('')
+    diff({ hunks: [] })
+    await reloading
+    await flushPromises()
+    expect(wrapper.vm.renderedHead).toBe('new')
+
+    api.GetPRFiles.mockRejectedValueOnce(new Error('github: 502'))
+    await wrapper.setProps({ headSha: 'newer' })
+    await wrapper.vm.reload().catch(() => {})
+    await flushPromises()
+    // A failed reload leaves the last diff up, at no known head.
+    expect(wrapper.vm.renderedHead).toBe('')
+    wrapper.unmount()
+  })
+})

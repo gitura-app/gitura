@@ -83,7 +83,7 @@ func (t tools) startReview(ctx context.Context, _ *mcp.CallToolRequest, in start
 	if err != nil {
 		return nil, reviewRef{}, err
 	}
-	r, err := t.store.Create(ctx, tour, true)
+	r, err := t.store.Create(ctx, tour, true, in.TourPath != "")
 	if err != nil {
 		return nil, reviewRef{}, err
 	}

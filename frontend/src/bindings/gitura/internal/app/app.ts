@@ -526,7 +526,8 @@ export function ReportGuideInlineComments(id: string, stopID: string, comments: 
 /**
  * ResolveGuideLocal returns the checkout a local stop reviews: its path when that exists here and, for a
  * stop naming its repository, is a clone of it; else a clone of that repository found on this machine;
- * "" when there is none, so the reviewer picks one.
+ * "" when there is none, so the reviewer picks one. A tour loaded from a file never opens its own paths:
+ * git runs hooks and helpers a checkout configures, and whoever wrote the tour chose them.
  * 
  * Error prefixes: "db:", "notfound:", "validation:".
  */
@@ -614,13 +615,13 @@ export function SetFileViewed(submodule: string, path: string, pointer: boolean,
 
 /**
  * SetGuideVerdict records the reviewer's verdict ("", "approve", "comment", "request_changes" or
- * "skip") and comment on a stop, with the head of its PR when that is the one loaded, so a post can
- * tell when the PR moved on since.
+ * "skip") and comment on a stop, with headSHA, the PR head of the diff the reviewer saw ("" when
+ * unknown), so a post can tell when the PR moved on since.
  * 
  * Error prefixes: "db:", "notfound:", "validation:".
  */
-export function SetGuideVerdict(id: string, stopID: string, verdict: string, comment: string): $CancellablePromise<void> {
-    return $Call.ByID(2909268915, id, stopID, verdict, comment);
+export function SetGuideVerdict(id: string, stopID: string, verdict: string, comment: string, headSHA: string): $CancellablePromise<void> {
+    return $Call.ByID(2909268915, id, stopID, verdict, comment, headSHA);
 }
 
 /**

@@ -69,6 +69,8 @@ const emit = defineEmits<{
   (e: 'ran'): void
   /** Drafts that just went out, in a submitted review or to a command. */
   (e: 'sent', drafts: model.DraftCommentDTO[]): void
+  /** A review or command run starts sending the drafts its `sent` will report. */
+  (e: 'submitting'): void
 }>()
 
 const {
@@ -186,6 +188,14 @@ const diffPin = ref<{ headSha: string; range?: string }>({ headSha: '' })
 watch([currentDiff, () => shownFile.value && fileKey(shownFile.value)], () => {
   diffPin.value = { headSha: props.headSha, range: submoduleRange.value }
 }, { immediate: true })
+// The PR head of the diff on screen; '' until the first load settles, while a refresh reloads it, or after a
+// load failed and the last diff stays up, so a guided verdict never vouches for code the reviewer didn't see.
+const settled = ref(false)
+const reloading = ref(false)
+const renderedHead = computed(() => {
+  if (props.local || !settled.value || reloading.value || filesLoading.value || filesError.value || diffError.value) return ''
+  return files.value.length && !currentDiff.value ? '' : diffPin.value.headSha
+})
 // Review threads are on the loaded PR's own files by path; a submodule file sharing their path has none.
 const threadsForFile = computed(() => props.threads.filter((t) => shownFile.value && !shownRepo.value && t.path === shownFile.value.filename))
 const currentFilePosition = computed(() => currentFileIndex.value + 1)
@@ -390,7 +400,7 @@ async function showFocus(f: model.GuideFocus): Promise<boolean> {
 let firstSync: Promise<void> = Promise.resolve()
 onMounted(() => {
   firstSync = loadFiles().then(async () => void (await loadPendingReview()))
-  void firstSync.then(() => props.focus?.[0] && showFocus(props.focus[0]))
+  void firstSync.then(() => props.focus?.[0] && showFocus(props.focus[0])).finally(() => (settled.value = true))
 })
 
 // ── Comment handlers ──────────────────────────────────────────────────────
@@ -421,6 +431,7 @@ async function handleSubmitReview(event: MouseEvent): Promise<void> {
   const from = (event.currentTarget as HTMLElement).getBoundingClientRect()
   submitLoading.value = true
   const drafts = pendingReview.value?.comments ?? []
+  emit('submitting')
   try {
     const result = await submitReview({
       verdict: verdict.value,
@@ -484,6 +495,7 @@ async function sendLocalReview(event: MouseEvent): Promise<void> {
   const from = (event.currentTarget as HTMLElement).getBoundingClientRect()
   submitLoading.value = true
   const drafts = pendingReview.value?.comments ?? []
+  emit('submitting')
   try {
     await RunCommands([commandName.value], localMarkdown.value, {} as model.RunContext)
     emit('sent', drafts)
@@ -514,16 +526,20 @@ async function handleDiscardReview(): Promise<void> {
 
 async function reload(): Promise<void> {
   const selectedKey = currentFileKey.value
+  reloading.value = true
+  try {
+    await Promise.all([
+      loadFiles(),
+      loadPendingReview(),
+    ])
 
-  await Promise.all([
-    loadFiles(),
-    loadPendingReview(),
-  ])
-
-  if (selectedKey && changedKeys.value.has(selectedKey)) {
-    await selectFile(selectedKey, true)
-  } else if (startFile.value) {
-    await selectFile(fileKey(startFile.value))
+    if (selectedKey && changedKeys.value.has(selectedKey)) {
+      await selectFile(selectedKey, true)
+    } else if (startFile.value) {
+      await selectFile(fileKey(startFile.value))
+    }
+  } finally {
+    reloading.value = false
   }
 
   if (filesError.value) {
@@ -586,7 +602,7 @@ function clearFocus(): void {
   activeFocus.value = null
 }
 
-defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocus, clearFocus, pendingCount, unsentCount, discardPendingReview })
+defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocus, clearFocus, renderedHead, pendingCount, unsentCount, discardPendingReview })
 </script>
 
 <template>

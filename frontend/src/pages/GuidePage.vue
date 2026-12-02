@@ -196,12 +196,18 @@ watch([stop, prMeta], ([s, meta]) => emit('update-pr-meta', s?.pr ? meta : null)
 // Bound calls run concurrently, so saves are chained: a comment's blur save and the verdict click right after it land in order.
 let saving = Promise.resolve()
 const failedStops = new Set<string>()
+// The PR head of the diff the reviewer sees at s, read when they act: a refresh may land before the save does.
+function shownHead(s: model.GuideStop): string {
+  return s.pr && active.value?.id === s.id ? (pane.value as { renderedHead?: string } | null)?.renderedHead ?? '' : ''
+}
+const revisionPending = computed(() => !!stop.value?.pr && !shownHead(stop.value))
 function decide(stopId: string, verdict: StopVerdict, comment: string): Promise<void> {
   const s = stops.value.find((x) => x.id === stopId)
   if (!s) return saving
+  const head = shownHead(s)
   Object.assign(s, { verdict, comment })
   saving = saving
-    .then(() => SetGuideVerdict(props.guideId, s.id, verdict, comment))
+    .then(() => SetGuideVerdict(props.guideId, s.id, verdict, comment, head))
     .then(() => void failedStops.delete(s.id))
     .catch((err) => {
       failedStops.add(s.id)
@@ -223,11 +229,13 @@ async function message(body: string, done: (sent: boolean) => void): Promise<voi
 
 const stopMessages = computed(() => review.value?.messages.filter((m) => m.stop_id === stop.value?.id) ?? [])
 
+// The stop whose pane started sending; the reviewer may move to another stop on it before GitHub answers.
+let sendingFrom = ''
 async function reportSent(drafts: model.DraftCommentDTO[]): Promise<void> {
-  const s = active.value
-  if (!s || !drafts.length) return
+  const id = sendingFrom || active.value?.id
+  if (!id || !drafts.length) return
   try {
-    await ReportGuideInlineComments(props.guideId, s.id, drafts.map((d) => ({ path: d.path, side: d.side, line: d.line, start_line: d.start_line, body: d.body })))
+    await ReportGuideInlineComments(props.guideId, id, drafts.map((d) => ({ path: d.path, side: d.side, line: d.line, start_line: d.start_line, body: d.body })))
   } catch (err) {
     toast.error('Could not pass your comments to the agent: ' + errorMessage(err))
   }
@@ -378,6 +386,7 @@ onUnmounted(off)
           :messages="stopMessages"
           :agent="review.agent"
           :local-path="localPaths[stop.id]"
+          :revision-pending="revisionPending"
           @decide="decide"
           @message="message"
           @focus="(f) => pane?.showFocus(f)"
@@ -396,6 +405,7 @@ onUnmounted(off)
             :focus="active?.focus ?? []"
             @update-pr-meta="(m) => (prMeta = m)"
             @sent="reportSent"
+            @submitting="sendingFrom = active?.id ?? ''"
           />
           <LocalReviewPage
             v-else-if="active?.local && activePath"
@@ -406,6 +416,7 @@ onUnmounted(off)
             :stop-id="active.id"
             :focus="active.focus ?? []"
             @sent="reportSent"
+            @submitting="sendingFrom = active?.id ?? ''"
           />
           <div v-else-if="active?.local" class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-sm text-muted-foreground">
             <p>No checkout of {{ active.local.repo || active.local.path }} was found on this machine.</p>

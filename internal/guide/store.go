@@ -65,14 +65,15 @@ func (s *Store) stamp() string {
 	return s.now().UTC().Format(timeLayout)
 }
 
-// Create stores a new review from a normalized tour; agent marks one an agent started. Verdicts,
-// comments and messages a saved tour carries are kept, except from an agent: those are the user's to give.
-func (s *Store) Create(ctx context.Context, t model.GuideTour, agent bool) (model.GuideReview, error) {
+// Create stores a new review from a normalized tour; agent marks one an agent started, imported one read
+// from a tour.json file, whose local paths someone else may have chosen. Verdicts, comments and messages a
+// saved tour carries are kept, except from an agent: those are the user's to give.
+func (s *Store) Create(ctx context.Context, t model.GuideTour, agent, imported bool) (model.GuideReview, error) {
 	id := uuid.NewString()
 	now := s.stamp()
 	err := s.tx(ctx, id, true, func(q *db.Queries) error {
 		if err := q.InsertGuideReview(ctx, db.InsertGuideReviewParams{
-			ID: id, Title: t.Title, IntroMd: t.IntroMD, OutroMd: t.OutroMD, Agent: agent, Imported: !agent, CreatedAt: now, UpdatedAt: now,
+			ID: id, Title: t.Title, IntroMd: t.IntroMD, OutroMd: t.OutroMD, Agent: agent, Imported: imported, CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
 			return err
 		}

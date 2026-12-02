@@ -100,12 +100,12 @@ FROM guide_review;
 SELECT id FROM guide_review WHERE updated_at > ?;
 
 -- name: GetGuidePost :one
-SELECT state, attempts, url, updated_at
+SELECT token, state, attempts, url, updated_at
 FROM guide_post
 WHERE review_id = ? AND pr = ?;
 
 -- name: SaveGuidePost :exec
-INSERT INTO guide_post (review_id, pr, state, attempts, url, updated_at)
-VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO guide_post (review_id, pr, token, state, attempts, url, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (review_id, pr) DO UPDATE SET
-    state = excluded.state, attempts = excluded.attempts, url = excluded.url, updated_at = excluded.updated_at;
+    token = excluded.token, state = excluded.state, attempts = excluded.attempts, url = excluded.url, updated_at = excluded.updated_at;

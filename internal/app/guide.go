@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -104,40 +105,22 @@ func (a *App) DeleteGuide(id string) error {
 }
 
 // SetGuideVerdict records the reviewer's verdict ("", "approve", "comment", "request_changes" or
-// "skip") and comment on a stop, with the head of its PR when that is the one loaded, so a post can
-// tell when the PR moved on since.
+// "skip") and comment on a stop, with headSHA, the PR head of the diff the reviewer saw ("" when
+// unknown), so a post can tell when the PR moved on since.
 //
 // Error prefixes: "db:", "notfound:", "validation:".
-func (a *App) SetGuideVerdict(id, stopID, verdict, comment string) error {
+func (a *App) SetGuideVerdict(id, stopID, verdict, comment, headSHA string) error {
 	s, err := a.store()
 	if err != nil {
 		return err
 	}
-	r, err := s.Get(a.ctx, id)
-	if err != nil {
-		return err
+	if headSHA != "" && !shaPattern.MatchString(headSHA) {
+		return fmt.Errorf("validation: head %q is not a commit SHA", headSHA)
 	}
-	i := slices.IndexFunc(r.Stops, func(st model.GuideStop) bool { return st.ID == stopID })
-	if i < 0 {
-		return fmt.Errorf("%w: stop %q", guide.ErrNotFound, stopID)
-	}
-	return s.SetVerdict(a.ctx, id, stopID, verdict, comment, a.loadedHead(r.Stops[i].PR))
+	return s.SetVerdict(a.ctx, id, stopID, verdict, comment, headSHA)
 }
 
-// loadedHead returns the head SHA of PR ref when it is the loaded PR, else "".
-func (a *App) loadedHead(ref string) string {
-	owner, repo, number, err := guide.ParsePRRef(ref)
-	if err != nil {
-		return ""
-	}
-	a.prMu.Lock()
-	defer a.prMu.Unlock()
-	// Files not yet served for this head (a refresh reloading them, or that failed) still show the last head's diff.
-	if !a.isLoadedPR(owner, repo, number) || a.prFilesCache == nil {
-		return ""
-	}
-	return a.prCache.HeadSHA
-}
+var shaPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
 // PostGuideMessage sends the reviewer's message to the agent, about stopID or, when "", the whole review.
 //
@@ -245,7 +228,7 @@ func (a *App) importGuide(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	r, err := s.Create(a.ctx, tour, false)
+	r, err := s.Create(a.ctx, tour, false, true)
 	return r.ID, err
 }
 
@@ -367,7 +350,26 @@ func checkPublish(ctx context.Context, s *guide.Store, id string, choice model.G
 	if u := findPR(r.Published, owner, repo, number); u != "" {
 		return publishTarget{}, fmt.Errorf("validation: this review already posted to %s: %s", choice.PR, u)
 	}
-	return publishTarget{owner, repo, number, r.Stops}, nil
+	t := publishTarget{owner, repo, number, r.Stops}
+	if strongestVerdict(t) != choice.Verdict {
+		return publishTarget{}, fmt.Errorf("validation: the verdicts for %s changed; review the summary again", choice.PR)
+	}
+	return t, nil
+}
+
+var verdictRank = map[string]int{"approve": 1, "comment": 2, "request_changes": 3}
+
+// strongestVerdict is the GitHub review t's PR gets from its decided stops, by the summary's rule: the
+// strongest of approve < comment < request_changes; "" when none is decided. A choice another window
+// showed before a verdict changed is refused against it.
+func strongestVerdict(t publishTarget) string {
+	best := ""
+	for _, st := range t.stops {
+		if verdictRank[st.Verdict] > verdictRank[best] && findPR([]string{st.PR}, t.owner, t.repo, t.number) != "" {
+			best = st.Verdict
+		}
+	}
+	return strings.ToUpper(best)
 }
 
 // reviewRequest builds the GitHub review for choice at the PR's current head, refusing when a verdict on
@@ -414,12 +416,16 @@ func prKey(t publishTarget) string {
 	return strings.ToLower(fmt.Sprintf("%s/%s#%d", t.owner, t.repo, t.number))
 }
 
+// postSendTimeout bounds a post's create request; it must stay under guide.PostClaimTTL, so another window
+// can only take a claim over once its send can no longer land.
+const postSendTimeout = guide.PostClaimTTL * 3 / 4
+
 // postOnce posts req under a claim on t's PR in review id, unless an earlier attempt there, from this
 // window, another or before a restart, reached GitHub after all: then it returns that review. A lookup
 // that fails returns its error rather than risk a second post.
 func (a *App) postOnce(s *guide.Store, id string, t publishTarget, req *github.PullRequestReviewRequest) (*github.PullRequestReview, error) {
 	key := prKey(t)
-	prior, err := s.ClaimPost(a.ctx, id, key)
+	token, prior, err := s.ClaimPost(a.ctx, id, key)
 	if err != nil {
 		return nil, err
 	}
@@ -427,13 +433,13 @@ func (a *App) postOnce(s *guide.Store, id string, t publishTarget, req *github.P
 	defer a.prMu.Unlock()
 	r, err := a.findAttempt(t, prior)
 	if err == nil && r == nil {
-		r, err = a.sendAttempt(s, id, key, t, req)
+		r, err = a.sendAttempt(s, id, key, token, t, req)
 	}
 	url := ""
 	if err == nil {
 		url = r.GetHTMLURL()
 	}
-	if eerr := s.EndPost(a.ctx, id, key, url); eerr != nil {
+	if eerr := s.EndPost(a.ctx, id, key, token, url); eerr != nil {
 		logger.L.Warn("guide: post claim not released", "pr", key, "err", eerr)
 	}
 	return r, err
@@ -455,13 +461,16 @@ func (a *App) findAttempt(t publishTarget, prior []guide.PostAttempt) (*github.P
 	return nil, nil
 }
 
-// sendAttempt records req as an attempt, then posts it. Callers hold prMu.
-func (a *App) sendAttempt(s *guide.Store, id, key string, t publishTarget, req *github.PullRequestReviewRequest) (*github.PullRequestReview, error) {
+// sendAttempt records req as an attempt under token's claim, which refuses when another window took it
+// over meanwhile, then posts it. Callers hold prMu.
+func (a *App) sendAttempt(s *guide.Store, id, key, token string, t publishTarget, req *github.PullRequestReviewRequest) (*github.PullRequestReview, error) {
 	attempt := guide.PostAttempt{StartedAt: time.Now(), Event: req.GetEvent(), Body: req.GetBody(), CommitID: req.GetCommitID()}
-	if err := s.AddPostAttempt(a.ctx, id, key, attempt); err != nil {
+	if err := s.AddPostAttempt(a.ctx, id, key, token, attempt); err != nil {
 		return nil, err
 	}
-	return a.createReview(t.owner, t.repo, t.number, req)
+	ctx, cancel := context.WithTimeout(a.ctx, postSendTimeout)
+	defer cancel()
+	return a.createReviewIn(ctx, t.owner, t.repo, t.number, req)
 }
 
 // findPR returns the PR reference or URL among refs that is on owner/repo#number, or "".

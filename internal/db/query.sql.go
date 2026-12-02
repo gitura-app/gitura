@@ -45,7 +45,7 @@ func (q *Queries) DeleteSubmoduleViewed(ctx context.Context, arg DeleteSubmodule
 }
 
 const getGuidePost = `-- name: GetGuidePost :one
-SELECT state, attempts, url, updated_at
+SELECT token, state, attempts, url, updated_at
 FROM guide_post
 WHERE review_id = ? AND pr = ?
 `
@@ -56,6 +56,7 @@ type GetGuidePostParams struct {
 }
 
 type GetGuidePostRow struct {
+	Token     string
 	State     string
 	Attempts  string
 	Url       string
@@ -66,6 +67,7 @@ func (q *Queries) GetGuidePost(ctx context.Context, arg GetGuidePostParams) (Get
 	row := q.db.QueryRowContext(ctx, getGuidePost, arg.ReviewID, arg.PR)
 	var i GetGuidePostRow
 	err := row.Scan(
+		&i.Token,
 		&i.State,
 		&i.Attempts,
 		&i.Url,
@@ -497,15 +499,16 @@ func (q *Queries) ListSubmoduleViewed(ctx context.Context, arg ListSubmoduleView
 }
 
 const saveGuidePost = `-- name: SaveGuidePost :exec
-INSERT INTO guide_post (review_id, pr, state, attempts, url, updated_at)
-VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO guide_post (review_id, pr, token, state, attempts, url, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (review_id, pr) DO UPDATE SET
-    state = excluded.state, attempts = excluded.attempts, url = excluded.url, updated_at = excluded.updated_at
+    token = excluded.token, state = excluded.state, attempts = excluded.attempts, url = excluded.url, updated_at = excluded.updated_at
 `
 
 type SaveGuidePostParams struct {
 	ReviewID  string
 	PR        string
+	Token     string
 	State     string
 	Attempts  string
 	Url       string
@@ -516,6 +519,7 @@ func (q *Queries) SaveGuidePost(ctx context.Context, arg SaveGuidePostParams) er
 	_, err := q.db.ExecContext(ctx, saveGuidePost,
 		arg.ReviewID,
 		arg.PR,
+		arg.Token,
 		arg.State,
 		arg.Attempts,
 		arg.Url,

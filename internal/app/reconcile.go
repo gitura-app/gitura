@@ -2,6 +2,7 @@ package app
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -378,6 +379,11 @@ func reviewLike(r *github.PullRequestReview, sent *github.PullRequestReviewReque
 // fails ambiguously, createdReview looks for what it did; when that lookup fails too the error is an
 // *uncertainError.
 func (a *App) createReview(owner, repo string, number int, req *github.PullRequestReviewRequest) (*github.PullRequestReview, error) {
+	return a.createReviewIn(a.ctx, owner, repo, number, req)
+}
+
+// createReviewIn is createReview with the create request bound to ctx; lookups after it use the app's.
+func (a *App) createReviewIn(ctx context.Context, owner, repo string, number int, req *github.PullRequestReviewRequest) (*github.PullRequestReview, error) {
 	at := orphanReview{owner, repo, number, 0}
 	if req.Event == nil {
 		before, err := a.pendingBefore(owner, repo, number)
@@ -392,7 +398,7 @@ func (a *App) createReview(owner, repo string, number int, req *github.PullReque
 		review = r
 		return r.GetHTMLURL(), r != nil, err
 	}, func() (*github.Response, error) {
-		r, resp, err := a.ghClient.PullRequests.CreateReview(a.ctx, owner, repo, number, req)
+		r, resp, err := a.ghClient.PullRequests.CreateReview(ctx, owner, repo, number, req)
 		if err == nil && r.GetID() == 0 {
 			err = errNoReview
 		}

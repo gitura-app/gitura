@@ -84,7 +84,7 @@ func TestResolveGuideLocal_PathOrClone_ReturnsCheckout(t *testing.T) {
 		{ID: "pr", Title: "p", PR: "acme/api#1"},
 	}})
 	require.NoError(t, err)
-	r, err := a.guides.Create(a.ctx, tour, true)
+	r, err := a.guides.Create(a.ctx, tour, true, false)
 	require.NoError(t, err)
 
 	got, err := a.ResolveGuideLocal(r.ID, "here")
@@ -96,7 +96,7 @@ func TestResolveGuideLocal_PathOrClone_ReturnsCheckout(t *testing.T) {
 	_, err = a.ResolveGuideLocal(r.ID, "pr")
 	assert.ErrorContains(t, err, "validation:")
 
-	imported, err := a.guides.Create(a.ctx, tour, false)
+	imported, err := a.guides.Create(a.ctx, tour, false, true)
 	require.NoError(t, err)
 	require.NoError(t, a.guides.AttachAgent(a.ctx, imported.ID))
 	got, err = a.ResolveGuideLocal(imported.ID, "here")
@@ -117,7 +117,7 @@ func TestResolveGuideLocal_PathOfAnotherRepo_IsNotUsed(t *testing.T) {
 		{ID: "other", Title: "o", Local: &model.GuideLocalTarget{Path: other, Repo: "acme/web"}},
 	}})
 	require.NoError(t, err)
-	r, err := a.guides.Create(a.ctx, tour, true)
+	r, err := a.guides.Create(a.ctx, tour, true, false)
 	require.NoError(t, err)
 
 	got, err := a.ResolveGuideLocal(r.ID, "clone")
@@ -143,43 +143,52 @@ func TestPublishGuideReview_BadChoice_ReturnsValidationError(t *testing.T) {
 		{ID: "b", Title: "b", PR: "acme/api#2"},
 	}})
 	require.NoError(t, err)
-	r, err := a.guides.Create(a.ctx, tour, false)
+	r, err := a.guides.Create(a.ctx, tour, false, true)
 	require.NoError(t, err)
 	_, err = a.PublishGuideReview(r.ID, model.GuidePublishChoice{PR: "acme/api#3", Verdict: "APPROVE"})
 	assert.ErrorContains(t, err, "not a PR in this review")
 	require.NoError(t, a.guides.AddPublished(a.ctx, r.ID, []string{"https://github.com/acme/api/pull/2#pullrequestreview-9"}))
 	_, err = a.PublishGuideReview(r.ID, model.GuidePublishChoice{PR: "acme/api#2", Verdict: "APPROVE"})
 	assert.ErrorContains(t, err, "already posted", "a retry must not post a second review")
+	require.NoError(t, a.guides.SetVerdict(a.ctx, r.ID, "a", "approve", "", ""))
+	_, err = a.PublishGuideReview(r.ID, model.GuidePublishChoice{PR: "acme/api#1", Verdict: "REQUEST_CHANGES", Body: "x"})
+	assert.ErrorContains(t, err, "changed; review the summary again", "a choice another window showed before the verdict changed")
 	_, err = a.PublishGuideReview(r.ID, model.GuidePublishChoice{PR: "ACME/api#1", Verdict: "APPROVE"})
 	assert.ErrorContains(t, err, "auth:", "a stop's PR matches regardless of casing")
 }
 
-func TestSetGuideVerdict_LoadedPR_RecordsItsHead(t *testing.T) {
+func TestSetGuideVerdict_RecordsTheRenderedHead(t *testing.T) {
 	a := newTestAppWithGuides(t)
-	tour, err := guide.NormalizeTour(model.GuideTour{Title: "t", Stops: []model.GuideStop{
-		{ID: "a", Title: "a", PR: "acme/api#1"},
-		{ID: "b", Title: "b", PR: "acme/api#2"},
-	}})
+	tour, err := guide.NormalizeTour(model.GuideTour{Title: "t", Stops: []model.GuideStop{{ID: "a", Title: "a", PR: "acme/api#1"}}})
 	require.NoError(t, err)
-	r, err := a.guides.Create(a.ctx, tour, false)
+	r, err := a.guides.Create(a.ctx, tour, false, true)
 	require.NoError(t, err)
-	a.prOwner, a.prRepo, a.prNumber, a.prCache = "acme", "api", 1, &model.PullRequestSummary{HeadSHA: "h1"}
+	h1, h2 := strings.Repeat("1", 40), strings.Repeat("2", 40)
 
-	require.NoError(t, a.SetGuideVerdict(r.ID, "a", "approve", ""))
+	assert.ErrorContains(t, a.SetGuideVerdict(r.ID, "a", "approve", "", "HEAD"), "validation:")
+	require.NoError(t, a.SetGuideVerdict(r.ID, "a", "approve", "", h1))
+	require.NoError(t, a.SetGuideVerdict(r.ID, "a", "approve", "ok", h2))
 	shas, err := a.guides.ReviewedSHAs(a.ctx, r.ID)
 	require.NoError(t, err)
-	assert.Empty(t, shas["a"], "before its files are served, the pane may still show the last head's diff")
+	assert.Equal(t, h1, shas["a"], "a comment edit doesn't vouch for the head the verdict wasn't given at")
+	require.NoError(t, a.SetGuideVerdict(r.ID, "a", "comment", "ok", ""))
+	shas, err = a.guides.ReviewedSHAs(a.ctx, r.ID)
+	require.NoError(t, err)
+	assert.Empty(t, shas["a"], "a verdict given while the diff's revision is unknown records none")
+}
 
-	a.prFilesCache = []*github.CommitFile{}
-	require.NoError(t, a.SetGuideVerdict(r.ID, "a", "approve", "ok"))
-	shas, err = a.guides.ReviewedSHAs(a.ctx, r.ID)
-	require.NoError(t, err)
-	assert.Empty(t, shas["a"], "a comment edit doesn't vouch for the head the verdict wasn't given at")
-	require.NoError(t, a.SetGuideVerdict(r.ID, "a", "comment", "ok"))
-	require.NoError(t, a.SetGuideVerdict(r.ID, "b", "approve", ""))
-	shas, err = a.guides.ReviewedSHAs(a.ctx, r.ID)
-	require.NoError(t, err)
-	assert.Equal(t, map[string]string{"a": "h1", "b": ""}, shas, "only the loaded PR's head is known")
+func TestStrongestVerdict_StopsOfThePR_TakesTheStrongest(t *testing.T) {
+	target := publishTarget{owner: "acme", repo: "api", number: 1, stops: []model.GuideStop{
+		{PR: "acme/api#1", Verdict: "approve"},
+		{PR: "Acme/API#1", Verdict: "request_changes"},
+		{PR: "acme/api#1", Verdict: "skip"},
+		{PR: "acme/api#2", Verdict: "request_changes"},
+	}}
+	assert.Equal(t, "REQUEST_CHANGES", strongestVerdict(target))
+	target.stops = target.stops[:1]
+	assert.Equal(t, "APPROVE", strongestVerdict(target))
+	target.stops = nil
+	assert.Empty(t, strongestVerdict(target))
 }
 
 func TestPostOnce_RetryAfterUncertainPost_FindsTheFirstDespiteAnEditedBody(t *testing.T) {
@@ -207,7 +216,7 @@ func TestPostOnce_RetryAfterUncertainPost_FindsTheFirstDespiteAnEditedBody(t *te
 	a.ghClient, a.login = client, "me"
 	tour, err := guide.NormalizeTour(model.GuideTour{Title: "t", Stops: []model.GuideStop{{ID: "a", Title: "a", PR: "o/r#1"}}})
 	require.NoError(t, err)
-	g, err := a.guides.Create(a.ctx, tour, false)
+	g, err := a.guides.Create(a.ctx, tour, false, true)
 	require.NoError(t, err)
 	target := publishTarget{owner: "o", repo: "r", number: 1}
 	req := func(body string) *github.PullRequestReviewRequest {

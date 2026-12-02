@@ -18,6 +18,8 @@ const props = defineProps<{
   agent: boolean
   /** The checkout a local stop reviews; "" while none is chosen. */
   localPath?: string
+  /** The PR's diff on screen isn't known to be its current revision yet, so a verdict couldn't say what it covers. */
+  revisionPending?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -29,14 +31,28 @@ const emit = defineEmits<{
 }>()
 
 const comment = ref('')
-// Per stop only: the review reloads after every save, and taking its comment then would drop what was typed since.
-watch(() => props.stop.id, () => (comment.value = props.stop.comment ?? ''), { immediate: true })
+// Typed since the last save: a reload then keeps the text, and leaving the stop saves it. A clean field follows
+// the saved comment, which another window may have changed.
+let dirty = false
+watch(() => props.stop.id, () => {
+  comment.value = props.stop.comment ?? ''
+  dirty = false
+}, { immediate: true })
+watch(() => props.stop.comment, (saved) => {
+  if (!dirty) comment.value = saved ?? ''
+})
+function edited(): void {
+  dirty = true
+}
 
 const VERDICTS = Object.keys(VERDICT_LABELS) as Exclude<StopVerdict, ''>[]
 function decide(v: StopVerdict): void {
+  dirty = false
   emit('decide', props.stop.id, v === props.stop.verdict ? '' : v, comment.value)
 }
 function saveComment(): void {
+  if (!dirty) return
+  dirty = false
   if (comment.value !== (props.stop.comment ?? '')) emit('decide', props.stop.id, (props.stop.verdict ?? '') as StopVerdict, comment.value)
 }
 // A stop-change shortcut can replace the panel while its comment box still has focus, so blur never saves it.
@@ -118,12 +134,21 @@ const target = computed(() => props.stop.pr || props.localPath || props.stop.loc
           class="h-8 justify-start gap-1.5 text-xs"
           :class="stop.verdict === v && 'border-primary bg-primary/10'"
           :aria-pressed="stop.verdict === v"
+          :disabled="revisionPending && v !== 'skip'"
+          :title="revisionPending && v !== 'skip' ? 'Loading the latest changes…' : undefined"
           @click="decide(v)"
         >
           <GuideVerdictIcon :verdict="v" />{{ VERDICT_LABELS[v] }}
         </Button>
       </div>
-      <Textarea v-model="comment" rows="3" placeholder="Comment for the agent and the review…" aria-label="Comment on this stop" @blur="saveComment" />
+      <Textarea
+        v-model="comment"
+        rows="3"
+        placeholder="Comment for the agent and the review…"
+        aria-label="Comment on this stop"
+        @update:model-value="edited"
+        @blur="saveComment"
+      />
     </section>
 
     <section v-if="agent || messages.length" class="space-y-2">

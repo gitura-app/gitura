@@ -83,4 +83,22 @@ describe('GuideStopPanel', () => {
     w.unmount()
     expect(w.emitted('decide')?.[0]).toEqual(['api', 'approve', 'check the retry'])
   })
+
+  it('follows a newer saved comment while untouched, and saves nothing it was not given', async () => {
+    const w = mount(GuideStopPanel, { props: { stop: stop({ comment: 'old' }), messages: [], agent: false } })
+    await w.setProps({ stop: stop({ comment: 'edited in another window' }) })
+    expect((w.find('textarea').element as HTMLTextAreaElement).value).toBe('edited in another window')
+    await w.find('textarea').trigger('blur')
+    w.unmount()
+    expect(w.emitted('decide')).toBeUndefined()
+  })
+
+  it('holds postable verdicts until the diff on screen is known to be current', async () => {
+    const w = mount(GuideStopPanel, { props: { stop: stop(), messages: [], agent: false, revisionPending: true } })
+    expect(verdictButton(w, 'Approve').attributes('disabled')).toBeDefined()
+    expect(verdictButton(w, 'Skip').attributes('disabled')).toBeUndefined()
+    await w.setProps({ revisionPending: false })
+    await verdictButton(w, 'Approve').trigger('click')
+    expect(w.emitted('decide')?.[0]).toEqual(['api', 'approve', ''])
+  })
 })

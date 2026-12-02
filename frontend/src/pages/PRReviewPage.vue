@@ -64,6 +64,7 @@ const emit = defineEmits<{
     html_url?: string
   }): void
   (e: 'sent', drafts: model.DraftCommentDTO[]): void
+  (e: 'submitting'): void
 }>()
 
 reviewTab.value = props.focus?.length ? 'files' : 'overview'
@@ -309,6 +310,8 @@ defineExpose({
   },
   unsentCount: () => diffReviewRef.value?.unsentCount() ?? [...unsentComments.values()].filter((c) => !c.sending).length,
   discardPendingReview: () => diffReviewRef.value?.discardPendingReview(),
+  /** The PR head of the diff on screen; '' while unknown. */
+  renderedHead: computed(() => diffReviewRef.value?.renderedHead ?? ''),
 })
 
 // Fetched once the timeline is first shown, then kept in step with the overview, which every review activity refreshes.
@@ -533,6 +536,7 @@ watch(
               @ran="handleRan"
               :focus="focus"
               @sent="emit('sent', $event)"
+              @submitting="emit('submitting')"
             />
           </Transition>
         </div>

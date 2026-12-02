@@ -44,7 +44,7 @@ func stopIDs(r model.GuideReview) []string {
 
 func TestStoreCreate_NewTour_StoresStopsInOrder(t *testing.T) {
 	s := newTestStore(t)
-	r, err := s.Create(context.Background(), testTour(t, "a", "b", "c"), true)
+	r, err := s.Create(context.Background(), testTour(t, "a", "b", "c"), true, false)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"a", "b", "c"}, stopIDs(r))
 	assert.Equal(t, "open", r.Status)
@@ -62,7 +62,7 @@ func TestStoreCreate_TourWithResults_KeepsVerdictsAndMessages(t *testing.T) {
 	tour := testTour(t, "a")
 	tour.Stops[0].Verdict, tour.Stops[0].Comment = "approve", "fine"
 	tour.Messages = []model.GuideMessage{{StopID: "a", Author: "agent", Body: "hi"}}
-	r, err := s.Create(context.Background(), tour, false)
+	r, err := s.Create(context.Background(), tour, false, true)
 	require.NoError(t, err)
 	assert.Equal(t, "approve", r.Stops[0].Verdict)
 	require.Len(t, r.Messages, 1)
@@ -85,7 +85,7 @@ func TestStoreCreate_TourWithResults_KeepsVerdictsAndMessages(t *testing.T) {
 func TestStoreAddStops_AfterStop_InsertsInPlace(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	r, err := s.Create(ctx, testTour(t, "a", "c"), true)
+	r, err := s.Create(ctx, testTour(t, "a", "c"), true, false)
 	require.NoError(t, err)
 	r, err = s.AddStops(ctx, r.ID, []model.GuideStop{{ID: "b", Title: "b", PR: "acme/api#2"}}, "a")
 	require.NoError(t, err)
@@ -102,7 +102,7 @@ func TestStoreCreate_ByAgent_DropsResults(t *testing.T) {
 	tour := testTour(t, "a")
 	tour.Stops[0].Verdict, tour.Stops[0].Comment = "approve", "fine"
 	tour.Messages = []model.GuideMessage{{StopID: "a", Author: "user", Body: "ship it"}}
-	r, err := s.Create(context.Background(), tour, true)
+	r, err := s.Create(context.Background(), tour, true, false)
 	require.NoError(t, err)
 	assert.Empty(t, r.Stops[0].Verdict)
 	assert.Empty(t, r.Stops[0].Comment)
@@ -112,7 +112,7 @@ func TestStoreCreate_ByAgent_DropsResults(t *testing.T) {
 func TestStoreAddStops_WithVerdict_DropsIt(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	r, err := s.Create(ctx, testTour(t, "a"), true)
+	r, err := s.Create(ctx, testTour(t, "a"), true, false)
 	require.NoError(t, err)
 	r, err = s.AddStops(ctx, r.ID, []model.GuideStop{{ID: "b", Title: "b", PR: "acme/api#2", Verdict: "approve", Comment: "ok"}}, "")
 	require.NoError(t, err)
@@ -123,7 +123,7 @@ func TestStoreAddStops_WithVerdict_DropsIt(t *testing.T) {
 func TestStoreAddStops_FinishedReview_ReturnsValidationError(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	r, err := s.Create(ctx, testTour(t, "a"), true)
+	r, err := s.Create(ctx, testTour(t, "a"), true, false)
 	require.NoError(t, err)
 	require.NoError(t, s.Finish(ctx, r.ID))
 	_, err = s.AddStops(ctx, r.ID, []model.GuideStop{{ID: "b", Title: "b", PR: "acme/api#2"}}, "")
@@ -133,7 +133,7 @@ func TestStoreAddStops_FinishedReview_ReturnsValidationError(t *testing.T) {
 func TestStore_ConcurrentWrites_AllSucceed(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	r, err := s.Create(ctx, testTour(t, "a"), true)
+	r, err := s.Create(ctx, testTour(t, "a"), true, false)
 	require.NoError(t, err)
 	var wg sync.WaitGroup
 	errs := make(chan error, 200)
@@ -161,7 +161,7 @@ func TestStore_ConcurrentWrites_AllSucceed(t *testing.T) {
 func TestStoreSetVerdict_Changed_LogsOneEvent(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	r, err := s.Create(ctx, testTour(t, "a"), true)
+	r, err := s.Create(ctx, testTour(t, "a"), true, false)
 	require.NoError(t, err)
 
 	require.NoError(t, s.SetVerdict(ctx, r.ID, "a", "request_changes", "nit", ""))
@@ -180,7 +180,7 @@ func TestStoreSetVerdict_Changed_LogsOneEvent(t *testing.T) {
 func TestStoreSetVerdict_CommentOnly_KeepsTheVerdictsHead(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	r, err := s.Create(ctx, testTour(t, "a"), true)
+	r, err := s.Create(ctx, testTour(t, "a"), true, false)
 	require.NoError(t, err)
 	shaOf := func() string {
 		shas, err := s.ReviewedSHAs(ctx, r.ID)
@@ -201,7 +201,7 @@ func TestStoreSetVerdict_CommentOnly_KeepsTheVerdictsHead(t *testing.T) {
 func TestStoreWait_EventArrives_ReturnsIt(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	r, err := s.Create(ctx, testTour(t, "a"), true)
+	r, err := s.Create(ctx, testTour(t, "a"), true, false)
 	require.NoError(t, err)
 
 	go func() {
@@ -221,7 +221,7 @@ func TestStoreWait_EventArrives_ReturnsIt(t *testing.T) {
 func TestStoreWait_ReviewDeleted_ReturnsNotFound(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	r, err := s.Create(ctx, testTour(t, "a"), true)
+	r, err := s.Create(ctx, testTour(t, "a"), true, false)
 	require.NoError(t, err)
 
 	go func() {
@@ -235,7 +235,7 @@ func TestStoreWait_ReviewDeleted_ReturnsNotFound(t *testing.T) {
 func TestStoreFinish_WithVerdicts_LogsSummary(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	r, err := s.Create(ctx, testTour(t, "a", "b"), true)
+	r, err := s.Create(ctx, testTour(t, "a", "b"), true, false)
 	require.NoError(t, err)
 	require.NoError(t, s.SetVerdict(ctx, r.ID, "a", "approve", "", ""))
 	require.NoError(t, s.Finish(ctx, r.ID))
@@ -258,7 +258,7 @@ func TestStoreFinish_WithVerdicts_LogsSummary(t *testing.T) {
 func TestStoreExport_WithAndWithoutResults_ParsesBack(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	r, err := s.Create(ctx, testTour(t, "a"), true)
+	r, err := s.Create(ctx, testTour(t, "a"), true, false)
 	require.NoError(t, err)
 	require.NoError(t, s.SetVerdict(ctx, r.ID, "a", "approve", "ok", ""))
 	_, err = s.AddMessage(ctx, r.ID, "a", "agent", "see line 3")
@@ -282,7 +282,7 @@ func TestStoreExport_WithAndWithoutResults_ParsesBack(t *testing.T) {
 func TestStoreDelete_Review_RemovesEverything(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	r, err := s.Create(ctx, testTour(t, "a"), false)
+	r, err := s.Create(ctx, testTour(t, "a"), false, true)
 	require.NoError(t, err)
 	require.NoError(t, s.Delete(ctx, r.ID))
 	_, err = s.Get(ctx, r.ID)
@@ -300,7 +300,7 @@ func TestStoreFollow_ChangeFromAnotherProcess_WakesWaitAndReports(t *testing.T) 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	writer, follower := open(), open()
-	r, err := writer.Create(ctx, testTour(t, "a"), true)
+	r, err := writer.Create(ctx, testTour(t, "a"), true, false)
 	require.NoError(t, err)
 	reported := make(chan string, 4)
 	follower.OnChange = func(id string) { reported <- id }
@@ -338,7 +338,7 @@ func TestStoreFollow_AttachOrDeleteElsewhere_Reports(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	writer, follower := openShared(t, dir), openShared(t, dir)
-	r, err := writer.Create(ctx, testTour(t, "a"), false)
+	r, err := writer.Create(ctx, testTour(t, "a"), false, true)
 	require.NoError(t, err)
 	reported := make(chan string, 8)
 	follower.OnChange = func(id string) { reported <- id }
@@ -365,29 +365,33 @@ func TestStorePost_ClaimAcrossProcessesAndRestarts(t *testing.T) {
 	dir := t.TempDir()
 	ctx := context.Background()
 	one, two := openShared(t, dir), openShared(t, dir)
-	r, err := one.Create(ctx, testTour(t, "a"), false)
+	r, err := one.Create(ctx, testTour(t, "a"), false, true)
 	require.NoError(t, err)
 
-	prior, err := one.ClaimPost(ctx, r.ID, "Acme/API#1")
+	token, prior, err := one.ClaimPost(ctx, r.ID, "Acme/API#1")
 	require.NoError(t, err)
 	assert.Empty(t, prior)
-	_, err = two.ClaimPost(ctx, r.ID, "acme/api#1")
+	_, _, err = two.ClaimPost(ctx, r.ID, "acme/api#1")
 	assert.ErrorContains(t, err, "in progress", "another window is sending to this PR")
 
 	sent := PostAttempt{StartedAt: time.Now().UTC().Truncate(time.Millisecond), Event: "APPROVE", Body: "lgtm", CommitID: "h1"}
-	require.NoError(t, one.AddPostAttempt(ctx, r.ID, "acme/api#1", sent))
-	require.NoError(t, one.EndPost(ctx, r.ID, "acme/api#1", ""))
+	require.NoError(t, one.AddPostAttempt(ctx, r.ID, "acme/api#1", token, sent))
+	require.NoError(t, one.EndPost(ctx, r.ID, "acme/api#1", token, ""))
 
-	prior, err = openShared(t, dir).ClaimPost(ctx, r.ID, "acme/api#1")
+	token, prior, err = openShared(t, dir).ClaimPost(ctx, r.ID, "acme/api#1")
 	require.NoError(t, err)
 	require.Len(t, prior, 1, "an uncertain attempt survives a restart")
 	assert.True(t, sent.StartedAt.Equal(prior[0].StartedAt))
 	assert.Equal(t, "lgtm", prior[0].Body)
 
-	two.now = func() time.Time { return time.Now().Add(3 * time.Minute) }
-	_, err = two.ClaimPost(ctx, r.ID, "acme/api#1")
+	two.now = func() time.Time { return time.Now().Add(PostClaimTTL + time.Minute) }
+	taken, _, err := two.ClaimPost(ctx, r.ID, "acme/api#1")
 	require.NoError(t, err, "a claim left by a window that quit mid-send expires")
-	require.NoError(t, two.EndPost(ctx, r.ID, "acme/api#1", "https://github.com/acme/api/pull/1#pullrequestreview-1"))
-	_, err = one.ClaimPost(ctx, r.ID, "acme/api#1")
+	assert.ErrorContains(t, one.AddPostAttempt(ctx, r.ID, "acme/api#1", token, sent), "conflict:",
+		"the window whose claim expired must not send once another took it over")
+	assert.ErrorContains(t, one.EndPost(ctx, r.ID, "acme/api#1", token, ""), "conflict:")
+	require.NoError(t, two.EndPost(ctx, r.ID, "acme/api#1", taken, "https://github.com/acme/api/pull/1#pullrequestreview-1"))
+	_, _, err = one.ClaimPost(ctx, r.ID, "acme/api#1")
 	assert.ErrorContains(t, err, "already posted")
+	assert.ErrorContains(t, two.EndPost(ctx, r.ID, "acme/api#1", taken, ""), "conflict:", "a posted claim is over")
 }
