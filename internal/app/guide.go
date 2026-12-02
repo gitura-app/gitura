@@ -226,7 +226,7 @@ func (a *App) SaveGuideFile(id string, withResults bool) (string, error) {
 	if err != nil || path == "" {
 		return "", err
 	}
-	if err := os.WriteFile(path, data, 0o644); err != nil {
+	if err := os.WriteFile(path, data, 0o600); err != nil {
 		return "", fmt.Errorf("io: %w", err)
 	}
 	return path, nil
