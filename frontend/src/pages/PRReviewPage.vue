@@ -312,6 +312,8 @@ defineExpose({
   discardPendingReview: () => diffReviewRef.value?.discardPendingReview(),
   /** The PR head of the diff on screen; '' while unknown. */
   renderedHead: computed(() => diffReviewRef.value?.renderedHead ?? ''),
+  /** The PR or its diff failed to load, so the head stays unknown until a refresh. */
+  loadFailed: computed(() => !!error.value || !!diffReviewRef.value?.loadFailed),
 })
 
 // Fetched once the timeline is first shown, then kept in step with the overview, which every review activity refreshes.

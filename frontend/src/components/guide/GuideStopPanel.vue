@@ -18,12 +18,13 @@ const props = defineProps<{
   agent: boolean
   /** The checkout a local stop reviews; "" while none is chosen. */
   localPath?: string
-  /** The PR's diff on screen isn't known to be its current revision yet, so a verdict couldn't say what it covers. */
-  revisionPending?: boolean
+  /** Why only Skip can be chosen: the PR's diff on screen isn't known to be current, so a verdict couldn't say what it covers. */
+  verdictsBlocked?: string
 }>()
 
 const emit = defineEmits<{
   (e: 'decide', stopId: string, verdict: StopVerdict, comment: string): void
+  (e: 'comment', stopId: string, comment: string): void
   (e: 'message', body: string, done: (sent: boolean) => void): void
   (e: 'focus', focus: model.GuideFocus): void
   (e: 'open-pr'): void
@@ -53,7 +54,7 @@ function decide(v: StopVerdict): void {
 function saveComment(): void {
   if (!dirty) return
   dirty = false
-  if (comment.value !== (props.stop.comment ?? '')) emit('decide', props.stop.id, (props.stop.verdict ?? '') as StopVerdict, comment.value)
+  if (comment.value !== (props.stop.comment ?? '')) emit('comment', props.stop.id, comment.value)
 }
 // A stop-change shortcut can replace the panel while its comment box still has focus, so blur never saves it.
 onBeforeUnmount(saveComment)
@@ -134,8 +135,8 @@ const target = computed(() => props.stop.pr || props.localPath || props.stop.loc
           class="h-8 justify-start gap-1.5 text-xs"
           :class="stop.verdict === v && 'border-primary bg-primary/10'"
           :aria-pressed="stop.verdict === v"
-          :disabled="revisionPending && v !== 'skip'"
-          :title="revisionPending && v !== 'skip' ? 'Loading the latest changes…' : undefined"
+          :disabled="!!verdictsBlocked && v !== 'skip'"
+          :title="verdictsBlocked && v !== 'skip' ? verdictsBlocked : undefined"
           @click="decide(v)"
         >
           <GuideVerdictIcon :verdict="v" />{{ VERDICT_LABELS[v] }}

@@ -122,6 +122,18 @@ func (a *App) SetGuideVerdict(id, stopID, verdict, comment, headSHA string) erro
 
 var shaPattern = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
+// SetGuideComment records the reviewer's comment on a stop, keeping the verdict the store holds, which
+// another window may have changed since this one loaded it.
+//
+// Error prefixes: "db:", "notfound:", "validation:".
+func (a *App) SetGuideComment(id, stopID, comment string) error {
+	s, err := a.store()
+	if err != nil {
+		return err
+	}
+	return s.SetComment(a.ctx, id, stopID, comment)
+}
+
 // PostGuideMessage sends the reviewer's message to the agent, about stopID or, when "", the whole review.
 //
 // Error prefixes: "db:", "notfound:", "validation:".
@@ -317,11 +329,12 @@ func (a *App) PublishGuideReview(id string, choice model.GuidePublishChoice) (st
 	return url, nil
 }
 
-// publishTarget is the PR a publish choice names, with the review's stops.
+// publishTarget is the PR a publish choice names, with the review's stops and the summary's verdict.
 type publishTarget struct {
 	owner, repo string
 	number      int
 	stops       []model.GuideStop
+	verdict     string
 }
 
 // checkPublish validates choice and returns its PR, refusing one the review already posted to.
@@ -350,26 +363,10 @@ func checkPublish(ctx context.Context, s *guide.Store, id string, choice model.G
 	if u := findPR(r.Published, owner, repo, number); u != "" {
 		return publishTarget{}, fmt.Errorf("validation: this review already posted to %s: %s", choice.PR, u)
 	}
-	t := publishTarget{owner, repo, number, r.Stops}
-	if strongestVerdict(t) != choice.Verdict {
-		return publishTarget{}, fmt.Errorf("validation: the verdicts for %s changed; review the summary again", choice.PR)
+	if err := guide.CheckPost(r.Stops, nil, choice.PR, choice.Verdict, ""); err != nil {
+		return publishTarget{}, err
 	}
-	return t, nil
-}
-
-var verdictRank = map[string]int{"approve": 1, "comment": 2, "request_changes": 3}
-
-// strongestVerdict is the GitHub review t's PR gets from its decided stops, by the summary's rule: the
-// strongest of approve < comment < request_changes; "" when none is decided. A choice another window
-// showed before a verdict changed is refused against it.
-func strongestVerdict(t publishTarget) string {
-	best := ""
-	for _, st := range t.stops {
-		if verdictRank[st.Verdict] > verdictRank[best] && findPR([]string{st.PR}, t.owner, t.repo, t.number) != "" {
-			best = st.Verdict
-		}
-	}
-	return strings.ToUpper(best)
+	return publishTarget{owner, repo, number, r.Stops, choice.Verdict}, nil
 }
 
 // reviewRequest builds the GitHub review for choice at the PR's current head, refusing when a verdict on
@@ -383,8 +380,8 @@ func (a *App) reviewRequest(s *guide.Store, id string, t publishTarget, choice m
 	if err != nil {
 		return nil, err
 	}
-	if title := staleStop(t, shas, pr.HeadSHA); title != "" {
-		return nil, fmt.Errorf("validation: %s changed since your verdict on %q; refresh the PR on that stop, check its files, then choose its verdict again (pick another and back)", choice.PR, title)
+	if err := guide.CheckPost(t.stops, shas, choice.PR, choice.Verdict, pr.HeadSHA); err != nil {
+		return nil, err
 	}
 	verdict, err := a.publishableVerdict(pr.AuthorLogin, choice.Verdict)
 	if err != nil {
@@ -395,20 +392,6 @@ func (a *App) reviewRequest(s *guide.Store, id string, t publishTarget, choice m
 	}
 	head, body := pr.HeadSHA, choice.Body
 	return &github.PullRequestReviewRequest{CommitID: &head, Body: &body, Event: &verdict}, nil
-}
-
-// staleStop returns the title of a decided stop on t's PR whose verdict was recorded at another head
-// than head, or "". One recorded without a known head, like results a shared tour carried, counts too.
-func staleStop(t publishTarget, shas map[string]string, head string) string {
-	for _, st := range t.stops {
-		if st.Verdict == "" || st.Verdict == "skip" || findPR([]string{st.PR}, t.owner, t.repo, t.number) == "" {
-			continue
-		}
-		if shas[st.ID] != head {
-			return st.Title
-		}
-	}
-	return ""
 }
 
 // prKey is t's PR as guide_post keys it.
@@ -465,7 +448,7 @@ func (a *App) findAttempt(t publishTarget, prior []guide.PostAttempt) (*github.P
 // over meanwhile, then posts it. Callers hold prMu.
 func (a *App) sendAttempt(s *guide.Store, id, key, token string, t publishTarget, req *github.PullRequestReviewRequest) (*github.PullRequestReview, error) {
 	attempt := guide.PostAttempt{StartedAt: time.Now(), Event: req.GetEvent(), Body: req.GetBody(), CommitID: req.GetCommitID()}
-	if err := s.AddPostAttempt(a.ctx, id, key, token, attempt); err != nil {
+	if err := s.AddPostAttempt(a.ctx, id, key, token, t.verdict, attempt); err != nil {
 		return nil, err
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, postSendTimeout)

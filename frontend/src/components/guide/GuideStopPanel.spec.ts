@@ -20,11 +20,12 @@ describe('GuideStopPanel', () => {
     expect(w.emitted('decide')?.[1]).toEqual(['api', '', 'needs a test'])
   })
 
-  it('saves an edited comment on blur and keeps the verdict', async () => {
+  it('saves an edited comment on blur on its own, leaving the stored verdict alone', async () => {
     const w = mount(GuideStopPanel, { props: { stop: stop({ verdict: 'approve' }), messages: [], agent: false } })
     await w.find('textarea').setValue('lgtm')
     await w.find('textarea').trigger('blur')
-    expect(w.emitted('decide')?.[0]).toEqual(['api', 'approve', 'lgtm'])
+    expect(w.emitted('comment')?.[0]).toEqual(['api', 'lgtm'])
+    expect(w.emitted('decide')).toBeUndefined()
   })
 
   it('keeps what is being typed when the saved review reloads', async () => {
@@ -81,7 +82,7 @@ describe('GuideStopPanel', () => {
     const w = mount(GuideStopPanel, { props: { stop: stop({ verdict: 'approve' }), messages: [], agent: false } })
     await w.find('textarea').setValue('check the retry')
     w.unmount()
-    expect(w.emitted('decide')?.[0]).toEqual(['api', 'approve', 'check the retry'])
+    expect(w.emitted('comment')?.[0]).toEqual(['api', 'check the retry'])
   })
 
   it('follows a newer saved comment while untouched, and saves nothing it was not given', async () => {
@@ -90,14 +91,16 @@ describe('GuideStopPanel', () => {
     expect((w.find('textarea').element as HTMLTextAreaElement).value).toBe('edited in another window')
     await w.find('textarea').trigger('blur')
     w.unmount()
-    expect(w.emitted('decide')).toBeUndefined()
+    expect(w.emitted('comment')).toBeUndefined()
   })
 
-  it('holds postable verdicts until the diff on screen is known to be current', async () => {
-    const w = mount(GuideStopPanel, { props: { stop: stop(), messages: [], agent: false, revisionPending: true } })
+  it('holds postable verdicts until the diff on screen is known to be current, saying why', async () => {
+    const why = "The PR's changes didn't load; refresh it to choose a verdict"
+    const w = mount(GuideStopPanel, { props: { stop: stop(), messages: [], agent: false, verdictsBlocked: why } })
     expect(verdictButton(w, 'Approve').attributes('disabled')).toBeDefined()
+    expect(verdictButton(w, 'Approve').attributes('title')).toBe(why)
     expect(verdictButton(w, 'Skip').attributes('disabled')).toBeUndefined()
-    await w.setProps({ revisionPending: false })
+    await w.setProps({ verdictsBlocked: '' })
     await verdictButton(w, 'Approve').trigger('click')
     expect(w.emitted('decide')?.[0]).toEqual(['api', 'approve', ''])
   })

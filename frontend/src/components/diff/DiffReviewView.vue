@@ -602,7 +602,10 @@ function clearFocus(): void {
   activeFocus.value = null
 }
 
-defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocus, clearFocus, renderedHead, pendingCount, unsentCount, discardPendingReview })
+// The diff on screen failed to load, as opposed to still loading.
+const loadFailed = computed(() => !!filesError.value || !!diffError.value)
+
+defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocus, clearFocus, renderedHead, loadFailed, pendingCount, unsentCount, discardPendingReview })
 </script>
 
 <template>

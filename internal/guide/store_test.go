@@ -367,6 +367,7 @@ func TestStorePost_ClaimAcrossProcessesAndRestarts(t *testing.T) {
 	one, two := openShared(t, dir), openShared(t, dir)
 	r, err := one.Create(ctx, testTour(t, "a"), false, true)
 	require.NoError(t, err)
+	require.NoError(t, one.SetVerdict(ctx, r.ID, "a", "approve", "", "h1"))
 
 	token, prior, err := one.ClaimPost(ctx, r.ID, "Acme/API#1")
 	require.NoError(t, err)
@@ -375,7 +376,7 @@ func TestStorePost_ClaimAcrossProcessesAndRestarts(t *testing.T) {
 	assert.ErrorContains(t, err, "in progress", "another window is sending to this PR")
 
 	sent := PostAttempt{StartedAt: time.Now().UTC().Truncate(time.Millisecond), Event: "APPROVE", Body: "lgtm", CommitID: "h1"}
-	require.NoError(t, one.AddPostAttempt(ctx, r.ID, "acme/api#1", token, sent))
+	require.NoError(t, one.AddPostAttempt(ctx, r.ID, "acme/api#1", token, "APPROVE", sent))
 	require.NoError(t, one.EndPost(ctx, r.ID, "acme/api#1", token, ""))
 
 	token, prior, err = openShared(t, dir).ClaimPost(ctx, r.ID, "acme/api#1")
@@ -387,11 +388,61 @@ func TestStorePost_ClaimAcrossProcessesAndRestarts(t *testing.T) {
 	two.now = func() time.Time { return time.Now().Add(PostClaimTTL + time.Minute) }
 	taken, _, err := two.ClaimPost(ctx, r.ID, "acme/api#1")
 	require.NoError(t, err, "a claim left by a window that quit mid-send expires")
-	assert.ErrorContains(t, one.AddPostAttempt(ctx, r.ID, "acme/api#1", token, sent), "conflict:",
+	assert.ErrorContains(t, one.AddPostAttempt(ctx, r.ID, "acme/api#1", token, "APPROVE", sent), "conflict:",
 		"the window whose claim expired must not send once another took it over")
 	assert.ErrorContains(t, one.EndPost(ctx, r.ID, "acme/api#1", token, ""), "conflict:")
 	require.NoError(t, two.EndPost(ctx, r.ID, "acme/api#1", taken, "https://github.com/acme/api/pull/1#pullrequestreview-1"))
 	_, _, err = one.ClaimPost(ctx, r.ID, "acme/api#1")
 	assert.ErrorContains(t, err, "already posted")
 	assert.ErrorContains(t, two.EndPost(ctx, r.ID, "acme/api#1", taken, ""), "conflict:", "a posted claim is over")
+}
+
+func TestStorePost_VerdictChangedAfterTheCheck_RefusesTheAttempt(t *testing.T) {
+	ctx := context.Background()
+	s := newTestStore(t)
+	r, err := s.Create(ctx, testTour(t, "a", "b"), false, true)
+	require.NoError(t, err)
+	require.NoError(t, s.SetVerdict(ctx, r.ID, "a", "approve", "", "h1"))
+	token, _, err := s.ClaimPost(ctx, r.ID, "acme/api#1")
+	require.NoError(t, err)
+	sent := PostAttempt{StartedAt: time.Now(), Event: "APPROVE", CommitID: "h1"}
+
+	require.NoError(t, s.SetVerdict(ctx, r.ID, "b", "request_changes", "missing index", "h1"))
+	assert.ErrorContains(t, s.AddPostAttempt(ctx, r.ID, "acme/api#1", token, "APPROVE", sent), "changed; review the summary again",
+		"another window's request_changes after the check must stop the approval")
+	assert.ErrorContains(t, s.AddPostAttempt(ctx, r.ID, "acme/api#1", token, "REQUEST_CHANGES", PostAttempt{CommitID: "h2"}), "changed since your verdict")
+	require.NoError(t, s.AddPostAttempt(ctx, r.ID, "acme/api#1", token, "REQUEST_CHANGES", PostAttempt{CommitID: "h1"}))
+}
+
+func TestStoreSetComment_KeepsTheStoredVerdictAndHead(t *testing.T) {
+	ctx := context.Background()
+	s := newTestStore(t)
+	r, err := s.Create(ctx, testTour(t, "a"), false, true)
+	require.NoError(t, err)
+	require.NoError(t, s.SetVerdict(ctx, r.ID, "a", "request_changes", "", "h1"))
+	require.NoError(t, s.SetComment(ctx, r.ID, "a", "needs a test"))
+	got, err := s.Get(ctx, r.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "request_changes", got.Stops[0].Verdict, "a window that still shows an older verdict must not resend it")
+	assert.Equal(t, "needs a test", got.Stops[0].Comment)
+	shas, err := s.ReviewedSHAs(ctx, r.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "h1", shas["a"])
+	assert.ErrorIs(t, s.SetComment(ctx, r.ID, "zz", "x"), ErrNotFound)
+}
+
+func TestCheckPost_StopsOfThePR(t *testing.T) {
+	stops := []model.GuideStop{
+		{ID: "a", Title: "A", PR: "acme/api#1", Verdict: "approve"},
+		{ID: "b", Title: "B", PR: "Acme/API#1", Verdict: "skip"},
+		{ID: "c", Title: "C", PR: "acme/api#2", Verdict: "request_changes"},
+		{ID: "d", Title: "D", PR: "acme/api#1"},
+	}
+	assert.NoError(t, CheckPost(stops, map[string]string{"a": "h"}, "ACME/api#1", "APPROVE", "h"))
+	assert.ErrorContains(t, CheckPost(stops, nil, "acme/api#1", "REQUEST_CHANGES", ""), "changed; review the summary again")
+	assert.ErrorContains(t, CheckPost(stops, map[string]string{"a": "old"}, "acme/api#1", "APPROVE", "h"), `on "A"`)
+	assert.ErrorContains(t, CheckPost(stops, map[string]string{}, "acme/api#1", "APPROVE", "h"), `on "A"`, "a verdict with no known head, as a shared tour carries")
+	assert.NoError(t, CheckPost(stops, nil, "acme/api#1", "APPROVE", ""), "no head yet skips the head check")
+	stops[1].Verdict = "request_changes"
+	assert.ErrorContains(t, CheckPost(stops, map[string]string{"a": "h", "b": "h"}, "acme/api#1", "APPROVE", "h"), "changed; review the summary again")
 }

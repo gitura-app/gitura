@@ -177,20 +177,6 @@ func TestSetGuideVerdict_RecordsTheRenderedHead(t *testing.T) {
 	assert.Empty(t, shas["a"], "a verdict given while the diff's revision is unknown records none")
 }
 
-func TestStrongestVerdict_StopsOfThePR_TakesTheStrongest(t *testing.T) {
-	target := publishTarget{owner: "acme", repo: "api", number: 1, stops: []model.GuideStop{
-		{PR: "acme/api#1", Verdict: "approve"},
-		{PR: "Acme/API#1", Verdict: "request_changes"},
-		{PR: "acme/api#1", Verdict: "skip"},
-		{PR: "acme/api#2", Verdict: "request_changes"},
-	}}
-	assert.Equal(t, "REQUEST_CHANGES", strongestVerdict(target))
-	target.stops = target.stops[:1]
-	assert.Equal(t, "APPROVE", strongestVerdict(target))
-	target.stops = nil
-	assert.Empty(t, strongestVerdict(target))
-}
-
 func TestPostOnce_RetryAfterUncertainPost_FindsTheFirstDespiteAnEditedBody(t *testing.T) {
 	var posts int
 	lookupFails := true
@@ -218,7 +204,8 @@ func TestPostOnce_RetryAfterUncertainPost_FindsTheFirstDespiteAnEditedBody(t *te
 	require.NoError(t, err)
 	g, err := a.guides.Create(a.ctx, tour, false, true)
 	require.NoError(t, err)
-	target := publishTarget{owner: "o", repo: "r", number: 1}
+	require.NoError(t, a.guides.SetVerdict(a.ctx, g.ID, "a", "approve", "", "h1"))
+	target := publishTarget{owner: "o", repo: "r", number: 1, verdict: "APPROVE"}
 	req := func(body string) *github.PullRequestReviewRequest {
 		event, head := "APPROVE", "h1"
 		return &github.PullRequestReviewRequest{CommitID: &head, Body: &body, Event: &event}
@@ -236,16 +223,18 @@ func TestPostOnce_RetryAfterUncertainPost_FindsTheFirstDespiteAnEditedBody(t *te
 	assert.Equal(t, 1, posts)
 }
 
-func TestStaleStop_VerdictAtOtherHead_NamesIt(t *testing.T) {
-	target := publishTarget{owner: "acme", repo: "api", number: 1, stops: []model.GuideStop{
-		{ID: "a", Title: "A", PR: "acme/api#1", Verdict: "approve"},
-		{ID: "b", Title: "B", PR: "acme/api#1", Verdict: "skip"},
-		{ID: "c", Title: "C", PR: "acme/api#2", Verdict: "approve"},
-		{ID: "d", Title: "D", PR: "acme/api#1"},
-	}}
-	assert.Empty(t, staleStop(target, map[string]string{"a": "head"}, "head"))
-	assert.Equal(t, "A", staleStop(target, map[string]string{"a": "old"}, "head"))
-	assert.Equal(t, "A", staleStop(target, map[string]string{}, "head"), "a verdict with no known head, as a shared tour carries")
+func TestSetGuideComment_KeepsTheVerdictAnotherWindowGave(t *testing.T) {
+	a := newTestAppWithGuides(t)
+	tour, err := guide.NormalizeTour(model.GuideTour{Title: "t", Stops: []model.GuideStop{{ID: "a", Title: "a", PR: "acme/api#1"}}})
+	require.NoError(t, err)
+	r, err := a.guides.Create(a.ctx, tour, false, true)
+	require.NoError(t, err)
+	require.NoError(t, a.SetGuideVerdict(r.ID, "a", "request_changes", "", ""))
+	require.NoError(t, a.SetGuideComment(r.ID, "a", "edited elsewhere"))
+	got, err := a.GetGuide(r.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "request_changes", got.Stops[0].Verdict)
+	assert.Equal(t, "edited elsewhere", got.Stops[0].Comment)
 }
 
 func TestPRKey_SamePRAnyCasing_SameKey(t *testing.T) {

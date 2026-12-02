@@ -285,6 +285,25 @@ func (s *Store) SetVerdict(ctx context.Context, id, stopID, verdict, comment, re
 	if err := ValidVerdict(verdict); err != nil {
 		return err
 	}
+	return s.saveStop(ctx, id, stopID, comment, func(r db.ListGuideStopsRow) (string, string) {
+		if r.Verdict != verdict {
+			return verdict, reviewedSHA
+		}
+		return verdict, r.ReviewedSha
+	})
+}
+
+// SetComment records the reviewer's comment on a stop, keeping its verdict and the head that was given at:
+// another window may have changed the verdict since this one last saw it.
+func (s *Store) SetComment(ctx context.Context, id, stopID, comment string) error {
+	return s.saveStop(ctx, id, stopID, comment, func(r db.ListGuideStopsRow) (string, string) {
+		return r.Verdict, r.ReviewedSha
+	})
+}
+
+// saveStop stores comment and the verdict and head pick chooses from the stop's row, logging a verdict
+// event when either changed.
+func (s *Store) saveStop(ctx context.Context, id, stopID, comment string, pick func(db.ListGuideStopsRow) (string, string)) error {
 	if err := checkLen("comment", comment, maxMarkdown); err != nil {
 		return err
 	}
@@ -297,12 +316,9 @@ func (s *Store) SetVerdict(ctx context.Context, id, stopID, verdict, comment, re
 		if i < 0 {
 			return fmt.Errorf("%w: stop %q", ErrNotFound, stopID)
 		}
+		verdict, sha := pick(rows[i])
 		if rows[i].Verdict == verdict && rows[i].Comment == comment {
 			return nil
-		}
-		sha := rows[i].ReviewedSha
-		if rows[i].Verdict != verdict {
-			sha = reviewedSHA
 		}
 		if _, err := q.SetGuideStopVerdict(ctx, db.SetGuideStopVerdictParams{
 			Verdict: verdict, Comment: comment, ReviewedSha: sha, ReviewID: id, ID: stopID,
@@ -317,7 +333,11 @@ func (s *Store) SetVerdict(ctx context.Context, id, stopID, verdict, comment, re
 // ReviewedSHAs returns, per stop ID, the PR head the reviewer saw when recording its verdict; "" when unknown,
 // as for results a shared tour carried.
 func (s *Store) ReviewedSHAs(ctx context.Context, id string) (map[string]string, error) {
-	rows, err := s.q.ListGuideStops(ctx, id)
+	return reviewedSHAs(ctx, s.q, id)
+}
+
+func reviewedSHAs(ctx context.Context, q *db.Queries, id string) (map[string]string, error) {
+	rows, err := q.ListGuideStops(ctx, id)
 	if err != nil {
 		return nil, err
 	}

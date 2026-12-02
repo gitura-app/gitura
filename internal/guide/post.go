@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"gitura/internal/db"
+	"gitura/internal/model"
 )
 
 // Post states in guide_post.
@@ -48,7 +49,7 @@ type postRow struct {
 func (s *Store) ClaimPost(ctx context.Context, id, pr string) (string, []PostAttempt, error) {
 	var prior []PostAttempt
 	token := uuid.NewString()
-	err := s.updatePost(ctx, id, pr, func(p *postRow) error {
+	err := s.updatePost(ctx, id, pr, func(_ *db.Queries, p *postRow) error {
 		switch {
 		case p.state == postPosted:
 			return fmt.Errorf("validation: this review already posted to %s: %s", pr, p.url)
@@ -62,10 +63,23 @@ func (s *Store) ClaimPost(ctx context.Context, id, pr string) (string, []PostAtt
 }
 
 // AddPostAttempt records a request about to be sent under the claim token holds on pr, renewing it. It
-// refuses when another window took the claim over, which may have posted already.
-func (s *Store) AddPostAttempt(ctx context.Context, id, pr, token string, a PostAttempt) error {
-	return s.updatePost(ctx, id, pr, func(p *postRow) error {
+// refuses when another window took the claim over, which may have posted already, and, by CheckPost, when
+// verdict (the summary's, before an author's approval becomes a comment) or a.CommitID no longer match the
+// review's stops: another window may have changed a verdict since the post was checked.
+func (s *Store) AddPostAttempt(ctx context.Context, id, pr, token, verdict string, a PostAttempt) error {
+	return s.updatePost(ctx, id, pr, func(q *db.Queries, p *postRow) error {
 		if err := p.owned(pr, token); err != nil {
+			return err
+		}
+		stops, err := stops(ctx, q, id)
+		if err != nil {
+			return err
+		}
+		shas, err := reviewedSHAs(ctx, q, id)
+		if err != nil {
+			return err
+		}
+		if err := CheckPost(stops, shas, pr, verdict, a.CommitID); err != nil {
 			return err
 		}
 		p.attempts = append(p.attempts, a)
@@ -73,10 +87,56 @@ func (s *Store) AddPostAttempt(ctx context.Context, id, pr, token string, a Post
 	})
 }
 
+var verdictRank = map[string]int{"approve": 1, "comment": 2, "request_changes": 3}
+
+// CheckPost refuses posting verdict (APPROVE, COMMENT or REQUEST_CHANGES) on PR ref at head unless it is
+// the strongest of approve < comment < request_changes among the stops on that PR, and every decided one
+// was given at head; head "" skips that second check, for when the head isn't known yet.
+func CheckPost(stops []model.GuideStop, shas map[string]string, ref, verdict, head string) error {
+	owner, repo, number, err := ParsePRRef(ref)
+	if err != nil {
+		return err
+	}
+	if strongest(stops, owner, repo, number) != verdict {
+		return fmt.Errorf("validation: the verdicts for %s changed; review the summary again", ref)
+	}
+	if title := staleStop(stops, shas, owner, repo, number, head); head != "" && title != "" {
+		return fmt.Errorf("validation: %s changed since your verdict on %q; refresh the PR on that stop, check its files, then choose its verdict again (pick another and back)", ref, title)
+	}
+	return nil
+}
+
+func strongest(stops []model.GuideStop, owner, repo string, number int) string {
+	best := ""
+	for _, st := range stops {
+		if verdictRank[st.Verdict] > verdictRank[best] && onPR(st.PR, owner, repo, number) {
+			best = st.Verdict
+		}
+	}
+	return strings.ToUpper(best)
+}
+
+// staleStop returns the title of a decided stop on the PR whose verdict was given at another head, or "".
+// One given at no known head, like results a shared tour carried, counts too.
+func staleStop(stops []model.GuideStop, shas map[string]string, owner, repo string, number int, head string) string {
+	for _, st := range stops {
+		if st.Verdict != "" && st.Verdict != "skip" && onPR(st.PR, owner, repo, number) && shas[st.ID] != head {
+			return st.Title
+		}
+	}
+	return ""
+}
+
+// onPR reports whether ref names owner/repo#number; GitHub matches owner and repo regardless of case.
+func onPR(ref, owner, repo string, number int) bool {
+	o, r, n, err := ParsePRRef(ref)
+	return err == nil && strings.EqualFold(o, owner) && strings.EqualFold(r, repo) && n == number
+}
+
 // EndPost ends the claim token holds on pr: posted at url, or, when url is "", uncertain, so the next
 // claim looks for its attempts first.
 func (s *Store) EndPost(ctx context.Context, id, pr, token, url string) error {
-	return s.updatePost(ctx, id, pr, func(p *postRow) error {
+	return s.updatePost(ctx, id, pr, func(_ *db.Queries, p *postRow) error {
 		if err := p.owned(pr, token); err != nil {
 			return err
 		}
@@ -96,7 +156,7 @@ func (p *postRow) owned(pr, token string) error {
 }
 
 // updatePost applies fn to review id's post row for pr (compared lowercased) in one transaction.
-func (s *Store) updatePost(ctx context.Context, id, pr string, fn func(*postRow) error) error {
+func (s *Store) updatePost(ctx context.Context, id, pr string, fn func(*db.Queries, *postRow) error) error {
 	tx, err := s.sql.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -108,7 +168,7 @@ func (s *Store) updatePost(ctx context.Context, id, pr string, fn func(*postRow)
 	if err != nil {
 		return err
 	}
-	if err := fn(&p); err != nil {
+	if err := fn(q, &p); err != nil {
 		return err
 	}
 	attempts, err := json.Marshal(p.attempts)

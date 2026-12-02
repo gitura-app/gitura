@@ -614,6 +614,16 @@ export function SetFileViewed(submodule: string, path: string, pointer: boolean,
 }
 
 /**
+ * SetGuideComment records the reviewer's comment on a stop, keeping the verdict the store holds, which
+ * another window may have changed since this one loaded it.
+ * 
+ * Error prefixes: "db:", "notfound:", "validation:".
+ */
+export function SetGuideComment(id: string, stopID: string, comment: string): $CancellablePromise<void> {
+    return $Call.ByID(2746088807, id, stopID, comment);
+}
+
+/**
  * SetGuideVerdict records the reviewer's verdict ("", "approve", "comment", "request_changes" or
  * "skip") and comment on a stop, with headSHA, the PR head of the diff the reviewer saw ("" when
  * unknown), so a post can tell when the PR moved on since.

@@ -33,6 +33,7 @@ import {
   ReportGuideInlineComments,
   ResolveGuideLocal,
   SaveGuideFile,
+  SetGuideComment,
   SetGuideVerdict,
 } from '@/bindings/gitura/internal/app/app'
 import type * as model from '@/bindings/gitura/internal/model'
@@ -200,18 +201,32 @@ const failedStops = new Set<string>()
 function shownHead(s: model.GuideStop): string {
   return s.pr && active.value?.id === s.id ? (pane.value as { renderedHead?: string } | null)?.renderedHead ?? '' : ''
 }
-const revisionPending = computed(() => !!stop.value?.pr && !shownHead(stop.value))
+const verdictsBlocked = computed(() => {
+  if (!stop.value?.pr || shownHead(stop.value)) return ''
+  const failed = active.value?.id === stop.value.id && (pane.value as { loadFailed?: boolean } | null)?.loadFailed
+  return failed ? "The PR's changes didn't load; refresh it to choose a verdict" : 'Loading the latest changes…'
+})
 function decide(stopId: string, verdict: StopVerdict, comment: string): Promise<void> {
   const s = stops.value.find((x) => x.id === stopId)
   if (!s) return saving
   const head = shownHead(s)
   Object.assign(s, { verdict, comment })
+  return queueSave(s, () => SetGuideVerdict(props.guideId, s.id, verdict, comment, head))
+}
+// A comment edit keeps the stored verdict, which another window may have changed since this one loaded it.
+function saveComment(stopId: string, comment: string): Promise<void> {
+  const s = stops.value.find((x) => x.id === stopId)
+  if (!s) return saving
+  s.comment = comment
+  return queueSave(s, () => SetGuideComment(props.guideId, s.id, comment))
+}
+function queueSave(s: model.GuideStop, call: () => Promise<void>): Promise<void> {
   saving = saving
-    .then(() => SetGuideVerdict(props.guideId, s.id, verdict, comment, head))
+    .then(call)
     .then(() => void failedStops.delete(s.id))
     .catch((err) => {
       failedStops.add(s.id)
-      toast.error('Could not save the verdict: ' + errorMessage(err))
+      toast.error('Could not save the stop: ' + errorMessage(err))
       void load()
     })
   return saving
@@ -247,6 +262,11 @@ const busy = ref(false)
 async function publish(choices: model.GuidePublishChoice[]): Promise<void> {
   busy.value = true
   try {
+    await saving
+    if (failedStops.size) {
+      toast.error('A verdict did not save. Check the stops, then post again.')
+      return
+    }
     for (const c of choices) {
       try {
         const url = await PublishGuideReview(props.guideId, c)
@@ -386,8 +406,9 @@ onUnmounted(off)
           :messages="stopMessages"
           :agent="review.agent"
           :local-path="localPaths[stop.id]"
-          :revision-pending="revisionPending"
+          :verdicts-blocked="verdictsBlocked"
           @decide="decide"
+          @comment="saveComment"
           @message="message"
           @focus="(f) => pane?.showFocus(f)"
           @open-pr="activePR && Browser.OpenURL(`https://github.com/${activePR.owner}/${activePR.repo}/pull/${activePR.number}`)"

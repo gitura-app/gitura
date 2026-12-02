@@ -39,14 +39,16 @@ If the user would rather not, use the **offline** branch: build the same tour (s
 }
 ```
 
-Nothing comes back to you live. Ask the user to save the tour with their results (**Save tour…**, "Include my verdicts…") and give you that file to read.
+With the MCP server connected, a tour file needs no command: pass its absolute path as `start_review`'s `tour_path`.
+
+Offline, nothing comes back to you live. Ask the user to save the tour with their results (**Save tour…**, "Include my verdicts…") and give you that file to read.
 
 ### 2. Investigate
 
 For every PR and local change in scope, gather what a reviewer needs before reading the code. Pass `-R owner/repo` to every `gh` command, since the PRs may live in several repositories:
 
 - **Order:** `gh pr view <n> -R owner/repo --json baseRefName,headRefName,title,additions,deletions,files`. A PR whose base is another PR's head comes after it. Independent chains are separate **tracks**.
-- **Hotspots:** `gh pr diff <n> -R owner/repo`, or for a local change `git -C <path> log --oneline <base>...HEAD` and `git -C <path> diff <base>...HEAD` (plain `git -C <path> diff HEAD` for uncommitted work). Note the files and the new-side line ranges where the risky logic sits.
+- **Hotspots:** `gh pr diff <n> -R owner/repo`. For a local change, diff what gitura shows: the working tree against `git -C <path> merge-base HEAD origin/HEAD` (falling back to `origin/main`, `origin/master`, `main`, `master`) for `base: "merge-base"`, or against `HEAD` for `base: "HEAD"`, so `git -C <path> diff <that-commit>`, plus the untracked files from `git -C <path> ls-files --others --exclude-standard`. Note the files and the new-side line ranges where the risky logic sits.
 - **Tests:** which tests cover each change, and whether any are missing.
 - **Setup:** how to run it, and failures that already happen on the base branch, so the user doesn't blame the PR for them.
 
