@@ -58,7 +58,9 @@ async function load(): Promise<void> {
     loadError.value = ''
     emit('title', review.value.title)
   } catch (err) {
-    loadError.value = errorMessage(err)
+    // A failed refresh keeps the review on screen, with the stop's unsent comments.
+    if (review.value) toast.error('Could not refresh the review: ' + errorMessage(err))
+    else loadError.value = errorMessage(err)
   }
 }
 
@@ -96,30 +98,37 @@ async function pickFolder(): Promise<void> {
   try {
     const path = await OpenFolderPicker(`Choose the checkout for “${s.title}”`, localPaths.value[s.id] ?? '')
     if (!path) return
-    localPaths.value = { ...localPaths.value, [s.id]: path }
-    active.value = s
+    guarded(unsentLeaving(s, path), () => {
+      localPaths.value = { ...localPaths.value, [s.id]: path }
+      active.value = s
+    })
   } catch (err) {
     toast.error('Could not open the folder picker: ' + errorMessage(err))
   }
 }
 
 // ── Leaving a PR or checkout with unsent drafts ────────────────────────────
-const guard = ref<{ count: number; to: number } | null>(null)
+const guard = ref<{ count: number; then: () => void } | null>(null)
 const guardOpen = ref(false)
 const discarding = ref(false)
+
+/** What would be lost by replacing the mounted PR or checkout with `next`'s. */
+function unsentLeaving(next: model.GuideStop | undefined, path = next && localPaths.value[next.id]): number {
+  const moving = next && active.value && targetKey(next, path) !== targetKey(active.value, activePath.value)
+  return moving ? pane.value?.unsentCount() ?? 0 : 0
+}
+
+function guarded(count: number, then: () => void): void {
+  if (!count) return then()
+  guard.value = { count, then }
+  guardOpen.value = true
+}
 
 async function go(to: number): Promise<void> {
   if (!review.value || to < -1 || to > lastStep.value) return
   const next = stops.value[to]
   if (next) await resolveLocal(next)
-  const moving = next && active.value && targetKey(next, localPaths.value[next.id]) !== targetKey(active.value, activePath.value)
-  const count = moving ? pane.value?.pendingCount() ?? 0 : 0
-  if (count) {
-    guard.value = { count, to }
-    guardOpen.value = true
-    return
-  }
-  arrive(to)
+  guarded(unsentLeaving(next), () => arrive(to))
 }
 
 function arrive(to: number): void {
@@ -133,13 +142,13 @@ function arrive(to: number): void {
 }
 
 async function discardAndGo(): Promise<void> {
-  const to = guard.value?.to
-  if (to === undefined) return
+  const then = guard.value?.then
+  if (!then) return
   discarding.value = true
   try {
     await pane.value?.discardPendingReview()
     guardOpen.value = false
-    arrive(to)
+    then()
   } catch (err) {
     toast.error(errorMessage(err))
   } finally {
@@ -219,6 +228,7 @@ async function publish(choices: model.GuidePublishChoice[]): Promise<void> {
 async function finish(): Promise<void> {
   busy.value = true
   try {
+    await saving
     review.value = await FinishGuide(props.guideId)
     toast(review.value.agent ? 'Review finished; the agent has your verdicts' : 'Review finished')
   } catch (err) {
@@ -358,6 +368,7 @@ onUnmounted(off)
             :key="`local:${activePath}:${active.local.base}`"
             :path="activePath"
             :base="active.local.base === 'HEAD' ? 'HEAD' : 'merge-base'"
+            :stop-id="active.id"
             :focus="active.focus ?? []"
             @sent="reportSent"
           />

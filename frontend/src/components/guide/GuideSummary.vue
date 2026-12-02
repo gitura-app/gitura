@@ -8,7 +8,7 @@ import { Textarea } from '@/components/ui/textarea'
 import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import type * as model from '@/bindings/gitura/internal/model'
-import { publishChoices } from '@/lib/guide'
+import { isPublished, publishChoices } from '@/lib/guide'
 import GuideStopTable from './GuideStopTable.vue'
 
 const props = defineProps<{ review: model.GuideReview; busy: boolean }>()
@@ -20,13 +20,20 @@ const emit = defineEmits<{
 
 const REVIEW_LABELS: Record<string, string> = { APPROVE: 'Approve', COMMENT: 'Comment', REQUEST_CHANGES: 'Request changes' }
 
-// Rebuilt when the verdicts change; an edited body or unticked PR is kept while its PR stays.
+// Rebuilt when the verdicts or comments change: a body the reviewer edited is kept, one they didn't follows the stops.
+// A PR already posted on is left out, so it can't get a second review.
 const choices = ref<(model.GuidePublishChoice & { post: boolean })[]>([])
+const generated = new Map<string, string>()
 watch(
-  () => publishChoices(props.review.stops),
+  () => publishChoices(props.review.stops).filter((c) => !isPublished(c.pr, props.review.published)),
   (next) => {
     const before = new Map(choices.value.map((c) => [c.pr, c]))
-    choices.value = next.map((c) => ({ ...c, body: before.get(c.pr)?.body ?? c.body, post: before.get(c.pr)?.post ?? false }))
+    choices.value = next.map((c) => {
+      const prev = before.get(c.pr)
+      const edited = prev && prev.body !== generated.get(c.pr)
+      generated.set(c.pr, c.body)
+      return { ...c, body: edited ? prev.body : c.body, post: prev?.post ?? false }
+    })
   },
   { immediate: true, deep: true },
 )

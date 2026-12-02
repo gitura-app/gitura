@@ -37,6 +37,26 @@ describe('GuideStopPanel', () => {
     expect((w.find('textarea').element as HTMLTextAreaElement).value).toBe('other stop')
   })
 
+  it('keeps a message typed while the previous one was sending', async () => {
+    const w = mount(GuideStopPanel, { props: { stop: stop(), messages: [], agent: true } })
+    const box = () => w.findAll('textarea')[1]
+    await box().setValue('first')
+    await w.findAll('button').find((b) => b.text() === 'Send')!.trigger('click')
+    const [body, done] = w.emitted('message')![0] as [string, (sent: boolean) => void]
+    expect(body).toBe('first')
+    await box().setValue('second')
+    done(true)
+    await w.vm.$nextTick()
+    expect((box().element as HTMLTextAreaElement).value).toBe('second')
+  })
+
+  it('shows the checkout repo while no folder is chosen', () => {
+    const w = mount(GuideStopPanel, {
+      props: { stop: stop({ pr: undefined, local: { repo: 'acme/web', base: 'merge-base' } }), messages: [], agent: false, localPath: '' },
+    })
+    expect(w.text()).toContain('acme/web')
+  })
+
   it('shows the focus range and the conversation only when an agent follows', async () => {
     const w = mount(GuideStopPanel, { props: { stop: stop(), messages: [], agent: false } })
     expect(w.text()).toContain('a.go:3–9')

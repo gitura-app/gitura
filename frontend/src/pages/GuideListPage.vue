@@ -13,11 +13,16 @@ const emit = defineEmits<{ (e: 'open', id: string): void }>()
 
 const guides = ref<model.GuideReviewSummary[] | null>(null)
 
+// Refreshes can overlap; only the latest one's answer counts, so an older list can't bring back a deleted review.
+let latest = 0
 async function load(): Promise<void> {
+  const seq = ++latest
   try {
-    guides.value = await ListGuides()
+    const list = await ListGuides()
+    if (seq === latest) guides.value = list
   } catch (err) {
-    guides.value = []
+    if (seq !== latest) return
+    guides.value ??= []
     toast.error('Could not load guided reviews: ' + errorMessage(err))
   }
 }

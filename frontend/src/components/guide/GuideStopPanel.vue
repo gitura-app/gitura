@@ -45,14 +45,15 @@ const sending = ref(false)
 function send(): void {
   if (!draft.value.trim() || sending.value) return
   sending.value = true
-  emit('message', draft.value, (sent) => {
+  const body = draft.value
+  emit('message', body, (sent) => {
     sending.value = false
-    if (sent) draft.value = ''
+    if (sent && draft.value === body) draft.value = ''
   })
 }
 
 const lines = (f: model.GuideFocus) => (f.start_line ? `:${f.start_line}${f.end_line && f.end_line !== f.start_line ? `–${f.end_line}` : ''}` : '')
-const target = computed(() => props.stop.pr ?? props.localPath ?? props.stop.local?.repo ?? props.stop.local?.path ?? '')
+const target = computed(() => props.stop.pr || props.localPath || props.stop.local?.repo || props.stop.local?.path || '')
 </script>
 
 <template>

@@ -436,7 +436,11 @@ async function handleSubmitReview(event: MouseEvent): Promise<void> {
     await loadPendingReview()
     await Promise.all([loadSubmoduleDrafts(), errorMessage(err).includes('conflict:') && loadFiles()])
     snapshotReview()
-    toast.error(errorMessage(err), pendingCount.value < before ? { description: 'Some comments were already posted and are no longer pending.' } : {})
+    const draftKey = (d: model.DraftCommentDTO) => JSON.stringify([d.submodule, d.path, d.side, d.start_line, d.line, d.body])
+    const left = new Set((pendingReview.value?.comments ?? []).map(draftKey))
+    const posted = drafts.filter((d) => !left.has(draftKey(d)))
+    if (posted.length) emit('sent', posted)
+    toast.error(errorMessage(err), pendingCount.value < before ?{ description: 'Some comments were already posted and are no longer pending.' } : {})
     submitLoading.value = false
   }
 }
@@ -564,7 +568,13 @@ useViewShortcuts(() => props.active, () => ({
 }))
 
 // ── Exposed interface for parent ──────────────────────────────────────────
-defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocus, pendingCount, discardPendingReview })
+/** Pending drafts plus comment forms holding text that isn't in the review yet. */
+function unsentCount(): number {
+  fileView.value?.stash()
+  return pendingCount.value + [...props.unsentComments.values()].filter((c) => !c.sending).length
+}
+
+defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocus, pendingCount, unsentCount, discardPendingReview })
 </script>
 
 <template>

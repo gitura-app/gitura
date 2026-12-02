@@ -477,7 +477,7 @@ watch([() => props.focus, layout], () => void nextTick(scrollToFocus), { immedia
 function focus(): void {
   scrollEls[sides.value[sides.value.length - 1]].value?.focus({ preventScroll: true })
 }
-defineExpose({ jumpChange, focus })
+defineExpose({ jumpChange, focus, stash: () => stashForm(fileKey(props.file)) })
 
 const SHAPE: Record<BlockKind, string> = {
   added: 'fill-emerald-500/20 stroke-emerald-500/70',

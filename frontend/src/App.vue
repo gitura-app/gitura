@@ -248,7 +248,7 @@ async function openAgentGuide() {
   if (!authState.value.is_authenticated) return
   const id = await TakeGuideOpen()
   if (!id) return
-  if (currentPage.value === 'review' || currentPage.value === 'local') toast('An agent started a guided review', { action: { label: 'Open', onClick: () => openGuide(id) } })
+  if (currentPage.value === 'review' || currentPage.value === 'local' || currentPage.value === 'guide') toast('An agent started a guided review', { action: { label: 'Open', onClick: () => openGuide(id) } })
   else openGuide(id)
 }
 watch(() => authState.value.is_authenticated, openAgentGuide)
@@ -348,7 +348,7 @@ function handleUpdatePRMeta(meta: PRRef) {
 }
 
 function openPRInBrowser() {
-  const url = reviewNavMeta.value?.html_url
+  const url = navMeta.value?.html_url
   if (!url) return
   void Browser.OpenURL(url)
 }

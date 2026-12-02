@@ -19,6 +19,8 @@ const props = defineProps<{
   path: string
   /** Set by a guided review: which changes to review, and the files and lines to open at. */
   base?: 'merge-base' | 'HEAD'
+  /** The guided stop shown; a new stop on the same checkout starts again from its own base. */
+  stopId?: string
   focus?: model.GuideFocus[]
 }>()
 const emit = defineEmits<{ (e: 'sent', drafts: model.DraftCommentDTO[]): void }>()
@@ -26,6 +28,7 @@ const emit = defineEmits<{ (e: 'sent', drafts: model.DraftCommentDTO[]): void }>
 const savedBase = useLocalStorage<'merge-base' | 'HEAD'>('gitura.localBase', 'merge-base')
 // A guided stop's base applies to that stop only, so it doesn't change the saved choice.
 const stopBase = ref(props.base)
+watch(() => props.stopId, () => (stopBase.value = props.base))
 const base = computed({
   get: () => stopBase.value ?? savedBase.value,
   set: (v) => (props.base ? (stopBase.value = v) : (savedBase.value = v)),
@@ -95,7 +98,7 @@ watch([base, () => props.path], async ([scope], [previous]) => {
 
 defineExpose({
   showFocus: (f: model.GuideFocus) => diffReviewRef.value?.showFocus(f) ?? Promise.resolve(false),
-  pendingCount: () => diffReviewRef.value?.pendingCount ?? 0,
+  unsentCount: () => diffReviewRef.value?.unsentCount() ?? [...unsentComments.values()].filter((c) => !c.sending).length,
   discardPendingReview: () => diffReviewRef.value?.discardPendingReview(),
 })
 
