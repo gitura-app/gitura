@@ -2384,6 +2384,21 @@ func TestBackOff_RateLimited_WaitsUntilTheLimitLifts(t *testing.T) {
 	assert.Equal(t, 20*time.Minute, time.Until(s.retryAt).Round(time.Minute))
 }
 
+func TestFetchViewedOf_GraphQLRateLimited_WaitsUntilTheLimitLifts(t *testing.T) {
+	reset := time.Now().Add(time.Hour).Truncate(time.Second)
+	fakeGraphQL(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("X-RateLimit-Reset", strconv.FormatInt(reset.Unix(), 10))
+		_, _ = w.Write([]byte(`{"errors":[{"type":"RATE_LIMITED","message":"API rate limit exceeded"}]}`))
+	})
+	app := subApp(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) })
+	s := &prSubmodule{SubmoduleChanges: ghapi.SubmoduleChanges{Owner: "so", Repo: "sr"}, path: "lib", pr: &github.PullRequest{Number: new(5)}}
+
+	app.fetchViewedOf(s)
+
+	assert.True(t, s.viewedUnknown)
+	assert.True(t, s.retryAt.Equal(reset), "retry at %v, want the reset %v", s.retryAt, reset)
+}
+
 func TestReloadSubmodule_FailsAgain_KeepsCountingFailures(t *testing.T) {
 	app := subApp(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/repos/o/r/contents/lib" {
