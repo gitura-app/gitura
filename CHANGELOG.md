@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.16.3](https://github.com/viicslen/gitura/compare/v1.16.2...v1.16.3) (2026-12-03)
+
+
+### Bug Fixes
+
+* **diff:** keep outdated comments from crowding the code ([77f9856](https://github.com/viicslen/gitura/commit/77f98560a0b1c3f36f918584663f32a9778f20a5))
+* **diff:** keep outdated comments from crowding the code ([#130](https://github.com/viicslen/gitura/issues/130)) ([1981b4e](https://github.com/viicslen/gitura/commit/1981b4e020bcb88712574c070b00ffc5c63b5342))
+* **panels:** prevent text selection while resizing ([81e4d14](https://github.com/viicslen/gitura/commit/81e4d14c26b40d5002ea23b6bfc06480f3b1a16d))
+* **panels:** prevent text selection while resizing ([#132](https://github.com/viicslen/gitura/issues/132)) ([354c0dc](https://github.com/viicslen/gitura/commit/354c0dcf882ed870c3f7f85b6c66d6cff05ec06c))
+
 ## [1.16.2](https://github.com/viicslen/gitura/compare/v1.16.1...v1.16.2) (2026-12-03)
 
 
