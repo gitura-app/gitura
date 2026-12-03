@@ -8,52 +8,69 @@ const stop = (s: Partial<model.GuideStop> = {}) =>
 
 // Emitted payloads without the trailing edit revision.
 const args = (w: ReturnType<typeof mount>, e: string, i = 0) => (w.emitted(e)?.at(i) as unknown[] | undefined)?.slice(0, -1)
-// The edit revision a comment save carried, as the page hands it back with a failure.
-const revisionOf = (w: ReturnType<typeof mount>, i = 0) => (w.emitted('comment')!.at(i) as unknown[]).at(-1) as number
 
-const verdictButton = (w: ReturnType<typeof mount>, label: string) => w.findAll('[role=group] button').find((b) => b.text() === label)!
+const verdictButton = (w: ReturnType<typeof mount>, label: string) => w.get(`[role=group] [aria-label="${label}"]`)
+const box = (w: ReturnType<typeof mount>) => w.get('textarea')
 
 describe('GuideStopPanel', () => {
-  it('records a verdict with the comment, and clears it when clicked again', async () => {
+  it('records a verdict with the box text as its note, and clears the verdict when clicked again', async () => {
     const w = mount(GuideStopPanel, { props: { stop: stop(), messages: [], agent: false } })
-    await w.find('textarea').setValue('needs a test')
+    await box(w).setValue('needs a test')
     await verdictButton(w, 'Request changes').trigger('click')
     expect(args(w, 'decide', 0)).toEqual(['api', 'request_changes', 'needs a test'])
+    expect((box(w).element as HTMLTextAreaElement).value).toBe('')
 
     await w.setProps({ stop: stop({ verdict: 'request_changes', comment: 'needs a test' }) })
     await verdictButton(w, 'Request changes').trigger('click')
     expect(args(w, 'decide', 1)).toEqual(['api', '', 'needs a test'])
   })
 
-  it('saves an edited comment on blur on its own, leaving the stored verdict alone', async () => {
-    const w = mount(GuideStopPanel, { props: { stop: stop({ verdict: 'approve' }), messages: [], agent: false } })
-    await w.find('textarea').setValue('lgtm')
-    await w.find('textarea').trigger('blur')
-    expect(args(w, 'comment')).toEqual(['api', 'lgtm'])
+  it('replaces the note when the chosen verdict is clicked with new text', async () => {
+    const w = mount(GuideStopPanel, { props: { stop: stop({ verdict: 'approve', comment: 'old' }), messages: [], agent: false } })
+    await box(w).setValue('new')
+    await verdictButton(w, 'Approve').trigger('click')
+    expect(args(w, 'decide')).toEqual(['api', 'approve', 'new'])
+  })
+
+  it('edits and clears the saved note', async () => {
+    const w = mount(GuideStopPanel, { props: { stop: stop({ verdict: 'approve', comment: 'lgtm' }), messages: [], agent: false } })
+    expect(w.text()).toContain('lgtm')
+    await w.get('[aria-label="Edit note"]').trigger('click')
+    expect((box(w).element as HTMLTextAreaElement).value).toBe('lgtm')
+    expect(w.find('[aria-label="Edit note"]').exists()).toBe(false)
+
+    await w.get('[aria-label="Clear note"]').trigger('click')
+    expect(args(w, 'comment')).toEqual(['api', ''])
     expect(w.emitted('decide')).toBeUndefined()
   })
 
-  it('keeps what is being typed when the saved review reloads', async () => {
-    const w = mount(GuideStopPanel, { props: { stop: stop(), messages: [], agent: false } })
-    await w.find('textarea').setValue('Cap the wait')
-    await w.setProps({ stop: stop({ comment: 'Ca' }) })
-    expect((w.find('textarea').element as HTMLTextAreaElement).value).toBe('Cap the wait')
+  it('shows note text whose save failed over the reloaded saved note', async () => {
+    const w = mount(GuideStopPanel, { props: { stop: stop({ comment: 'old' }), messages: [], agent: false } })
+    await w.setProps({ unsaved: { text: 'the text that failed', revision: 1 } })
+    expect(w.text()).toContain('the text that failed')
+    expect(w.text()).not.toContain('old')
+    await verdictButton(w, 'Approve').trigger('click')
+    expect(args(w, 'decide')).toEqual(['api', 'approve', 'the text that failed'])
+  })
 
-    await w.setProps({ stop: stop({ id: 'web', comment: 'other stop' }) })
-    expect((w.find('textarea').element as HTMLTextAreaElement).value).toBe('other stop')
+  it('offers the clear again when clearing the note failed', async () => {
+    const w = mount(GuideStopPanel, { props: { stop: stop({ comment: 'lgtm' }), messages: [], agent: false } })
+    await w.setProps({ unsaved: { text: '', revision: 1 } })
+    expect(w.text()).toContain('lgtm')
+    await w.get('[aria-label="Clear note"]').trigger('click')
+    expect(args(w, 'comment')).toEqual(['api', ''])
   })
 
   it('keeps a message typed while the previous one was sending', async () => {
     const w = mount(GuideStopPanel, { props: { stop: stop(), messages: [], agent: true } })
-    const box = () => w.findAll('textarea')[1]
-    await box().setValue('first')
-    await w.findAll('button').find((b) => b.text() === 'Send')!.trigger('click')
+    await box(w).setValue('first')
+    await w.findAll('button').find((b) => b.text() === 'Ask')!.trigger('click')
     const [body, done] = w.emitted('message')![0] as [string, (sent: boolean) => void]
     expect(body).toBe('first')
-    await box().setValue('second')
+    await box(w).setValue('second')
     done(true)
     await w.vm.$nextTick()
-    expect((box().element as HTMLTextAreaElement).value).toBe('second')
+    expect((box(w).element as HTMLTextAreaElement).value).toBe('second')
   })
 
   it('shows the checkout repo while no folder is chosen', () => {
@@ -66,7 +83,7 @@ describe('GuideStopPanel', () => {
   it('shows the focus range and the conversation only when an agent follows', async () => {
     const w = mount(GuideStopPanel, { props: { stop: stop(), messages: [], agent: false } })
     expect(w.text()).toContain('a.go:3–9')
-    expect(w.text()).not.toContain('Ask the agent')
+    expect(w.find('[aria-label="Message to the agent"]').exists()).toBe(false)
     await w.find('[title="Show a.go:3–9"]').trigger('click')
     expect(w.emitted('focus')?.[0]).toEqual([stop().focus![0]])
 
@@ -83,22 +100,6 @@ describe('GuideStopPanel', () => {
     expect(w.find('[aria-label="Message to the agent"]').exists()).toBe(false)
   })
 
-  it('saves a typed comment under its own stop when the panel is replaced without a blur', async () => {
-    const w = mount(GuideStopPanel, { props: { stop: stop({ verdict: 'approve' }), messages: [], agent: false } })
-    await w.find('textarea').setValue('check the retry')
-    w.unmount()
-    expect(args(w, 'comment')).toEqual(['api', 'check the retry'])
-  })
-
-  it('follows a newer saved comment while untouched, and saves nothing it was not given', async () => {
-    const w = mount(GuideStopPanel, { props: { stop: stop({ comment: 'old' }), messages: [], agent: false } })
-    await w.setProps({ stop: stop({ comment: 'edited in another window' }) })
-    expect((w.find('textarea').element as HTMLTextAreaElement).value).toBe('edited in another window')
-    await w.find('textarea').trigger('blur')
-    w.unmount()
-    expect(w.emitted('comment')).toBeUndefined()
-  })
-
   it('holds postable verdicts until the diff on screen is known to be current, saying why', async () => {
     const why = "The PR's changes didn't load; refresh it to choose a verdict"
     const w = mount(GuideStopPanel, { props: { stop: stop(), messages: [], agent: false, verdictsBlocked: why } })
@@ -108,67 +109,6 @@ describe('GuideStopPanel', () => {
     await w.setProps({ verdictsBlocked: '' })
     await verdictButton(w, 'Approve').trigger('click')
     expect(args(w, 'decide')).toEqual(['api', 'approve', ''])
-  })
-
-  it('keeps comment text whose save failed over the reloaded saved comment, and saves it on leaving', async () => {
-    const w = mount(GuideStopPanel, { props: { stop: stop({ comment: 'old' }), messages: [], agent: false } })
-    const box = w.find('textarea')
-    await box.setValue('the text that failed')
-    await box.trigger('blur')
-    await w.setProps({ unsaved: { text: 'the text that failed', revision: revisionOf(w) } })
-    await w.setProps({ stop: stop({ comment: 'old' }) })
-    expect((box.element as HTMLTextAreaElement).value).toBe('the text that failed')
-    w.unmount()
-    expect(args(w, 'comment', -1)).toEqual(['api', 'the text that failed'])
-  })
-
-  it('keeps the text when the same save fails twice', async () => {
-    const w = mount(GuideStopPanel, { props: { stop: stop({ comment: 'old' }), messages: [], agent: false } })
-    const box = w.find('textarea')
-    await box.setValue('again')
-    await box.trigger('blur')
-    await w.setProps({ unsaved: { text: 'again', revision: revisionOf(w) } })
-    await box.trigger('blur')
-    await w.setProps({ unsaved: { text: 'again', revision: revisionOf(w, 1) }, stop: stop({ comment: 'old' }) })
-    expect((box.element as HTMLTextAreaElement).value).toBe('again')
-  })
-
-  it('keeps text typed after a save when that save fails', async () => {
-    const w = mount(GuideStopPanel, { props: { stop: stop({ comment: 'old' }), messages: [], agent: false } })
-    const box = w.find('textarea')
-    await box.setValue('first')
-    await box.trigger('blur')
-    expect(args(w, 'comment')).toEqual(['api', 'first'])
-    await box.setValue('first and more')
-    await w.setProps({ unsaved: { text: 'first', revision: revisionOf(w) } })
-    expect((box.element as HTMLTextAreaElement).value).toBe('first and more')
-    w.unmount()
-    expect(args(w, 'comment', -1)).toEqual(['api', 'first and more'])
-  })
-
-  it('keeps a later sent comment when an earlier save fails after it', async () => {
-    const w = mount(GuideStopPanel, { props: { stop: stop({ comment: 'old' }), messages: [], agent: false } })
-    const box = w.find('textarea')
-    await box.setValue('A')
-    await box.trigger('blur')
-    await box.setValue('B')
-    await box.trigger('blur')
-    await w.setProps({ unsaved: { text: 'A', revision: revisionOf(w, 0) } })
-    expect((box.element as HTMLTextAreaElement).value).toBe('B')
-    // B saves: the page drops the failure and the reload carries B.
-    await w.setProps({ unsaved: undefined, stop: stop({ comment: 'B' }) })
-    const comments = w.emitted('comment')!
-    w.unmount()
-    // Nothing left to save: leaving doesn't send A back.
-    expect(comments).toHaveLength(2)
-  })
-
-  it('retries a failed save from a remounted box still showing its text, and flushes on demand', async () => {
-    // The box remounted on its stop with the optimistic text; the earlier panel's save fails after that.
-    const w = mount(GuideStopPanel, { props: { stop: stop({ comment: 'left behind' }), messages: [], agent: false } })
-    await w.setProps({ unsaved: { text: 'left behind', revision: -1 } })
-    ;(w.vm as unknown as { flush: () => void }).flush()
-    expect(args(w, 'comment')).toEqual(['api', 'left behind'])
   })
 
   it('hands an unsent message to the guide and shows it again when the stop is reopened', async () => {
@@ -183,14 +123,14 @@ describe('GuideStopPanel', () => {
   })
 
   it('empties a remounted box when the message it still shows was sent from the earlier panel', async () => {
-    const box = (w: ReturnType<typeof mount>) => (w.find('[aria-label="Message to the agent"]').element as HTMLTextAreaElement).value
+    const value = (w: ReturnType<typeof mount>) => (w.find('[aria-label="Message to the agent"]').element as HTMLTextAreaElement).value
     const w = mount(GuideStopPanel, { props: { stop: stop(), messages: [], agent: true, draft: 'Why the retry?' } })
     await w.setProps({ draft: undefined })
-    expect(box(w)).toBe('')
+    expect(value(w)).toBe('')
 
     const edited = mount(GuideStopPanel, { props: { stop: stop(), messages: [], agent: true, draft: 'Why the retry?' } })
     await edited.find('[aria-label="Message to the agent"]').setValue('And the timeout?')
     await edited.setProps({ draft: undefined })
-    expect(box(edited)).toBe('And the timeout?')
+    expect(value(edited)).toBe('And the timeout?')
   })
 })

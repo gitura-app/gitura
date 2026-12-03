@@ -24,6 +24,8 @@ const props = defineProps<{
   focus?: model.GuideFocus[]
   /** False while a guided review keeps this page mounted but hidden: its title-strip controls and shortcuts are off. */
   shown?: boolean
+  /** Set by a guided review: the element its Files toolbar moves into. */
+  toolbarTarget?: string
 }>()
 const emit = defineEmits<{
   (e: 'sent', token: symbol, drafts: model.DraftCommentDTO[]): void
@@ -230,6 +232,7 @@ onUnmounted(() => {
             class="flex-1 min-h-0 overflow-hidden"
             :focus="focus"
             :session="session"
+            :toolbar-target="toolbarTarget"
             @ran="runPanelOpen = true"
             @sent="(token, drafts) => emit('sent', token, drafts)"
             @submitting="(token) => emit('submitting', token)"

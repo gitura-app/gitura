@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { errorMessage } from '@/lib/utils'
 import { onMounted, computed, markRaw, nextTick, provide, reactive, ref, watch, watchEffect } from 'vue'
-import { ChevronLeft, ChevronRight, Copy, FileCheck2, GitFork, History, Info, Send, SlidersHorizontal, Trash2 } from '@lucide/vue'
+import { ChevronLeft, ChevronRight, Copy, ListTree, FileCheck2, GitFork, History, Info, Send, SlidersHorizontal, Trash2 } from '@lucide/vue'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
@@ -31,7 +31,9 @@ import { useKeybindings, keyLabel } from '@/composables/useKeybindings'
 import type * as model from '@/bindings/gitura/internal/model'
 import { hideWhitespaceChanges, type LineSelection, type UnsentComments } from '@/lib/diffLayout'
 import { toast } from 'vue-sonner'
-import { until, useLocalStorage, useWindowSize } from '@vueuse/core'
+import { until, useLocalStorage } from '@vueuse/core'
+import PaneResizer from '@/components/shell/PaneResizer.vue'
+import { usePaneWidth } from '@/composables/usePaneWidth'
 import { toggleRef } from '@/composables/useToggles'
 import { GetCommands, RunCommands, SubmoduleDrafts } from '@/bindings/gitura/internal/app/app'
 import { defaultCommandFor, loadDefaultCommands } from '@/composables/useCommands'
@@ -60,6 +62,8 @@ const props = defineProps<{
   focus?: model.GuideFocus[]
   /** The local review session drafts are written in, so a draft landing after a checkout switch is refused. */
   session?: number
+  /** Where the toolbar goes while the Files view is on screen, so a guided review's bar holds it instead of a second row. */
+  toolbarTarget?: string
 }>()
 
 const emit = defineEmits<{
@@ -220,30 +224,13 @@ const unresolvedCounts = computed(() => {
   }
   return Object.fromEntries(files.value.filter((f) => !repoOf(f) && byPath[f.filename]).map((f) => [fileKey(f), byPath[f.filename]]))
 })
-const SIDEBAR_MIN = 180
-const { width: windowWidth } = useWindowSize()
-// Keep at least 60% of the window for the diff, so a width saved on a wide screen can't squeeze it.
-const SIDEBAR_MAX = computed(() => Math.max(SIDEBAR_MIN, Math.min(640, Math.round(windowWidth.value * 0.4))))
-const sidebarWidth = useLocalStorage('gitura.diffSidebarWidth', 256)
+const { width: sidebarWidth, min: sidebarMin, max: sidebarMax } = usePaneWidth('gitura.diffSidebarWidth', 256, 180, 0.4, 640)
+const fileListOpen = useLocalStorage('gitura.diffFileList', true)
 const wrapLines = toggleRef('wrap_lines')
 const hideWhitespace = toggleRef('hide_whitespace')
 const shownDiff = computed(() =>
   hideWhitespace.value && currentDiff.value ? { ...currentDiff.value, hunks: hideWhitespaceChanges(currentDiff.value.hunks ?? []) } : currentDiff.value,
 )
-
-const clampWidth = (w: number) => Math.round(Math.min(SIDEBAR_MAX.value, Math.max(SIDEBAR_MIN, w)))
-let resizeFrom: { x: number; width: number } | null = null
-
-function startResize(event: PointerEvent): void {
-  resizeFrom = { x: event.clientX, width: sidebarWidth.value }
-  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
-}
-
-const stopResize = () => (resizeFrom = null)
-
-function resize(event: PointerEvent): void {
-  if (resizeFrom) sidebarWidth.value = clampWidth(resizeFrom.width + event.clientX - resizeFrom.x)
-}
 
 const pendingCount = computed(() => pendingReview.value?.comments?.length ?? 0)
 // An unsettled submit may have left a pending review on GitHub even with no drafts here.
@@ -648,85 +635,97 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
     class="flex flex-col outline-none"
   >
     <!-- ── Top toolbar ────────────────────────────────────────────────────── -->
-    <div class="flex h-10 items-center gap-2 px-3 border-b border-border shrink-0">
-      <div class="flex items-center shrink-0">
-        <Button variant="ghost" size="sm" class="h-7 gap-1 px-2 text-xs" :disabled="!canGoPrev" aria-label="Previous file" :title="`Previous file (${keyLabel(bindings.prevFile)})`" @click="prevFile">
-          <ChevronLeft class="h-4 w-4" /><span class="hidden xl:inline">Previous</span>
-        </Button>
-        <Button variant="ghost" size="sm" class="h-7 gap-1 px-2 text-xs" :disabled="!canGoNext" aria-label="Next file" :title="`Next file (${keyLabel(bindings.nextFile)})`" @click="nextFile">
-          <span class="hidden xl:inline">Next</span><ChevronRight class="h-4 w-4" />
-        </Button>
-      </div>
-      <span class="min-w-0 flex-1 truncate text-xs text-muted-foreground tabular-nums">
-        {{ currentFilePosition > 0 ? `File ${currentFilePosition} of ${files.length}` : 'Select a file' }}
-        <span class="ml-2 hidden text-muted-foreground/70 lg:inline">{{ keyLabel(bindings.prevFile) }} {{ keyLabel(bindings.nextFile) }} to move, {{ keyLabel(bindings.prevChange) }} {{ keyLabel(bindings.nextChange) }} through changes</span>
-      </span>
-
-      <DropdownMenu>
-        <DropdownMenuTrigger as-child>
-          <Button variant="ghost" size="sm" class="h-7 shrink-0 gap-1.5 px-2 text-xs text-muted-foreground" title="Diff view options">
-            <SlidersHorizontal class="h-3.5 w-3.5" />
-            View
+    <Teleport defer :to="toolbarTarget || 'body'" :disabled="!toolbarTarget || !active">
+      <div class="flex items-center gap-2" :class="toolbarTarget && active ? 'min-w-0 flex-1' : 'h-10 shrink-0 border-b border-border px-3'">
+        <div class="flex min-w-0 items-center">
+          <Button
+            variant="ghost"
+            size="icon"
+            class="h-7 w-7"
+            :class="fileListOpen ? 'text-foreground' : 'text-muted-foreground'"
+            :aria-pressed="fileListOpen"
+            aria-label="File list"
+            title="File list"
+            @click="fileListOpen = !fileListOpen"
+          ><ListTree class="size-4" /></Button>
+          <Button variant="ghost" size="icon" class="h-7 w-7" :disabled="!canGoPrev" aria-label="Previous file" :title="`Previous file (${keyLabel(bindings.prevFile)})`" @click="prevFile">
+            <ChevronLeft class="h-4 w-4" />
           </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" class="w-44">
-          <DropdownMenuCheckboxItem
-            v-if="!local"
-            :model-value="showThreads"
-            @update:model-value="(v: boolean) => emit('update:showThreads', v)"
-            @select.prevent
-          >
-            Show comments
-          </DropdownMenuCheckboxItem>
-          <DropdownMenuCheckboxItem v-model="wrapLines" @select.prevent>
-            Wrap lines
-          </DropdownMenuCheckboxItem>
-          <DropdownMenuCheckboxItem v-model="hideWhitespace" @select.prevent>
-            Hide whitespace
-          </DropdownMenuCheckboxItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+          <span class="truncate px-1 text-xs text-muted-foreground tabular-nums" :title="`${keyLabel(bindings.prevChange)} ${keyLabel(bindings.nextChange)} step through changes`">
+            {{ currentFilePosition > 0 ? `File ${currentFilePosition} of ${files.length}` : 'Select a file' }}
+          </span>
+          <Button variant="ghost" size="icon" class="h-7 w-7" :disabled="!canGoNext" aria-label="Next file" :title="`Next file (${keyLabel(bindings.nextFile)})`" @click="nextFile">
+            <ChevronRight class="h-4 w-4" />
+          </Button>
+        </div>
+        <span class="flex-1" />
 
-      <Reveal axis="x" :open="pendingCount > 0" class="shrink-0" :class="{ '-ml-2': !pendingCount }">
-        <Badge variant="secondary" class="gap-1 text-xs tabular-nums">
-          {{ pendingCount }} pending
-        </Badge>
-      </Reveal>
-      <!-- The filled variant has no border; a clear one keeps the width the outline variant has. -->
-      <Button
-        :variant="pendingCount > 0 ? 'default' : 'outline'"
-        size="sm"
-        class="h-7 gap-1.5"
-        :class="{ 'border border-transparent': pendingCount > 0 }"
-        :disabled="local && pendingCount === 0"
-        @click="local ? openLocalPanel() : openSubmitPanel()"
-      >
-        <Send class="h-3.5 w-3.5" />
-        <template v-if="local">Send comments</template>
-        <!-- Both labels share one cell, so the button keeps its width when they swap. -->
-        <span v-else class="grid text-center">
-          <span
-            v-for="(label, pending) in ['Review changes', 'Finish review']"
-            :key="label"
-            class="[grid-area:1/1] transition-[opacity,visibility] duration-fast"
-            :class="{ 'invisible opacity-0': (pendingCount > 0) !== !!pending }"
-          >{{ label }}</span>
-        </span>
-      </Button>
-      <Reveal axis="x" :open="canDiscard" class="shrink-0" :class="{ '-ml-2': !canDiscard }">
-        <!-- The ring is inset because the reveal clips at the button's edge. -->
+        <DropdownMenu>
+          <DropdownMenuTrigger as-child>
+            <Button variant="ghost" size="sm" class="h-7 shrink-0 gap-1.5 px-2 text-xs text-muted-foreground" title="Diff view options">
+              <SlidersHorizontal class="h-3.5 w-3.5" />
+              View
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" class="w-44">
+            <DropdownMenuCheckboxItem
+              v-if="!local"
+              :model-value="showThreads"
+              @update:model-value="(v: boolean) => emit('update:showThreads', v)"
+              @select.prevent
+            >
+              Show comments
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem v-model="wrapLines" @select.prevent>
+              Wrap lines
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem v-model="hideWhitespace" @select.prevent>
+              Hide whitespace
+            </DropdownMenuCheckboxItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <Reveal axis="x" :open="pendingCount > 0" class="shrink-0" :class="{ '-ml-2': !pendingCount }">
+          <Badge variant="secondary" class="gap-1 text-xs tabular-nums">
+            {{ pendingCount }} pending
+          </Badge>
+        </Reveal>
+        <!-- The filled variant has no border; a clear one keeps the width the outline variant has. -->
         <Button
-          variant="ghost"
-          size="icon"
-          class="text-destructive hover:text-destructive focus-visible:ring-inset"
-          aria-label="Discard pending review"
-          title="Discard pending review"
-          @click="openDiscardDialog"
+          :variant="pendingCount > 0 ? 'default' : 'outline'"
+          size="sm"
+          class="h-7 gap-1.5"
+          :class="{ 'border border-transparent': pendingCount > 0 }"
+          :disabled="local && pendingCount === 0"
+          @click="local ? openLocalPanel() : openSubmitPanel()"
         >
-          <Trash2 class="h-4 w-4" />
+          <Send class="h-3.5 w-3.5" />
+          <template v-if="local">Send comments</template>
+          <!-- Both labels share one cell, so the button keeps its width when they swap. -->
+          <span v-else class="grid text-center">
+            <span
+              v-for="(label, pending) in ['Review changes', 'Finish review']"
+              :key="label"
+              class="[grid-area:1/1] transition-[opacity,visibility] duration-fast"
+              :class="{ 'invisible opacity-0': (pendingCount > 0) !== !!pending }"
+            >{{ label }}</span>
+          </span>
         </Button>
-      </Reveal>
-    </div>
+        <Reveal axis="x" :open="canDiscard" class="shrink-0" :class="{ '-ml-2': !canDiscard }">
+          <!-- The ring is inset because the reveal clips at the button's edge. -->
+          <Button
+            variant="ghost"
+            size="icon"
+            class="text-destructive hover:text-destructive focus-visible:ring-inset"
+            aria-label="Discard pending review"
+            title="Discard pending review"
+            @click="openDiscardDialog"
+          >
+            <Trash2 class="h-4 w-4" />
+          </Button>
+        </Reveal>
+      </div>
+    </Teleport>
 
     <div class="relative flex min-h-0 flex-1 flex-col">
       <Transition v-bind="SWAP">
@@ -747,43 +746,29 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
 
         <!-- ── Main split ─────────────────────────────────────────────────────── -->
         <div v-else class="flex flex-1 min-h-0 overflow-hidden">
-          <!-- Sidebar -->
-          <div class="shrink-0 overflow-hidden" :style="{ width: `${clampWidth(sidebarWidth)}px` }">
-            <DiffFileSidebar
-              data-vim-pane
-              v-model:hide-viewed="hideViewed"
-              v-model:hide-tests="hideTests"
-              v-model:auto-view-tests="autoViewTests"
-              :files="files"
-              :visible-files="visibleFiles"
-              :viewed-error="viewedError"
-              :local="local"
-              @retry-viewed="loadViewed"
-              :comment-counts="unresolvedCounts"
-              :selected-key="currentFileKey"
-              :active="active"
-              :loading="filesLoading && !files.length"
-              :just-viewed="justViewed"
-              @select="selectFile"
-              @set-viewed="(paths, viewed) => markViewed(paths, viewed, true)"
-            />
-          </div>
-          <div
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize file list"
-            :aria-valuenow="clampWidth(sidebarWidth)"
-            :aria-valuemin="SIDEBAR_MIN"
-            :aria-valuemax="SIDEBAR_MAX"
-            tabindex="0"
-            class="-ml-1 w-1 shrink-0 cursor-col-resize touch-none outline-none hover:bg-primary/40 focus-visible:bg-primary/40"
-            @pointerdown="startResize"
-            @pointermove="resize"
-            @pointerup="stopResize"
-            @pointercancel="stopResize"
-            @keydown.left.prevent="sidebarWidth = clampWidth(sidebarWidth - 16)"
-            @keydown.right.prevent="sidebarWidth = clampWidth(sidebarWidth + 16)"
-          />
+          <template v-if="fileListOpen">
+            <div class="shrink-0 overflow-hidden" :style="{ width: `${sidebarWidth}px` }">
+              <DiffFileSidebar
+                data-vim-pane
+                v-model:hide-viewed="hideViewed"
+                v-model:hide-tests="hideTests"
+                v-model:auto-view-tests="autoViewTests"
+                :files="files"
+                :visible-files="visibleFiles"
+                :viewed-error="viewedError"
+                :local="local"
+                @retry-viewed="loadViewed"
+                :comment-counts="unresolvedCounts"
+                :selected-key="currentFileKey"
+                :active="active"
+                :loading="filesLoading && !files.length"
+                :just-viewed="justViewed"
+                @select="selectFile"
+                @set-viewed="(paths, viewed) => markViewed(paths, viewed, true)"
+              />
+            </div>
+            <PaneResizer v-model="sidebarWidth" label="Resize file list" :min="sidebarMin" :max="sidebarMax" />
+          </template>
 
           <!-- Diff panel: what it shows stays until the next file's diff is here, then the two trade places. -->
           <div class="relative flex-1 flex flex-col min-h-0 overflow-hidden">

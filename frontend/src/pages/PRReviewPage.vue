@@ -55,6 +55,8 @@ const props = defineProps<{
    * the controls mount again with the strip's targets when it shows.
    */
   shown?: boolean
+  /** Set by a guided review: the element its Files toolbar moves into. */
+  toolbarTarget?: string
 }>()
 const shown = computed(() => props.shown !== false)
 
@@ -540,6 +542,7 @@ watch(
               :head-sha="prSummary?.head_sha ?? ''"
               :active="shown && reviewTab === 'files'"
               :unsent-comments="unsentComments"
+              :toolbar-target="toolbarTarget"
               class="min-h-0 min-w-0 overflow-hidden [grid-area:1/1]"
               @resolve="handleResolve"
               @unresolve="handleUnresolve"
