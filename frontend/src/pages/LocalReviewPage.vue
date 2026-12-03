@@ -73,7 +73,7 @@ function start(): Promise<void> {
         } catch (err) {
           error.value = errorMessage(err)
         }
-      } while (used !== scopeKey())
+      } while (!unmounted && used !== scopeKey())
     } finally {
       starting.value = false
       startRun = null

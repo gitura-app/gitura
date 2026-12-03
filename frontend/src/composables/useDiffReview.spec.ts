@@ -7,9 +7,11 @@ import { flushPromises } from '@vue/test-utils'
 
 const SetFileViewed = vi.fn()
 const AddDraftComment = vi.fn()
+const DeleteDraftComment = vi.fn()
 vi.mock('@/bindings/gitura/internal/app/app', () => ({
   SetFileViewed: (...a: unknown[]) => SetFileViewed(...a),
   AddDraftComment: (...a: unknown[]) => AddDraftComment(...a),
+  DeleteDraftComment: (...a: unknown[]) => DeleteDraftComment(...a),
   GetFileDiff: vi.fn().mockResolvedValue({}),
   GetPRFiles: vi.fn(),
   GetViewedFiles: vi.fn(),
@@ -315,5 +317,23 @@ describe('useDiffReview.draftsSettled', () => {
     done[1](model.PendingReviewDTO.createFrom({ comments: [{ path: 'a.go', body: 'one' }, { path: 'b.go', body: 'two' }] }))
     await second
     expect(review.pendingReview.value?.comments).toHaveLength(2)
+  })
+
+  it('finds a queued delete\'s draft when it runs, after earlier writes moved it', async () => {
+    const [a, b, c] = [{ path: 'a.go', line: 1, body: 'x' }, { path: 'b.go', line: 2, body: 'y' }, { path: 'c.go', line: 3, body: 'y' }]
+    const done: ((r: model.PendingReviewDTO) => void)[] = []
+    DeleteDraftComment.mockImplementation(() => new Promise((resolve) => done.push(resolve)))
+    const review = useDiffReview()
+    review.pendingReview.value = model.PendingReviewDTO.createFrom({ comments: [a, b, c] })
+    const [da, db] = review.pendingReview.value.comments!
+    const first = review.deleteDraftComment(da)
+    const second = review.deleteDraftComment(db)
+    await flushPromises()
+    done[0](model.PendingReviewDTO.createFrom({ comments: [b, c] }))
+    await first
+    await flushPromises()
+    expect(DeleteDraftComment).toHaveBeenLastCalledWith(0, 'y')
+    done[1](model.PendingReviewDTO.createFrom({ comments: [c] }))
+    await second
   })
 })

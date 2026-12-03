@@ -7,6 +7,7 @@ import { toast } from 'vue-sonner'
 import { toggleRef } from '@/composables/useToggles'
 import { submodulesLast } from '@/lib/submodules'
 import { fileKey, isPointer, keyOf, repoOf } from '@/lib/fileTree'
+import { draftIdentity } from '@/lib/guide'
 
 /**
  * useDiffReview provides reactive state and actions for the diff review view.
@@ -223,14 +224,21 @@ export function useDiffReview(local = false) {
 
   const draftIndex = (draft: model.DraftCommentDTO) => pendingReview.value?.comments?.indexOf(draft) ?? -1
 
+  // Looked up when the write runs: an earlier queued write may have removed a draft before it, shifting the rest.
+  function draftAt(identity: string): number {
+    const i = pendingReview.value?.comments?.findIndex((c) => draftIdentity(c) === identity) ?? -1
+    if (i < 0) throw new Error('conflict: pending comment changed; reload and try again')
+    return i
+  }
+
   async function updateDraftComment(draft: model.DraftCommentDTO, base: string, next: string): Promise<void> {
-    const i = draftIndex(draft)
-    await draftWrite(() => App.UpdateDraftComment(i, base, next))
+    const id = draftIdentity(draft)
+    await draftWrite(() => App.UpdateDraftComment(draftAt(id), base, next))
   }
 
   async function deleteDraftComment(draft: model.DraftCommentDTO): Promise<void> {
-    const i = draftIndex(draft)
-    await draftWrite(() => App.DeleteDraftComment(i, draft.body))
+    const id = draftIdentity(draft)
+    await draftWrite(() => App.DeleteDraftComment(draftAt(id), draft.body))
   }
 
   async function discardPendingReview(): Promise<void> {
