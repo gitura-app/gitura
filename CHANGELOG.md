@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.16.2](https://github.com/viicslen/gitura/compare/v1.16.1...v1.16.2) (2026-12-03)
+
+
+### Bug Fixes
+
+* **review:** bring back the Merge button and Files shortcuts on PR reviews ([#128](https://github.com/viicslen/gitura/issues/128)) ([98acd00](https://github.com/viicslen/gitura/commit/98acd000a28d5b7dea5547cee1d5fce5ba4599ae))
+* **review:** restore shortcuts and merge controls by default ([03cf248](https://github.com/viicslen/gitura/commit/03cf2487f0270bca48cacbc0345028ae398366e5))
+
 ## [1.16.1](https://github.com/viicslen/gitura/compare/v1.16.0...v1.16.1) (2026-12-03)
 
 
