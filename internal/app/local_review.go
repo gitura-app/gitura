@@ -19,21 +19,25 @@ type localReview struct {
 	// viewed maps a file to its patch when marked viewed; a changed patch unmarks it, like GitHub.
 	viewed map[fileID]string
 	stop   context.CancelFunc
+	// session is the load generation that started it, so a page stops only the session it started.
+	session int64
 }
 
 // StartLocalReview switches the Files view to the changes in a local checkout. base is
 // gitlocal.BaseMergeBase or gitlocal.BaseHEAD. Restarting on the same repository keeps
 // draft comments and viewed marks. Emits "local:changed" when the working tree changes.
-// Returns the repository root.
+// Returns the session's ID, for StopLocalReview.
 //
 // Error prefixes: "validation:" — unknown base; "git:" — not a repository or git failed.
-func (a *App) StartLocalReview(path, base string) (string, error) {
+func (a *App) StartLocalReview(path, base string) (int64, error) {
+	// Numbered with LoadPR's, so of overlapping PR and checkout loads only the last one started lands.
+	gen := a.loadGen.Add(1)
 	dir, err := gitlocal.TopLevel(a.ctx, path)
 	if err != nil {
-		return "", err
+		return 0, err
 	}
 	if _, err := gitlocal.ResolveBase(a.ctx, dir, base); err != nil {
-		return "", err
+		return 0, err
 	}
 	viewed := map[fileID]string{}
 	old := a.local.Load()
@@ -44,25 +48,36 @@ func (a *App) StartLocalReview(path, base string) (string, error) {
 		old.mu.Unlock()
 	}
 	a.prMu.Lock()
+	defer a.prMu.Unlock()
+	if a.loadGen.Load() != gen {
+		return 0, fmt.Errorf("conflict: a later load of a pull request or checkout superseded this one")
+	}
 	if !sameDir {
 		a.resetDrafts()
 	}
 	a.prCache = nil
 	a.prFilesCache, a.prSubmodules, a.prSubmoduleOf = nil, nil, nil
 	a.viewedFiles = nil
-	a.prMu.Unlock()
 
 	ctx, cancel := context.WithCancel(a.ctx)
 	// One swap, not a stop then a store, so two overlapping starts can't leave a watcher running.
-	if prev := a.local.Swap(&localReview{dir: dir, base: base, viewed: viewed, stop: cancel}); prev != nil {
+	if prev := a.local.Swap(&localReview{dir: dir, base: base, viewed: viewed, stop: cancel, session: gen}); prev != nil {
 		prev.stop()
 	}
 	go a.watchLocal(ctx, dir)
-	return dir, nil
+	return gen, nil
 }
 
-// StopLocalReview leaves local review mode; its drafts are dropped on the next load.
-func (a *App) StopLocalReview() {
+// StopLocalReview leaves the local review session StartLocalReview returned, unless another session has
+// replaced it: a page closing late must not stop the one that followed it. Its drafts are dropped on the next load.
+func (a *App) StopLocalReview(session int64) {
+	if l := a.local.Load(); l != nil && l.session == session && a.local.CompareAndSwap(l, nil) {
+		l.stop()
+	}
+}
+
+// stopLocal leaves local review mode, whichever session is running.
+func (a *App) stopLocal() {
 	if l := a.local.Swap(nil); l != nil {
 		l.stop()
 	}

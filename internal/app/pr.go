@@ -79,7 +79,7 @@ func (a *App) LoadPR(owner, repo string, number int) (model.PullRequestSummary, 
 	a.prMu.Lock()
 	if a.loadGen.Load() != gen {
 		a.prMu.Unlock()
-		return model.PullRequestSummary{}, fmt.Errorf("conflict: a later load of a pull request superseded this one")
+		return model.PullRequestSummary{}, fmt.Errorf("conflict: a later load of a pull request or checkout superseded this one")
 	}
 	// Draft comments live only in memory; a refresh of the same PR must not drop them.
 	if !a.isLoadedPR(owner, repo, number) {
@@ -95,8 +95,9 @@ func (a *App) LoadPR(owner, repo string, number int) (model.PullRequestSummary, 
 	a.prFilesCache, a.prSubmodules, a.prSubmoduleOf = nil, nil, nil
 	a.commits = nil
 	a.viewedFiles = nil
+	// Under prMu, so a StartLocalReview after this load's check can't have its checkout stopped here.
+	a.stopLocal()
 	a.prMu.Unlock()
-	a.StopLocalReview()
 
 	logger.L.Info("LoadPR complete",
 		"threads", len(filtered),

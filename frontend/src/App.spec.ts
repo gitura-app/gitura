@@ -14,6 +14,7 @@ vi.mock('@/bindings/gitura/internal/app/app', () => ({
   ListOpenPRs: (...args: unknown[]) => listOpenPRs(...args),
   IsFocused: () => isFocused(),
   TakeLaunch: () => takeLaunch(),
+  TakeGuideOpen: () => Promise.resolve(''),
   GetKeybindings: () => Promise.resolve({}),
 }))
 
@@ -31,6 +32,18 @@ vi.mock('@/pages/PRReviewPage.vue', () => ({
     setup(props, { emit }) {
       emit('update-pr-meta', { ...props.prItem, state: 'merged' })
       return () => h('button', { id: 'close-review', onClick: () => emit('close-review') }, 'review')
+    },
+  }),
+}))
+
+// Stands in for a guided review with unsent drafts: leaving waits until the reviewer chooses.
+const leaving = vi.hoisted(() => ({ then: null as null | (() => void) }))
+vi.mock('@/pages/GuidePage.vue', () => ({
+  default: defineComponent({
+    props: { guideId: { type: String, required: true } },
+    setup(_, { expose }) {
+      expose({ leave: (then: () => void) => (leaving.then = then) })
+      return () => h('div', { id: 'guide' }, 'guide')
     },
   }),
 }))
@@ -131,5 +144,26 @@ describe('App leaving a review after merge', () => {
     await wrapper.get('#close-review').trigger('click')
 
     expect(quit).toHaveBeenCalledOnce()
+  })
+})
+
+describe('App leaving a guided review', () => {
+  it('waits for the guide to settle its unsent drafts before changing the page', async () => {
+    takeLaunch.mockResolvedValue({ guide_id: 'g1' })
+    listOpenPRs.mockResolvedValue({ items: [] })
+    const TitleStrip = defineComponent({ emits: ['back'], setup: (_, { emit }) => () => h('button', { id: 'back', onClick: () => emit('back') }) })
+    const wrapper = mount(App, { global: { stubs: { SideRail: true, TitleStrip, GuideListPage: true } } })
+    await flushPromises()
+    onEvent.mock.calls.findLast(([name]) => name === 'launch')?.[1]()
+    await flushPromises()
+    expect(wrapper.find('#guide').exists()).toBe(true)
+
+    await wrapper.get('#back').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('#guide').exists()).toBe(true)
+
+    leaving.then?.()
+    await flushPromises()
+    expect(wrapper.find('#guide').exists()).toBe(false)
   })
 })

@@ -7,10 +7,12 @@ import (
 	"flag"
 	"log"
 	"os"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"gitura/internal/app"
+	"gitura/internal/guide"
 )
 
 // githubClientID is the GitHub OAuth app client ID.
@@ -22,6 +24,14 @@ var githubClientID = "Ov23liFakeClientIDDev"
 var appIcon []byte
 
 func main() {
+	// `gitura mcp` is the stdio MCP server agents start; it relays to the running app.
+	if len(os.Args) == 2 && os.Args[1] == "mcp" {
+		if err := runMCPBridge(); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+
 	a := app.New(githubClientID)
 	opts := application.Options{
 		Name:        "gitura",
@@ -66,4 +76,12 @@ func main() {
 	if err := wailsApp.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+func runMCPBridge() error {
+	path, err := guide.SocketPath()
+	if err != nil {
+		return err
+	}
+	return guide.Bridge(path, os.Stdin, os.Stdout, guide.LaunchApp, 30*time.Second)
 }

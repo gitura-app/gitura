@@ -2,6 +2,7 @@ package app
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -342,18 +343,18 @@ func (a *App) postedIssueComment(owner, repo string, number int, body string, st
 
 // postedReview returns, and claims, the unclaimed review on owner/repo#number the viewer submitted since start
 // like sent, with its verdict, commit, body and line comments, nil when there is none.
-func (a *App) postedReview(owner, repo string, number int, sent *github.PullRequestReviewRequest, start time.Time) (*github.PullRequestReview, error) {
+func (a *App) postedReview(ctx context.Context, owner, repo string, number int, sent *github.PullRequestReviewRequest, start time.Time) (*github.PullRequestReview, error) {
 	login, err := a.viewerLogin()
 	if err != nil {
 		return nil, err
 	}
 	earliest := start.Add(-clockSkew)
 	var commentsErr error
-	r, err := a.findReview(owner, repo, number, func(r *github.PullRequestReview) bool {
+	r, err := a.findReview(ctx, owner, repo, number, func(r *github.PullRequestReview) bool {
 		if !reviewLike(r, sent, login, earliest) || a.claimed[claim{true, r.GetID()}] {
 			return false
 		}
-		same, err := a.sameReviewComments(owner, repo, number, r, sent)
+		same, err := a.sameReviewComments(ctx, owner, repo, number, r, sent)
 		commentsErr = cmp.Or(commentsErr, err)
 		return same
 	})
@@ -378,6 +379,11 @@ func reviewLike(r *github.PullRequestReview, sent *github.PullRequestReviewReque
 // fails ambiguously, createdReview looks for what it did; when that lookup fails too the error is an
 // *uncertainError.
 func (a *App) createReview(owner, repo string, number int, req *github.PullRequestReviewRequest) (*github.PullRequestReview, error) {
+	return a.createReviewIn(a.ctx, owner, repo, number, req)
+}
+
+// createReviewIn is createReview with the create request bound to ctx; lookups after it use the app's.
+func (a *App) createReviewIn(ctx context.Context, owner, repo string, number int, req *github.PullRequestReviewRequest) (*github.PullRequestReview, error) {
 	at := orphanReview{owner, repo, number, 0}
 	if req.Event == nil {
 		before, err := a.pendingBefore(owner, repo, number)
@@ -392,7 +398,7 @@ func (a *App) createReview(owner, repo string, number int, req *github.PullReque
 		review = r
 		return r.GetHTMLURL(), r != nil, err
 	}, func() (*github.Response, error) {
-		r, resp, err := a.ghClient.PullRequests.CreateReview(a.ctx, owner, repo, number, req)
+		r, resp, err := a.ghClient.PullRequests.CreateReview(ctx, owner, repo, number, req)
 		if err == nil && r.GetID() == 0 {
 			err = errNoReview
 		}
@@ -414,7 +420,7 @@ func (a *App) createReview(owner, repo string, number int, req *github.PullReque
 // is the one there before.
 func (a *App) createdReview(at orphanReview, sent *github.PullRequestReviewRequest, start time.Time) (*github.PullRequestReview, error) {
 	if sent.Event != nil {
-		return a.postedReview(at.owner, at.repo, at.number, sent, start)
+		return a.postedReview(a.ctx, at.owner, at.repo, at.number, sent, start)
 	}
 	id, err := a.leftPending(at, sent)
 	if o := (orphanReview{at.owner, at.repo, at.number, id}); id != 0 && !slices.Contains(a.orphans, o) {
@@ -556,9 +562,9 @@ func draftKey(d model.DraftCommentDTO) commentKey {
 }
 
 // sameReviewComments reports whether submitted review r holds exactly sent's line comments.
-func (a *App) sameReviewComments(owner, repo string, number int, r *github.PullRequestReview, sent *github.PullRequestReviewRequest) (bool, error) {
+func (a *App) sameReviewComments(ctx context.Context, owner, repo string, number int, r *github.PullRequestReview, sent *github.PullRequestReviewRequest) (bool, error) {
 	var got []commentKey
-	for c, err := range a.ghClient.PullRequests.ListReviewCommentsIter(a.ctx, owner, repo, number, r.GetID(), &github.ListOptions{PerPage: 100}) {
+	for c, err := range a.ghClient.PullRequests.ListReviewCommentsIter(ctx, owner, repo, number, r.GetID(), &github.ListOptions{PerPage: 100}) {
 		if err != nil {
 			return false, fmt.Errorf("read the comments of review %d: %w", r.GetID(), err)
 		}

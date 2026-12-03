@@ -29,14 +29,15 @@ import { useViewShortcuts } from '@/composables/useViewShortcuts'
 import { useReviewTabs } from '@/composables/useReviewTabs'
 import { useKeybindings, keyLabel } from '@/composables/useKeybindings'
 import type * as model from '@/bindings/gitura/internal/model'
-import { hideWhitespaceChanges, type UnsentComments } from '@/lib/diffLayout'
+import { hideWhitespaceChanges, type LineSelection, type UnsentComments } from '@/lib/diffLayout'
 import { toast } from 'vue-sonner'
-import { useLocalStorage, useWindowSize } from '@vueuse/core'
+import { until, useLocalStorage, useWindowSize } from '@vueuse/core'
 import { toggleRef } from '@/composables/useToggles'
 import { GetCommands, RunCommands, SubmoduleDrafts } from '@/bindings/gitura/internal/app/app'
 import { defaultCommandFor, loadDefaultCommands } from '@/composables/useCommands'
 import { Browser, Clipboard } from '@wailsio/runtime'
 import { formatLocalReview } from '@/lib/localReview'
+import { draftIdentity } from '@/lib/guide'
 import { isTestFile } from '@/lib/testFiles'
 import { fileKey, flattenFileTree, isPointer, keyOf, repoOf } from '@/lib/fileTree'
 import { BACKWARDS_NOTICE, DIVERGED_NOTICE, groupedTree, groupSubmodules, prLabel, submoduleNotices } from '@/lib/submodules'
@@ -55,6 +56,10 @@ const props = defineProps<{
   unsentComments: UnsentComments
   /** Reviewing a local working tree: comments go to a command or the clipboard instead of GitHub. */
   local?: boolean
+  /** Files and lines a guided review points at: the first opens on load, and its lines are highlighted. */
+  focus?: model.GuideFocus[]
+  /** The local review session drafts are written in, so a draft landing after a checkout switch is refused. */
+  session?: number
 }>()
 
 const emit = defineEmits<{
@@ -65,6 +70,14 @@ const emit = defineEmits<{
   (e: 'threads-changed'): void
   (e: 'update:showThreads', value: boolean): void
   (e: 'ran'): void
+  /** Drafts that just went out, in a submitted review or to a command; token is the one its `submitting` carried. */
+  (e: 'sent', token: symbol, drafts: model.DraftCommentDTO[]): void
+  /** A review, comment or command run starts sending the drafts its `sent`, with the same token, will report. */
+  (e: 'submitting', token: symbol): void
+  /** A draft add starts; its `draft-added`, with the same token, follows if it lands. */
+  (e: 'draft-adding', token: symbol): void
+  (e: 'draft-added', token: symbol, draft: model.DraftCommentDTO): void
+  (e: 'draft-edited', from: model.DraftCommentDTO, to: model.DraftCommentDTO): void
 }>()
 
 const {
@@ -103,6 +116,7 @@ const {
   draftIndex,
   updateDraftComment,
   deleteDraftComment,
+  draftsSettled,
 } = useDiffReview(props.local)
 
 const allViewed = () => files.value.length > 0 && files.value.every((f) => f.viewed)
@@ -182,6 +196,14 @@ const diffPin = ref<{ headSha: string; range?: string }>({ headSha: '' })
 watch([currentDiff, () => shownFile.value && fileKey(shownFile.value)], () => {
   diffPin.value = { headSha: props.headSha, range: submoduleRange.value }
 }, { immediate: true })
+// The PR head of the diff on screen; '' until the first load settles, while a refresh reloads it, or after a
+// load failed and the last diff stays up, so a guided verdict never vouches for code the reviewer didn't see.
+const settled = ref(false)
+const reloading = ref(false)
+const renderedHead = computed(() => {
+  if (props.local || !settled.value || reloading.value || filesLoading.value || filesError.value || diffError.value) return ''
+  return files.value.length && !currentDiff.value ? '' : diffPin.value.headSha
+})
 // Review threads are on the loaded PR's own files by path; a submodule file sharing their path has none.
 const threadsForFile = computed(() => props.threads.filter((t) => shownFile.value && !shownRepo.value && t.path === shownFile.value.filename))
 const currentFilePosition = computed(() => currentFileIndex.value + 1)
@@ -314,7 +336,11 @@ const discardLoading = ref(false)
 // Provide pending-review state to deep descendants (e.g. InlineCommentForm)
 provide('hasPendingReview', computed(() => pendingReview.value?.has_pending ?? false))
 provide('localReview', props.local)
-provide<DraftActions>('draftActions', { indexOf: draftIndex, update: updateDraftComment, remove: deleteDraftComment, ran: () => emit('ran') })
+async function editDraft(draft: model.DraftCommentDTO, base: string, next: string): Promise<void> {
+  await updateDraftComment(draft, base, next)
+  emit('draft-edited', { ...draft, body: base }, { ...draft, body: next })
+}
+provide<DraftActions>('draftActions', { indexOf: draftIndex, update: editDraft, remove: deleteDraftComment, ran: () => emit('ran') })
 
 // Holding two diffs at once drops frames once either is large: then the old one goes in one frame and only the new one moves.
 const HEAVY_DIFF_LINES = 200
@@ -357,10 +383,39 @@ function sendOff(from: DOMRect): void {
 }
 const changedKeys = computed(() => new Set(files.value.map(fileKey)))
 
+// ── Guided review focus ───────────────────────────────────────────────────
+const activeFocus = ref<model.GuideFocus | null>(null)
+const shownFocus = computed<LineSelection | null>(() => {
+  const file = shownFile.value
+  if (!file || repoOf(file)) return null
+  const at = (f: model.GuideFocus | null | undefined) => !!f?.start_line && f.path === file.filename
+  const f = at(activeFocus.value) ? activeFocus.value : props.focus?.find(at)
+  return f?.start_line ? { side: f.side === 'LEFT' ? 'LEFT' : 'RIGHT', from: f.start_line, to: f.end_line || f.start_line } : null
+})
+/** Opens the file a focus entry names, scrolled to its lines; false when the change has no such file. */
+// Set while showFocus opens its file, so entering Files for it doesn't jump to the first unviewed file instead.
+let focusOpening = false
+async function showFocus(f: model.GuideFocus): Promise<boolean> {
+  // A path can name a submodule's pointer row; a regular file at that path wins.
+  const rows = files.value.filter((file) => !repoOf(file) && file.filename === f.path)
+  const row = rows.find((file) => !isPointer(file)) ?? rows[0]
+  if (!row) return false
+  const key = fileKey(row)
+  activeFocus.value = f
+  focusOpening = true
+  try {
+    await selectFile(key)
+  } finally {
+    focusOpening = false
+  }
+  return true
+}
+
 // ── Lifecycle ─────────────────────────────────────────────────────────────
 let firstSync: Promise<void> = Promise.resolve()
 onMounted(() => {
-  firstSync = loadFiles().then(loadPendingReview)
+  firstSync = loadFiles().then(async () => void (await loadPendingReview()))
+  void firstSync.then(() => props.focus?.[0] && showFocus(props.focus[0])).finally(() => (settled.value = true))
 })
 
 // ── Comment handlers ──────────────────────────────────────────────────────
@@ -368,10 +423,16 @@ onMounted(() => {
 async function postComment(comment: model.DraftCommentDTO, mode: 'draft' | 'immediate'): Promise<boolean> {
   try {
     if (mode === 'draft') {
-      await addDraftComment(comment)
+      const token = Symbol('draft')
+      emit('draft-adding', token)
+      await addDraftComment(props.session ? { ...comment, session: props.session } : comment)
+      emit('draft-added', token, comment)
       toast('Comment added to review')
     } else {
+      const token = Symbol('comment')
+      emit('submitting', token)
       const url = (await postImmediateComment(comment)).html_url
+      emit('sent', token, [comment])
       toast(url ? `Comment posted on ${prLabel(url)}` : 'Comment posted', url ? { action: { label: 'Open', onClick: () => void Browser.OpenURL(url) } } : {})
       emit('threads-changed')
       // Checking the submodule PR again can move or dismiss Viewed marks.
@@ -390,6 +451,9 @@ async function postComment(comment: model.DraftCommentDTO, mode: 'draft' | 'imme
 async function handleSubmitReview(event: MouseEvent): Promise<void> {
   const from = (event.currentTarget as HTMLElement).getBoundingClientRect()
   submitLoading.value = true
+  const drafts = pendingReview.value?.comments ?? []
+  const token = Symbol('review')
+  emit('submitting', token)
   try {
     const result = await submitReview({
       verdict: verdict.value,
@@ -399,6 +463,7 @@ async function handleSubmitReview(event: MouseEvent): Promise<void> {
     submitted = true
     submitPanelOpen.value = false
     sendOff(from)
+    emit('sent', token, drafts)
     if (verdict.value === 'APPROVE') confetti()
     const extra = !!result.submodule_review_urls?.length || !!result.submodule_comment_urls?.length || !!result.folded_comments
     toast('Review submitted', extra ? { description: markRaw(ReviewSubmittedNote), componentProps: { result }, duration: 10000 } : {})
@@ -408,10 +473,13 @@ async function handleSubmitReview(event: MouseEvent): Promise<void> {
     const before = pendingCount.value
     // Drafts already posted to a submodule PR before the failure leave the pending review; a submodule PR found
     // closed or moved on no longer takes comments or Viewed marks, which the file list shows too.
-    await loadPendingReview()
+    const synced = await loadPendingReview()
     await Promise.all([loadSubmoduleDrafts(), errorMessage(err).includes('conflict:') && loadFiles()])
     snapshotReview()
-    toast.error(errorMessage(err), pendingCount.value < before ? { description: 'Some comments were already posted and are no longer pending.' } : {})
+    const left = new Set((pendingReview.value?.comments ?? []).map(draftIdentity))
+    const posted = synced ? drafts.filter((d) => !left.has(draftIdentity(d))) : []
+    if (posted.length) emit('sent', token, posted)
+    toast.error(errorMessage(err), pendingCount.value < before ?{ description: 'Some comments were already posted and are no longer pending.' } : {})
     submitLoading.value = false
   }
 }
@@ -447,8 +515,12 @@ async function copyLocalReview(): Promise<void> {
 async function sendLocalReview(event: MouseEvent): Promise<void> {
   const from = (event.currentTarget as HTMLElement).getBoundingClientRect()
   submitLoading.value = true
+  const drafts = pendingReview.value?.comments ?? []
+  const token = Symbol('run')
+  emit('submitting', token)
   try {
     await RunCommands([commandName.value], localMarkdown.value, {} as model.RunContext)
+    emit('sent', token, drafts)
     await discardPendingReview()
     submitted = true
     submitPanelOpen.value = false
@@ -476,16 +548,20 @@ async function handleDiscardReview(): Promise<void> {
 
 async function reload(): Promise<void> {
   const selectedKey = currentFileKey.value
+  reloading.value = true
+  try {
+    await Promise.all([
+      loadFiles(),
+      loadPendingReview(),
+    ])
 
-  await Promise.all([
-    loadFiles(),
-    loadPendingReview(),
-  ])
-
-  if (selectedKey && changedKeys.value.has(selectedKey)) {
-    await selectFile(selectedKey, true)
-  } else if (startFile.value) {
-    await selectFile(fileKey(startFile.value))
+    if (selectedKey && changedKeys.value.has(selectedKey)) {
+      await selectFile(selectedKey, true)
+    } else if (startFile.value) {
+      await selectFile(fileKey(startFile.value))
+    }
+  } finally {
+    reloading.value = false
   }
 
   if (filesError.value) {
@@ -502,7 +578,7 @@ watch(() => props.active, async (active) => {
   if (!active) return
   const from = document.activeElement
   const start = startFile.value
-  if (currentFile.value?.viewed && start && !start.viewed) await selectFile(fileKey(start))
+  if (currentFile.value?.viewed && start && !start.viewed && !focusOpening) await selectFile(fileKey(start))
   await nextTick()
   // Focus moved by the user while the file loaded stays put; body means the view they left hid it.
   const now = document.activeElement
@@ -537,7 +613,34 @@ useViewShortcuts(() => props.active, () => ({
 }))
 
 // ── Exposed interface for parent ──────────────────────────────────────────
-defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload })
+const commentSending = computed(() => [...props.unsentComments.values()].some((c) => c.sending))
+/**
+ * Settles once no draft write and no comment box is on its way. A box posting now keeps its sending mark until
+ * GitHub answers, then reports it sent or keeps it unsent, so a switch counted after this loses neither.
+ */
+async function commentsSettled(): Promise<void> {
+  for (;;) {
+    await draftsSettled()
+    if (!commentSending.value) return
+    await until(commentSending).toBe(false)
+  }
+}
+
+/** Pending drafts plus comment forms holding text that isn't in the review yet. */
+function unsentCount(): number {
+  fileView.value?.stash()
+  return pendingCount.value + [...props.unsentComments.values()].filter((c) => !c.sending).length
+}
+
+/** Drops the highlighted focus, for a stop on the same change that has none. */
+function clearFocus(): void {
+  activeFocus.value = null
+}
+
+// The diff on screen failed to load, as opposed to still loading.
+const loadFailed = computed(() => !!filesError.value || !!diffError.value)
+
+defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocus, clearFocus, renderedHead, loadFailed, pendingCount, unsentCount, draftsSettled: commentsSettled, discardPendingReview })
 </script>
 
 <template>
@@ -741,6 +844,7 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload })
                 :unsent-comments="unsentComments"
                 :head-sha="diffPin.headSha"
                 :submodule-range="diffPin.range"
+                :focus="shownFocus"
                 class="flex-1 min-h-0 overflow-hidden"
                 :post-comment="postComment"
                 @resolve="emit('resolve', $event)"

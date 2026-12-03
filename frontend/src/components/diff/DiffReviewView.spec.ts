@@ -246,6 +246,17 @@ describe('DiffReviewView submit dialog', () => {
     expect(api.GetPRFiles).toHaveBeenCalledTimes(2)
     wrapper.unmount()
   })
+
+  it('hands the sent drafts back with the token their submitting carried', async () => {
+    const { wrapper, submit } = await openDialog()
+    api.SubmitReview.mockResolvedValueOnce({})
+    submit()?.click()
+    await flushPromises()
+    const [token] = wrapper.emitted('submitting')![0] as [symbol]
+    expect(typeof token).toBe('symbol')
+    expect(wrapper.emitted('sent')![0]).toEqual([token, [subDraft('lib/a.c'), draft('main.go')]])
+    wrapper.unmount()
+  })
 })
 
 describe('DiffReviewView Viewed label', () => {
@@ -372,6 +383,17 @@ describe('DiffReviewView nested submodule pointer', () => {
     wrapper.unmount()
   })
 
+  it('opens a guided focus that names a submodule pointer on its pointer row', async () => {
+    const wrapper = mountView()
+    await flushPromises()
+    api.GetFileDiff.mockClear()
+    expect(await wrapper.vm.showFocus({ path: 'lib', side: 'RIGHT' })).toBe(true)
+    await flushPromises()
+    expect(api.GetFileDiff).toHaveBeenLastCalledWith('', 'lib', true)
+    expect(await wrapper.vm.showFocus({ path: 'missing', side: 'RIGHT' })).toBe(false)
+    wrapper.unmount()
+  })
+
   it('pins comments on the pointer row to the range of the submodule holding it', async () => {
     const wrapper = mountView()
     await flushPromises()
@@ -421,6 +443,77 @@ describe('DiffReviewView nested submodule pointer', () => {
     const { wrapper } = await openDialog()
     expect(document.body.querySelector('[role="dialog"] ul')?.textContent).toContain('lib/vendor')
     expect(document.body.textContent).not.toContain('file no longer in this PR')
+    wrapper.unmount()
+  })
+})
+
+describe('DiffReviewView rendered head', () => {
+  const file = { filename: 'a.go', status: 'modified', additions: 1, deletions: 0, viewed: false }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    api.GetPRFiles.mockResolvedValue([file])
+    api.GetViewedFiles.mockResolvedValue({ files: [] })
+    api.GetFileDiff.mockResolvedValue({ hunks: [] })
+    api.SubmoduleDrafts.mockResolvedValue([])
+    api.SyncPendingReview.mockResolvedValue(null)
+  })
+
+  it('names the head of the diff on screen, and none while a refresh reloads it or after it failed', async () => {
+    const wrapper = mountView('old')
+    expect(wrapper.vm.renderedHead).toBe('')
+    await flushPromises()
+    expect(wrapper.vm.renderedHead).toBe('old')
+
+    let diff!: (d: object) => void
+    api.GetFileDiff.mockImplementationOnce(() => new Promise((resolve) => (diff = resolve)))
+    await wrapper.setProps({ headSha: 'new' })
+    const reloading = wrapper.vm.reload()
+    await flushPromises()
+    // The old diff is still up while the new head reloads.
+    expect(wrapper.vm.renderedHead).toBe('')
+    diff({ hunks: [] })
+    await reloading
+    await flushPromises()
+    expect(wrapper.vm.renderedHead).toBe('new')
+
+    api.GetPRFiles.mockRejectedValueOnce(new Error('github: 502'))
+    await wrapper.setProps({ headSha: 'newer' })
+    await wrapper.vm.reload().catch(() => {})
+    await flushPromises()
+    // A failed reload leaves the last diff up, at no known head.
+    expect(wrapper.vm.renderedHead).toBe('')
+    wrapper.unmount()
+  })
+})
+
+describe('DiffReviewView settling before a switch', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    api.GetPRFiles.mockResolvedValue([])
+    api.GetViewedFiles.mockResolvedValue({ files: [] })
+    api.SubmoduleDrafts.mockResolvedValue([])
+    api.SyncPendingReview.mockResolvedValue(null)
+  })
+
+  it('waits for a comment box still posting, then counts it if the post failed', async () => {
+    const unsent = reactive(new Map()) as UnsentComments
+    const wrapper = mount(DiffReviewView, {
+      props: { threads: [], showThreads: true, isOwnPr: false, headSha: '', active: true, unsentComments: unsent },
+      global: { stubs: { DiffFileSidebar: true, DiffFileView: FileViewStub } },
+    })
+    await flushPromises()
+    const entry = { target: {} as never, body: 'x', sending: true }
+    unsent.set('a.go', entry)
+    let done = false
+    void wrapper.vm.draftsSettled().then(() => (done = true))
+    await flushPromises()
+    expect(done).toBe(false)
+    entry.sending = false
+    unsent.set('a.go', { ...entry })
+    await flushPromises()
+    expect(done).toBe(true)
+    expect(wrapper.vm.unsentCount()).toBe(1)
     wrapper.unmount()
   })
 })

@@ -17,6 +17,8 @@ declare module "@wailsio/runtime" {
             "command:run:complete": model$0.RunResult;
             "command:run:output": model$0.RunOutput;
             "command:run:pending": model$0.RunResult;
+            "guide:open": void;
+            "guide:updated": model$0.GuideUpdate;
             "launch": void;
             "local:changed": void;
             "pr:load-progress": model$0.LoadProgress;

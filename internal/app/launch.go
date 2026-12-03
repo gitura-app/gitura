@@ -19,13 +19,15 @@ import (
 
 type launchTarget struct {
 	dir, repo, ref string
-	local          bool
+	local, tour    bool
 }
 
-// Launch is what the command line asked to open: a PR, or local changes at LocalPath.
+// Launch is what the command line asked to open: a PR, local changes at LocalPath, or the guided
+// review GuideID imported from a tour.json file.
 type Launch struct {
 	PR        *model.PullRequestSummary `json:"pr,omitempty"`
 	LocalPath string                    `json:"local_path,omitempty"`
+	GuideID   string                    `json:"guide_id,omitempty"`
 }
 
 type launchArgs struct {
@@ -33,9 +35,10 @@ type launchArgs struct {
 	newWindow, focus bool
 }
 
-// parseArgs reads `[--new-window | --focus] [--repo owner/repo] [PR number | branch]` or
-// `[--new-window | --focus] --local [path]`; dir is the directory whose origin remote names the
-// repository when --repo is absent, and the default --local path.
+// parseArgs reads `[--new-window | --focus] [--repo owner/repo] [PR number | branch]`,
+// `[--new-window | --focus] --local [path]` or `[--new-window | --focus] --tour file`; dir is the
+// directory whose origin remote names the repository when --repo is absent, the default --local
+// path, and what a relative tour path is relative to.
 func parseArgs(args []string, dir string, usage io.Writer) (launchArgs, error) {
 	fs := flag.NewFlagSet("gitura", flag.ContinueOnError)
 	fs.SetOutput(usage)
@@ -43,31 +46,43 @@ func parseArgs(args []string, dir string, usage io.Writer) (launchArgs, error) {
 	newWindow := fs.Bool("new-window", false, "open a separate window instead of reusing the running one")
 	focus := fs.Bool("focus", false, "open the PR or local changes in a separate window that shows only that review")
 	local := fs.Bool("local", false, "review the local changes of the repository at `path` (default: the current directory)")
+	tour := fs.String("tour", "", "open the guided review in tour.json `file`")
 	fs.Usage = func() {
-		if _, err := fmt.Fprintln(fs.Output(), "Usage: gitura [--new-window | --focus] [--repo owner/repo] [PR number | branch]\n       gitura [--new-window | --focus] --local [path]"); err == nil {
+		if _, err := fmt.Fprintln(fs.Output(), "Usage: gitura [--new-window | --focus] [--repo owner/repo] [PR number | branch]\n       gitura [--new-window | --focus] --local [path]\n       gitura [--new-window | --focus] --tour file\n       gitura mcp   (MCP server for agents, on stdio)"); err == nil {
 			fs.PrintDefaults()
 		}
 	}
 	if err := fs.Parse(args); err != nil {
 		return launchArgs{}, err
 	}
-	la := launchArgs{newWindow: *newWindow || *focus, focus: *focus}
-	if *local {
-		if *repo != "" {
-			err := fmt.Errorf("--repo and --local can't be combined")
-			_, _ = fmt.Fprintln(fs.Output(), err)
-			return launchArgs{}, err
-		}
-		la.target = &launchTarget{dir: dir, ref: fs.Arg(0), local: true}
-	} else if ref := fs.Arg(0); ref != "" {
-		la.target = &launchTarget{dir: dir, repo: *repo, ref: ref}
+	target, err := pickTarget(fs, dir, *repo, *tour, *local)
+	if err == nil && *focus && target == nil {
+		err = fmt.Errorf("--focus needs a PR, --local or --tour")
 	}
-	if la.focus && la.target == nil {
-		err := fmt.Errorf("--focus needs a PR or --local")
+	if err != nil {
 		_, _ = fmt.Fprintln(fs.Output(), err)
 		return launchArgs{}, err
 	}
-	return la, nil
+	return launchArgs{target: target, newWindow: *newWindow || *focus, focus: *focus}, nil
+}
+
+// pickTarget is what the parsed flags and arguments in fs ask to open; nil for nothing.
+func pickTarget(fs *flag.FlagSet, dir, repo, tour string, local bool) (*launchTarget, error) {
+	switch {
+	case tour != "":
+		if local || repo != "" || fs.NArg() > 0 {
+			return nil, fmt.Errorf("--tour can't be combined with --local, --repo or a PR")
+		}
+		return &launchTarget{dir: dir, ref: tour, tour: true}, nil
+	case local:
+		if repo != "" {
+			return nil, fmt.Errorf("--repo and --local can't be combined")
+		}
+		return &launchTarget{dir: dir, ref: fs.Arg(0), local: true}, nil
+	case fs.Arg(0) != "":
+		return &launchTarget{dir: dir, repo: repo, ref: fs.Arg(0)}, nil
+	}
+	return nil, nil
 }
 
 // ConfigureLaunch applies the command line: it queues the PR or local changes to open and, unless
@@ -83,6 +98,7 @@ func ConfigureLaunch(opts *application.Options, a *App, args []string, dir strin
 	if la.newWindow {
 		return nil
 	}
+	a.serveMCP = true
 	opts.SingleInstance = &application.SingleInstanceOptions{
 		UniqueID:               "gitura",
 		OnSecondInstanceLaunch: a.secondInstance,
@@ -152,7 +168,7 @@ func (a *App) IsFocused() bool {
 // TakeLaunch resolves what the command line asked to open; it returns nil when there is
 // nothing or it was already taken. "launch" is emitted when a later launch queues one.
 //
-// Error prefixes: "auth:", "validation:", "git:", "notfound:", "github:".
+// Error prefixes: "auth:", "validation:", "git:", "notfound:", "github:", "db:", "io:".
 func (a *App) TakeLaunch() (*Launch, error) {
 	if a.ghClient == nil {
 		return nil, fmt.Errorf("auth: not authenticated")
@@ -161,12 +177,15 @@ func (a *App) TakeLaunch() (*Launch, error) {
 	if t == nil {
 		return nil, nil
 	}
-	if t.local {
-		path := t.ref
-		if !filepath.IsAbs(path) {
-			path = filepath.Join(t.dir, path)
+	if t.tour {
+		id, err := a.importGuide(absIn(t.dir, t.ref))
+		if err != nil {
+			return nil, err
 		}
-		dir, err := gitlocal.TopLevel(a.ctx, path)
+		return &Launch{GuideID: id}, nil
+	}
+	if t.local {
+		dir, err := gitlocal.TopLevel(a.ctx, absIn(t.dir, t.ref))
 		if err != nil {
 			return nil, err
 		}
@@ -218,4 +237,15 @@ func (a *App) resolveLaunchPR(t *launchTarget) (*model.PullRequestSummary, error
 		}
 	}
 	return ghapi.FetchPR(a.ctx, a.ghClient, owner, repo, number)
+}
+
+// absIn is path resolved against dir when it is relative, made absolute against the working directory.
+func absIn(dir, path string) string {
+	if filepath.IsAbs(path) {
+		return path
+	}
+	if abs, err := filepath.Abs(filepath.Join(dir, path)); err == nil {
+		return abs
+	}
+	return filepath.Join(dir, path)
 }

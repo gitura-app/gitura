@@ -4,6 +4,47 @@
 
 package db
 
+type GuideEvent struct {
+	Seq       int64
+	ReviewID  string
+	StopID    string
+	Kind      string
+	Data      string
+	CreatedAt string
+}
+
+type GuidePost struct {
+	ReviewID  string
+	PR        string
+	Token     string
+	State     string
+	Attempts  string
+	Url       string
+	UpdatedAt string
+}
+
+type GuideReview struct {
+	ID        string
+	Title     string
+	IntroMd   string
+	OutroMd   string
+	Status    string
+	Agent     bool
+	Imported  bool
+	CreatedAt string
+	UpdatedAt string
+}
+
+type GuideStop struct {
+	ReviewID    string
+	ID          string
+	Position    int64
+	Spec        string
+	Verdict     string
+	Comment     string
+	ReviewedSha string
+}
+
 type PRState struct {
 	Owner     string
 	Repo      string

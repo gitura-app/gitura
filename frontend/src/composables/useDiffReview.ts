@@ -7,6 +7,7 @@ import { toast } from 'vue-sonner'
 import { toggleRef } from '@/composables/useToggles'
 import { submodulesLast } from '@/lib/submodules'
 import { fileKey, isPointer, keyOf, repoOf } from '@/lib/fileTree'
+import { draftIdentity } from '@/lib/guide'
 
 /**
  * useDiffReview provides reactive state and actions for the diff review view.
@@ -187,9 +188,25 @@ export function useDiffReview(local = false) {
     }
   }
 
+  // Draft writes still on their way: a switch to another change waits for them before counting what it would drop.
+  const draftWrites = new Set<Promise<unknown>>()
+  let draftTail: Promise<unknown> = Promise.resolve()
+  // One at a time: each returns the whole pending review, and concurrent ones could answer out of the order they applied in.
+  function draftWrite(call: () => Promise<model.PendingReviewDTO>): Promise<void> {
+    const write = draftTail.then(call).then((r) => void (pendingReview.value = r))
+    draftTail = write.catch(() => {})
+    draftWrites.add(write)
+    void draftTail.finally(() => draftWrites.delete(write))
+    return write
+  }
+  /** Settles once no draft add, edit or delete is on its way, including ones issued while it waits. */
+  async function draftsSettled(): Promise<void> {
+    while (draftWrites.size) await Promise.allSettled([...draftWrites])
+  }
+
   async function addDraftComment(comment: model.DraftCommentDTO): Promise<void> {
     try {
-      pendingReview.value = await App.AddDraftComment(comment)
+      await draftWrite(() => App.AddDraftComment(comment))
     } catch (err) {
       throw new Error(errorMessage(err))
     }
@@ -207,12 +224,21 @@ export function useDiffReview(local = false) {
 
   const draftIndex = (draft: model.DraftCommentDTO) => pendingReview.value?.comments?.indexOf(draft) ?? -1
 
+  // Looked up when the write runs: an earlier queued write may have removed a draft before it, shifting the rest.
+  function draftAt(identity: string): number {
+    const i = pendingReview.value?.comments?.findIndex((c) => draftIdentity(c) === identity) ?? -1
+    if (i < 0) throw new Error('conflict: pending comment changed; reload and try again')
+    return i
+  }
+
   async function updateDraftComment(draft: model.DraftCommentDTO, base: string, next: string): Promise<void> {
-    pendingReview.value = await App.UpdateDraftComment(draftIndex(draft), base, next)
+    const id = draftIdentity(draft)
+    await draftWrite(() => App.UpdateDraftComment(draftAt(id), base, next))
   }
 
   async function deleteDraftComment(draft: model.DraftCommentDTO): Promise<void> {
-    pendingReview.value = await App.DeleteDraftComment(draftIndex(draft), draft.body)
+    const id = draftIdentity(draft)
+    await draftWrite(() => App.DeleteDraftComment(draftAt(id), draft.body))
   }
 
   async function discardPendingReview(): Promise<void> {
@@ -220,13 +246,16 @@ export function useDiffReview(local = false) {
     pendingReview.value = null
   }
 
-  async function loadPendingReview(): Promise<void> {
+  /** Reloads the pending review; false when the sync failed and it was cleared instead. */
+  async function loadPendingReview(): Promise<boolean> {
     try {
       pendingReview.value = await App.SyncPendingReview()
+      return true
     } catch (err) {
       pendingReview.value = null
       const message = errorMessage(err)
       if (message.includes('conflict:')) toast.error(message)
+      return false
     }
   }
 
@@ -270,5 +299,6 @@ export function useDiffReview(local = false) {
     draftIndex,
     updateDraftComment,
     deleteDraftComment,
+    draftsSettled,
   }
 }

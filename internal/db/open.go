@@ -29,7 +29,9 @@ func Open(stateDir string) (*sql.DB, error) {
 	}
 
 	dbPath := filepath.Join(dir, "state.db")
-	sqlDB, err := sql.Open("sqlite3", dbPath+"?_journal=WAL&_fk=on")
+	// _txlock=immediate: a transaction that reads before it writes would otherwise fail with SQLITE_BUSY
+	// on a concurrent write instead of waiting for it.
+	sqlDB, err := sql.Open("sqlite3", dbPath+"?_journal=WAL&_fk=on&_txlock=immediate")
 	if err != nil {
 		return nil, fmt.Errorf("db: open: %w", err)
 	}

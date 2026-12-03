@@ -15,13 +15,15 @@ function configure() {
         "command:run:complete": $$createType0,
         "command:run:output": $$createType1,
         "command:run:pending": $$createType0,
-        "pr:load-progress": $$createType2,
+        "guide:updated": $$createType2,
+        "pr:load-progress": $$createType3,
     }));
 }
 
 // Private type creation functions
 const $$createType0 = model$0.RunResult.createFrom;
 const $$createType1 = model$0.RunOutput.createFrom;
-const $$createType2 = model$0.LoadProgress.createFrom;
+const $$createType2 = model$0.GuideUpdate.createFrom;
+const $$createType3 = model$0.LoadProgress.createFrom;
 
 configure();

@@ -21,3 +21,56 @@ CREATE TABLE IF NOT EXISTS submodule_file_viewed (
     fingerprint TEXT    NOT NULL,
     PRIMARY KEY (owner, repo, number, submodule, path, pointer)
 );
+
+-- guide_review is a guided review an agent started or the user loaded from a tour.json file.
+CREATE TABLE IF NOT EXISTS guide_review (
+    id         TEXT    NOT NULL PRIMARY KEY,
+    title      TEXT    NOT NULL,
+    intro_md   TEXT    NOT NULL DEFAULT '',
+    outro_md   TEXT    NOT NULL DEFAULT '',
+    status     TEXT    NOT NULL DEFAULT 'open',
+    agent      BOOLEAN NOT NULL DEFAULT 0,
+    -- imported marks a review loaded from a tour.json file, whose local paths someone else chose.
+    imported   BOOLEAN NOT NULL DEFAULT 0,
+    created_at TEXT    NOT NULL,
+    updated_at TEXT    NOT NULL
+);
+
+-- guide_stop holds a review's stops in order; spec is the stop as the tour gave it, as JSON.
+CREATE TABLE IF NOT EXISTS guide_stop (
+    review_id TEXT    NOT NULL REFERENCES guide_review (id) ON DELETE CASCADE,
+    id        TEXT    NOT NULL,
+    position  INTEGER NOT NULL,
+    spec      TEXT    NOT NULL,
+    verdict   TEXT    NOT NULL DEFAULT '',
+    comment   TEXT    NOT NULL DEFAULT '',
+    -- reviewed_sha is the PR head the reviewer saw when recording the verdict; '' when unknown.
+    reviewed_sha TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (review_id, id)
+);
+
+-- guide_event is a review's ordered log of what the reviewer and agent did; agents wait on new rows.
+CREATE TABLE IF NOT EXISTS guide_event (
+    seq        INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    review_id  TEXT    NOT NULL REFERENCES guide_review (id) ON DELETE CASCADE,
+    stop_id    TEXT    NOT NULL DEFAULT '',
+    kind       TEXT    NOT NULL,
+    data       TEXT    NOT NULL DEFAULT '{}',
+    created_at TEXT    NOT NULL
+);
+CREATE INDEX IF NOT EXISTS guide_event_review ON guide_event (review_id, seq);
+
+-- guide_post claims a review's post to one PR (pr is its lowercased owner/repo#N), across windows and
+-- restarts: token identifies the claim's holder, state is sending, uncertain (a send failed; a lookup
+-- checks it), unknown (an attempt got no answer to go by, so it may have posted unseen; until a post is confirmed) or posted, and
+-- attempts the JSON list of requests sent, so a retry can look for an earlier one first.
+CREATE TABLE IF NOT EXISTS guide_post (
+    review_id  TEXT NOT NULL REFERENCES guide_review (id) ON DELETE CASCADE,
+    pr         TEXT NOT NULL,
+    token      TEXT NOT NULL DEFAULT '',
+    state      TEXT NOT NULL,
+    attempts   TEXT NOT NULL DEFAULT '[]',
+    url        TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (review_id, pr)
+);

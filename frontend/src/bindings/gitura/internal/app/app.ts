@@ -110,12 +110,32 @@ export function DeleteDraftComment(index: number, expected: string): $Cancellabl
 }
 
 /**
+ * DeleteGuide removes a guided review.
+ * 
+ * Error prefix: "db:".
+ */
+export function DeleteGuide(id: string): $CancellablePromise<void> {
+    return $Call.ByID(2360009787, id);
+}
+
+/**
  * DiscardPendingReview clears the local pending review state and deletes from GitHub the synced
  * pending review and those failed submits left, if any are still pending.
  * Error prefix: "auth:" — no client; "github:" — API error, the drafts are kept.
  */
 export function DiscardPendingReview(): $CancellablePromise<void> {
     return $Call.ByID(2517925839);
+}
+
+/**
+ * FinishGuide marks a guided review finished, which hands the reviewer's verdicts to the agent.
+ * 
+ * Error prefixes: "db:", "notfound:".
+ */
+export function FinishGuide(id: string): $CancellablePromise<model$0.GuideReview> {
+    return $Call.ByID(3969088187, id).then(($result: any) => {
+        return $$createType4($result);
+    });
 }
 
 /**
@@ -126,7 +146,7 @@ export function DiscardPendingReview(): $CancellablePromise<void> {
  */
 export function GetAppearance(): $CancellablePromise<model$0.AppearanceDTO> {
     return $Call.ByID(3126925700).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType5($result);
     });
 }
 
@@ -136,7 +156,7 @@ export function GetAppearance(): $CancellablePromise<model$0.AppearanceDTO> {
  */
 export function GetAuthState(): $CancellablePromise<model$0.AuthState> {
     return $Call.ByID(3159851409).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType6($result);
     });
 }
 
@@ -145,7 +165,7 @@ export function GetAuthState(): $CancellablePromise<model$0.AuthState> {
  */
 export function GetCommandVariables(): $CancellablePromise<model$0.CommandVariableDTO[]> {
     return $Call.ByID(1316219544).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType8($result);
     });
 }
 
@@ -166,7 +186,7 @@ export function GetCommands(): $CancellablePromise<model$0.CommandDTO[]> {
  */
 export function GetCommentThreads(includeResolved: boolean): $CancellablePromise<model$0.CommentThreadDTO[]> {
     return $Call.ByID(3296099568, includeResolved).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType10($result);
     });
 }
 
@@ -178,7 +198,7 @@ export function GetCommentThreads(includeResolved: boolean): $CancellablePromise
  */
 export function GetDefaultCommands(): $CancellablePromise<{ [_ in string]?: string }> {
     return $Call.ByID(4154647745).then(($result: any) => {
-        return $$createType10($result);
+        return $$createType11($result);
     });
 }
 
@@ -199,7 +219,18 @@ export function GetFileAtHead(submodule: string, path: string): $CancellableProm
  */
 export function GetFileDiff(submodule: string, path: string, pointer: boolean): $CancellablePromise<model$0.ParsedDiffDTO> {
     return $Call.ByID(1861487559, submodule, path, pointer).then(($result: any) => {
-        return $$createType11($result);
+        return $$createType12($result);
+    });
+}
+
+/**
+ * GetGuide returns a guided review with its stops, verdicts and conversation.
+ * 
+ * Error prefixes: "db:", "notfound:".
+ */
+export function GetGuide(id: string): $CancellablePromise<model$0.GuideReview> {
+    return $Call.ByID(886651470, id).then(($result: any) => {
+        return $$createType4($result);
     });
 }
 
@@ -210,7 +241,7 @@ export function GetFileDiff(submodule: string, path: string, pointer: boolean): 
  */
 export function GetIgnoredCommenters(): $CancellablePromise<model$0.IgnoredCommenterDTO[]> {
     return $Call.ByID(3422132091).then(($result: any) => {
-        return $$createType13($result);
+        return $$createType14($result);
     });
 }
 
@@ -221,7 +252,7 @@ export function GetIgnoredCommenters(): $CancellablePromise<model$0.IgnoredComme
  */
 export function GetKeybindings(): $CancellablePromise<{ [_ in string]?: string }> {
     return $Call.ByID(120108699).then(($result: any) => {
-        return $$createType10($result);
+        return $$createType11($result);
     });
 }
 
@@ -232,7 +263,7 @@ export function GetKeybindings(): $CancellablePromise<{ [_ in string]?: string }
  */
 export function GetPRFiles(): $CancellablePromise<model$0.PRFileDTO[]> {
     return $Call.ByID(1940290671).then(($result: any) => {
-        return $$createType15($result);
+        return $$createType16($result);
     });
 }
 
@@ -253,7 +284,7 @@ export function GetPRLocalPath(owner: string, repo: string, $number: number): $C
  */
 export function GetPROverview(includeResolvedReviews: boolean): $CancellablePromise<model$0.PROverviewDTO> {
     return $Call.ByID(3875917651, includeResolvedReviews).then(($result: any) => {
-        return $$createType16($result);
+        return $$createType17($result);
     });
 }
 
@@ -264,7 +295,7 @@ export function GetPROverview(includeResolvedReviews: boolean): $CancellableProm
  */
 export function GetPRTimeline(): $CancellablePromise<model$0.PRTimelineDTO> {
     return $Call.ByID(1841068179).then(($result: any) => {
-        return $$createType17($result);
+        return $$createType18($result);
     });
 }
 
@@ -275,7 +306,7 @@ export function GetPRTimeline(): $CancellablePromise<model$0.PRTimelineDTO> {
  */
 export function GetProjectDirs(): $CancellablePromise<string[]> {
     return $Call.ByID(3672678943).then(($result: any) => {
-        return $$createType18($result);
+        return $$createType19($result);
     });
 }
 
@@ -286,7 +317,7 @@ export function GetProjectDirs(): $CancellablePromise<string[]> {
  */
 export function GetToggles(): $CancellablePromise<{ [_ in string]?: boolean }> {
     return $Call.ByID(3104845607).then(($result: any) => {
-        return $$createType19($result);
+        return $$createType20($result);
     });
 }
 
@@ -297,8 +328,28 @@ export function GetToggles(): $CancellablePromise<{ [_ in string]?: boolean }> {
  */
 export function GetViewedFiles(): $CancellablePromise<model$0.ViewedFilesDTO> {
     return $Call.ByID(3160718169).then(($result: any) => {
-        return $$createType20($result);
+        return $$createType21($result);
     });
+}
+
+/**
+ * GuideEffectiveVerdict returns the review action GitHub would receive for verdict on pr: verdict itself,
+ * or COMMENT when the viewer authored pr and verdict is APPROVE or REQUEST_CHANGES, which GitHub refuses
+ * a PR's author.
+ * 
+ * Error prefixes: "validation:", "auth:", "notfound:", "github:".
+ */
+export function GuideEffectiveVerdict(pr: string, verdict: string): $CancellablePromise<string> {
+    return $Call.ByID(3130176164, pr, verdict);
+}
+
+/**
+ * ImportGuideFile asks for a tour.json file and starts a guided review from it; "" when cancelled.
+ * 
+ * Error prefixes: "db:", "validation:", "io:".
+ */
+export function ImportGuideFile(): $CancellablePromise<string> {
+    return $Call.ByID(3418755571);
 }
 
 /**
@@ -306,6 +357,17 @@ export function GetViewedFiles(): $CancellablePromise<model$0.ViewedFilesDTO> {
  */
 export function IsFocused(): $CancellablePromise<boolean> {
     return $Call.ByID(2595795827);
+}
+
+/**
+ * ListGuides returns every guided review, most recently changed first.
+ * 
+ * Error prefix: "db:".
+ */
+export function ListGuides(): $CancellablePromise<model$0.GuideReviewSummary[]> {
+    return $Call.ByID(870643175).then(($result: any) => {
+        return $$createType23($result);
+    });
 }
 
 /**
@@ -318,7 +380,7 @@ export function IsFocused(): $CancellablePromise<boolean> {
  */
 export function ListOpenPRs(filters: model$0.PRListFilters): $CancellablePromise<model$0.PRListResult> {
     return $Call.ByID(1328633817, filters).then(($result: any) => {
-        return $$createType21($result);
+        return $$createType24($result);
     });
 }
 
@@ -329,7 +391,7 @@ export function ListOpenPRs(filters: model$0.PRListFilters): $CancellablePromise
  */
 export function ListSystemFonts(): $CancellablePromise<string[]> {
     return $Call.ByID(1934710823).then(($result: any) => {
-        return $$createType18($result);
+        return $$createType19($result);
     });
 }
 
@@ -346,7 +408,7 @@ export function ListSystemFonts(): $CancellablePromise<string[]> {
  */
 export function LoadPR(owner: string, repo: string, $number: number): $CancellablePromise<model$0.PullRequestSummary> {
     return $Call.ByID(19891564, owner, repo, $number).then(($result: any) => {
-        return $$createType22($result);
+        return $$createType25($result);
     });
 }
 
@@ -380,7 +442,18 @@ export function OpenFolderPicker(title: string, defaultDir: string): $Cancellabl
  */
 export function PollDeviceFlow(): $CancellablePromise<model$0.PollResult> {
     return $Call.ByID(536289881).then(($result: any) => {
-        return $$createType23($result);
+        return $$createType26($result);
+    });
+}
+
+/**
+ * PostGuideMessage sends the reviewer's message to the agent, about stopID or, when "", the whole review.
+ * 
+ * Error prefixes: "db:", "notfound:", "validation:".
+ */
+export function PostGuideMessage(id: string, stopID: string, body: string): $CancellablePromise<model$0.GuideMessage> {
+    return $Call.ByID(518108859, id, stopID, body).then(($result: any) => {
+        return $$createType27($result);
     });
 }
 
@@ -394,8 +467,19 @@ export function PollDeviceFlow(): $CancellablePromise<model$0.PollResult> {
  */
 export function PostImmediateComment(comment: model$0.DraftCommentDTO): $CancellablePromise<model$0.ReviewCommentDTO> {
     return $Call.ByID(2936724426, comment).then(($result: any) => {
-        return $$createType24($result);
+        return $$createType28($result);
     });
+}
+
+/**
+ * PublishGuideReview posts one PR's verdict from a guided review to GitHub as a review and returns its
+ * URL. It refuses when the PR's head moved on since a verdict on it was recorded, and when choice.Effective
+ * (or, unset, choice.Verdict) isn't what GitHub would receive; see GuideEffectiveVerdict.
+ * 
+ * Error prefixes: "auth:", "db:", "notfound:", "validation:", "github:".
+ */
+export function PublishGuideReview(id: string, choice: model$0.GuidePublishChoice): $CancellablePromise<string> {
+    return $Call.ByID(1167801127, id, choice);
 }
 
 /**
@@ -405,7 +489,7 @@ export function PostImmediateComment(comment: model$0.DraftCommentDTO): $Cancell
  */
 export function ReloadReviewActivity(): $CancellablePromise<model$0.CommentThreadDTO[]> {
     return $Call.ByID(840291334).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType10($result);
     });
 }
 
@@ -437,8 +521,29 @@ export function RemoveIgnoredCommenter(login: string): $CancellablePromise<void>
  */
 export function ReplyToComment(threadRootID: number, body: string): $CancellablePromise<model$0.ReviewCommentDTO> {
     return $Call.ByID(891857116, threadRootID, body).then(($result: any) => {
-        return $$createType24($result);
+        return $$createType28($result);
     });
+}
+
+/**
+ * ReportGuideInlineComments tells the agent about diff comments the reviewer left at a stop.
+ * 
+ * Error prefixes: "db:", "notfound:".
+ */
+export function ReportGuideInlineComments(id: string, stopID: string, comments: model$0.GuideInlineComment[]): $CancellablePromise<void> {
+    return $Call.ByID(3367879783, id, stopID, comments);
+}
+
+/**
+ * ResolveGuideLocal returns the checkout a local stop reviews: its path when that exists here and, for a
+ * stop naming its repository, is a clone of it; else a clone of that repository found on this machine;
+ * "" when there is none, so the reviewer picks one. A tour loaded from a file never opens its own paths:
+ * git runs hooks and helpers a checkout configures, and whoever wrote the tour chose them.
+ * 
+ * Error prefixes: "db:", "notfound:", "validation:".
+ */
+export function ResolveGuideLocal(id: string, stopID: string): $CancellablePromise<string> {
+    return $Call.ByID(3565014017, id, stopID);
 }
 
 /**
@@ -465,8 +570,18 @@ export function ResolveThread(threadRootID: number): $CancellablePromise<void> {
  */
 export function RunCommands(commandNames: string[], input: string, runCtx: model$0.RunContext): $CancellablePromise<model$0.RunResult[]> {
     return $Call.ByID(779693889, commandNames, input, runCtx).then(($result: any) => {
-        return $$createType26($result);
+        return $$createType30($result);
     });
+}
+
+/**
+ * SaveGuideFile asks where to save a guided review as a tour.json file others can open, with the
+ * reviewer's verdicts, comments and conversation when withResults is set; "" when cancelled.
+ * 
+ * Error prefixes: "db:", "notfound:", "io:".
+ */
+export function SaveGuideFile(id: string, withResults: boolean): $CancellablePromise<string> {
+    return $Call.ByID(2805138131, id, withResults);
 }
 
 /**
@@ -475,7 +590,7 @@ export function RunCommands(commandNames: string[], input: string, runCtx: model
  */
 export function SearchPRs(text: string): $CancellablePromise<model$0.PRListResult> {
     return $Call.ByID(3656722189, text).then(($result: any) => {
-        return $$createType21($result);
+        return $$createType24($result);
     });
 }
 
@@ -507,6 +622,27 @@ export function SetDefaultCommand(kind: string, name: string): $CancellablePromi
  */
 export function SetFileViewed(submodule: string, path: string, pointer: boolean, viewed: boolean): $CancellablePromise<boolean> {
     return $Call.ByID(2709386364, submodule, path, pointer, viewed);
+}
+
+/**
+ * SetGuideComment records the reviewer's comment on a stop, keeping the verdict the store holds, which
+ * another window may have changed since this one loaded it.
+ * 
+ * Error prefixes: "db:", "notfound:", "validation:".
+ */
+export function SetGuideComment(id: string, stopID: string, comment: string): $CancellablePromise<void> {
+    return $Call.ByID(2746088807, id, stopID, comment);
+}
+
+/**
+ * SetGuideVerdict records the reviewer's verdict ("", "approve", "comment", "request_changes" or
+ * "skip") and comment on a stop, with headSHA, the PR head of the diff the reviewer saw ("" when
+ * unknown), so a post can tell when the PR moved on since.
+ * 
+ * Error prefixes: "db:", "notfound:", "validation:".
+ */
+export function SetGuideVerdict(id: string, stopID: string, verdict: string, comment: string, headSHA: string): $CancellablePromise<void> {
+    return $Call.ByID(2909268915, id, stopID, verdict, comment, headSHA);
 }
 
 /**
@@ -552,7 +688,7 @@ export function SetToggles(toggles: { [_ in string]?: boolean }): $CancellablePr
  */
 export function StartDeviceFlow(): $CancellablePromise<model$0.DeviceFlowInfo> {
     return $Call.ByID(539006732).then(($result: any) => {
-        return $$createType27($result);
+        return $$createType31($result);
     });
 }
 
@@ -560,19 +696,20 @@ export function StartDeviceFlow(): $CancellablePromise<model$0.DeviceFlowInfo> {
  * StartLocalReview switches the Files view to the changes in a local checkout. base is
  * gitlocal.BaseMergeBase or gitlocal.BaseHEAD. Restarting on the same repository keeps
  * draft comments and viewed marks. Emits "local:changed" when the working tree changes.
- * Returns the repository root.
+ * Returns the session's ID, for StopLocalReview.
  * 
  * Error prefixes: "validation:" — unknown base; "git:" — not a repository or git failed.
  */
-export function StartLocalReview(path: string, base: string): $CancellablePromise<string> {
+export function StartLocalReview(path: string, base: string): $CancellablePromise<number> {
     return $Call.ByID(601340373, path, base);
 }
 
 /**
- * StopLocalReview leaves local review mode; its drafts are dropped on the next load.
+ * StopLocalReview leaves the local review session StartLocalReview returned, unless another session has
+ * replaced it: a page closing late must not stop the one that followed it. Its drafts are dropped on the next load.
  */
-export function StopLocalReview(): $CancellablePromise<void> {
-    return $Call.ByID(2289608085);
+export function StopLocalReview(session: number): $CancellablePromise<void> {
+    return $Call.ByID(2289608085, session);
 }
 
 /**
@@ -590,7 +727,7 @@ export function StopLocalReview(): $CancellablePromise<void> {
  */
 export function SubmitReview(req: model$0.ReviewSubmitRequest): $CancellablePromise<model$0.ReviewSubmitResult> {
     return $Call.ByID(174168682, req).then(($result: any) => {
-        return $$createType28($result);
+        return $$createType32($result);
     });
 }
 
@@ -603,7 +740,7 @@ export function SubmitReview(req: model$0.ReviewSubmitRequest): $CancellableProm
  */
 export function SubmoduleDrafts(retry: boolean): $CancellablePromise<model$0.SubmoduleDraftsDTO[]> {
     return $Call.ByID(3600644128, retry).then(($result: any) => {
-        return $$createType30($result);
+        return $$createType34($result);
     });
 }
 
@@ -623,14 +760,22 @@ export function SyncPendingReview(): $CancellablePromise<model$0.PendingReviewDT
 }
 
 /**
+ * TakeGuideOpen returns the guided review an agent or a launch asked to show, once; "" when none.
+ * "guide:open" is emitted when one is queued.
+ */
+export function TakeGuideOpen(): $CancellablePromise<string> {
+    return $Call.ByID(2670039715);
+}
+
+/**
  * TakeLaunch resolves what the command line asked to open; it returns nil when there is
  * nothing or it was already taken. "launch" is emitted when a later launch queues one.
  * 
- * Error prefixes: "auth:", "validation:", "git:", "notfound:", "github:".
+ * Error prefixes: "auth:", "validation:", "git:", "notfound:", "github:", "db:", "io:".
  */
 export function TakeLaunch(): $CancellablePromise<$models.Launch | null> {
     return $Call.ByID(4182159370).then(($result: any) => {
-        return $$createType32($result);
+        return $$createType36($result);
     });
 }
 
@@ -682,7 +827,7 @@ export function UpdateDraftComment(index: number, expected: string, body: string
  */
 export function WindowButtons(): $CancellablePromise<string[]> {
     return $Call.ByID(2303012303).then(($result: any) => {
-        return $$createType18($result);
+        return $$createType19($result);
     });
 }
 
@@ -691,32 +836,36 @@ const $$createType0 = model$0.CommandDTO.createFrom;
 const $$createType1 = $Create.Array($$createType0);
 const $$createType2 = model$0.PendingReviewDTO.createFrom;
 const $$createType3 = model$0.SuggestionCommitResult.createFrom;
-const $$createType4 = model$0.AppearanceDTO.createFrom;
-const $$createType5 = model$0.AuthState.createFrom;
-const $$createType6 = model$0.CommandVariableDTO.createFrom;
-const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = model$0.CommentThreadDTO.createFrom;
-const $$createType9 = $Create.Array($$createType8);
-const $$createType10 = $Create.Map($Create.Any, $Create.Any);
-const $$createType11 = model$0.ParsedDiffDTO.createFrom;
-const $$createType12 = model$0.IgnoredCommenterDTO.createFrom;
-const $$createType13 = $Create.Array($$createType12);
-const $$createType14 = model$0.PRFileDTO.createFrom;
-const $$createType15 = $Create.Array($$createType14);
-const $$createType16 = model$0.PROverviewDTO.createFrom;
-const $$createType17 = model$0.PRTimelineDTO.createFrom;
-const $$createType18 = $Create.Array($Create.Any);
-const $$createType19 = $Create.Map($Create.Any, $Create.Any);
-const $$createType20 = model$0.ViewedFilesDTO.createFrom;
-const $$createType21 = model$0.PRListResult.createFrom;
-const $$createType22 = model$0.PullRequestSummary.createFrom;
-const $$createType23 = model$0.PollResult.createFrom;
-const $$createType24 = model$0.ReviewCommentDTO.createFrom;
-const $$createType25 = model$0.RunResult.createFrom;
-const $$createType26 = $Create.Array($$createType25);
-const $$createType27 = model$0.DeviceFlowInfo.createFrom;
-const $$createType28 = model$0.ReviewSubmitResult.createFrom;
-const $$createType29 = model$0.SubmoduleDraftsDTO.createFrom;
+const $$createType4 = model$0.GuideReview.createFrom;
+const $$createType5 = model$0.AppearanceDTO.createFrom;
+const $$createType6 = model$0.AuthState.createFrom;
+const $$createType7 = model$0.CommandVariableDTO.createFrom;
+const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = model$0.CommentThreadDTO.createFrom;
+const $$createType10 = $Create.Array($$createType9);
+const $$createType11 = $Create.Map($Create.Any, $Create.Any);
+const $$createType12 = model$0.ParsedDiffDTO.createFrom;
+const $$createType13 = model$0.IgnoredCommenterDTO.createFrom;
+const $$createType14 = $Create.Array($$createType13);
+const $$createType15 = model$0.PRFileDTO.createFrom;
+const $$createType16 = $Create.Array($$createType15);
+const $$createType17 = model$0.PROverviewDTO.createFrom;
+const $$createType18 = model$0.PRTimelineDTO.createFrom;
+const $$createType19 = $Create.Array($Create.Any);
+const $$createType20 = $Create.Map($Create.Any, $Create.Any);
+const $$createType21 = model$0.ViewedFilesDTO.createFrom;
+const $$createType22 = model$0.GuideReviewSummary.createFrom;
+const $$createType23 = $Create.Array($$createType22);
+const $$createType24 = model$0.PRListResult.createFrom;
+const $$createType25 = model$0.PullRequestSummary.createFrom;
+const $$createType26 = model$0.PollResult.createFrom;
+const $$createType27 = model$0.GuideMessage.createFrom;
+const $$createType28 = model$0.ReviewCommentDTO.createFrom;
+const $$createType29 = model$0.RunResult.createFrom;
 const $$createType30 = $Create.Array($$createType29);
-const $$createType31 = $models.Launch.createFrom;
-const $$createType32 = $Create.Nullable($$createType31);
+const $$createType31 = model$0.DeviceFlowInfo.createFrom;
+const $$createType32 = model$0.ReviewSubmitResult.createFrom;
+const $$createType33 = model$0.SubmoduleDraftsDTO.createFrom;
+const $$createType34 = $Create.Array($$createType33);
+const $$createType35 = $models.Launch.createFrom;
+const $$createType36 = $Create.Nullable($$createType35);

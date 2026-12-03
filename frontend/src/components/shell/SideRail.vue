@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // While reviewing, the rail also switches the review view.
 import { computed } from 'vue'
-import { FileDiff, GitPullRequest, LayoutList, MessagesSquare, Search } from '@lucide/vue'
+import { FileDiff, GitPullRequest, LayoutList, MessagesSquare, Route, Search } from '@lucide/vue'
 import logoUrl from '@/assets/images/logo.svg'
 import UserMenu from './UserMenu.vue'
 import { useReviewTabs } from '@/composables/useReviewTabs'
@@ -9,8 +9,8 @@ import type { PRRef } from '@/types/pr'
 
 const { reviewTab, tabBadges } = useReviewTabs()
 
-const props = defineProps<{ meta: PRRef | null; login: string; avatarSrc?: string; focused?: boolean; searchShortcut?: string }>()
-const emit = defineEmits<{ (e: 'home'): void; (e: 'settings'): void; (e: 'logout'): void; (e: 'search'): void }>()
+const props = defineProps<{ meta: PRRef | null; login: string; avatarSrc?: string; focused?: boolean; searchShortcut?: string; guides?: boolean }>()
+const emit = defineEmits<{ (e: 'home'): void; (e: 'guides'): void; (e: 'settings'): void; (e: 'logout'): void; (e: 'search'): void }>()
 
 const VIEWS = [
   { value: 'overview', label: 'Overview', icon: LayoutList, counted: 'unresolved reviews' },
@@ -23,11 +23,11 @@ function viewLabel(v: (typeof VIEWS)[number]): string {
   return count ? `${v.label} (${count} ${v.counted})` : v.label
 }
 
-// Where the selection highlight sits: on "Pull requests", or on the active view below the divider (h-9 buttons, gap-1).
+// Where the selection highlight sits: on "Pull requests" or "Guided reviews", or on the active view below the divider (h-9 buttons, gap-1).
 const selectionY = computed(() => {
-  if (!props.meta) return '0'
+  if (!props.meta) return props.guides ? '2.5rem' : '0'
   const views = `${VIEWS.findIndex((v) => v.value === reviewTab.value)} * 2.5rem`
-  return props.focused ? `calc(${views})` : `calc(${views} + 3.25rem + 1px)`
+  return props.focused ? `calc(${views})` : `calc(${views} + 5.75rem + 1px)`
 })
 
 const item = 'group relative grid place-items-center h-9 w-9 rounded-md wow-pop'
@@ -73,13 +73,23 @@ const idle = 'text-muted-foreground hover:bg-accent hover:text-foreground'
       <button
         v-if="!focused"
         data-vim-item
-        :class="[item, !meta ? 'text-foreground' : idle]"
+        :class="[item, !meta && !guides ? 'text-foreground' : idle]"
         :style="{ '--i': 6 }"
         aria-label="Pull requests"
-        :aria-current="!meta ? 'page' : undefined"
+        :aria-current="!meta && !guides ? 'page' : undefined"
         title="Pull requests"
         @click="emit('home')"
       ><GitPullRequest :class="icon" /></button>
+      <button
+        v-if="!focused"
+        data-vim-item
+        :class="[item, guides && !meta ? 'text-foreground' : idle]"
+        :style="{ '--i': 7 }"
+        aria-label="Guided reviews"
+        :aria-current="guides && !meta ? 'page' : undefined"
+        title="Guided reviews"
+        @click="emit('guides')"
+      ><Route :class="icon" /></button>
       <Transition
         enter-active-class="animate-in fade-in-0 slide-in-from-top-1"
         leave-active-class="animate-out fade-out-0 slide-out-to-top-1 animation-duration-fast"

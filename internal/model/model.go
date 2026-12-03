@@ -327,6 +327,8 @@ type DraftCommentDTO struct {
 	Pointer bool `json:"pointer,omitempty"`
 	// HeadSHA is the PR head the comment was written against; a mismatch means the PR changed meanwhile.
 	HeadSHA string `json:"head_sha,omitempty"`
+	// Session is the local review session the comment was written in (StartLocalReview's ID); 0 on a PR.
+	Session int64 `json:"session,omitempty"`
 	// Range is the submodule's "old..new" (SubmoduleRange) the comment was written against; a mismatch means the bump changed meanwhile.
 	Range string `json:"range,omitempty"`
 	// ID identifies the pending draft through edits; the backend assigns it.
