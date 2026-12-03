@@ -15,7 +15,7 @@ import type * as model from '@/bindings/gitura/internal/model'
 import { Events } from '@wailsio/runtime'
 import { loadCommands } from '@/composables/useCommands'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   path: string
   /** Set by a guided review: which changes to review, and the files and lines to open at. */
   base?: 'merge-base' | 'HEAD'
@@ -26,7 +26,7 @@ const props = defineProps<{
   shown?: boolean
   /** Set by a guided review: the element its Files toolbar moves into. */
   toolbarTarget?: string
-}>()
+}>(), { shown: true })
 const emit = defineEmits<{
   (e: 'sent', token: symbol, drafts: model.DraftCommentDTO[]): void
   (e: 'submitting', token: symbol): void

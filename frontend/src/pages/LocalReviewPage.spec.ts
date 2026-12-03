@@ -20,6 +20,21 @@ const DiffReviewView = defineComponent({
 })
 
 describe('LocalReviewPage', () => {
+  it('is active by default and follows explicit visibility changes', async () => {
+    const w = mount(LocalReviewPage, {
+      props: { path: '/repo' },
+      global: { stubs: { DiffReviewView, RunPanel: true, teleport: true } },
+    })
+    await flushPromises()
+
+    expect(w.getComponent(DiffReviewView).vm.$attrs.active).toBe(true)
+    await w.setProps({ shown: false })
+    expect(w.getComponent(DiffReviewView).vm.$attrs.active).toBe(false)
+    await w.setProps({ shown: true })
+    expect(w.getComponent(DiffReviewView).vm.$attrs.active).toBe(true)
+    w.unmount()
+  })
+
   it('is ready once a new stop has reset the scope and its files have loaded', async () => {
     const w = mount(LocalReviewPage, {
       props: { path: '/repo', base: 'merge-base', stopId: 'a' },

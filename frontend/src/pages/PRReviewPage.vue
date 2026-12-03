@@ -46,7 +46,7 @@ watch(reviewTab, (to, from) => {
   tabMotion.value = to === 'files' || from === 'files' ? `tab-lite-${side}` : `tab-${side}`
 }, { flush: 'sync' })
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   prItem: PRRef
   /** Set by a guided review: the review opens on Files at these files and lines. */
   focus?: model.GuideFocus[]
@@ -57,7 +57,7 @@ const props = defineProps<{
   shown?: boolean
   /** Set by a guided review: the element its Files toolbar moves into. */
   toolbarTarget?: string
-}>()
+}>(), { shown: true })
 const shown = computed(() => props.shown !== false)
 
 const emit = defineEmits<{
