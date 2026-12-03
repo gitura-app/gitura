@@ -28,7 +28,7 @@ import (
 func (a *App) startGuides(ctx context.Context, sqlDB *sql.DB) {
 	a.guides = guide.NewStore(sqlDB)
 	a.guides.OnChange = func(id string) { a.emit("guide:updated", model.GuideUpdate{ReviewID: id}) }
-	go a.guides.Follow(ctx, time.Second)
+	a.guides.Follow(ctx, time.Second)
 	if !a.serveMCP {
 		return
 	}
