@@ -345,8 +345,7 @@ func TestStoreFollow_ChangeFromAnotherProcess_WakesWaitAndReports(t *testing.T) 
 	require.NoError(t, err)
 	reported := make(chan string, 4)
 	follower.OnChange = func(id string) { reported <- id }
-	go follower.Follow(ctx, 10*time.Millisecond)
-	time.Sleep(30 * time.Millisecond)
+	follower.Follow(ctx, 10*time.Millisecond)
 
 	waited := make(chan []Event, 1)
 	go func() {
@@ -363,7 +362,12 @@ func TestStoreFollow_ChangeFromAnotherProcess_WakesWaitAndReports(t *testing.T) 
 	case <-time.After(3 * time.Second):
 		t.Fatal("Wait did not wake on the other process's message")
 	}
-	assert.Equal(t, r.ID, <-reported)
+	select {
+	case id := <-reported:
+		assert.Equal(t, r.ID, id)
+	case <-time.After(3 * time.Second):
+		t.Fatal("the other process's message was not reported")
+	}
 }
 
 func openShared(t *testing.T, dir string) *Store {
@@ -383,8 +387,7 @@ func TestStoreFollow_AttachOrDeleteElsewhere_Reports(t *testing.T) {
 	require.NoError(t, err)
 	reported := make(chan string, 8)
 	follower.OnChange = func(id string) { reported <- id }
-	go follower.Follow(ctx, 10*time.Millisecond)
-	time.Sleep(30 * time.Millisecond)
+	follower.Follow(ctx, 10*time.Millisecond)
 	next := func() string {
 		select {
 		case id := <-reported:
@@ -395,11 +398,26 @@ func TestStoreFollow_AttachOrDeleteElsewhere_Reports(t *testing.T) {
 		}
 	}
 
-	time.Sleep(5 * time.Millisecond) // updated_at has millisecond resolution
 	require.NoError(t, writer.AttachAgent(ctx, r.ID))
-	assert.Equal(t, r.ID, next(), "an agent attaching logs no event, but the other window must show the message box")
+	assert.Equal(t, r.ID, next(), "the other window must show the message box, even within the millisecond it last saw")
+	events, err := writer.Wait(ctx, r.ID, 0, 10*time.Millisecond)
+	require.NoError(t, err)
+	assert.Empty(t, events, "agents aren't told of their own attaching")
+
+	waited := make(chan error, 1)
+	go func() {
+		_, err := follower.Wait(ctx, r.ID, 0, time.Minute)
+		waited <- err
+	}()
+	time.Sleep(30 * time.Millisecond) // let Wait start waiting, so the delete wakes it rather than precedes it
 	require.NoError(t, writer.Delete(ctx, r.ID))
 	assert.Equal(t, "", next(), "a deleted review changes the list")
+	select {
+	case err := <-waited:
+		assert.ErrorIs(t, err, ErrNotFound)
+	case <-time.After(3 * time.Second):
+		t.Fatal("a waiter on a review deleted elsewhere kept waiting")
+	}
 }
 
 func TestStorePost_ClaimAcrossProcessesAndRestarts(t *testing.T) {

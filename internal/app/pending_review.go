@@ -2,6 +2,7 @@ package app
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -877,12 +878,12 @@ func (a *App) pendingBefore(owner, repo string, number int) (int64, error) {
 // findPendingReview returns the authenticated user's PENDING review on owner/repo#number, or nil.
 // GitHub shows PENDING reviews only to their author, so any one found is ours.
 func (a *App) findPendingReview(owner, repo string, number int) (*github.PullRequestReview, error) {
-	return a.findReview(owner, repo, number, func(r *github.PullRequestReview) bool { return r.GetState() == "PENDING" })
+	return a.findReview(a.ctx, owner, repo, number, func(r *github.PullRequestReview) bool { return r.GetState() == "PENDING" })
 }
 
 // findReview returns the first review on owner/repo#number that match accepts, or nil.
-func (a *App) findReview(owner, repo string, number int, match func(*github.PullRequestReview) bool) (*github.PullRequestReview, error) {
-	for r, err := range a.ghClient.PullRequests.ListReviewsIter(a.ctx, owner, repo, number, &github.ListOptions{PerPage: 100}) {
+func (a *App) findReview(ctx context.Context, owner, repo string, number int, match func(*github.PullRequestReview) bool) (*github.PullRequestReview, error) {
+	for r, err := range a.ghClient.PullRequests.ListReviewsIter(ctx, owner, repo, number, &github.ListOptions{PerPage: 100}) {
 		if err != nil {
 			return nil, err
 		}

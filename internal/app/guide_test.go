@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -423,7 +424,9 @@ func TestWritePrivate_OverSharedFile_LeavesOwnerOnly(t *testing.T) {
 	assert.Equal(t, "new", string(got))
 	info, err := os.Stat(path)
 	require.NoError(t, err)
-	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+	if runtime.GOOS != "windows" {
+		assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+	}
 	left, err := filepath.Glob(filepath.Join(filepath.Dir(path), ".tour-*"))
 	require.NoError(t, err)
 	assert.Empty(t, left)
@@ -433,8 +436,10 @@ func TestAbsIn_RelativeToDot_ReturnsAbsolutePath(t *testing.T) {
 	wd, err := os.Getwd()
 	require.NoError(t, err)
 	assert.Equal(t, filepath.Join(wd, "x.tour.json"), absIn(".", "x.tour.json"))
-	assert.Equal(t, "/abs/x.json", absIn("/w", "/abs/x.json"))
-	assert.Equal(t, "/w/x.json", absIn("/w", "x.json"))
+	base := t.TempDir()
+	abs := filepath.Join(base, "x.json")
+	assert.Equal(t, abs, absIn(t.TempDir(), abs))
+	assert.Equal(t, abs, absIn(base, "x.json"))
 }
 
 func TestGuideBindings_NoDatabase_ReturnDBError(t *testing.T) {

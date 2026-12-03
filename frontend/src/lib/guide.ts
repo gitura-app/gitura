@@ -107,6 +107,15 @@ export function draftsFor(guideId: string): GuideDrafts {
 export const draftIdentity = (d: model.DraftCommentDTO): string =>
   JSON.stringify([d.submodule || '', d.path, d.side, d.start_line || 0, d.line, d.body])
 
+/** Keeps an edited draft at the stop it was written at: its identity includes the body. */
+export function moveDraft(written: Map<string, string>, from: model.DraftCommentDTO, to: model.DraftCommentDTO): void {
+  const key = draftIdentity(from)
+  const id = written.get(key)
+  if (id === undefined) return
+  written.delete(key)
+  written.set(draftIdentity(to), id)
+}
+
 /**
  * Sent drafts by the stop to report them at: the stop each was written at, else fallback. Forgets the drafts in
  * written, as they are sent.
@@ -177,8 +186,14 @@ export function saveChain() {
       tail = run.catch(() => {})
       return run
     },
-    /** Settles once every save queued so far has. */
-    settled: (): Promise<void> => tail,
+    /** Settles once every save has, including ones queued while it waits. */
+    async settled(): Promise<void> {
+      let seen
+      do {
+        seen = queued
+        await tail
+      } while (seen !== queued)
+    },
     /** A mark to take before a read. */
     mark: () => ({ queued, landed }),
     /**

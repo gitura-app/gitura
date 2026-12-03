@@ -71,7 +71,9 @@ const emit = defineEmits<{
   }): void
   (e: 'sent', token: symbol, drafts: model.DraftCommentDTO[]): void
   (e: 'submitting', token: symbol): void
-  (e: 'draft-added', draft: model.DraftCommentDTO): void
+  (e: 'draft-adding', token: symbol): void
+  (e: 'draft-added', token: symbol, draft: model.DraftCommentDTO): void
+  (e: 'draft-edited', from: model.DraftCommentDTO, to: model.DraftCommentDTO): void
 }>()
 
 reviewTab.value = props.focus?.length ? 'files' : 'overview'
@@ -547,7 +549,9 @@ watch(
               :focus="focus"
               @sent="(token, drafts) => emit('sent', token, drafts)"
               @submitting="(token) => emit('submitting', token)"
-              @draft-added="(d) => emit('draft-added', d)"
+              @draft-adding="(token) => emit('draft-adding', token)"
+              @draft-added="(token, d) => emit('draft-added', token, d)"
+              @draft-edited="(from, to) => emit('draft-edited', from, to)"
             />
           </Transition>
         </div>

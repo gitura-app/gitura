@@ -3,8 +3,9 @@ import { flushPromises, mount } from '@vue/test-utils'
 import type * as model from '@/bindings/gitura/internal/model'
 import GuideSummary from './GuideSummary.vue'
 
+const lookup = vi.fn((pr: string, verdict: string) => Promise.resolve(pr === 'acme/mine#1' || pr === 'acme/flaky#1' ? 'COMMENT' : verdict))
 vi.mock('@/bindings/gitura/internal/app/app', () => ({
-  GuideEffectiveVerdict: (pr: string, verdict: string) => Promise.resolve(pr === 'acme/mine#1' ? 'COMMENT' : verdict),
+  GuideEffectiveVerdict: (pr: string, verdict: string) => lookup(pr, verdict),
 }))
 
 const review = (stops: Partial<model.GuideStop>[], published: string[] = []) =>
@@ -69,5 +70,16 @@ describe('GuideSummary', () => {
     await w.find('textarea').setValue('mine')
     await w.findAll('button').find((b) => b.text().includes('Post 1 review'))!.trigger('click')
     expect(w.emitted('publish')).toEqual([[[{ pr: 'acme/mine#1', verdict: 'APPROVE', effective: 'COMMENT', body: 'mine' }]]])
+  })
+
+  it('shows a failed lookup of what GitHub would receive, and asks again on retry', async () => {
+    lookup.mockRejectedValueOnce(new Error('offline'))
+    const w = mount(GuideSummary, { props: { review: review([{ pr: 'acme/flaky#1', verdict: 'approve' }]), busy: false } })
+    await flushPromises()
+    expect(w.text()).toContain('offline')
+    await w.findAll('button').find((b) => b.text() === 'Retry')!.trigger('click')
+    await flushPromises()
+    expect(w.text()).not.toContain('offline')
+    expect(w.text()).toContain("Comment — GitHub doesn't let you approve")
   })
 })

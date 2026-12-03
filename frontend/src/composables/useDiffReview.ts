@@ -189,9 +189,13 @@ export function useDiffReview(local = false) {
 
   // Draft writes still on their way: a switch to another change waits for them before counting what it would drop.
   const draftWrites = new Set<Promise<unknown>>()
-  function trackDraftWrite<T>(write: Promise<T>): Promise<T> {
+  let draftTail: Promise<unknown> = Promise.resolve()
+  // One at a time: each returns the whole pending review, and concurrent ones could answer out of the order they applied in.
+  function draftWrite(call: () => Promise<model.PendingReviewDTO>): Promise<void> {
+    const write = draftTail.then(call).then((r) => void (pendingReview.value = r))
+    draftTail = write.catch(() => {})
     draftWrites.add(write)
-    void write.catch(() => {}).finally(() => draftWrites.delete(write))
+    void draftTail.finally(() => draftWrites.delete(write))
     return write
   }
   /** Settles once no draft add, edit or delete is on its way, including ones issued while it waits. */
@@ -201,7 +205,7 @@ export function useDiffReview(local = false) {
 
   async function addDraftComment(comment: model.DraftCommentDTO): Promise<void> {
     try {
-      pendingReview.value = await trackDraftWrite(App.AddDraftComment(comment))
+      await draftWrite(() => App.AddDraftComment(comment))
     } catch (err) {
       throw new Error(errorMessage(err))
     }
@@ -220,11 +224,13 @@ export function useDiffReview(local = false) {
   const draftIndex = (draft: model.DraftCommentDTO) => pendingReview.value?.comments?.indexOf(draft) ?? -1
 
   async function updateDraftComment(draft: model.DraftCommentDTO, base: string, next: string): Promise<void> {
-    pendingReview.value = await trackDraftWrite(App.UpdateDraftComment(draftIndex(draft), base, next))
+    const i = draftIndex(draft)
+    await draftWrite(() => App.UpdateDraftComment(i, base, next))
   }
 
   async function deleteDraftComment(draft: model.DraftCommentDTO): Promise<void> {
-    pendingReview.value = await trackDraftWrite(App.DeleteDraftComment(draftIndex(draft), draft.body))
+    const i = draftIndex(draft)
+    await draftWrite(() => App.DeleteDraftComment(i, draft.body))
   }
 
   async function discardPendingReview(): Promise<void> {

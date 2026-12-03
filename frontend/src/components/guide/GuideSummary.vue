@@ -10,6 +10,7 @@ import BusyLabel from '@/components/motion/BusyLabel.vue'
 import type * as model from '@/bindings/gitura/internal/model'
 import { GuideEffectiveVerdict } from '@/bindings/gitura/internal/app/app'
 import { effectiveVerdict, isPublished, learnEffectiveVerdict, publishChoices, type SummaryChoice } from '@/lib/guide'
+import { errorMessage } from '@/lib/utils'
 import GuideStopTable from './GuideStopTable.vue'
 
 const props = withDefaults(defineProps<{ review: model.GuideReview; busy: boolean; kept?: Map<string, SummaryChoice> }>(), {
@@ -51,17 +52,26 @@ watch(
   { deep: true },
 )
 const asked = new Set<string>()
+// Lookups that failed, by key, with why; a retry asks again.
+const lookupErrors = ref(new Map<string, string>())
+const lookupKey = (pr: string, verdict: string) => `${pr.toLowerCase()} ${verdict}`
+function ask(pr: string, verdict: string): void {
+  const key = lookupKey(pr, verdict)
+  if (effectiveVerdict(pr, verdict) || asked.has(key)) return
+  asked.add(key)
+  lookupErrors.value.delete(key)
+  // Unlearned, the post carries no effective action and the backend refuses it if GitHub would receive another.
+  GuideEffectiveVerdict(pr, verdict).then(
+    (action) => learnEffectiveVerdict(pr, verdict, action),
+    (err) => {
+      asked.delete(key)
+      lookupErrors.value.set(key, errorMessage(err))
+    },
+  )
+}
 watch(
   () => choices.value.map((c) => [c.pr, c.verdict] as const),
-  (list) => {
-    for (const [pr, verdict] of list) {
-      const key = `${pr.toLowerCase()} ${verdict}`
-      if (effectiveVerdict(pr, verdict) || asked.has(key)) continue
-      asked.add(key)
-      // Unlearned, the post carries no effective action and the backend refuses it if GitHub would receive another.
-      GuideEffectiveVerdict(pr, verdict).then((action) => learnEffectiveVerdict(pr, verdict, action), () => {})
-    }
-  },
+  (list) => list.forEach(([pr, verdict]) => ask(pr, verdict)),
   { immediate: true },
 )
 // What GitHub receives: on the reviewer's own PR an approval or change request goes as a comment.
@@ -98,6 +108,10 @@ const undecided = computed(() => props.review.stops.filter((s) => !s.verdict).le
         </label>
         <p v-if="shown(c) !== c.verdict" class="text-xs text-muted-foreground">
           {{ REVIEW_LABELS[shown(c)] }} — GitHub doesn't let you approve or request changes on your own PR
+        </p>
+        <p v-if="lookupErrors.has(lookupKey(c.pr, c.verdict))" class="flex items-center gap-2 text-xs text-destructive">
+          Could not check what GitHub would receive: {{ lookupErrors.get(lookupKey(c.pr, c.verdict)) }}
+          <Button variant="outline" size="sm" class="h-6 px-2 text-xs" @click="ask(c.pr, c.verdict)">Retry</Button>
         </p>
         <Textarea v-if="c.post" v-model="c.body" rows="3" :aria-label="`Review comment for ${c.pr}`" placeholder="Review comment" />
       </div>

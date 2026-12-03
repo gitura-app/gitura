@@ -499,9 +499,12 @@ func unconfirmed(err error, sent bool) bool {
 // findAttempt returns the review one of prior posted, or nil when none reached GitHub. It looks for what
 // was sent then, since the reviewer may have edited the body since. Callers hold prMu.
 func (a *App) findAttempt(t publishTarget, prior []guide.PostAttempt) (*github.PullRequestReview, error) {
+	// Bounded like the send: a stalled lookup would otherwise hold prMu, blocking PR and checkout loads.
+	ctx, cancel := context.WithTimeout(a.ctx, postSendTimeout)
+	defer cancel()
 	for _, p := range prior {
 		req := &github.PullRequestReviewRequest{Event: &p.Event, Body: &p.Body, CommitID: &p.CommitID}
-		r, err := a.postedReview(t.owner, t.repo, t.number, req, p.StartedAt)
+		r, err := a.postedReview(ctx, t.owner, t.repo, t.number, req, p.StartedAt)
 		if err != nil {
 			return nil, fmt.Errorf("check whether an earlier attempt went through: %w", err)
 		}

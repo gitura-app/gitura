@@ -39,7 +39,7 @@ import {
 } from '@/bindings/gitura/internal/app/app'
 import type * as model from '@/bindings/gitura/internal/model'
 import { chordOf, keyLabel, useKeybindings } from '@/composables/useKeybindings'
-import { currentChoice, draftIdentity, draftsFor, forgetGuide, groupStops, parsePRRef, postedThisSession, readOrder, saveChain, sentByStop, targetKey, withPosted, type StopVerdict, type UnsavedComment } from '@/lib/guide'
+import { currentChoice, draftIdentity, draftsFor, forgetGuide, groupStops, moveDraft, parsePRRef, postedThisSession, readOrder, saveChain, sentByStop, targetKey, withPosted, type StopVerdict, type UnsavedComment } from '@/lib/guide'
 import { errorMessage } from '@/lib/utils'
 import type { PRRef } from '@/types/pr'
 
@@ -80,6 +80,7 @@ async function load(): Promise<void> {
     review.value = withPosted(r, posted)
     loadError.value = ''
     emit('title', review.value.title)
+    void openSavedStop()
   } catch (err) {
     // A failed refresh keeps the review on screen, with the stop's unsent comments.
     if (review.value) toast.error('Could not refresh the review: ' + errorMessage(err))
@@ -335,8 +336,12 @@ async function reportSent(token: symbol, drafts: model.DraftCommentDTO[]): Promi
     }
   }
 }
-function noteDraft(d: model.DraftCommentDTO): void {
-  if (active.value) kept.inline.set(draftIdentity(d), active.value.id)
+// The stop each draft add started from, by its token: the reviewer may move to another stop on the same change first.
+const addingFrom = new Map<symbol, string>()
+function noteDraft(token: symbol, d: model.DraftCommentDTO): void {
+  const id = addingFrom.get(token)
+  addingFrom.delete(token)
+  if (id) kept.inline.set(draftIdentity(d), id)
 }
 
 // ── Summary ─────────────────────────────────────────────────────────────────
@@ -446,14 +451,18 @@ const panelOpen = useLocalStorage('gitura.guidePanel', true)
 const off = Events.On('guide:updated', ({ data }) => {
   if (data.review_id === props.guideId) void load()
 })
-onMounted(async () => {
-  await load()
+// Once the first load succeeds, which may be a retry: the saved step only fits a stop list once there is one.
+let opened = false
+async function openSavedStop(): Promise<void> {
+  if (opened) return
+  opened = true
   if (step.value >= lastStep.value) step.value = lastStep.value
   if (stop.value) {
     await resolveLocal(stop.value)
     active.value = stop.value
   }
-})
+}
+onMounted(load)
 onUnmounted(() => {
   off()
   dropLeaveOffer()
@@ -553,7 +562,9 @@ onUnmounted(() => {
             @update-pr-meta="(m) => (prMeta = m)"
             @sent="reportSent"
             @submitting="(token) => sendingFrom.set(token, active?.id ?? '')"
+            @draft-adding="(token) => addingFrom.set(token, active?.id ?? '')"
             @draft-added="noteDraft"
+            @draft-edited="(from, to) => moveDraft(kept.inline, from, to)"
           />
           <LocalReviewPage
             v-else-if="active?.local && activePath"
@@ -566,7 +577,9 @@ onUnmounted(() => {
             :shown="!!stop"
             @sent="reportSent"
             @submitting="(token) => sendingFrom.set(token, active?.id ?? '')"
+            @draft-adding="(token) => addingFrom.set(token, active?.id ?? '')"
             @draft-added="noteDraft"
+            @draft-edited="(from, to) => moveDraft(kept.inline, from, to)"
           />
           <div v-else-if="active?.local" class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-sm text-muted-foreground">
             <p>No checkout of {{ active.local.repo || active.local.path }} was found on this machine.</p>

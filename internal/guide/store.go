@@ -27,6 +27,8 @@ const (
 	KindStopsAdded     = "stops_added"
 	KindFinished       = "finished"
 	KindPublished      = "published"
+	// KindAgentAttached is for other windows to notice an agent; Wait leaves it out.
+	KindAgentAttached = "agent_attached"
 )
 
 // timeLayout has a fixed width so stored timestamps sort as text.
@@ -441,11 +443,18 @@ func (s *Store) AttachAgent(ctx context.Context, id string) error {
 	if err != nil || r.Agent {
 		return err
 	}
-	if err := s.q.SetGuideReviewAgent(ctx, db.SetGuideReviewAgentParams{UpdatedAt: s.stamp(), ID: id}); err != nil {
+	return s.tx(ctx, id, false, func(q *db.Queries) error {
+		if r, err := q.GetGuideReview(ctx, id); err != nil || r.Agent {
+			return err
+		}
+		now := s.stamp()
+		if err := q.SetGuideReviewAgent(ctx, db.SetGuideReviewAgentParams{UpdatedAt: now, ID: id}); err != nil {
+			return err
+		}
+		// Logged so other windows' Follow sees it: a row update in the millisecond it last saw would slip past.
+		_, err := appendEvent(ctx, q, id, "", KindAgentAttached, struct{}{}, now)
 		return err
-	}
-	s.changed(id)
-	return nil
+	})
 }
 
 // Events returns a review's log entries after seq.
@@ -477,8 +486,11 @@ func (s *Store) Wait(ctx context.Context, id string, after int64, timeout time.D
 			return nil, ErrNotFound
 		}
 		events, err := s.Events(ctx, id, after)
-		if err != nil || len(events) > 0 {
-			return events, err
+		if err != nil {
+			return nil, err
+		}
+		if events = slices.DeleteFunc(events, func(e Event) bool { return e.Kind == KindAgentAttached }); len(events) > 0 {
+			return events, nil
 		}
 		select {
 		case <-woke:
@@ -572,9 +584,12 @@ func (s *Store) watch(id string) <-chan struct{} {
 
 func (s *Store) changed(id string) {
 	s.mu.Lock()
-	if c, ok := s.watchers[id]; ok {
-		close(c)
-		delete(s.watchers, id)
+	for w, c := range s.watchers {
+		// "" is the list changing, maybe by another process deleting a review whose waiters must see it gone.
+		if id == "" || w == id {
+			close(c)
+			delete(s.watchers, w)
+		}
 	}
 	s.mu.Unlock()
 	if s.OnChange != nil {
@@ -584,23 +599,26 @@ func (s *Store) changed(id string) {
 
 // Follow reports, like its own, the review changes other processes sharing the database make: the
 // MCP-serving window's agent, or a reviewer in a --new-window instance. A review added or deleted there
-// is reported as id "", the list changing. It polls every interval until ctx ends.
+// is reported as id "", the list changing. It returns once it has read where the tables stand, so it
+// reports every change made after that, polling every interval in the background until ctx ends.
 func (s *Store) Follow(ctx context.Context, every time.Duration) {
 	var seen followed
 	if err := seen.poll(ctx, s.q, func(string) {}); err != nil {
 		logger.L.Warn("guide: can't follow other windows' changes", "err", err)
 		return
 	}
-	t := time.NewTicker(every)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
+	go func() {
+		t := time.NewTicker(every)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+			_ = seen.poll(ctx, s.q, s.changed)
 		}
-		_ = seen.poll(ctx, s.q, s.changed)
-	}
+	}()
 }
 
 // followed is how far Follow has seen the guide tables.

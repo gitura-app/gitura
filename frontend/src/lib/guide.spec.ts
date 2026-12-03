@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type * as model from '@/bindings/gitura/internal/model'
-import { currentChoice, draftsFor, forgetGuide, groupStops, isPublished, parsePRRef, postedThisSession, publishChoices, readOrder, saveChain, sentByStop, withPosted } from './guide'
+import { currentChoice, draftIdentity, draftsFor, forgetGuide, groupStops, isPublished, moveDraft, parsePRRef, postedThisSession, publishChoices, readOrder, saveChain, sentByStop, withPosted } from './guide'
 
 const stop = (s: Partial<model.GuideStop>): model.GuideStop => ({ id: s.title ?? 'x', title: 'x', ...s }) as model.GuideStop
 
@@ -89,6 +89,24 @@ describe('saveChain', () => {
     await chain.settled()
     expect(chain.current(read)).toBe(false)
   })
+
+  it('settles only once saves queued while it waits have too', async () => {
+    const chain = saveChain()
+    const finish: (() => void)[] = []
+    const blocked = () => new Promise<void>((resolve) => finish.push(resolve))
+    void chain.add(blocked)
+    let settled = false
+    void chain.settled().then(() => (settled = true))
+    void chain.add(blocked)
+    const tick = () => new Promise((resolve) => setTimeout(resolve))
+    await tick()
+    finish[0]()
+    await tick()
+    expect(settled).toBe(false)
+    finish[1]()
+    await tick()
+    expect(settled).toBe(true)
+  })
 })
 
 describe('readOrder', () => {
@@ -146,6 +164,17 @@ describe('sentByStop', () => {
     const written = new Map([[JSON.stringify(['', 'a.go', 'RIGHT', 0, 1, 'one']), 'first']])
     const got = sentByStop([draft(1, 'one'), draft(2, 'two')], written, 'second')
     expect([...got]).toEqual([['first', [draft(1, 'one')]], ['second', [draft(2, 'two')]]])
+    expect(written.size).toBe(0)
+  })
+})
+
+describe('moveDraft', () => {
+  it('keeps an edited draft at the stop it was written at', () => {
+    const draft = (body: string) => ({ path: 'a.go', side: 'RIGHT', line: 1, body }) as model.DraftCommentDTO
+    const written = new Map([[draftIdentity(draft('one')), 'first']])
+    moveDraft(written, draft('one'), draft('uno'))
+    expect([...sentByStop([draft('uno')], written, 'second').keys()]).toEqual(['first'])
+    moveDraft(written, draft('missing'), draft('other'))
     expect(written.size).toBe(0)
   })
 })

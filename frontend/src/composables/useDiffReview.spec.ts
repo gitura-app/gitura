@@ -288,6 +288,7 @@ describe('useDiffReview.draftsSettled', () => {
     let settled = false
     void review.draftsSettled().then(() => (settled = true))
     const second = review.addDraftComment(model.DraftCommentDTO.createFrom({ path: 'b.go', body: 'two' }))
+    await flushPromises()
     done[0]()
     await first
     await flushPromises()
@@ -296,5 +297,23 @@ describe('useDiffReview.draftsSettled', () => {
     await second
     await flushPromises()
     expect(settled).toBe(true)
+  })
+
+  it('sends draft writes one at a time, so the last pending review shown is the last one written', async () => {
+    const done: ((r: model.PendingReviewDTO) => void)[] = []
+    AddDraftComment.mockReset()
+    AddDraftComment.mockImplementation(() => new Promise((resolve) => done.push(resolve)))
+    const review = useDiffReview()
+    const first = review.addDraftComment(model.DraftCommentDTO.createFrom({ path: 'a.go', body: 'one' }))
+    const second = review.addDraftComment(model.DraftCommentDTO.createFrom({ path: 'b.go', body: 'two' }))
+    await flushPromises()
+    expect(AddDraftComment).toHaveBeenCalledTimes(1)
+    done[0](model.PendingReviewDTO.createFrom({ comments: [{ path: 'a.go', body: 'one' }] }))
+    await first
+    await flushPromises()
+    expect(AddDraftComment).toHaveBeenCalledTimes(2)
+    done[1](model.PendingReviewDTO.createFrom({ comments: [{ path: 'a.go', body: 'one' }, { path: 'b.go', body: 'two' }] }))
+    await second
+    expect(review.pendingReview.value?.comments).toHaveLength(2)
   })
 })

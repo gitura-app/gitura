@@ -74,7 +74,10 @@ const emit = defineEmits<{
   (e: 'sent', token: symbol, drafts: model.DraftCommentDTO[]): void
   /** A review, comment or command run starts sending the drafts its `sent`, with the same token, will report. */
   (e: 'submitting', token: symbol): void
-  (e: 'draft-added', draft: model.DraftCommentDTO): void
+  /** A draft add starts; its `draft-added`, with the same token, follows if it lands. */
+  (e: 'draft-adding', token: symbol): void
+  (e: 'draft-added', token: symbol, draft: model.DraftCommentDTO): void
+  (e: 'draft-edited', from: model.DraftCommentDTO, to: model.DraftCommentDTO): void
 }>()
 
 const {
@@ -333,7 +336,11 @@ const discardLoading = ref(false)
 // Provide pending-review state to deep descendants (e.g. InlineCommentForm)
 provide('hasPendingReview', computed(() => pendingReview.value?.has_pending ?? false))
 provide('localReview', props.local)
-provide<DraftActions>('draftActions', { indexOf: draftIndex, update: updateDraftComment, remove: deleteDraftComment, ran: () => emit('ran') })
+async function editDraft(draft: model.DraftCommentDTO, base: string, next: string): Promise<void> {
+  await updateDraftComment(draft, base, next)
+  emit('draft-edited', { ...draft, body: base }, { ...draft, body: next })
+}
+provide<DraftActions>('draftActions', { indexOf: draftIndex, update: editDraft, remove: deleteDraftComment, ran: () => emit('ran') })
 
 // Holding two diffs at once drops frames once either is large: then the old one goes in one frame and only the new one moves.
 const HEAVY_DIFF_LINES = 200
@@ -416,8 +423,10 @@ onMounted(() => {
 async function postComment(comment: model.DraftCommentDTO, mode: 'draft' | 'immediate'): Promise<boolean> {
   try {
     if (mode === 'draft') {
+      const token = Symbol('draft')
+      emit('draft-adding', token)
       await addDraftComment(props.session ? { ...comment, session: props.session } : comment)
-      emit('draft-added', comment)
+      emit('draft-added', token, comment)
       toast('Comment added to review')
     } else {
       const token = Symbol('comment')

@@ -28,7 +28,9 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'sent', token: symbol, drafts: model.DraftCommentDTO[]): void
   (e: 'submitting', token: symbol): void
-  (e: 'draft-added', draft: model.DraftCommentDTO): void
+  (e: 'draft-adding', token: symbol): void
+  (e: 'draft-added', token: symbol, draft: model.DraftCommentDTO): void
+  (e: 'draft-edited', from: model.DraftCommentDTO, to: model.DraftCommentDTO): void
 }>()
 
 const savedBase = useLocalStorage<'merge-base' | 'HEAD'>('gitura.localBase', 'merge-base')
@@ -51,20 +53,33 @@ const unsentComments: UnsentComments = reactive(new Map())
 const session = ref(0)
 let unmounted = false
 
-// A failed start keeps its message on screen until the retry answers.
-async function start(): Promise<void> {
-  if (starting.value) return
+// A failed start keeps its message on screen until the retry answers. A call while one runs joins it, and it starts
+// again if the scope or checkout changed meanwhile, so the diff never stays on a scope the selector no longer shows.
+let startRun: Promise<void> | null = null
+const scopeKey = () => `${props.path}\0${base.value}`
+function start(): Promise<void> {
+  if (startRun) return startRun
   starting.value = true
-  try {
-    session.value = await StartLocalReview(props.path, base.value)
-    if (unmounted) return void StopLocalReview(session.value)
-    started.value = true
-    error.value = ''
-  } catch (err) {
-    error.value = errorMessage(err)
-  } finally {
-    starting.value = false
-  }
+  startRun = (async () => {
+    let used
+    try {
+      do {
+        used = scopeKey()
+        try {
+          session.value = await StartLocalReview(props.path, base.value)
+          if (unmounted) return void StopLocalReview(session.value)
+          started.value = true
+          error.value = ''
+        } catch (err) {
+          error.value = errorMessage(err)
+        }
+      } while (used !== scopeKey())
+    } finally {
+      starting.value = false
+      startRun = null
+    }
+  })()
+  return startRun
 }
 
 let reloadAgain = false
@@ -218,7 +233,9 @@ onUnmounted(() => {
             @ran="runPanelOpen = true"
             @sent="(token, drafts) => emit('sent', token, drafts)"
             @submitting="(token) => emit('submitting', token)"
-            @draft-added="(d) => emit('draft-added', d)"
+            @draft-adding="(token) => emit('draft-adding', token)"
+            @draft-added="(token, d) => emit('draft-added', token, d)"
+            @draft-edited="(from, to) => emit('draft-edited', from, to)"
           />
           <RunPanel :open="runPanelOpen" @close="runPanelOpen = false" />
         </div>
