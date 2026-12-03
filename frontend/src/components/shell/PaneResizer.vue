@@ -24,7 +24,7 @@ const stop = () => (from = null)
     :aria-valuemax="max"
     tabindex="0"
     class="-ml-1 w-1 shrink-0 cursor-col-resize touch-none outline-none transition-[background-color] duration-fast hover:bg-primary/40 focus-visible:bg-primary/40"
-    @pointerdown="start"
+    @pointerdown.prevent="start"
     @pointermove="move"
     @pointerup="stop"
     @pointercancel="stop"
