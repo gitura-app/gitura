@@ -3,13 +3,14 @@ import { computed, h, nextTick, onBeforeUnmount, onMounted, provide, reactive, r
 import { useElementSize, useEventListener, useResizeObserver } from '@vueuse/core'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { FileSymlink, MessageSquarePlus, Plus } from '@lucide/vue'
+import { ChevronRight, FileSymlink, MessageSquarePlus, Plus } from '@lucide/vue'
 import { describePathChange } from '@/lib/pathChange'
 import DiffPane from './DiffPane.vue'
 import DiffInlineThread from './DiffInlineThread.vue'
 import InlineCommentForm from './InlineCommentForm.vue'
 import DiffDraftComment from './DiffDraftComment.vue'
 import GlideList from '@/components/motion/GlideList.vue'
+import Reveal from '@/components/motion/Reveal.vue'
 import { ROW_GLIDE } from '@/components/motion/motion'
 import type * as model from '@/bindings/gitura/internal/model'
 import { langFromPath } from '@/lib/highlight'
@@ -77,6 +78,7 @@ const placedThreads = computed(() =>
   visibleThreads.value.filter((t) => !t.outdated && lineKeys.value.has(threadKey(t))),
 )
 const unplacedThreads = computed(() => visibleThreads.value.filter((t) => t.line && !placedThreads.value.includes(t)))
+const unplacedOpen = ref(true)
 
 // Keyed by line, not by position in the review: removing one draft must not re-key the others.
 const indexedDrafts = computed(() => {
@@ -635,12 +637,19 @@ function statusVariant(status: string): 'default' | 'secondary' | 'destructive' 
       </p>
       <!-- The bottom line is a shadow, not a border, so the box can close to nothing. -->
       <Transition v-bind="ROW_GLIDE">
-        <div v-if="unplacedThreads.length || unplacedDrafts.length" class="grid max-h-[40%] shrink-0 bg-muted/20 shadow-[inset_0_-1px_0_var(--color-border)]">
+        <div v-if="unplacedThreads.length || unplacedDrafts.length" class="grid max-h-[40%] shrink-0 grid-rows-[auto_minmax(0,1fr)] bg-muted/20 shadow-[inset_0_-1px_0_var(--color-border)]">
+          <button
+            type="button"
+            class="flex w-full items-center gap-2 px-4 py-2 text-left text-xs text-muted-foreground transition-colors duration-fast hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
+            :aria-expanded="unplacedOpen"
+            @click="unplacedOpen = !unplacedOpen"
+          >
+            <ChevronRight class="size-3.5 shrink-0 transition-transform duration-fast" :class="{ 'rotate-90': unplacedOpen }" />
+            <span>{{ unplacedThreads.length + unplacedDrafts.length }} comment{{ unplacedThreads.length + unplacedDrafts.length === 1 ? '' : 's' }} outside the visible diff<span v-if="unplacedDrafts.length"> · {{ unplacedDrafts.length }} pending</span></span>
+          </button>
+          <Reveal axis="y" :open="unplacedOpen" class="min-h-0 [&>div]:grid">
           <div class="min-h-0 overflow-y-auto">
             <div class="py-1">
-              <p v-if="unplacedThreads.length" class="px-4 pt-1 text-xs text-muted-foreground">
-                {{ unplacedThreads.length }} comment{{ unplacedThreads.length === 1 ? '' : 's' }} outside the visible diff
-              </p>
               <GlideList v-slot="{ item: t }" :items="unplacedThreads" :item-key="(t) => t.root_id" :appear="settled">
                 <div class="grid">
                   <div class="min-h-0 min-w-0">
@@ -668,6 +677,7 @@ function statusVariant(status: string): 'default' | 'secondary' | 'destructive' 
               </GlideList>
             </div>
           </div>
+          </Reveal>
         </div>
       </Transition>
 

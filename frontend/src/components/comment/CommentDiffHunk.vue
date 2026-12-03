@@ -9,6 +9,7 @@ const props = defineProps<{
   markedLine?: number
   /** hljs language id derived from the file extension (e.g. "typescript"). */
   language?: string
+  tail?: number
 }>()
 
 interface DiffLine {
@@ -57,12 +58,18 @@ const lines = computed<DiffLine[]>(() => {
 
 const REMOVED_MARK = 'bg-[#fdb8c0] dark:bg-red-500/45 text-inherit'
 const ADDED_MARK = 'bg-[#acf2bd] dark:bg-green-500/40 text-inherit'
+
+const visibleLines = computed(() => {
+  if (props.tail === undefined) return lines.value
+  const content = lines.value.filter((line) => line.kind !== 'header')
+  return content.slice(Math.max(0, content.length - props.tail))
+})
 </script>
 
 <template>
   <div aria-label="Diff context" class="rounded-md overflow-hidden border border-border text-xs font-mono">
     <pre class="overflow-x-auto m-0 p-0 leading-5"><span class="block w-max min-w-full"><template
-      v-for="(line, i) in lines"
+      v-for="(line, i) in visibleLines"
       :key="i"
     ><span
         :class="[

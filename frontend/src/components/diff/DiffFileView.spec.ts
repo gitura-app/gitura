@@ -18,6 +18,41 @@ const diff = model.ParsedDiffDTO.createFrom({
 })
 
 describe('DiffFileView', () => {
+  it('collapses unplaced comments together without losing an unsent reply', async () => {
+    const thread = model.CommentThreadDTO.createFrom({
+      root_id: 1, line: 99, side: 'RIGHT', resolved: false, outdated: false,
+      comments: [{ id: 1, body: 'outside', author_login: 'dev' }],
+    })
+    const draft = model.DraftCommentDTO.createFrom({ path: 'a.ts', line: 100, side: 'RIGHT', body: 'pending' })
+    const wrapper = mount(DiffFileView, {
+      props: { file, diff, threads: [thread], drafts: [draft], showThreads: true, wrapLines: true,
+        postComment: vi.fn(), unsentComments: reactive(new Map()) as UnsentComments },
+    })
+    const toggle = wrapper.findAll('button[aria-expanded]').find((b) => b.text().includes('outside the visible diff'))
+    expect(toggle).toBeDefined()
+    if (!toggle) throw new Error('Missing unplaced comments toggle')
+    expect(toggle.text()).toBe('2 comments outside the visible diff · 1 pending')
+    await wrapper.find('textarea').setValue('unfinished reply')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.find('textarea').element.closest('[inert]')).not.toBeNull()
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect((wrapper.find('textarea').element as HTMLTextAreaElement).value).toBe('unfinished reply')
+    expect(wrapper.find('textarea').element.closest('[inert]')).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('offers the strip toggle when only pending comments are outside the diff', () => {
+    const draft = model.DraftCommentDTO.createFrom({ path: 'a.ts', line: 100, side: 'RIGHT', body: 'pending' })
+    const wrapper = mount(DiffFileView, {
+      props: { file, diff, threads: [], drafts: [draft], showThreads: true, wrapLines: true,
+        postComment: vi.fn(), unsentComments: reactive(new Map()) as UnsentComments },
+    })
+    expect(wrapper.find('button[aria-expanded]').text()).toBe('1 comment outside the visible diff · 1 pending')
+    wrapper.unmount()
+  })
+
   it('keeps the comment target fixed while a post is in flight', async () => {
     let resolve!: (ok: boolean) => void
     const postComment = vi.fn(() => new Promise<boolean>((r) => (resolve = r)))
