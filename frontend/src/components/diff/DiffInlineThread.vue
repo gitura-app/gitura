@@ -31,7 +31,7 @@ const emit = defineEmits<{
 
 const cmds = computed(() => commands.value ?? [])
 
-const collapsed = ref(props.thread.resolved)
+const collapsed = ref(props.thread.resolved || props.thread.outdated)
 const root = computed(() => props.thread.comments[0])
 const preview = computed(() => markdownPreview(root.value?.body ?? ''))
 const { avatarSrc, handleAvatarError, avatarInitial } = useAvatarFallback()
@@ -80,7 +80,7 @@ function toggleResolved(): void {
     <!-- Stays mounted while collapsed, which keeps an unsent reply. -->
     <Reveal axis="y" :open="!collapsed">
       <div v-if="thread.outdated && root?.diff_hunk" class="border-t border-border p-3">
-        <CommentDiffHunk :diff-hunk="root.diff_hunk" :language="language" />
+        <CommentDiffHunk :diff-hunk="root.diff_hunk" :language="language" :tail="4" />
       </div>
 
       <GlideList v-slot="{ item: comment }" :items="thread.comments" :item-key="(c) => c.id" :appear="settled">
