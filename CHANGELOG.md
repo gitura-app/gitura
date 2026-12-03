@@ -1,5 +1,50 @@
 # Changelog
 
+## [1.16.0](https://github.com/viicslen/gitura/compare/v1.15.4...v1.16.0) (2026-12-03)
+
+
+### Features
+
+* **diff:** open a review at a guided stop's files and lines ([f57a696](https://github.com/viicslen/gitura/commit/f57a69662efb0f4f3d0032ef7c79bdd76b69021e))
+* **guide:** expose guided reviews to the frontend ([7f5b690](https://github.com/viicslen/gitura/commit/7f5b690f2dd105d455bbbdae83084fdee661aaa5))
+* **guide:** let agents drive guided reviews over MCP ([02bfaa1](https://github.com/viicslen/gitura/commit/02bfaa1eb05f8e479e92291bd93384d7638e9270))
+* **guide:** let agents walk you through a multi-PR review in gitura ([#123](https://github.com/viicslen/gitura/issues/123)) ([6af3bbb](https://github.com/viicslen/gitura/commit/6af3bbb88e35ba49f2d2c100c5b7d9b7889cb541))
+* **guide:** step through guided reviews in the app ([01a50ca](https://github.com/viicslen/gitura/commit/01a50ca2213019df9d80831ac26971ddc466948c))
+* **guide:** store guided reviews and their event log ([fd69ac1](https://github.com/viicslen/gitura/commit/fd69ac17c32ff4eda7abe40eae773005f885b011))
+
+
+### Bug Fixes
+
+* **guide:** address CodeRabbit findings on the council rounds ([ce922d5](https://github.com/viicslen/gitura/commit/ce922d53a6b19afce6cfce7fa0a561a1ebf95691))
+* **guide:** address council review round 1 ([352d061](https://github.com/viicslen/gitura/commit/352d061d9f2af631f087f06f061ce1942788c849))
+* **guide:** address council review round 10 ([f74e21b](https://github.com/viicslen/gitura/commit/f74e21ba5f10c215d90894c90477166f0cb4d3d2))
+* **guide:** address council review round 11 ([82813b7](https://github.com/viicslen/gitura/commit/82813b7bf99d6b70036c7503e615ba6f6306a85f))
+* **guide:** address council review round 12 ([4cc26a6](https://github.com/viicslen/gitura/commit/4cc26a69e7a7e2871ae68ac027ad1e031e3368d5))
+* **guide:** address council review round 13 ([1ebf9a3](https://github.com/viicslen/gitura/commit/1ebf9a3d8e62fdc755f3107849985ff92a01bbd5))
+* **guide:** address council review round 14 ([eb633fa](https://github.com/viicslen/gitura/commit/eb633fad6ea98a3c3c6d5e68d1262368c7cf823b))
+* **guide:** address council review round 2 ([a7cc80d](https://github.com/viicslen/gitura/commit/a7cc80d51b54c84245f0b22c4edb87e39be57977))
+* **guide:** address council review round 3 ([b155633](https://github.com/viicslen/gitura/commit/b1556331b532016980bc76db5e72e562d0d5aba7))
+* **guide:** address council review round 4 ([0b2f8a1](https://github.com/viicslen/gitura/commit/0b2f8a1509f565ceb44e4d14eb7f3b6b52586c55))
+* **guide:** address council review round 5 ([71b2658](https://github.com/viicslen/gitura/commit/71b26588c7c0794caee91b70f8f0aa8317d3e4b5))
+* **guide:** address council review round 6 ([8eb2743](https://github.com/viicslen/gitura/commit/8eb2743f41e9bea8d977c2dd876b7d48d548f67c))
+* **guide:** address council review round 7 ([884e900](https://github.com/viicslen/gitura/commit/884e9006344965037e7eff06a0cc9af5f464a2ea))
+* **guide:** address council review round 8 ([001a532](https://github.com/viicslen/gitura/commit/001a532c8be3590aaea225c41a4341683c336db8))
+* **guide:** address council review round 9 ([3ded72a](https://github.com/viicslen/gitura/commit/3ded72a5a52dee399e866df5cc3eea61baf71455))
+* **guide:** close review gaps in the store, MCP cursor, bridge and publishing ([c08209e](https://github.com/viicslen/gitura/commit/c08209e1cb481bc4c94124a311de08e8908221c7))
+* **guide:** document why the flagged gosec calls are safe ([58e469f](https://github.com/viicslen/gitura/commit/58e469f0d5341db0a5da4915b00125832a438bca))
+* **guide:** find a queued draft write's draft when it runs ([72298fc](https://github.com/viicslen/gitura/commit/72298fceb810116dc455ab6a0123fa479cbad7cc))
+* **guide:** follow the set of review IDs, not their count ([5857847](https://github.com/viicslen/gitura/commit/585784777aee23191e57c123e7d2ba3ba6ad0b7f))
+* **guide:** keep exported tours private and mark imported tour text as data ([6c5c714](https://github.com/viicslen/gitura/commit/6c5c714c0e6031631b693fac72642e1478cd2328))
+* **guide:** keep following other windows after a failed first read ([624aa7f](https://github.com/viicslen/gitura/commit/624aa7f1910de5e8687aba028729b0aa0af2900f))
+* **guide:** keep typed comments and verdicts when saves overlap ([7c8524a](https://github.com/viicslen/gitura/commit/7c8524a8c078f80ee315a23e34634122402933ad))
+* **guide:** keep unsent comments and fresh state across guided review flows ([b015d0d](https://github.com/viicslen/gitura/commit/b015d0d962be05802d0ccd454653d975db3d4119))
+* **guide:** mark imported stop text as data in the get_review description ([d7dc1c0](https://github.com/viicslen/gitura/commit/d7dc1c0aeab6338da126b42de7ee1ded8b8ff064))
+* **guide:** refuse to finish after a failed verdict save and never re-offer a posted PR ([3dc2e9e](https://github.com/viicslen/gitura/commit/3dc2e9e9eaa8d7229b34d85af56a56a4b6c36593))
+* **guide:** report only confirmed posts, bound the bridge drain, match PR URLs case-insensitively ([491e2ca](https://github.com/viicslen/gitura/commit/491e2cafe7c4fc5464fda82cda00aa543d209d14))
+* **guide:** track failed verdict saves per stop and keep posted reviews across reopening ([e7b1046](https://github.com/viicslen/gitura/commit/e7b10460d770a5aa40281749bef0fd484ddf5881))
+* **guide:** wait for Follow's first read before the window serves ([b8fe5d1](https://github.com/viicslen/gitura/commit/b8fe5d18ff537f2586d73acfa1b098747b36b370))
+* **guide:** wake waiters when a review is deleted and another created ([50a2766](https://github.com/viicslen/gitura/commit/50a276603416d55ffea5635fbf8782f12fdcd8de))
+
 ## [1.15.4](https://github.com/viicslen/gitura/compare/v1.15.3...v1.15.4) (2026-12-02)
 
 
