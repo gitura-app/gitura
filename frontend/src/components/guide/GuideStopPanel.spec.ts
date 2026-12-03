@@ -53,6 +53,14 @@ describe('GuideStopPanel', () => {
     expect(args(w, 'decide')).toEqual(['api', 'approve', 'the text that failed'])
   })
 
+  it('offers the clear again when clearing the note failed', async () => {
+    const w = mount(GuideStopPanel, { props: { stop: stop({ comment: 'lgtm' }), messages: [], agent: false } })
+    await w.setProps({ unsaved: { text: '', revision: 1 } })
+    expect(w.text()).toContain('lgtm')
+    await w.get('[aria-label="Clear note"]').trigger('click')
+    expect(args(w, 'comment')).toEqual(['api', ''])
+  })
+
   it('keeps a message typed while the previous one was sending', async () => {
     const w = mount(GuideStopPanel, { props: { stop: stop(), messages: [], agent: true } })
     await box(w).setValue('first')

@@ -45,8 +45,8 @@ watch(() => props.draft, (now, before) => {
   if (!now && before && draft.value === before) draft.value = ''
 })
 
-// Text whose save failed stays on show until it saves; the store still holds the note it would have replaced.
-const comment = computed(() => props.unsaved?.text ?? props.stop.comment ?? '')
+// Text whose save failed stays on show until it saves. A failed clear shows the note still stored, so it can be cleared again.
+const comment = computed(() => props.unsaved?.text || props.stop.comment || '')
 
 const VERDICTS = Object.keys(VERDICT_LABELS) as Exclude<StopVerdict, ''>[]
 const chosen = computed(() => VERDICTS.find((v) => v === props.stop.verdict))
