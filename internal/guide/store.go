@@ -626,9 +626,8 @@ func (s *Store) Follow(ctx context.Context, every time.Duration) {
 // followed is how far Follow has seen the guide tables.
 type followed struct {
 	seq     int64
-	reviews int64
+	reviews string
 	updated string
-	created string
 }
 
 // poll reports to changed each review with events or a review row newer than f, and "" when reviews were
@@ -652,11 +651,10 @@ func (f *followed) poll(ctx context.Context, q *db.Queries, changed func(string)
 	if err := f.pollEvents(ctx, q, ids); err != nil {
 		return err
 	}
-	// A newer review shows a deletion even when a creation since kept the count.
-	if fp.Reviews != f.reviews || fp.Created != f.created {
+	if fp.Ids != f.reviews {
 		ids[""] = true
 	}
-	f.reviews, f.created, f.updated = fp.Reviews, fp.Created, max(f.updated, fp.Updated)
+	f.reviews, f.updated = fp.Ids, max(f.updated, fp.Updated)
 	for id := range ids {
 		changed(id)
 	}

@@ -93,8 +93,8 @@ WHERE seq > ?
 GROUP BY review_id;
 
 -- name: GuideReviewFingerprint :one
-SELECT COUNT(*) AS reviews, CAST(COALESCE(MAX(updated_at), '') AS TEXT) AS updated,
-       CAST(COALESCE(MAX(created_at), '') AS TEXT) AS created
+SELECT CAST(COALESCE((SELECT group_concat(id) FROM (SELECT id FROM guide_review ORDER BY id)), '') AS TEXT) AS ids,
+       CAST(COALESCE(MAX(updated_at), '') AS TEXT) AS updated
 FROM guide_review;
 
 -- name: ListGuideReviewsUpdatedAfter :many

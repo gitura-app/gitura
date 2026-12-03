@@ -144,21 +144,20 @@ func (q *Queries) GetRepoLocalPath(ctx context.Context, arg GetRepoLocalPathPara
 }
 
 const guideReviewFingerprint = `-- name: GuideReviewFingerprint :one
-SELECT COUNT(*) AS reviews, CAST(COALESCE(MAX(updated_at), '') AS TEXT) AS updated,
-       CAST(COALESCE(MAX(created_at), '') AS TEXT) AS created
+SELECT CAST(COALESCE((SELECT group_concat(id) FROM (SELECT id FROM guide_review ORDER BY id)), '') AS TEXT) AS ids,
+       CAST(COALESCE(MAX(updated_at), '') AS TEXT) AS updated
 FROM guide_review
 `
 
 type GuideReviewFingerprintRow struct {
-	Reviews int64
+	Ids     string
 	Updated string
-	Created string
 }
 
 func (q *Queries) GuideReviewFingerprint(ctx context.Context) (GuideReviewFingerprintRow, error) {
 	row := q.db.QueryRowContext(ctx, guideReviewFingerprint)
 	var i GuideReviewFingerprintRow
-	err := row.Scan(&i.Reviews, &i.Updated, &i.Created)
+	err := row.Scan(&i.Ids, &i.Updated)
 	return i, err
 }
 

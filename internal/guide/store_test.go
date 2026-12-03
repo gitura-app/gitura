@@ -433,12 +433,11 @@ func TestFollowedPoll_DeleteAndCreateBetweenPolls_ReportsList(t *testing.T) {
 	require.NoError(t, seen.poll(ctx, s.q, func(string) {}))
 
 	require.NoError(t, s.Delete(ctx, r.ID))
-	at = at.Add(time.Second)
 	_, err = s.Create(ctx, testTour(t, "b"), false, true)
 	require.NoError(t, err)
 	var reported []string
 	require.NoError(t, seen.poll(ctx, s.q, func(id string) { reported = append(reported, id) }))
-	assert.Contains(t, reported, "", "the same count hides the deletion; waiters on it must still wake")
+	assert.Contains(t, reported, "", "the same count and timestamps hide the deletion; waiters on it must still wake")
 }
 
 func TestStorePost_ClaimAcrossProcessesAndRestarts(t *testing.T) {
