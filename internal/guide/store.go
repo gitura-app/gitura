@@ -628,10 +628,11 @@ type followed struct {
 	seq     int64
 	reviews int64
 	updated string
+	created string
 }
 
-// poll reports to changed each review with events or a review row newer than f, and "" when the number
-// of reviews changed, then moves f up to now.
+// poll reports to changed each review with events or a review row newer than f, and "" when reviews were
+// added or deleted, then moves f up to now.
 func (f *followed) poll(ctx context.Context, q *db.Queries, changed func(string)) error {
 	fp, err := q.GuideReviewFingerprint(ctx)
 	if err != nil {
@@ -651,10 +652,11 @@ func (f *followed) poll(ctx context.Context, q *db.Queries, changed func(string)
 	if err := f.pollEvents(ctx, q, ids); err != nil {
 		return err
 	}
-	if fp.Reviews != f.reviews {
+	// A newer review shows a deletion even when a creation since kept the count.
+	if fp.Reviews != f.reviews || fp.Created != f.created {
 		ids[""] = true
 	}
-	f.reviews, f.updated = fp.Reviews, max(f.updated, fp.Updated)
+	f.reviews, f.created, f.updated = fp.Reviews, fp.Created, max(f.updated, fp.Updated)
 	for id := range ids {
 		changed(id)
 	}
