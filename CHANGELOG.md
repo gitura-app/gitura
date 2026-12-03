@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.16.1](https://github.com/viicslen/gitura/compare/v1.16.0...v1.16.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **guide:** find the app's socket without XDG_RUNTIME_DIR and fail fast when launch dies ([e5f4b6c](https://github.com/viicslen/gitura/commit/e5f4b6c1b8a5836e4f1480ee47bc5896a76597eb))
+* **guide:** find the app's socket without XDG_RUNTIME_DIR and fail fast when launch dies ([#125](https://github.com/viicslen/gitura/issues/125)) ([4d0c811](https://github.com/viicslen/gitura/commit/4d0c81125943c1e685f8b4260aa15c94e2a79c2e))
+* **guide:** offer the note's clear again when clearing it failed ([c95b7e3](https://github.com/viicslen/gitura/commit/c95b7e3c7df855ddd2324ba8ee93d23b5fd6938d))
+
 ## [1.16.0](https://github.com/viicslen/gitura/compare/v1.15.4...v1.16.0) (2026-12-03)
 
 
