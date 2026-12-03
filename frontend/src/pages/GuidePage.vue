@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
+import PaneResizer from '@/components/shell/PaneResizer.vue'
 import GuideMessageList from '@/components/guide/GuideMessageList.vue'
 import GuideStopPanel from '@/components/guide/GuideStopPanel.vue'
 import GuideStopTable from '@/components/guide/GuideStopTable.vue'
@@ -39,6 +40,7 @@ import {
 } from '@/bindings/gitura/internal/app/app'
 import type * as model from '@/bindings/gitura/internal/model'
 import { chordOf, keyLabel, useKeybindings } from '@/composables/useKeybindings'
+import { usePaneWidth } from '@/composables/usePaneWidth'
 import { currentChoice, draftIdentity, draftsFor, forgetGuide, groupStops, moveDraft, parsePRRef, postedThisSession, readOrder, saveChain, sentByStop, targetKey, withPosted, type StopVerdict, type UnsavedComment } from '@/lib/guide'
 import { errorMessage } from '@/lib/utils'
 import type { PRRef } from '@/types/pr'
@@ -119,7 +121,6 @@ const activePR = computed<PRRef | null>(() => {
   return pr && { ...pr, title: active.value?.title ?? '' }
 })
 const pane = ref<InstanceType<typeof PRReviewPage> | InstanceType<typeof LocalReviewPage> | null>(null)
-const panel = ref<InstanceType<typeof GuideStopPanel> | null>(null)
 
 async function resolveLocal(s: model.GuideStop): Promise<void> {
   if (!s.local || localPaths.value.has(s.id)) return
@@ -206,7 +207,6 @@ let leaveOffer: string | number | undefined
 const dropLeaveOffer = () => leaveOffer !== undefined && toast.dismiss(leaveOffer)
 async function leave(then: () => void): Promise<void> {
   dropLeaveOffer()
-  panel.value?.flush()
   await saves.settled()
   const go = async () => guarded(await unsentNow(), then)
   if (!saveFailed()) return go()
@@ -244,7 +244,7 @@ const prMeta = ref<PRRef | null>(null)
 watch([stop, prMeta], ([s, meta]) => emit('update-pr-meta', s?.pr ? meta : null))
 
 // ── Verdicts, messages, inline comments ─────────────────────────────────────
-// Bound calls run concurrently, so saves are chained: a comment's blur save and the verdict click right after it land in order.
+// Bound calls run concurrently, so saves are chained: a note's clear and the verdict click right after it land in order.
 const saves = saveChain()
 // Stops whose last verdict or comment write failed, by what it wrote: a later comment save keeps the stored
 // verdict, so it mustn't clear a failed verdict save, nor a verdict save a failed comment save of other text.
@@ -447,6 +447,7 @@ async function remove(): Promise<void> {
 }
 
 const panelOpen = useLocalStorage('gitura.guidePanel', true)
+const { width: panelWidth, min: panelMin, max: panelMax } = usePaneWidth('gitura.guidePanelWidth', 384, 280, 0.35, 640)
 
 const off = Events.On('guide:updated', ({ data }) => {
   if (data.review_id === props.guideId) void load()
@@ -472,46 +473,50 @@ onUnmounted(() => {
 
 <template>
   <div class="flex h-full flex-col">
-    <div class="flex h-10 shrink-0 items-center gap-1 border-b border-border px-2 text-xs">
-      <Button
-        variant="ghost"
-        size="icon"
-        class="h-7 w-7"
-        :class="panelOpen ? 'text-foreground' : 'text-muted-foreground'"
-        :disabled="!stop"
-        :aria-pressed="panelOpen"
-        aria-label="Stop notes"
-        title="Stop notes"
-        @click="panelOpen = !panelOpen"
-      ><PanelLeft class="size-4" /></Button>
-      <Button variant="ghost" size="sm" class="h-7 gap-1 px-2 text-xs" :disabled="step <= -1" :title="`Previous stop (${keyLabel(bindings.prevStop)})`" @click="go(step - 1)">
-        <ChevronLeft class="size-4" />Previous
-      </Button>
-      <DropdownMenu>
-        <DropdownMenuTrigger as-child>
-          <Button variant="ghost" size="sm" class="h-7 min-w-0 max-w-md gap-1.5 px-2 text-xs" aria-label="Go to a stop">
-            <GuideVerdictIcon v-if="stop" :verdict="stop.verdict" />
-            <span class="truncate">{{ stepLabel }}</span>
-            <ChevronDown class="size-3.5 shrink-0 text-muted-foreground" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" class="max-h-[70vh] w-80 overflow-y-auto">
-          <DropdownMenuItem @select="go(-1)">Overview</DropdownMenuItem>
-          <template v-for="g in groupStops(stops)" :key="g.group">
+    <div class="flex h-10 shrink-0 items-center gap-1 border-b border-border pr-2 text-xs">
+      <!-- As wide as the notes panel, so the Files controls after it line up with the file list. -->
+      <div class="flex min-w-0 shrink-0 items-center gap-1 pl-2" :style="stop && panelOpen ? { width: `${panelWidth}px` } : undefined">
+        <Button
+          variant="ghost"
+          size="icon"
+          class="h-7 w-7"
+          :class="panelOpen ? 'text-foreground' : 'text-muted-foreground'"
+          :disabled="!stop"
+          :aria-pressed="panelOpen"
+          aria-label="Stop notes"
+          title="Stop notes"
+          @click="panelOpen = !panelOpen"
+        ><PanelLeft class="size-4" /></Button>
+        <Button variant="ghost" size="icon" class="h-7 w-7" :disabled="step <= -1" aria-label="Previous stop" :title="`Previous stop (${keyLabel(bindings.prevStop)})`" @click="go(step - 1)">
+          <ChevronLeft class="size-4" />
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger as-child>
+            <Button variant="ghost" size="sm" class="h-7 min-w-0 max-w-sm shrink gap-1.5 px-2 text-xs" aria-label="Go to a stop">
+              <GuideVerdictIcon v-if="stop" :verdict="stop.verdict" />
+              <span class="truncate">{{ stepLabel }}</span>
+              <ChevronDown class="size-3.5 shrink-0 text-muted-foreground" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" class="max-h-[70vh] w-80 overflow-y-auto">
+            <DropdownMenuItem @select="go(-1)">Overview</DropdownMenuItem>
+            <template v-for="g in groupStops(stops)" :key="g.group">
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel v-if="g.group" class="text-xs text-muted-foreground">{{ g.group }}</DropdownMenuLabel>
+              <DropdownMenuItem v-for="{ stop: s, index } in g.stops" :key="s.id" class="gap-2" @select="go(index)">
+                <GuideVerdictIcon :verdict="s.verdict" /><span class="truncate">{{ index + 1 }}. {{ s.title }}</span>
+              </DropdownMenuItem>
+            </template>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel v-if="g.group" class="text-xs text-muted-foreground">{{ g.group }}</DropdownMenuLabel>
-            <DropdownMenuItem v-for="{ stop: s, index } in g.stops" :key="s.id" class="gap-2" @select="go(index)">
-              <GuideVerdictIcon :verdict="s.verdict" /><span class="truncate">{{ index + 1 }}. {{ s.title }}</span>
-            </DropdownMenuItem>
-          </template>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem @select="go(lastStep)">Summary</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <Button variant="ghost" size="sm" class="h-7 gap-1 px-2 text-xs" :disabled="step >= lastStep" :title="`Next stop (${keyLabel(bindings.nextStop)})`" @click="go(step + 1)">
-        Next<ChevronRight class="size-4" />
-      </Button>
-      <span class="flex-1" />
+            <DropdownMenuItem @select="go(lastStep)">Summary</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <Button variant="ghost" size="icon" class="h-7 w-7" :disabled="step >= lastStep" aria-label="Next stop" :title="`Next stop (${keyLabel(bindings.nextStop)})`" @click="go(step + 1)">
+          <ChevronRight class="size-4" />
+        </Button>
+      </div>
+      <!-- The shown PR's or checkout's Files toolbar moves in here, so a stop has one bar. -->
+      <div id="guide-diff-toolbar" class="flex min-w-0 flex-1 items-center" />
       <DropdownMenu>
         <DropdownMenuTrigger as-child>
           <Button variant="ghost" size="icon" class="h-7 w-7 text-muted-foreground" aria-label="Guided review actions"><Ellipsis class="size-4" /></Button>
@@ -529,26 +534,28 @@ onUnmounted(() => {
     </div>
 
     <div v-else-if="review" class="flex min-h-0 flex-1">
-      <aside v-if="stop && panelOpen" data-vim-pane class="w-96 shrink-0 overflow-y-auto border-r border-border">
-        <GuideStopPanel
-          ref="panel"
-          :key="stop.id"
-          :stop="stop"
-          :messages="stopMessages"
-          :agent="review.agent"
-          :local-path="localPaths.get(stop.id)"
-          :verdicts-blocked="verdictsBlocked"
-          :unsaved="unsaved.get(stop.id)"
-          :draft="messageDrafts.get(stop.id)"
-          @update:draft="(t: string) => (t ? messageDrafts.set(stop!.id, t) : messageDrafts.delete(stop!.id))"
-          @decide="decide"
-          @comment="saveComment"
-          @message="message"
-          @focus="(f) => pane?.showFocus(f)"
-          @open-pr="activePR && Browser.OpenURL(`https://github.com/${activePR.owner}/${activePR.repo}/pull/${activePR.number}`)"
-          @pick-folder="pickFolder"
-        />
-      </aside>
+      <template v-if="stop && panelOpen">
+        <aside data-vim-pane class="shrink-0 overflow-hidden border-r border-border" :style="{ width: `${panelWidth}px` }">
+          <GuideStopPanel
+            :key="stop.id"
+            :stop="stop"
+            :messages="stopMessages"
+            :agent="review.agent"
+            :local-path="localPaths.get(stop.id)"
+            :verdicts-blocked="verdictsBlocked"
+            :unsaved="unsaved.get(stop.id)"
+            :draft="messageDrafts.get(stop.id)"
+            @update:draft="(t: string) => (t ? messageDrafts.set(stop!.id, t) : messageDrafts.delete(stop!.id))"
+            @decide="decide"
+            @comment="saveComment"
+            @message="message"
+            @focus="(f) => pane?.showFocus(f)"
+            @open-pr="activePR && Browser.OpenURL(`https://github.com/${activePR.owner}/${activePR.repo}/pull/${activePR.number}`)"
+            @pick-folder="pickFolder"
+          />
+        </aside>
+        <PaneResizer v-model="panelWidth" label="Resize stop notes" :min="panelMin" :max="panelMax" />
+      </template>
 
       <div class="relative min-w-0 flex-1">
         <div v-show="stop" class="absolute inset-0 flex flex-col">
@@ -559,6 +566,7 @@ onUnmounted(() => {
             :pr-item="activePR"
             :focus="active?.focus ?? []"
             :shown="!!stop"
+            toolbar-target="#guide-diff-toolbar"
             @update-pr-meta="(m) => (prMeta = m)"
             @sent="reportSent"
             @submitting="(token) => sendingFrom.set(token, active?.id ?? '')"
@@ -575,6 +583,7 @@ onUnmounted(() => {
             :stop-id="active.id"
             :focus="active.focus ?? []"
             :shown="!!stop"
+            toolbar-target="#guide-diff-toolbar"
             @sent="reportSent"
             @submitting="(token) => sendingFrom.set(token, active?.id ?? '')"
             @draft-adding="(token) => addingFrom.set(token, active?.id ?? '')"
