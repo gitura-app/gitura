@@ -21,14 +21,28 @@ const drainTimeout = 5 * time.Second
 
 // SocketPath is where the running app listens for `gitura mcp` bridges.
 func SocketPath() (string, error) {
-	if dir := os.Getenv("XDG_RUNTIME_DIR"); dir != "" && runtime.GOOS == "linux" {
-		return filepath.Join(dir, "gitura", "mcp.sock"), nil
+	if runtime.GOOS == "linux" {
+		dir := os.Getenv("XDG_RUNTIME_DIR")
+		if dir == "" {
+			// Hosts that strip the environment (MCP gateways, services) must still meet the app here.
+			if d := fmt.Sprintf("/run/user/%d", os.Getuid()); isDir(d) {
+				dir = d
+			}
+		}
+		if dir != "" {
+			return filepath.Join(dir, "gitura", "mcp.sock"), nil
+		}
 	}
 	dir, err := os.UserCacheDir()
 	if err != nil {
 		return "", err
 	}
 	return filepath.Join(dir, "gitura", "mcp.sock"), nil
+}
+
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }
 
 // Listen opens the socket at path in a directory only this user can enter; that directory's mode
@@ -77,14 +91,16 @@ func Serve(ctx context.Context, ln net.Listener, server *mcp.Server) {
 }
 
 // Bridge connects stdin and stdout to the app's socket at path, starting the app with launch when
-// nothing is listening, and returns when either side closes.
-func Bridge(path string, stdin io.Reader, stdout io.Writer, launch func() error, wait time.Duration) error {
+// nothing is listening, and returns when either side closes. launch reports on its channel when the
+// app exits, so a launch that dies before listening fails at once instead of after wait.
+func Bridge(path string, stdin io.Reader, stdout io.Writer, launch func() (<-chan error, error), wait time.Duration) error {
 	conn, err := net.Dial("unix", path)
 	if err != nil {
-		if err := launch(); err != nil {
+		exited, err := launch()
+		if err != nil {
 			return fmt.Errorf("start gitura: %w", err)
 		}
-		conn, err = dialUntil(path, wait)
+		conn, err = dialUntil(path, wait, exited)
 		if err != nil {
 			return fmt.Errorf("gitura did not start listening on %s: %w", path, err)
 		}
@@ -119,27 +135,41 @@ func Bridge(path string, stdin io.Reader, stdout io.Writer, launch func() error,
 	}
 }
 
-func dialUntil(path string, wait time.Duration) (net.Conn, error) {
+func dialUntil(path string, wait time.Duration, exited <-chan error) (net.Conn, error) {
 	deadline := time.Now().Add(wait)
 	for {
 		conn, err := net.Dial("unix", path)
 		if err == nil || time.Now().After(deadline) {
 			return conn, err
 		}
-		time.Sleep(200 * time.Millisecond)
+		select {
+		case exitErr := <-exited:
+			if conn, err := net.Dial("unix", path); err == nil {
+				return conn, nil
+			}
+			if exitErr == nil {
+				// A clean exit usually means it handed off to a running app that listens elsewhere.
+				return nil, errors.New("the app exited without listening; is a running gitura using another XDG_RUNTIME_DIR?")
+			}
+			return nil, fmt.Errorf("the app exited: %w", exitErr)
+		case <-time.After(200 * time.Millisecond):
+		}
 	}
 }
 
-// LaunchApp starts this executable as the app, detached from the calling bridge and its stdio.
-func LaunchApp() error {
+// LaunchApp starts this executable as the app, detached from the calling bridge and its stdio, and
+// returns a channel that receives its exit.
+func LaunchApp() (<-chan error, error) {
 	exe, err := os.Executable()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	cmd := exec.Command(exe) // #nosec G204 -- this binary itself, no arguments.
 	cmd.SysProcAttr = detached()
 	if err := cmd.Start(); err != nil {
-		return err
+		return nil, err
 	}
-	return cmd.Process.Release()
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+	return exited, nil
 }
