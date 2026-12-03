@@ -601,11 +601,13 @@ func (s *Store) changed(id string) {
 // MCP-serving window's agent, or a reviewer in a --new-window instance. A review added or deleted there
 // is reported as id "", the list changing. It returns once it has read where the tables stand, so it
 // reports every change made after that, polling every interval in the background until ctx ends.
+// Polling continues even when that first read fails.
 func (s *Store) Follow(ctx context.Context, every time.Duration) {
 	var seen followed
 	if err := seen.poll(ctx, s.q, func(string) {}); err != nil {
-		logger.L.Warn("guide: can't follow other windows' changes", "err", err)
-		return
+		// Polling goes on: a database busy at launch mustn't hide other windows' changes all session. The
+		// first poll that works then reports every review once.
+		logger.L.Warn("guide: can't read where other windows' changes stand yet", "err", err)
 	}
 	go func() {
 		t := time.NewTicker(every)

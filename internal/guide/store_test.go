@@ -383,6 +383,8 @@ func TestStoreFollow_AttachOrDeleteElsewhere_Reports(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	writer, follower := openShared(t, dir), openShared(t, dir)
+	at := time.Now()
+	writer.now = func() time.Time { return at }
 	r, err := writer.Create(ctx, testTour(t, "a"), false, true)
 	require.NoError(t, err)
 	reported := make(chan string, 8)
