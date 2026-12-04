@@ -4,11 +4,11 @@
 version: '3'
 
 info:
-  companyName: "viicslen"
+  companyName: "gitura-app"
   productName: "gitura"
-  productIdentifier: "io.github.viicslen.gitura"
+  productIdentifier: "io.github.gituraapp.gitura"
   description: "Review GitHub pull requests"
-  copyright: "© viicslen"
+  copyright: "© gitura-app"
   comments: "GitHub PR review desktop application"
   version: "0.14.0"
 

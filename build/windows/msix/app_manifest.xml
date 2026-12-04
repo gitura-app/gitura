@@ -8,14 +8,14 @@
   IgnorableNamespaces="uap3">
   
   <Identity 
-    Name="io.github.viicslen.gitura"
-    Publisher="CN=viicslen"
+    Name="io.github.gituraapp.gitura"
+    Publisher="CN=gitura-app"
     Version="0.14.0.0"
     ProcessorArchitecture="x64" />
   
   <Properties>
     <DisplayName>gitura</DisplayName>
-    <PublisherDisplayName>viicslen</PublisherDisplayName>
+    <PublisherDisplayName>gitura-app</PublisherDisplayName>
     <Description>A gitura application</Description>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
@@ -29,7 +29,7 @@
   </Resources>
   
   <Applications>
-    <Application Id="io.github.viicslen.gitura" Executable="gitura" EntryPoint="Windows.FullTrustApplication">
+    <Application Id="io.github.gituraapp.gitura" Executable="gitura" EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements
         DisplayName="gitura"
         Description="A gitura application"

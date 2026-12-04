@@ -11,7 +11,7 @@
 		<key>CFBundleIconName</key>
 		<string>appicon</string>
 		<key>CFBundleIdentifier</key>
-		<string>io.github.viicslen.gitura</string>
+		<string>io.github.gituraapp.gitura</string>
 		<key>CFBundleName</key>
 		<string>gitura</string>
 		<key>CFBundlePackageType</key>
@@ -25,6 +25,6 @@
 		<key>NSHighResolutionCapable</key>
 		<string>true</string>
 		<key>NSHumanReadableCopyright</key>
-		<string>© viicslen</string>
+		<string>© gitura-app</string>
 	</dict>
 </plist>
