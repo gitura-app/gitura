@@ -72,7 +72,7 @@
             @update-pr-meta="handleUpdatePRMeta"
             @close-review="focused ? Application.Quit() : handleCloseReview()"
           />
-          <LocalReviewPage v-else-if="page === 'local'" :class="cell" :path="localPath" />
+          <LocalReviewPage v-else-if="page === 'local'" :key="localPath" :class="cell" :path="localPath" />
           <GuideListPage v-else-if="page === 'guides' && focused === false" :class="cell" @open="openGuide" />
           <GuidePage
             v-else-if="page === 'guide' && guideId"
