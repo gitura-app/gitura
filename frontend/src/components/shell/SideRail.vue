@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // While reviewing, the rail also switches the review view.
 import { computed } from 'vue'
-import { FileDiff, GitPullRequest, LayoutList, MessagesSquare, Route, Search } from '@lucide/vue'
+import { FileDiff, FileUp, FolderGit2, GitPullRequest, LayoutList, MessagesSquare, Plus, Route, Search } from '@lucide/vue'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import logoUrl from '@/assets/images/logo.svg'
 import UserMenu from './UserMenu.vue'
 import { useReviewTabs } from '@/composables/useReviewTabs'
@@ -10,7 +11,7 @@ import type { PRRef } from '@/types/pr'
 const { reviewTab, tabBadges } = useReviewTabs()
 
 const props = defineProps<{ meta: PRRef | null; login: string; avatarSrc?: string; focused?: boolean; searchShortcut?: string; guides?: boolean }>()
-const emit = defineEmits<{ (e: 'home'): void; (e: 'guides'): void; (e: 'settings'): void; (e: 'logout'): void; (e: 'search'): void }>()
+const emit = defineEmits<{ (e: 'home'): void; (e: 'guides'): void; (e: 'settings'): void; (e: 'logout'): void; (e: 'search'): void; (e: 'local'): void; (e: 'tour'): void }>()
 
 const VIEWS = [
   { value: 'overview', label: 'Overview', icon: LayoutList, counted: 'unresolved reviews' },
@@ -46,11 +47,20 @@ const idle = 'text-muted-foreground hover:bg-accent hover:text-foreground'
         draggable="false"
       />
     </div>
+    <DropdownMenu v-if="!focused">
+      <DropdownMenuTrigger data-vim-item :class="[item, idle, 'mt-1']" :style="{ '--i': 5 }" aria-label="Start a review" title="Start a review">
+        <Plus :class="icon" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="right" align="start" class="w-52">
+        <DropdownMenuItem class="wow-rise" @click="emit('local')"><FolderGit2 />Review local changes…</DropdownMenuItem>
+        <DropdownMenuItem class="wow-rise" :style="{ '--i': 1 }" @click="emit('tour')"><FileUp />Open tour…</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
     <button
       v-if="!focused"
       data-vim-item
       :class="[item, idle, 'mt-1']"
-      :style="{ '--i': 5 }"
+      :style="{ '--i': 6 }"
       aria-label="Open a pull request"
       aria-haspopup="dialog"
       :title="searchShortcut ? `Open a pull request (${searchShortcut})` : 'Open a pull request'"
@@ -74,7 +84,7 @@ const idle = 'text-muted-foreground hover:bg-accent hover:text-foreground'
         v-if="!focused"
         data-vim-item
         :class="[item, !meta && !guides ? 'text-foreground' : idle]"
-        :style="{ '--i': 6 }"
+        :style="{ '--i': 7 }"
         aria-label="Pull requests"
         :aria-current="!meta && !guides ? 'page' : undefined"
         title="Pull requests"
@@ -84,7 +94,7 @@ const idle = 'text-muted-foreground hover:bg-accent hover:text-foreground'
         v-if="!focused"
         data-vim-item
         :class="[item, guides && !meta ? 'text-foreground' : idle]"
-        :style="{ '--i': 7 }"
+        :style="{ '--i': 8 }"
         aria-label="Guided reviews"
         :aria-current="guides && !meta ? 'page' : undefined"
         title="Guided reviews"
@@ -126,7 +136,7 @@ const idle = 'text-muted-foreground hover:bg-accent hover:text-foreground'
       </Transition>
     </div>
     <div class="flex-1" />
-    <div class="pb-3 wow-pop" :style="{ '--i': 8 }">
+    <div class="pb-3 wow-pop" :style="{ '--i': 9 }">
       <UserMenu :login="login" :avatar-src="avatarSrc" @settings="emit('settings')" @logout="emit('logout')" />
     </div>
   </nav>

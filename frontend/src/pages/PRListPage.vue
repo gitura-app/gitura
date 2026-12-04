@@ -243,10 +243,6 @@
           >
             <RefreshCw :class="[refreshIcon, spinning && 'animate-spin']" @animationiteration="onSpinTurn" />
           </Button>
-          <Button variant="outline" size="sm" class="gap-1.5" @click="openLocalReview()">
-            <FolderGit2 class="h-4 w-4" />
-            Review local changes
-          </Button>
           <!-- Equal columns, so the thumb can slide between them with a transform alone. -->
           <div class="relative ml-2 grid h-8 shrink-0 grid-cols-2 whitespace-nowrap rounded-md bg-muted p-0.5 text-xs" role="group" aria-label="PR list layout">
             <span
@@ -445,9 +441,8 @@
 import { errorMessage } from '@/lib/utils'
 import { ref, computed, nextTick, onMounted, onActivated, onDeactivated, watch } from 'vue'
 import type { ComponentPublicInstance } from 'vue'
-import { useIntervalFn, useLocalStorage, useTimeoutFn } from '@vueuse/core'
-import { toast } from 'vue-sonner'
-import { RefreshCw, GitPullRequest, GitPullRequestDraft, Filter, FolderGit2, CornerDownRight } from '@lucide/vue'
+import { useIntervalFn, useTimeoutFn } from '@vueuse/core'
+import { RefreshCw, GitPullRequest, GitPullRequestDraft, Filter, CornerDownRight } from '@lucide/vue'
 import { Separator } from '@/components/ui/separator'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -472,22 +467,9 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'open-review', item: PRRef): void
-  (e: 'open-local', path: string): void
 }>()
 
-const lastLocalDir = useLocalStorage('gitura.lastLocalDir', '')
 const tree = toggleRef('pr_list_tree')
-
-async function openLocalReview(): Promise<void> {
-  try {
-    const path = await App.OpenFolderPicker('Select a local repository', lastLocalDir.value)
-    if (!path) return
-    lastLocalDir.value = path
-    emit('open-local', path)
-  } catch (err) {
-    toast.error('Could not open folder picker: ' + errorMessage(err))
-  }
-}
 
 // ── State ─────────────────────────────────────────────────────────────────────
 

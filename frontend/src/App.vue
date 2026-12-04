@@ -24,6 +24,8 @@
           @settings="settingsDialogOpen = true"
           :search-shortcut="keyLabel(keybindings.quickOpen)"
           @search="searchOpen = true"
+          @local="pickLocalRepo"
+          @tour="importTour"
           @logout="handleLogout"
         />
       </div>
@@ -61,7 +63,6 @@
             :class="cell"
             :pr-updates="prUpdates"
             @open-review="handleOpenReview"
-            @open-local="handleOpenLocal"
           />
           <PRReviewPage
             v-else-if="page === 'review' && selectedPRItem"
@@ -71,7 +72,7 @@
             @update-pr-meta="handleUpdatePRMeta"
             @close-review="focused ? Application.Quit() : handleCloseReview()"
           />
-          <LocalReviewPage v-else-if="page === 'local'" :class="cell" :path="localPath" />
+          <LocalReviewPage v-else-if="page === 'local'" :key="localPath" :class="cell" :path="localPath" />
           <GuideListPage v-else-if="page === 'guides' && focused === false" :class="cell" @open="openGuide" />
           <GuidePage
             v-else-if="page === 'guide' && guideId"
@@ -124,7 +125,7 @@
 <script setup lang="ts">
 import { errorMessage } from '@/lib/utils'
 import { computed, nextTick, ref, reactive, onMounted, watch } from 'vue'
-import { useEventListener } from '@vueuse/core'
+import { useEventListener, useLocalStorage } from '@vueuse/core'
 import AuthPage from '@/pages/AuthPage.vue'
 import PRListPage from '@/pages/PRListPage.vue'
 import PRReviewPage from '@/pages/PRReviewPage.vue'
@@ -135,7 +136,7 @@ import SettingsPage from '@/pages/SettingsPage.vue'
 import { Toaster } from '@/components/ui/sonner'
 import { toast } from 'vue-sonner'
 import { RefreshCw } from '@lucide/vue'
-import { IsFocused, TakeGuideOpen, TakeLaunch } from '@/bindings/gitura/internal/app/app'
+import { ImportGuideFile, IsFocused, OpenFolderPicker, TakeGuideOpen, TakeLaunch } from '@/bindings/gitura/internal/app/app'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useAuth } from '@/composables/useAuth'
 import { buildAvatarProxyURL } from '@/lib/avatar'
@@ -343,6 +344,28 @@ function handleOpenLocal(path: string) {
     localPath.value = path
     currentPage.value = 'local'
   })
+}
+
+const lastLocalDir = useLocalStorage('gitura.lastLocalDir', '')
+
+async function pickLocalRepo() {
+  try {
+    const path = await OpenFolderPicker('Select a local repository', lastLocalDir.value)
+    if (!path) return
+    lastLocalDir.value = path
+    handleOpenLocal(path)
+  } catch (err) {
+    toast.error('Could not open folder picker: ' + errorMessage(err))
+  }
+}
+
+async function importTour() {
+  try {
+    const id = await ImportGuideFile()
+    if (id) openGuide(id)
+  } catch (err) {
+    toast.error('Could not open the tour: ' + errorMessage(err))
+  }
 }
 
 function handleCloseReview() {
