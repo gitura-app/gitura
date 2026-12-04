@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.17.0](https://github.com/viicslen/gitura/compare/v1.16.3...v1.17.0) (2026-12-04)
+
+
+### Features
+
+* **guide:** move to the next stop after approving one ([774bd11](https://github.com/viicslen/gitura/commit/774bd11c07ef98df7f6dcbb42fb7c89675261d3f))
+* **guide:** move to the next stop after approving one ([#134](https://github.com/viicslen/gitura/issues/134)) ([257eea0](https://github.com/viicslen/gitura/commit/257eea0fe50cabf792a8d7ea0d92c2f7d95e43cd))
+* **shell:** move local review and tour import into a sidebar menu ([9c9f9be](https://github.com/viicslen/gitura/commit/9c9f9be5322bd9fa97673d20cd7710f82b5fa743))
+* **shell:** start a local review or open a tour from any page ([#133](https://github.com/viicslen/gitura/issues/133)) ([19e4057](https://github.com/viicslen/gitura/commit/19e4057cabaf7d43babea03d828dba3892e9430c))
+
+
+### Bug Fixes
+
+* **shell:** reset the local review when another checkout is opened ([891d9bd](https://github.com/viicslen/gitura/commit/891d9bdc46cfc82c50b03d1e6f66f77e3fbd9ded))
+
 ## [1.16.3](https://github.com/viicslen/gitura/compare/v1.16.2...v1.16.3) (2026-12-03)
 
 
