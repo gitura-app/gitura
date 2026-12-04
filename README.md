@@ -9,13 +9,13 @@
 Load a PR, walk its review comments one by one, reply, resolve, commit suggestions,
 and hand a comment straight to your coding agent — without a browser tab in sight.
 
-[![CI](https://github.com/viicslen/gitura/actions/workflows/ci.yml/badge.svg)](https://github.com/viicslen/gitura/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/viicslen/gitura)](https://github.com/viicslen/gitura/releases/latest)
+[![CI](https://github.com/gitura-app/gitura/actions/workflows/ci.yml/badge.svg)](https://github.com/gitura-app/gitura/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/gitura-app/gitura)](https://github.com/gitura-app/gitura/releases/latest)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](#license)
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)](https://go.dev)
 [![Wails](https://img.shields.io/badge/Wails-v3-DF0000)](https://v3.wails.io)
 
-<img src="https://github.com/viicslen/gitura/raw/assets/pr-screenshots/readme-review-dark.png" alt="gitura review view" width="900">
+<img src="https://github.com/gitura-app/gitura/raw/assets/pr-screenshots/readme-review-dark.png" alt="gitura review view" width="900">
 
 </div>
 
@@ -23,12 +23,12 @@ and hand a comment straight to your coding agent — without a browser tab in si
 
 | Pull requests | Files changed |
 | ------------- | ------------- |
-| ![Pull request list](https://github.com/viicslen/gitura/raw/assets/pr-screenshots/readme-pull-requests.png) | ![Files changed](https://github.com/viicslen/gitura/raw/assets/pr-screenshots/readme-files-changed.png) |
+| ![Pull request list](https://github.com/gitura-app/gitura/raw/assets/pr-screenshots/readme-pull-requests.png) | ![Files changed](https://github.com/gitura-app/gitura/raw/assets/pr-screenshots/readme-files-changed.png) |
 | Filter by involvement, repository, organisation, author, or date | Split diff with syntax highlighting and inline comments |
 
 | Settings | Light theme |
 | -------- | ----------- |
-| ![Settings](https://github.com/viicslen/gitura/raw/assets/pr-screenshots/readme-settings.png) | ![Light theme](https://github.com/viicslen/gitura/raw/assets/pr-screenshots/readme-review-light.png) |
+| ![Settings](https://github.com/gitura-app/gitura/raw/assets/pr-screenshots/readme-settings.png) | ![Light theme](https://github.com/gitura-app/gitura/raw/assets/pr-screenshots/readme-review-light.png) |
 | Theme, fonts and text size, review and file-list preferences, PR list defaults, ignored commenters, CLI commands to run on a comment, and keybindings | Dark, light, and system themes |
 
 ## Features
@@ -112,12 +112,12 @@ Each stop has exactly one of `pr` (`owner/repo#N` or a PR URL) and `local` (`rep
 ### Download a release
 
 Prebuilt binaries for Linux, macOS, and Windows are attached to every
-[release](https://github.com/viicslen/gitura/releases/latest), with SHA-256 checksums.
+[release](https://github.com/gitura-app/gitura/releases/latest), with SHA-256 checksums.
 
 ### Nix
 
 ```sh
-nix run github:viicslen/gitura
+nix run github:gitura-app/gitura
 ```
 
 ### Build from source
