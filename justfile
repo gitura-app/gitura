@@ -42,3 +42,7 @@ icons:
     icotool -c -o build/windows/icon.ico "$tmp/16.png" "$tmp/24.png" "$tmp/32.png" "$tmp/48.png" "$tmp/64.png" "$tmp/128.png" -r "$tmp/256.png"
     # wails3 always writes a .ico too; the full-bleed one above is kept instead.
     wails3 generate icons -input build/appicon.png -macfilename build/darwin/icons.icns -windowsfilename "$tmp/unused.ico"
+
+# Run gitura in a browser tab at http://localhost:9311 for recording demos, signed in as the demo account.
+demo-server:
+    GITHUB_CLIENT_ID={{ quote(client_id) }} ./press/demo-server.sh

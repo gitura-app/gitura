@@ -1,0 +1,58 @@
+{
+  "_heading": "gitura — Demo: Code review for the agent era",
+  "intro": {
+    "screen": "Title card: Code review for the agent era",
+    "say": "This is Gih-too-rah. [pause 0.4] Code review for the agent era, right on your desktop."
+  },
+  "guide": {
+    "screen": "Guided review of the offline trips stack, stop 2",
+    "say": "Start with a guided review. An agent plans the three P R stack in merge order, with notes and what to check at every stop."
+  },
+  "ask": {
+    "screen": "Request changes verdict, a question, the agent's answer",
+    "say": "Record a verdict, ask why, and the answer lands right next to the diff."
+  },
+  "run": {
+    "screen": "Conversation: Run comment on the load balancer thread",
+    "say": "Rather not fix a comment by hand? **Run comment** hands it to your coding agent, in a local checkout of the P R."
+  },
+  "runOut": {
+    "screen": "Run history: Claude Code's verdict and a proposed diff",
+    "say": "Its verdict and a proposed fix land in the run panel."
+  },
+  "tree": {
+    "screen": "Pull requests: List, then Tree nests the stack",
+    "say": "GitHub lists a stack flat. Switch to **Tree**, and each P R nests under the one it builds on."
+  },
+  "files": {
+    "screen": "Files: Filter files, Hide test files",
+    "say": "In **Files**, hide the test files, then review from the keyboard."
+  },
+  "keys": {
+    "screen": "n through TripCard.vue's changes, v marks it viewed",
+    "say": "N walks every change, and on into the next file. Connectors map each block, and changed words light up. V marks it viewed, and moves on."
+  },
+  "outdated": {
+    "screen": "Conversation: an outdated thread, Show current code",
+    "say": "When a thread goes outdated, see the code as it is now."
+  },
+  "submodule": {
+    "screen": "Files: the vendor/ui submodule bump and its four files",
+    "say": "Bump a submodule, and the files it changes are listed right there, ready to review."
+  },
+  "local": {
+    "screen": "Start a review, Review local changes, the checkout's uncommitted changes",
+    "say": "And review your own work before you push: pick a checkout, and its uncommitted changes open like a P R."
+  },
+  "ignore": {
+    "screen": "Settings: Ignored commenters, github-actions[bot]; the bot's comment is gone",
+    "say": "Bots getting noisy? Add them to **Ignored commenters**, and their comments are gone."
+  },
+  "outro": {
+    "screen": "Outro card: free and open source",
+    "say": "Gih-too-rah is free and open source, under the A G P L. [pause 0.4] Get it on GitHub.",
+    "voice": {
+      "exaggeration": 0.55
+    }
+  }
+}

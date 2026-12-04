@@ -1,0 +1,11 @@
+{"videos": {
+"gitura-Clip-GuidedReview": [["cA1", "cA", 5.0, 14.6], ["cA2", "cA", 22.4, 30.7]],
+"gitura-Clip-RunComment": [["cB1", "cB", 4.0, 10.6], ["cB2", "cB", 24.6, 37.6]],
+"gitura-Clip-StackTree": [["cC1", "cC", 4.0, 15.8]],
+"gitura-Clip-Keyboard": [["cD1", "cD", 4.1, 20.6]],
+"gitura-Clip-OutdatedThread": [["cE1", "cE", 6.0, 19.3]],
+"gitura-Clip-Submodule": [["cF1", "cF", 8.8, 19.6]],
+"gitura-Clip-LocalChanges": [["cG1", "cG", 3.9, 16.2]],
+"gitura-Clip-IgnoredCommenters": [["cH1", "cH", 4.4, 22.6]],
+"gitura-Clip-Conversation": [["cI1", "cI", 3.9, 19.6]]
+}}
