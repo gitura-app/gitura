@@ -61,7 +61,6 @@ jobs:
         run: wails3 task ${{ matrix.task }}
         env:
           CGO_ENABLED: 1
-          GITHUB_CLIENT_ID: ${{ secrets.GITHUB_CLIENT_ID }}
 
       - name: Rename binary
         run: mv "bin/${{ matrix.binary }}" "bin/${{ matrix.asset_name }}"
