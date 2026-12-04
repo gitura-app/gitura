@@ -276,7 +276,9 @@ function decide(stopId: string, verdict: StopVerdict, comment: string, revision:
   const edited = comment !== (s.comment ?? '')
   Object.assign(s, { verdict, comment })
   // A verdict save writes the comment too.
-  return queueSave(s, [failedVerdicts, failedComments], edited ? { text: comment, revision } : undefined, () => SetGuideVerdict(props.guideId, s.id, verdict, comment, head))
+  const saved = queueSave(s, [failedVerdicts, failedComments], edited ? { text: comment, revision } : undefined, () => SetGuideVerdict(props.guideId, s.id, verdict, comment, head))
+  if (verdict === 'approve' && stop.value?.id === s.id) void go(step.value + 1)
+  return saved
 }
 // A comment edit keeps the stored verdict, which another window may have changed since this one loaded it.
 function saveComment(stopId: string, comment: string, revision: number): Promise<void> {
