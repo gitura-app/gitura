@@ -9,20 +9,15 @@ init:
         echo ".env already exists, skipping."
     else
         cp .env.example .env
-        echo "Created .env — fill in your GITHUB_CLIENT_ID."
+        echo "Created .env — set GITHUB_CLIENT_ID only to use your own OAuth app."
     fi
 
 # Start the development server with hot reload.
 dev client_id=client_id:
     GITHUB_CLIENT_ID={{ quote(client_id) }} wails3 dev -config ./build/config.yml
 
-# Build the app for the current platform. Requires GITHUB_CLIENT_ID.
+# Build the app for the current platform.
 build client_id=client_id:
-    #!/usr/bin/env sh
-    if [ -z "{{ client_id }}" ]; then
-        echo "Error: client_id is required. Pass it as an argument or set GITHUB_CLIENT_ID."
-        exit 1
-    fi
     GITHUB_CLIENT_ID={{ quote(client_id) }} wails3 build
 
 # Regenerate the frontend bindings after changing a bound method or its types.

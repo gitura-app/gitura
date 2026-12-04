@@ -136,20 +136,20 @@ See [Development](#development).
 
 ### Environment
 
+Builds sign in through gitura's own OAuth App. To use your own instead, set
+
 ```sh
-GITURA_GITHUB_CLIENT_ID=<your GitHub OAuth App client ID>
+GITHUB_CLIENT_ID=<your GitHub OAuth App client ID>
 ```
 
-This variable is read at **build/dev time** and injected into the binary via `-ldflags`.
-Copy `.env.example` to `.env`, fill in the value, and use the `just dev` / `just build`
-recipes below.
+in `.env` (copy `.env.example`). `just dev` and `just build` inject it into the binary via `-ldflags`.
 
 ### GitHub OAuth App
 
 Create an OAuth App at **GitHub → Settings → Developer settings → OAuth Apps** with:
 
 - **Authorization callback URL**: `http://localhost` (Device Flow does not use a callback, but GitHub requires a value)
-- Copy the **Client ID** into `GITURA_GITHUB_CLIENT_ID`
+- Copy the **Client ID** into `GITHUB_CLIENT_ID`
 
 No client secret is needed — the app uses the
 [Device Authorization Grant](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps#device-flow).

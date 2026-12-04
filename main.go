@@ -15,10 +15,9 @@ import (
 	"gitura/internal/guide"
 )
 
-// githubClientID is the GitHub OAuth app client ID.
-// The value is baked in at build time via -ldflags "-X main.githubClientID=...".
-// Falls back to a placeholder for local dev builds.
-var githubClientID = "Ov23liFakeClientIDDev"
+// githubClientID is gitura's GitHub OAuth app. Client IDs are public, so every build can sign in;
+// override it with -ldflags "-X main.githubClientID=..." to use your own OAuth app.
+var githubClientID = "Ov23li230n2XsI07KBVy"
 
 //go:embed build/appicon.png
 var appIcon []byte
