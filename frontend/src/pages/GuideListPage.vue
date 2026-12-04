@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
-import { Bot, FileUp, Route, Trash2 } from '@lucide/vue'
+import { Bot, Route, Trash2 } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { Events } from '@wailsio/runtime'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { DeleteGuide, ImportGuideFile, ListGuides } from '@/bindings/gitura/internal/app/app'
+import { DeleteGuide, ListGuides } from '@/bindings/gitura/internal/app/app'
 import type * as model from '@/bindings/gitura/internal/model'
 import { errorMessage } from '@/lib/utils'
 import { forgetGuide } from '@/lib/guide'
@@ -25,15 +25,6 @@ async function load(): Promise<void> {
     if (seq !== latest) return
     guides.value ??= []
     toast.error('Could not load guided reviews: ' + errorMessage(err))
-  }
-}
-
-async function importTour(): Promise<void> {
-  try {
-    const id = await ImportGuideFile()
-    if (id) emit('open', id)
-  } catch (err) {
-    toast.error('Could not open the tour: ' + errorMessage(err))
   }
 }
 
@@ -57,12 +48,9 @@ onUnmounted(off)
 <template>
   <div data-vim-pane class="h-full overflow-y-auto">
     <div class="mx-auto flex max-w-3xl flex-col gap-4 p-6">
-      <header class="flex items-center gap-3">
-        <div class="min-w-0 flex-1">
-          <h1 class="text-lg font-semibold">Guided reviews</h1>
-          <p class="text-sm text-muted-foreground">Step through PRs and local changes in the order an agent or a shared tour sets.</p>
-        </div>
-        <Button variant="outline" size="sm" class="gap-1.5" @click="importTour"><FileUp class="size-4" />Open tour…</Button>
+      <header>
+        <h1 class="text-lg font-semibold">Guided reviews</h1>
+        <p class="text-sm text-muted-foreground">Step through PRs and local changes in the order an agent or a shared tour sets.</p>
       </header>
 
       <ul v-if="guides?.length" class="divide-y divide-border rounded-md border border-border">
