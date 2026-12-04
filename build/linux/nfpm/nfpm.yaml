@@ -11,8 +11,8 @@ section: "default"
 priority: "extra"
 maintainer: ${GIT_COMMITTER_NAME} <${GIT_COMMITTER_EMAIL}>
 description: "Review GitHub pull requests"
-vendor: "viicslen"
-homepage: "https://github.com/viicslen/gitura"
+vendor: "gitura-app"
+homepage: "https://github.com/gitura-app/gitura"
 license: "AGPL-3.0"
 release: "1"
 

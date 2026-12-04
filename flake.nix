@@ -123,7 +123,7 @@
 
             meta = with pkgs.lib; {
               description = "GitHub PR review desktop application built with Wails v3 + Vue 3";
-              homepage = "https://github.com/viicslen/gitura";
+              homepage = "https://github.com/gitura-app/gitura";
               mainProgram = "gitura";
               platforms = platforms.linux ++ platforms.darwin;
             };

@@ -7,9 +7,9 @@
 		"0409": {
 			"FileVersion": "0.14.0",
 			"ProductVersion": "0.14.0",
-			"CompanyName": "viicslen",
+			"CompanyName": "gitura-app",
 			"FileDescription": "Review GitHub pull requests",
-			"LegalCopyright": "© viicslen",
+			"LegalCopyright": "© gitura-app",
 			"ProductName": "gitura",
 			"Comments": "GitHub PR review desktop application"
 		}

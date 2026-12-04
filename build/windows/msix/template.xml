@@ -10,13 +10,13 @@
     <Installer
         Path="gitura"
         Arguments=""
-        InstallLocation="C:\Program Files\viicslen\gitura">
+        InstallLocation="C:\Program Files\gitura-app\gitura">
     </Installer>
     <PackageInformation
         PackageName="gitura"
         PackageDisplayName="gitura"
-        PublisherName="CN=viicslen"
-        PublisherDisplayName="viicslen"
+        PublisherName="CN=gitura-app"
+        PublisherDisplayName="gitura-app"
         Version="0.14.0.0"
         PackageDescription="A gitura application">
         <Capabilities>
@@ -25,7 +25,7 @@
         </Capabilities>
         <Applications>
             <Application
-                Id="io.github.viicslen.gitura"
+                Id="io.github.gituraapp.gitura"
                 Description="A gitura application"
                 DisplayName="gitura"
                 ExecutableName="gitura"
@@ -42,7 +42,7 @@
         <Properties>
             <Framework>false</Framework>
             <DisplayName>gitura</DisplayName>
-            <PublisherDisplayName>viicslen</PublisherDisplayName>
+            <PublisherDisplayName>gitura-app</PublisherDisplayName>
             <Description>A gitura application</Description>
             <Logo>Assets\AppIcon.png</Logo>
         </Properties>

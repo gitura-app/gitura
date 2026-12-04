@@ -8,7 +8,7 @@
     !define INFO_PROJECTNAME "gitura"
 !endif
 !ifndef INFO_COMPANYNAME
-    !define INFO_COMPANYNAME "viicslen"
+    !define INFO_COMPANYNAME "gitura-app"
 !endif
 !ifndef INFO_PRODUCTNAME
     !define INFO_PRODUCTNAME "gitura"
@@ -17,7 +17,7 @@
     !define INFO_PRODUCTVERSION "0.14.0"
 !endif
 !ifndef INFO_COPYRIGHT
-    !define INFO_COPYRIGHT "© viicslen"
+    !define INFO_COPYRIGHT "© gitura-app"
 !endif
 !ifndef PRODUCT_EXECUTABLE
     !define PRODUCT_EXECUTABLE "${INFO_PROJECTNAME}.exe"
