@@ -225,7 +225,8 @@ const unresolvedCounts = computed(() => {
   return Object.fromEntries(files.value.filter((f) => !repoOf(f) && byPath[f.filename]).map((f) => [fileKey(f), byPath[f.filename]]))
 })
 const { width: sidebarWidth, min: sidebarMin, max: sidebarMax } = usePaneWidth('gitura.diffSidebarWidth', 256, 180, 0.4, 640)
-const fileListOpen = useLocalStorage('gitura.diffFileList', true)
+// A guided stop already points at its files, so there the list starts hidden and keeps its own setting.
+const fileListOpen = props.toolbarTarget ? useLocalStorage('gitura.guideFileList', false) : useLocalStorage('gitura.diffFileList', true)
 const wrapLines = toggleRef('wrap_lines')
 const hideWhitespace = toggleRef('hide_whitespace')
 const shownDiff = computed(() =>
