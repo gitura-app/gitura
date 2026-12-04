@@ -30,3 +30,21 @@ coverage.out
 coverage.html
 
 build/linux/gitura.desktop
+
+# Demo recording overlay files (see .claude/skills/demo-videos)
+frontend/public/
+
+# Media-pack recordings and renders: the videos ship on the website and in releases, not in git
+press/videos/**/*.mp4
+press/videos/**/*.gif
+press/videos/**/*.wav
+press/videos/**/*.mp3
+press/videos/**/*.png
+press/videos/**/*_caps.json
+press/videos/**/*_segs.json
+press/videos/**/*.key
+press/videos/**/voice/
+press/videos/**/_v1/
+press/videos/**/__voice.js
+press/videos/demo/agent/mcp.json
+__pycache__/
