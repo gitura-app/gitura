@@ -15,7 +15,7 @@ and hand a comment straight to your coding agent — without a browser tab in si
 [![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)](https://go.dev)
 [![Wails](https://img.shields.io/badge/Wails-v3-DF0000)](https://v3.wails.io)
 
-<img src="https://github.com/gitura-app/gitura/raw/assets/pr-screenshots/readme-review-dark.png" alt="gitura review view" width="900">
+<img src="press/screenshots/guided-review-dark.png" alt="An agent-guided review in gitura: the agent's notes and answer beside the side-by-side diff" width="900">
 
 </div>
 
@@ -23,13 +23,20 @@ and hand a comment straight to your coding agent — without a browser tab in si
 
 | Pull requests | Files changed |
 | ------------- | ------------- |
-| ![Pull request list](https://github.com/gitura-app/gitura/raw/assets/pr-screenshots/readme-pull-requests.png) | ![Files changed](https://github.com/gitura-app/gitura/raw/assets/pr-screenshots/readme-files-changed.png) |
-| Filter by involvement, repository, organisation, author, or date | Split diff with syntax highlighting and inline comments |
+| ![Pull request list as a tree of stacked PRs](press/screenshots/stack-tree-dark.png) | ![Side-by-side diff with connectors](press/screenshots/review-dark.png) |
+| Filter by involvement, repository, organisation, author, or date, and nest stacked PRs as a tree | Split diff with syntax highlighting, connectors between changed blocks, and changed words marked |
+
+| Conversation | Run a comment |
+| ------------ | ------------- |
+| ![One review thread with its diff hunk and replies](press/screenshots/conversation-dark.png) | ![A review comment run through Claude Code](press/screenshots/run-comment-dark.png) |
+| Step through review threads one at a time, each with its diff hunk and replies | Pipe a comment into your coding agent and watch its output |
 
 | Settings | Light theme |
 | -------- | ----------- |
-| ![Settings](https://github.com/gitura-app/gitura/raw/assets/pr-screenshots/readme-settings.png) | ![Light theme](https://github.com/gitura-app/gitura/raw/assets/pr-screenshots/readme-review-light.png) |
+| ![Settings](press/screenshots/settings-dark.png) | ![Light theme](press/screenshots/review-light.png) |
 | Theme, fonts and text size, review and file-list preferences, PR list defaults, ignored commenters, CLI commands to run on a comment, and keybindings | Dark, light, and system themes |
+
+More screenshots, the demo video and feature clips are in the [media kit](press/README.md) and on [the website](https://gitura-app.github.io).
 
 ## Features
 
@@ -220,6 +227,7 @@ cd frontend && bun run typecheck && bun run test && bun run build
 │   ├── settings/           # User preferences (settings.toml)
 │   └── unidiff/            # Unified-diff hunk parser
 ├── skills/                 # Agent skills published for other projects (gitura-guided-review)
+├── press/                  # Media kit: brand assets, screenshots, demo-video sources and the sample-repo seed
 ├── frontend/src/
 │   ├── components/         # comment/, diff/, guide/, markdown/, pr/, run/, shell/, ui/ (shadcn-vue)
 │   ├── composables/        # useAuth, useCommentThreads, useDiffReview, usePRFilters, …
