@@ -517,3 +517,48 @@ describe('DiffReviewView settling before a switch', () => {
     wrapper.unmount()
   })
 })
+
+describe('DiffReviewView file list', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.clear()
+    api.SyncPendingReview.mockResolvedValue(pending())
+    api.GetPRFiles.mockResolvedValue([])
+    api.GetViewedFiles.mockResolvedValue({ files: [] })
+  })
+
+  function mountWith(toolbarTarget?: string) {
+    return mount(DiffReviewView, {
+      props: { threads: [], showThreads: true, isOwnPr: false, headSha: '', active: true, unsentComments: reactive(new Map()) as UnsentComments, toolbarTarget },
+      global: { stubs: { DiffFileSidebar: true, DiffFileView: FileViewStub } },
+      attachTo: document.body,
+    })
+  }
+
+  it('starts hidden in a guided stop and keeps its own setting apart from the Files view', async () => {
+    const bar = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'guide-bar' }))
+    const guided = mountWith('#guide-bar')
+    await flushPromises()
+    expect(guided.findComponent(DiffFileSidebar).exists()).toBe(false)
+
+    bar.querySelector<HTMLButtonElement>('button[aria-label="File list"]')?.click()
+    await flushPromises()
+    expect(guided.findComponent(DiffFileSidebar).exists()).toBe(true)
+    guided.unmount()
+    bar.remove()
+
+    localStorage.setItem('gitura.diffFileList', 'false')
+    const files = mountWith()
+    await flushPromises()
+    expect(files.findComponent(DiffFileSidebar).exists()).toBe(false)
+    expect(localStorage.getItem('gitura.guideFileList')).toBe('true')
+    files.unmount()
+  })
+
+  it('shows the file list in the Files view by default', async () => {
+    const wrapper = mountWith()
+    await flushPromises()
+    expect(wrapper.findComponent(DiffFileSidebar).exists()).toBe(true)
+    wrapper.unmount()
+  })
+})

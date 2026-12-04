@@ -52,7 +52,7 @@ For every PR and local change in scope, gather what a reviewer needs before read
 - **Tests:** which tests cover each change, and whether any are missing.
 - **Setup:** how to run it, and failures that already happen on the base branch, so the user doesn't blame the PR for them.
 
-The step is complete when every PR and local change has a place in the order, a risk rating, and at least one hotspot or a reason it has none.
+The step is complete when every PR and local change has a place in the order, a risk rating, and at least one hotspot or a reason it has none, and you have the full list of its changed files.
 
 ### 3. Build the stops
 
@@ -69,6 +69,8 @@ Make one stop per PR, or per concern when a PR mixes unrelated changes. Order th
 | `focus` | Hotspots, most important first: `{ "path": "...", "start_line": 40, "end_line": 88 }`. Lines are on the new side; set `side: "LEFT"` for removed code. The first entry opens when the stop opens. |
 | `notes_md` | What changes and why it matters, and which tests cover it. A short paragraph, not a file list. |
 | `questions` | Concrete questions the user can answer from the diff: "Is the cursor stable when two rows share a timestamp?", not "Check the logic." |
+
+gitura hides the file list at a stop, so the user only reaches the files your `focus` entries name. Cover every changed file: after the last stop on each PR or local change, add a **Remaining files** stop for it (`risk: "low"`) whose `focus` lists, as whole files (no lines), every changed file no other stop names, with a one-line note on each in `notes_md` (generated, lockfile, rename, docs, small test). Leave it out only when the other stops already name every file.
 
 On the review itself, `intro_md` holds the merge order, setup and known failures. `outro_md` holds the post-merge checklist as a task list (`- [ ] ...`).
 
