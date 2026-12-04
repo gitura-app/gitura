@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.17.1](https://github.com/gitura-app/gitura/compare/v1.17.0...v1.17.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* let downloaded releases sign in to GitHub ([#137](https://github.com/gitura-app/gitura/issues/137)) ([c933d21](https://github.com/gitura-app/gitura/commit/c933d2125ec0025dc437d806ad4b2fe3d6b6e1d2))
+* let release builds sign in to GitHub ([dfdf97f](https://github.com/gitura-app/gitura/commit/dfdf97f44ca8a2d5948c157e839b8701b2309800))
+
 ## [1.17.0](https://github.com/viicslen/gitura/compare/v1.16.3...v1.17.0) (2026-12-04)
 
 
