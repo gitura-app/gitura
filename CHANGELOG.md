@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.18.0](https://github.com/gitura-app/gitura/compare/v1.17.1...v1.18.0) (2026-12-05)
+
+
+### Features
+
+* **guide:** open guided stops on the diff with the file list hidden ([f5c56a4](https://github.com/gitura-app/gitura/commit/f5c56a4dbd56c8e77b90ca786c20b632753906b7))
+* **guide:** show only the diff at a guided stop, and have tours cover every file ([#140](https://github.com/gitura-app/gitura/issues/140)) ([3772e99](https://github.com/gitura-app/gitura/commit/3772e999ae184cb0b4b1bef51ea268cc9763e491))
+
 ## [1.17.1](https://github.com/gitura-app/gitura/compare/v1.17.0...v1.17.1) (2026-12-04)
 
 
