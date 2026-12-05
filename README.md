@@ -58,6 +58,8 @@ commits in, it's the review tool I wanted and couldn't find.
 Found some slop anyway? Open an issue. My agent will fix it, and I'll review the fix
 in gitura, obviously.
 
+<sub>The `[X]` and `[Y]` placeholders are deliberate. Satire, not slop. Mostly.</sub>
+
 ## Features
 
 - **Pull request list** — everything you author, are assigned, or are asked to review, filtered by repository, organisation, author, or last-updated date, as a flat list or as a tree that nests each stacked PR under the PR whose branch it is based on
