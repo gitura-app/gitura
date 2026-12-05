@@ -42,16 +42,17 @@ More screenshots, the demo video and feature clips are in the [media kit](press/
 
 > This is not AI slop, I promise.
 >
-> …Who am I kidding. It's AI slop. But that doesn't make it any worse.
+> …Who am I kidding. It's AI slop. But that doesn't make it any worse, as long as…
 
-Most of gitura's code was typed by coding agents. Every line of it was also argued
+…someone who knows what they're doing is holding the leash. Most of gitura's code
+was typed by coding agents, but every line of it was argued
 with, reverted, re-prompted and nitpicked by someone with [X] years of shipping
 software and far too many opinions about diff connectors, easing curves and how wide
 a gutter should be. The agents did the typing. I did the deciding: the architecture,
 the taste, and a lot of "no, that looks awful, try again."
 
 I also use it every day at work to review real pull requests, so when something
-breaks I'm the first to know, usually mid-review and usually out loud. Over 430
+breaks I'm the first to know, usually mid-review and usually out loud. Over [Y]
 commits in, it's the review tool I wanted and couldn't find.
 
 Found some slop anyway? Open an issue. My agent will fix it, and I'll review the fix
