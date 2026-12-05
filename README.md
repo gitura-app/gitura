@@ -38,6 +38,25 @@ and hand a comment straight to your coding agent — without a browser tab in si
 
 More screenshots, the demo video and feature clips are in the [media kit](press/README.md) and on [the website](https://gitura-app.github.io).
 
+## A word about AI
+
+> This is not AI slop, I promise.
+>
+> …Who am I kidding. It's AI slop. But that doesn't make it any worse.
+
+Most of gitura's code was typed by coding agents. Every line of it was also argued
+with, reverted, re-prompted and nitpicked by someone with [X] years of shipping
+software and far too many opinions about diff connectors, easing curves and how wide
+a gutter should be. The agents did the typing. I did the deciding: the architecture,
+the taste, and a lot of "no, that looks awful, try again."
+
+I also use it every day at work to review real pull requests, so when something
+breaks I'm the first to know, usually mid-review and usually out loud. Over 430
+commits in, it's the review tool I wanted and couldn't find.
+
+Found some slop anyway? Open an issue. My agent will fix it, and I'll review the fix
+in gitura, obviously.
+
 ## Features
 
 - **Pull request list** — everything you author, are assigned, or are asked to review, filtered by repository, organisation, author, or last-updated date, as a flat list or as a tree that nests each stacked PR under the PR whose branch it is based on
