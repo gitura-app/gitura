@@ -9,6 +9,15 @@ import (
 	"context"
 )
 
+const deleteGrillSession = `-- name: DeleteGrillSession :exec
+DELETE FROM grill_session WHERE id = ?
+`
+
+func (q *Queries) DeleteGrillSession(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, deleteGrillSession, id)
+	return err
+}
+
 const deleteGuideReview = `-- name: DeleteGuideReview :exec
 DELETE FROM guide_review WHERE id = ?
 `
@@ -42,6 +51,55 @@ func (q *Queries) DeleteSubmoduleViewed(ctx context.Context, arg DeleteSubmodule
 		arg.Pointer,
 	)
 	return err
+}
+
+const finishGrill = `-- name: FinishGrill :exec
+UPDATE grill_session
+SET status = 'finished', doc = ?1,
+    handled_seq = MAX(handled_seq, (SELECT COALESCE(MAX(seq), 0) FROM grill_event WHERE session_id = ?2))
+WHERE id = ?2
+`
+
+type FinishGrillParams struct {
+	Doc string
+	ID  string
+}
+
+func (q *Queries) FinishGrill(ctx context.Context, arg FinishGrillParams) error {
+	_, err := q.db.ExecContext(ctx, finishGrill, arg.Doc, arg.ID)
+	return err
+}
+
+const getGrillSession = `-- name: GetGrillSession :one
+SELECT id, topic, intent, doc, project, status, note, use_subagent, axes, terms, staged, visual, visual_html,
+       handled_seq, listen_until, created_at, updated_at
+FROM grill_session
+WHERE id = ?
+`
+
+func (q *Queries) GetGrillSession(ctx context.Context, id string) (GrillSession, error) {
+	row := q.db.QueryRowContext(ctx, getGrillSession, id)
+	var i GrillSession
+	err := row.Scan(
+		&i.ID,
+		&i.Topic,
+		&i.Intent,
+		&i.Doc,
+		&i.Project,
+		&i.Status,
+		&i.Note,
+		&i.UseSubagent,
+		&i.Axes,
+		&i.Terms,
+		&i.Staged,
+		&i.Visual,
+		&i.VisualHtml,
+		&i.HandledSeq,
+		&i.ListenUntil,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const getGuidePost = `-- name: GetGuidePost :one
@@ -143,6 +201,24 @@ func (q *Queries) GetRepoLocalPath(ctx context.Context, arg GetRepoLocalPathPara
 	return local_path, err
 }
 
+const grillSessionFingerprint = `-- name: GrillSessionFingerprint :one
+SELECT CAST(COALESCE((SELECT group_concat(id) FROM (SELECT id FROM grill_session ORDER BY id)), '') AS TEXT) AS ids,
+       CAST(COALESCE(MAX(updated_at), '') AS TEXT) AS updated
+FROM grill_session
+`
+
+type GrillSessionFingerprintRow struct {
+	Ids     string
+	Updated string
+}
+
+func (q *Queries) GrillSessionFingerprint(ctx context.Context) (GrillSessionFingerprintRow, error) {
+	row := q.db.QueryRowContext(ctx, grillSessionFingerprint)
+	var i GrillSessionFingerprintRow
+	err := row.Scan(&i.Ids, &i.Updated)
+	return i, err
+}
+
 const guideReviewFingerprint = `-- name: GuideReviewFingerprint :one
 SELECT CAST(COALESCE((SELECT group_concat(id) FROM (SELECT id FROM guide_review ORDER BY id)), '') AS TEXT) AS ids,
        CAST(COALESCE(MAX(updated_at), '') AS TEXT) AS updated
@@ -159,6 +235,85 @@ func (q *Queries) GuideReviewFingerprint(ctx context.Context) (GuideReviewFinger
 	var i GuideReviewFingerprintRow
 	err := row.Scan(&i.Ids, &i.Updated)
 	return i, err
+}
+
+const insertGrillEvent = `-- name: InsertGrillEvent :one
+INSERT INTO grill_event (session_id, thread, kind, data, created_at)
+VALUES (?, ?, ?, ?, ?)
+RETURNING seq
+`
+
+type InsertGrillEventParams struct {
+	SessionID string
+	Thread    string
+	Kind      string
+	Data      string
+	CreatedAt string
+}
+
+func (q *Queries) InsertGrillEvent(ctx context.Context, arg InsertGrillEventParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, insertGrillEvent,
+		arg.SessionID,
+		arg.Thread,
+		arg.Kind,
+		arg.Data,
+		arg.CreatedAt,
+	)
+	var seq int64
+	err := row.Scan(&seq)
+	return seq, err
+}
+
+const insertGrillQuestion = `-- name: InsertGrillQuestion :exec
+INSERT INTO grill_question (session_id, id, position, spec)
+VALUES (?, ?, ?, ?)
+`
+
+type InsertGrillQuestionParams struct {
+	SessionID string
+	ID        string
+	Position  int64
+	Spec      string
+}
+
+func (q *Queries) InsertGrillQuestion(ctx context.Context, arg InsertGrillQuestionParams) error {
+	_, err := q.db.ExecContext(ctx, insertGrillQuestion,
+		arg.SessionID,
+		arg.ID,
+		arg.Position,
+		arg.Spec,
+	)
+	return err
+}
+
+const insertGrillSession = `-- name: InsertGrillSession :exec
+INSERT INTO grill_session (id, topic, intent, doc, project, axes, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type InsertGrillSessionParams struct {
+	ID        string
+	Topic     string
+	Intent    string
+	Doc       string
+	Project   string
+	Axes      string
+	CreatedAt string
+	UpdatedAt string
+}
+
+func (q *Queries) InsertGrillSession(ctx context.Context, arg InsertGrillSessionParams) error {
+	_, err := q.db.ExecContext(ctx, insertGrillSession,
+		arg.ID,
+		arg.Topic,
+		arg.Intent,
+		arg.Doc,
+		arg.Project,
+		arg.Axes,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	return err
 }
 
 const insertGuideEvent = `-- name: InsertGuideEvent :one
@@ -242,6 +397,216 @@ func (q *Queries) InsertGuideStop(ctx context.Context, arg InsertGuideStopParams
 		arg.Comment,
 	)
 	return err
+}
+
+const listGrillChangesAfter = `-- name: ListGrillChangesAfter :many
+SELECT session_id, CAST(MAX(seq) AS INTEGER) AS seq
+FROM grill_event
+WHERE seq > ?
+GROUP BY session_id
+`
+
+type ListGrillChangesAfterRow struct {
+	SessionID string
+	Seq       int64
+}
+
+func (q *Queries) ListGrillChangesAfter(ctx context.Context, seq int64) ([]ListGrillChangesAfterRow, error) {
+	rows, err := q.db.QueryContext(ctx, listGrillChangesAfter, seq)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGrillChangesAfterRow
+	for rows.Next() {
+		var i ListGrillChangesAfterRow
+		if err := rows.Scan(&i.SessionID, &i.Seq); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGrillEvents = `-- name: ListGrillEvents :many
+SELECT seq, thread, kind, data, created_at
+FROM grill_event
+WHERE session_id = ? AND seq > ?
+ORDER BY seq
+`
+
+type ListGrillEventsParams struct {
+	SessionID string
+	Seq       int64
+}
+
+type ListGrillEventsRow struct {
+	Seq       int64
+	Thread    string
+	Kind      string
+	Data      string
+	CreatedAt string
+}
+
+func (q *Queries) ListGrillEvents(ctx context.Context, arg ListGrillEventsParams) ([]ListGrillEventsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listGrillEvents, arg.SessionID, arg.Seq)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGrillEventsRow
+	for rows.Next() {
+		var i ListGrillEventsRow
+		if err := rows.Scan(
+			&i.Seq,
+			&i.Thread,
+			&i.Kind,
+			&i.Data,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGrillQuestions = `-- name: ListGrillQuestions :many
+SELECT id, spec, status, answer, updated, explore, exploring
+FROM grill_question
+WHERE session_id = ?
+ORDER BY position
+`
+
+type ListGrillQuestionsRow struct {
+	ID        string
+	Spec      string
+	Status    string
+	Answer    string
+	Updated   bool
+	Explore   string
+	Exploring bool
+}
+
+func (q *Queries) ListGrillQuestions(ctx context.Context, sessionID string) ([]ListGrillQuestionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listGrillQuestions, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGrillQuestionsRow
+	for rows.Next() {
+		var i ListGrillQuestionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Spec,
+			&i.Status,
+			&i.Answer,
+			&i.Updated,
+			&i.Explore,
+			&i.Exploring,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGrillSessions = `-- name: ListGrillSessions :many
+SELECT g.id, g.topic, g.intent, g.status, g.updated_at,
+       COUNT(q.id) AS questions,
+       COUNT(CASE WHEN q.status = 'answered' THEN 1 END) AS answered
+FROM grill_session g
+LEFT JOIN grill_question q ON q.session_id = g.id
+GROUP BY g.id
+ORDER BY g.updated_at DESC
+`
+
+type ListGrillSessionsRow struct {
+	ID        string
+	Topic     string
+	Intent    string
+	Status    string
+	UpdatedAt string
+	Questions int64
+	Answered  int64
+}
+
+func (q *Queries) ListGrillSessions(ctx context.Context) ([]ListGrillSessionsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listGrillSessions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListGrillSessionsRow
+	for rows.Next() {
+		var i ListGrillSessionsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Topic,
+			&i.Intent,
+			&i.Status,
+			&i.UpdatedAt,
+			&i.Questions,
+			&i.Answered,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listGrillSessionsUpdatedAfter = `-- name: ListGrillSessionsUpdatedAfter :many
+SELECT id FROM grill_session WHERE updated_at > ?
+`
+
+func (q *Queries) ListGrillSessionsUpdatedAfter(ctx context.Context, updatedAt string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listGrillSessionsUpdatedAfter, updatedAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listGuideChangesAfter = `-- name: ListGuideChangesAfter :many
@@ -529,6 +894,198 @@ func (q *Queries) SaveGuidePost(ctx context.Context, arg SaveGuidePostParams) er
 	return err
 }
 
+const setGrillListenUntil = `-- name: SetGrillListenUntil :exec
+UPDATE grill_session SET listen_until = ? WHERE id = ?
+`
+
+type SetGrillListenUntilParams struct {
+	ListenUntil string
+	ID          string
+}
+
+func (q *Queries) SetGrillListenUntil(ctx context.Context, arg SetGrillListenUntilParams) error {
+	_, err := q.db.ExecContext(ctx, setGrillListenUntil, arg.ListenUntil, arg.ID)
+	return err
+}
+
+const setGrillListening = `-- name: SetGrillListening :exec
+UPDATE grill_session SET handled_seq = MAX(handled_seq, CAST(?1 AS INTEGER)), listen_until = ?2 WHERE id = ?3
+`
+
+type SetGrillListeningParams struct {
+	HandledSeq  int64
+	ListenUntil string
+	ID          string
+}
+
+func (q *Queries) SetGrillListening(ctx context.Context, arg SetGrillListeningParams) error {
+	_, err := q.db.ExecContext(ctx, setGrillListening, arg.HandledSeq, arg.ListenUntil, arg.ID)
+	return err
+}
+
+const setGrillNote = `-- name: SetGrillNote :exec
+UPDATE grill_session SET note = ? WHERE id = ?
+`
+
+type SetGrillNoteParams struct {
+	Note string
+	ID   string
+}
+
+func (q *Queries) SetGrillNote(ctx context.Context, arg SetGrillNoteParams) error {
+	_, err := q.db.ExecContext(ctx, setGrillNote, arg.Note, arg.ID)
+	return err
+}
+
+const setGrillQuestionAnswer = `-- name: SetGrillQuestionAnswer :exec
+UPDATE grill_question SET status = ?, answer = ?, updated = 0 WHERE session_id = ? AND id = ?
+`
+
+type SetGrillQuestionAnswerParams struct {
+	Status    string
+	Answer    string
+	SessionID string
+	ID        string
+}
+
+func (q *Queries) SetGrillQuestionAnswer(ctx context.Context, arg SetGrillQuestionAnswerParams) error {
+	_, err := q.db.ExecContext(ctx, setGrillQuestionAnswer,
+		arg.Status,
+		arg.Answer,
+		arg.SessionID,
+		arg.ID,
+	)
+	return err
+}
+
+const setGrillQuestionExplore = `-- name: SetGrillQuestionExplore :exec
+UPDATE grill_question SET explore = ?, exploring = ? WHERE session_id = ? AND id = ?
+`
+
+type SetGrillQuestionExploreParams struct {
+	Explore   string
+	Exploring bool
+	SessionID string
+	ID        string
+}
+
+func (q *Queries) SetGrillQuestionExplore(ctx context.Context, arg SetGrillQuestionExploreParams) error {
+	_, err := q.db.ExecContext(ctx, setGrillQuestionExplore,
+		arg.Explore,
+		arg.Exploring,
+		arg.SessionID,
+		arg.ID,
+	)
+	return err
+}
+
+const setGrillQuestionExploring = `-- name: SetGrillQuestionExploring :exec
+UPDATE grill_question SET exploring = 1 WHERE session_id = ? AND id = ?
+`
+
+type SetGrillQuestionExploringParams struct {
+	SessionID string
+	ID        string
+}
+
+func (q *Queries) SetGrillQuestionExploring(ctx context.Context, arg SetGrillQuestionExploringParams) error {
+	_, err := q.db.ExecContext(ctx, setGrillQuestionExploring, arg.SessionID, arg.ID)
+	return err
+}
+
+const setGrillQuestionSpec = `-- name: SetGrillQuestionSpec :exec
+UPDATE grill_question SET spec = ?, updated = ? WHERE session_id = ? AND id = ?
+`
+
+type SetGrillQuestionSpecParams struct {
+	Spec      string
+	Updated   bool
+	SessionID string
+	ID        string
+}
+
+func (q *Queries) SetGrillQuestionSpec(ctx context.Context, arg SetGrillQuestionSpecParams) error {
+	_, err := q.db.ExecContext(ctx, setGrillQuestionSpec,
+		arg.Spec,
+		arg.Updated,
+		arg.SessionID,
+		arg.ID,
+	)
+	return err
+}
+
+const setGrillQuestionStatus = `-- name: SetGrillQuestionStatus :exec
+UPDATE grill_question SET status = ? WHERE session_id = ? AND id = ?
+`
+
+type SetGrillQuestionStatusParams struct {
+	Status    string
+	SessionID string
+	ID        string
+}
+
+func (q *Queries) SetGrillQuestionStatus(ctx context.Context, arg SetGrillQuestionStatusParams) error {
+	_, err := q.db.ExecContext(ctx, setGrillQuestionStatus, arg.Status, arg.SessionID, arg.ID)
+	return err
+}
+
+const setGrillStaged = `-- name: SetGrillStaged :exec
+UPDATE grill_session SET staged = ? WHERE id = ?
+`
+
+type SetGrillStagedParams struct {
+	Staged string
+	ID     string
+}
+
+func (q *Queries) SetGrillStaged(ctx context.Context, arg SetGrillStagedParams) error {
+	_, err := q.db.ExecContext(ctx, setGrillStaged, arg.Staged, arg.ID)
+	return err
+}
+
+const setGrillTerms = `-- name: SetGrillTerms :exec
+UPDATE grill_session SET terms = ? WHERE id = ?
+`
+
+type SetGrillTermsParams struct {
+	Terms string
+	ID    string
+}
+
+func (q *Queries) SetGrillTerms(ctx context.Context, arg SetGrillTermsParams) error {
+	_, err := q.db.ExecContext(ctx, setGrillTerms, arg.Terms, arg.ID)
+	return err
+}
+
+const setGrillUseSubagent = `-- name: SetGrillUseSubagent :exec
+UPDATE grill_session SET use_subagent = ? WHERE id = ?
+`
+
+type SetGrillUseSubagentParams struct {
+	UseSubagent bool
+	ID          string
+}
+
+func (q *Queries) SetGrillUseSubagent(ctx context.Context, arg SetGrillUseSubagentParams) error {
+	_, err := q.db.ExecContext(ctx, setGrillUseSubagent, arg.UseSubagent, arg.ID)
+	return err
+}
+
+const setGrillVisual = `-- name: SetGrillVisual :exec
+UPDATE grill_session SET visual = ?, visual_html = ? WHERE id = ?
+`
+
+type SetGrillVisualParams struct {
+	Visual     string
+	VisualHtml string
+	ID         string
+}
+
+func (q *Queries) SetGrillVisual(ctx context.Context, arg SetGrillVisualParams) error {
+	_, err := q.db.ExecContext(ctx, setGrillVisual, arg.Visual, arg.VisualHtml, arg.ID)
+	return err
+}
+
 const setGuideReviewAgent = `-- name: SetGuideReviewAgent :exec
 UPDATE guide_review SET agent = 1, updated_at = ? WHERE id = ?
 `
@@ -597,6 +1154,20 @@ func (q *Queries) SetGuideStopVerdict(ctx context.Context, arg SetGuideStopVerdi
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const touchGrillSession = `-- name: TouchGrillSession :exec
+UPDATE grill_session SET updated_at = ? WHERE id = ?
+`
+
+type TouchGrillSessionParams struct {
+	UpdatedAt string
+	ID        string
+}
+
+func (q *Queries) TouchGrillSession(ctx context.Context, arg TouchGrillSessionParams) error {
+	_, err := q.db.ExecContext(ctx, touchGrillSession, arg.UpdatedAt, arg.ID)
+	return err
 }
 
 const touchGuideReview = `-- name: TouchGuideReview :exec

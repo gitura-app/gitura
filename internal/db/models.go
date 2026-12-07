@@ -4,6 +4,47 @@
 
 package db
 
+type GrillEvent struct {
+	Seq       int64
+	SessionID string
+	Thread    string
+	Kind      string
+	Data      string
+	CreatedAt string
+}
+
+type GrillQuestion struct {
+	SessionID string
+	ID        string
+	Position  int64
+	Spec      string
+	Status    string
+	Answer    string
+	Updated   bool
+	Explore   string
+	Exploring bool
+}
+
+type GrillSession struct {
+	ID          string
+	Topic       string
+	Intent      string
+	Doc         string
+	Project     string
+	Status      string
+	Note        string
+	UseSubagent bool
+	Axes        string
+	Terms       string
+	Staged      string
+	Visual      string
+	VisualHtml  string
+	HandledSeq  int64
+	ListenUntil string
+	CreatedAt   string
+	UpdatedAt   string
+}
+
 type GuideEvent struct {
 	Seq       int64
 	ReviewID  string
