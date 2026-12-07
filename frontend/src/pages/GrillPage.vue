@@ -10,7 +10,9 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import GrillQuestionDetail from '@/components/grill/GrillQuestionDetail.vue'
 import GrillQuestionList from '@/components/grill/GrillQuestionList.vue'
 import GrillVisual from '@/components/grill/GrillVisual.vue'
-import { act } from '@/components/grill/act'
+import { act, pending } from '@/components/grill/act'
+import BusyLabel from '@/components/motion/BusyLabel.vue'
+import { SWAP, TEXT_SWAP, collapse, collapsible } from '@/components/motion/motion'
 import { GetGrill, OpenGrillDoc, SendGrill, SetGrillSubagent, VisualizeGrill } from '@/bindings/gitura/internal/app/app'
 import type * as model from '@/bindings/gitura/internal/model'
 import { busy as agentBusy, isOpen, listening, mainAction, sortQuestions, unsettled, type GrillMain, type GrillMenu } from '@/lib/grill'
@@ -68,15 +70,16 @@ const action = computed(() =>
   mainAction({ finished: finished.value, working: busy.value, staged: grill.value?.staged.length ?? 0, unsettled: unsettledCount.value }),
 )
 
-const send = () => act(() => SendGrill(props.grillId, false), 'send')
+const { busy: sending, start: send } = pending(() => act(() => SendGrill(props.grillId, false), 'send'))
 const openDoc = () => act(() => OpenGrillDoc(props.grillId), 'open the design doc')
 const askFinish = () => (confirming.value = true)
 
-async function finish() {
+// The confirm step stays up until the send answers, so a failed one can be retried from it.
+const { busy: finishing, start: finish } = pending(async () => {
+  if (!(await act(() => SendGrill(props.grillId, true), 'send'))) return
   confirming.value = false
   showVisual.value = false
-  await act(() => SendGrill(props.grillId, true), 'send')
-}
+})
 
 const MAIN: Record<GrillMain, { label: () => string; icon: typeof Send; run?: () => unknown }> = {
   openDoc: { label: () => 'Open design doc', icon: FileText, run: openDoc },
@@ -95,30 +98,24 @@ const main = computed(() => MAIN[action.value.main])
 const menu = computed(() => (action.value.menu ? MENU[action.value.menu] : null))
 
 const visual = computed(() => grill.value?.visual)
-async function toggleVisual() {
+const { busy: opening, start: toggleVisual } = pending(async () => {
   if (!showVisual.value && visual.value && !visual.value.version && !visual.value.drawing && !finished.value) {
     if (!(await act(() => VisualizeGrill(props.grillId), 'ask for a visual'))) return
   }
   showVisual.value = !showVisual.value
-}
-const redraw = () => act(() => VisualizeGrill(props.grillId), 'ask for a redraw')
+})
+const { busy: redrawing, start: redraw } = pending(() => act(() => VisualizeGrill(props.grillId), 'ask for a redraw'))
 const setSubagent = (on: boolean) => act(() => SetGrillSubagent(props.grillId, on), 'change the setting')
 
 // ⌘/Ctrl+Enter only ever sends: writing the design doc always goes through the confirm step.
-let sending = false
-useEventListener(window, 'keydown', async (e: KeyboardEvent) => {
-  if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.repeat || sending) return
+useEventListener(window, 'keydown', (e: KeyboardEvent) => {
+  if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.repeat || sending.value) return
   const t = e.target
   // Not from a dialog over the page, nor from a note box holding text that hasn't been added yet.
   if ((t instanceof Element && t.closest('[role="dialog"]')) || (t instanceof HTMLTextAreaElement && t.value.trim())) return
   if (!grill.value?.staged.length || busy.value || finished.value) return
   e.preventDefault()
-  sending = true
-  try {
-    await send()
-  } finally {
-    sending = false
-  }
+  void send()
 })
 
 const off = Events.On('grill:updated', ({ data }) => {
@@ -134,71 +131,81 @@ onUnmounted(off)
     <Button size="sm" variant="outline" @click="load">Try again</Button>
   </div>
   <div v-else-if="grill" class="flex h-full flex-col">
-    <div class="flex h-11 shrink-0 items-center gap-3 border-b border-border px-4">
-      <template v-if="confirming">
-        <p class="min-w-0 flex-1 truncate text-sm">
-          Write <code class="font-mono text-xs">{{ grill.doc }}</code> and end the grill?
-          <span v-if="openWarning" class="text-amber-600 dark:text-amber-400">{{ openWarning }}</span>
-        </p>
-        <Button size="sm" variant="ghost" @click="confirming = false">Cancel</Button>
-        <Button size="sm" @click="finish"><FileText class="size-4" aria-hidden="true" /> Write design doc</Button>
-      </template>
-      <template v-else>
-        <p v-if="!showVisual" class="min-w-0 flex-1 truncate text-sm text-muted-foreground" :title="grill.intent">{{ grill.intent }}</p>
-        <template v-else-if="visual">
-          <p class="min-w-0 flex-1 truncate text-sm text-muted-foreground">
-            <span v-if="visual.version" class="font-mono text-xs">v{{ visual.version }}</span> {{ visual.note }}
+    <div class="grid h-11 shrink-0 items-center border-b border-border px-4">
+      <Transition v-bind="TEXT_SWAP">
+        <div v-if="confirming" key="confirm" class="flex min-w-0 items-center gap-3 [grid-area:1/1]">
+          <p class="min-w-0 flex-1 truncate text-sm">
+            Write <code class="font-mono text-xs">{{ grill.doc }}</code> and end the grill?
+            <span v-if="openWarning" class="text-amber-600 dark:text-amber-400">{{ openWarning }}</span>
           </p>
-          <span v-if="visual.drawing" class="flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
-            <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> Drawing…
-          </span>
-          <Button v-else-if="!finished && (visual.out_of_date || !visual.version)" size="sm" variant="outline" :title="visual.version ? 'Decisions changed since this was drawn' : undefined" @click="redraw">
-            <RotateCcw class="size-4" aria-hidden="true" /> {{ visual.version ? 'Redraw' : 'Draw' }}
-          </Button>
-        </template>
-        <span v-if="nobodyListens" class="text-xs text-amber-600 dark:text-amber-400">No agent is listening. Sends wait until one resumes.</span>
-        <label v-if="!finished" class="flex items-center gap-1.5 text-xs text-muted-foreground" title="The agent runs drawing and research in a subagent, which keeps the interview’s context small.">
-          <Checkbox :model-value="grill.use_subagent" @update:model-value="(v) => setSubagent(v === true)" /> Use subagent
-        </label>
-        <Button v-if="!finished || visual?.version" :variant="showVisual ? 'secondary' : 'outline'" size="sm" @click="toggleVisual">
-          <ArrowLeft v-if="showVisual" class="size-4" aria-hidden="true" />
-          <Loader2 v-else-if="visual?.drawing" class="size-4 animate-spin" aria-hidden="true" />
-          <Eye v-else class="size-4" aria-hidden="true" />
-          {{ showVisual ? 'Questions' : 'Visualize' }}
-          <span v-if="!showVisual && visual?.out_of_date && !visual.drawing" class="size-1.5 rounded-full bg-amber-500" title="Out of date" />
-        </Button>
-        <div class="flex">
-          <Button size="sm" :variant="main.run ? 'default' : 'secondary'" :class="menu && 'rounded-r-none'" :disabled="!main.run" @click="main.run?.()">
-            <component :is="main.icon" class="size-4" :class="action.main === 'working' && 'animate-spin'" aria-hidden="true" />
-            {{ main.label() }}
-          </Button>
-          <DropdownMenu v-if="menu">
-            <DropdownMenuTrigger as-child>
-              <Button size="sm" :variant="main.run ? 'default' : 'secondary'" class="rounded-l-none border-l border-background/20 px-2" aria-label="More actions">
-                <ChevronDown class="size-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem @select="menu.run()">{{ menu.label }}</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <Button size="sm" variant="ghost" @click="confirming = false">Cancel</Button>
+          <Button size="sm" @click="finish"><FileText class="size-4" aria-hidden="true" /> <BusyLabel :busy="finishing">Write design doc</BusyLabel></Button>
         </div>
-      </template>
+        <div v-else key="main" class="flex min-w-0 items-center gap-3 [grid-area:1/1]">
+          <p v-if="!showVisual" class="min-w-0 flex-1 truncate text-sm text-muted-foreground animate-in fade-in-0" :title="grill.intent">{{ grill.intent }}</p>
+          <template v-else-if="visual">
+            <p class="min-w-0 flex-1 truncate text-sm text-muted-foreground animate-in fade-in-0">
+              <span v-if="visual.version" class="font-mono text-xs">v{{ visual.version }}</span> {{ visual.note }}
+            </p>
+            <span v-if="visual.drawing" class="flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
+              <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> Drawing…
+            </span>
+            <Button v-else-if="!finished && (visual.out_of_date || !visual.version)" size="sm" variant="outline" :title="visual.version ? 'Decisions changed since this was drawn' : undefined" @click="redraw">
+              <RotateCcw class="size-4" aria-hidden="true" /> <BusyLabel :busy="redrawing">{{ visual.version ? 'Redraw' : 'Draw' }}</BusyLabel>
+            </Button>
+          </template>
+          <span v-if="nobodyListens" class="text-xs text-amber-600 dark:text-amber-400">No agent is listening. Sends wait until one resumes.</span>
+          <label v-if="!finished" class="flex items-center gap-1.5 text-xs text-muted-foreground" title="The agent runs drawing and research in a subagent, which keeps the interview’s context small.">
+            <Checkbox :model-value="grill.use_subagent" @update:model-value="(v) => setSubagent(v === true)" /> Use subagent
+          </label>
+          <Button v-if="!finished || visual?.version" :variant="showVisual ? 'secondary' : 'outline'" size="sm" @click="toggleVisual">
+            <ArrowLeft v-if="showVisual" class="size-4" aria-hidden="true" />
+            <Loader2 v-else-if="visual?.drawing" class="size-4 animate-spin" aria-hidden="true" />
+            <Eye v-else class="size-4" aria-hidden="true" />
+            <BusyLabel :busy="opening">{{ showVisual ? 'Questions' : 'Visualize' }}</BusyLabel>
+            <span v-if="!showVisual && visual?.out_of_date && !visual.drawing" class="size-1.5 rounded-full bg-amber-500" title="Out of date" />
+          </Button>
+          <div class="flex">
+            <Button size="sm" :variant="main.run ? 'default' : 'secondary'" :class="menu && 'rounded-r-none'" :disabled="!main.run" @click="main.run?.()">
+              <component :is="main.icon" class="size-4" :class="action.main === 'working' && 'animate-spin'" aria-hidden="true" />
+              <BusyLabel :busy="sending">{{ main.label() }}</BusyLabel>
+            </Button>
+            <DropdownMenu v-if="menu">
+              <DropdownMenuTrigger as-child>
+                <Button size="sm" :variant="main.run ? 'default' : 'secondary'" class="rounded-l-none border-l border-background/20 px-2" aria-label="More actions">
+                  <ChevronDown class="size-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem @select="menu.run()">{{ menu.label }}</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+      </Transition>
     </div>
 
-    <p v-if="grill.note" class="border-b border-border bg-emerald-500/10 px-4 py-1.5 text-sm">{{ grill.note }}</p>
+    <Transition v-bind="collapse">
+      <div v-if="grill.note" :class="collapsible">
+        <div class="min-h-0"><p class="border-b border-border bg-emerald-500/10 px-4 py-1.5 text-sm">{{ grill.note }}</p></div>
+      </div>
+    </Transition>
 
-    <div class="flex min-h-0 flex-1">
-      <GrillVisual v-if="showVisual" :grill="grill" />
-      <template v-else>
-        <GrillQuestionList :grill="grill" :selected-id="selectedId" @select="(id) => (selectedId = id)" />
-        <section data-vim-pane class="min-w-0 flex-1" aria-label="Question">
-          <ScrollArea class="h-full">
-            <GrillQuestionDetail v-if="selected" :grill="grill" :question="selected" :busy="busy" />
-            <p v-else class="p-8 text-sm text-muted-foreground">The agent hasn’t asked anything yet.</p>
-          </ScrollArea>
-        </section>
-      </template>
+    <div class="relative min-h-0 flex-1">
+      <Transition v-bind="SWAP">
+        <div v-if="showVisual" key="visual" class="flex h-full">
+          <GrillVisual :grill="grill" />
+        </div>
+        <div v-else key="questions" class="flex h-full">
+          <GrillQuestionList :grill="grill" :selected-id="selectedId" @select="(id) => (selectedId = id)" />
+          <section data-vim-pane class="min-w-0 flex-1" aria-label="Question">
+            <ScrollArea class="h-full">
+              <GrillQuestionDetail v-if="selected" :grill="grill" :question="selected" :busy="busy" />
+              <p v-else class="p-8 text-sm text-muted-foreground">The agent hasn’t asked anything yet.</p>
+            </ScrollArea>
+          </section>
+        </div>
+      </Transition>
     </div>
   </div>
 </template>

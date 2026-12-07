@@ -4,12 +4,14 @@ import { Check, Clock, PenLine } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Textarea } from '@/components/ui/textarea'
+import BusyLabel from '@/components/motion/BusyLabel.vue'
+import { collapse, collapsible, scaleIn } from '@/components/motion/motion'
 import { StageGrillAction, UnstageGrillAction } from '@/bindings/gitura/internal/app/app'
 import { GrillAction, GrillAnswer } from '@/bindings/gitura/internal/model'
 import type * as model from '@/bindings/gitura/internal/model'
 import { LEVELS, deferShown, isRec, level, ownText, pickAnswer, picked, shownAnswer, stagedFor } from '@/lib/grill'
 import GrillDiscussion from './GrillDiscussion.vue'
-import { act, onEnter } from './act'
+import { act, onEnter, pending } from './act'
 
 const props = defineProps<{ grill: model.GrillSession; question: model.GrillQuestion; busy: boolean }>()
 
@@ -59,14 +61,14 @@ async function pick(key: string) {
 
 const toggleDefer = () => (stagedDefer.value ? unstage(stagedDefer.value.id ?? '') : stage(new GrillAction({ type: 'defer', question_id: q.value.id })))
 
-async function useOwn() {
+const { busy: using, start: useOwn } = pending(async () => {
   const id = q.value.id
   const text = ownDraft[id]?.trim()
   if (!text) return
   if (!(await answer(new GrillAnswer({ kind: 'text', text })))) return
   if (ownDraft[id]?.trim() === text) ownDraft[id] = ''
   ownOpen.value = false
-}
+})
 
 const row = 'flex w-full items-start gap-3 px-3 py-2.5 text-left transition-[background-color] duration-fast enabled:hover:bg-muted/50'
 const mark = (on: boolean, dashed = false) =>
@@ -80,7 +82,7 @@ const mark = (on: boolean, dashed = false) =>
         <span class="font-mono">{{ q.id.toUpperCase() }}</span>
         <span :class="LEVEL_CLASS[lvl]" :title="LEVELS[lvl].help">{{ LEVELS[lvl].label }}</span>
         <span v-if="q.level_reason">· {{ q.level_reason }}</span>
-        <span v-if="q.updated" class="ml-auto text-sky-600 dark:text-sky-400">Recommendation updated</span>
+        <Transition v-bind="scaleIn"><span v-if="q.updated" class="ml-auto text-sky-600 dark:text-sky-400">Recommendation updated</span></Transition>
       </p>
       <h2 class="text-lg font-semibold">{{ q.title }}</h2>
       <p v-if="q.body || q.multi" class="text-sm text-muted-foreground">{{ q.body }}<template v-if="q.multi"> Pick one or more.</template></p>
@@ -135,16 +137,22 @@ const mark = (on: boolean, dashed = false) =>
             <span class="block text-xs text-muted-foreground">{{ own ? `“${own}”` : 'None of these fit, or you want a mix.' }}</span>
           </span>
         </button>
-        <div v-if="ownOpen && !finished" class="space-y-2 px-3 pb-3 pl-11">
-          <Textarea
-            v-model="ownDraft[q.id]"
-            aria-label="Your answer"
-            placeholder="e.g. Web app first, native once we have 1,000 users"
-            rows="2"
-            @keydown.enter.exact="onEnter($event, useOwn)"
-          />
-          <Button v-if="ownDraft[q.id]?.trim()" size="sm" variant="secondary" @click="useOwn">Use this answer</Button>
-        </div>
+        <Transition v-bind="collapse">
+          <div v-if="ownOpen && !finished" :class="collapsible">
+            <div class="min-h-0">
+              <div class="space-y-2 px-3 pb-3 pl-11">
+                <Textarea
+                  v-model="ownDraft[q.id]"
+                  aria-label="Your answer"
+                  placeholder="e.g. Web app first, native once we have 1,000 users"
+                  rows="2"
+                  @keydown.enter.exact="onEnter($event, useOwn)"
+                />
+                <Button v-if="ownDraft[q.id]?.trim()" size="sm" variant="secondary" @click="useOwn"><BusyLabel :busy="using">Use this answer</BusyLabel></Button>
+              </div>
+            </div>
+          </div>
+        </Transition>
       </div>
       <button
         v-if="!finished"
