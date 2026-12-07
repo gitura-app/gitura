@@ -62,6 +62,7 @@ More screenshots, the demo video and feature clips are in the [media kit](press/
 - **Preferences in one place** — theme, line wrapping, hiding viewed or test files, and the PR list's default filters live in Settings and `settings.toml`; the quick toggles in the app use the same values. Settings → Review → Leave the review after merging goes back to the PR list once you merge from the review (a `--focus` window closes instead)
 - **Open a PR from the command line** — `gitura 123` or `gitura my-branch` opens that PR straight away; the repository comes from the current directory's `origin` remote, or pass `--repo owner/repo`. A running window is reused unless you pass `--new-window`. `--focus` opens it in its own window with only that review: no PR list, nothing to navigate away to, and the main window is left alone. `gitura --local [path]` reviews the local changes of a checkout instead (default: the current directory), and `gitura --tour file.json` opens a shared guided review
 - **Guided reviews** — an AI agent (or a `tour.json` someone shared) walks you through several PRs and local changes, across repositories, in the order it sets: at each stop you see its notes and questions and the diff at the lines that matter, record a verdict and comment, and can ask the agent why. The summary can post each PR's verdict to GitHub, and the agent gets your verdicts back. See [Agent-guided reviews](#agent-guided-reviews)
+- **Design grills**: an AI agent interviews you about a design before anyone builds it. Its questions come in rounds, each with lettered options rated on a few axes and the agent's recommendation; you answer in any order, ask the agent about any question, compare the options' pros and cons, and send your answers in batches. The agent can draw a prototype or diagram of the design as it stands, and writes the settled design to a doc at the end. Based on Jason Ku's [grill-with-ui](https://github.com/jasonku09/grill-with-ui). See [Design grills](#design-grills)
 - **Dark, light, and system themes**
 - **Readable type** — Inter and JetBrains Mono by default; switch to Atkinson Hyperlegible or system fonts and scale the text size in Settings
 
@@ -80,6 +81,10 @@ or in an MCP config file:
 ```
 
 To teach an agent in any project how to build a good review (merge order, hotspots, review questions) and keep the review going, install the [`gitura-guided-review`](skills/gitura-guided-review/SKILL.md) skill: copy `skills/gitura-guided-review/` into `~/.claude/skills/`, or into a project's `.claude/skills/`. Then ask the agent to walk you through a set of PRs. It calls `start_review` with the stops in order, `wait_for_events` to see your verdicts and questions, `send_message` to answer, and `add_stops` when something else needs a look; `get_review` and `list_reviews` let it pick a review back up. Only the main gitura window serves agents, on a socket in a directory only you can open.
+
+### Design grills
+
+A design grill runs over the same `gitura mcp` server. Install the [`gitura-design-grill`](skills/gitura-design-grill/SKILL.md) skill the same way (copy `skills/gitura-design-grill/` into `~/.claude/skills/` or a project's `.claude/skills/`), then ask the agent to grill you about a design. It calls `start_grill` with the first round of questions, which opens it in gitura's **Design grills** page, and `wait_for_grill_events` for your sends; `update_grill` brings replies and the next round, `set_visual` the prototype or diagram, and `finish_grill` the design doc. `get_grill` and `list_grills` let it pick a grill back up, including what you sent while no agent was listening. The skill adapts Jason Ku's [grill-with-ui](https://github.com/jasonku09/grill-with-ui) (MIT).
 
 ### Sharing a tour
 
@@ -218,6 +223,7 @@ cd frontend && bun run typecheck && bun run test && bun run build
 │   ├── db/                 # SQLite app state (sqlc.yaml + generated queries)
 │   ├── fonts/              # System font listing
 │   ├── ghapi/              # GitHub REST + GraphQL API client
+│   ├── grill/              # Design grills: question validation, store and MCP tools
 │   ├── guide/              # Guided reviews: tour.json format, store, MCP server and `gitura mcp` bridge
 │   ├── gitlocal/           # Local git working-tree diffs
 │   ├── keyring/            # OS keychain token storage (go-keyring)
@@ -226,19 +232,23 @@ cd frontend && bun run typecheck && bun run test && bun run build
 │   ├── runner/             # CLI command execution for review comments
 │   ├── settings/           # User preferences (settings.toml)
 │   └── unidiff/            # Unified-diff hunk parser
-├── skills/                 # Agent skills published for other projects (gitura-guided-review)
+├── skills/                 # Agent skills published for other projects (gitura-guided-review, gitura-design-grill)
 ├── press/                  # Media kit: brand assets, screenshots, demo-video sources and the sample-repo seed
 ├── frontend/src/
 │   ├── components/         # comment/, diff/, guide/, markdown/, pr/, run/, shell/, ui/ (shadcn-vue)
 │   ├── composables/        # useAuth, useCommentThreads, useDiffReview, usePRFilters, …
 │   ├── lib/                # Framework-free helpers (markdown, highlight, fileTree, …)
-│   ├── pages/              # AuthPage, PRListPage, PRReviewPage, LocalReviewPage, GuideListPage, GuidePage, SettingsPage
+│   ├── pages/              # AuthPage, PRListPage, PRReviewPage, LocalReviewPage, GuideListPage, GuidePage, GrillListPage, GrillPage, SettingsPage
 │   ├── types/              # Shared frontend types
 │   └── bindings/           # Generated Wails bindings (`just bindings`; do not edit)
 └── build/                  # config.yml, platform Taskfiles, icons and packaging assets used by `wails3`
 ```
 
 Go test fixtures live next to their package in `testdata/`.
+
+## Credits
+
+Design grills are based on [grill-with-ui](https://github.com/jasonku09/grill-with-ui) by Jason Ku, MIT licensed: its interview method, question levels, ratings, option comparison, visuals and design doc. The adapted skill and its license notice are in [`skills/gitura-design-grill`](skills/gitura-design-grill/).
 
 ## License
 
