@@ -10,7 +10,7 @@ import type { PRRef } from '@/types/pr'
 
 const { reviewTab, tabBadges } = useReviewTabs()
 
-const props = defineProps<{ meta: PRRef | null; login: string; avatarSrc?: string; focused?: boolean; searchShortcut?: string; guides?: boolean; grills?: boolean }>()
+const props = defineProps<{ meta: PRRef | null; login: string; avatarSrc?: string; focused?: boolean; searchShortcut?: string; guides?: boolean; grills?: boolean; hasGrills?: boolean }>()
 const emit = defineEmits<{ (e: 'home'): void; (e: 'guides'): void; (e: 'grills'): void; (e: 'settings'): void; (e: 'logout'): void; (e: 'search'): void; (e: 'local'): void; (e: 'tour'): void }>()
 
 const VIEWS = [
@@ -24,12 +24,15 @@ function viewLabel(v: (typeof VIEWS)[number]): string {
   return count ? `${v.label} (${count} ${v.counted})` : v.label
 }
 
+// Design grills stay out of the way until an agent has started one.
+const showGrills = computed(() => props.hasGrills || props.grills)
+
 // Where the selection highlight sits: on "Pull requests", "Guided reviews" or "Design grills", or on the active view below the
 // divider (h-9 buttons, gap-1).
 const selectionY = computed(() => {
   if (!props.meta) return props.grills ? '5rem' : props.guides ? '2.5rem' : '0'
   const views = `${VIEWS.findIndex((v) => v.value === reviewTab.value)} * 2.5rem`
-  return props.focused ? `calc(${views})` : `calc(${views} + 8.25rem + 1px)`
+  return props.focused ? `calc(${views})` : `calc(${views} + ${showGrills.value ? '8.25rem' : '5.75rem'} + 1px)`
 })
 
 const item = 'group relative grid place-items-center h-9 w-9 rounded-md wow-pop'
@@ -102,7 +105,7 @@ const idle = 'text-muted-foreground hover:bg-accent hover:text-foreground'
         @click="emit('guides')"
       ><Route :class="icon" /></button>
       <button
-        v-if="!focused"
+        v-if="!focused && showGrills"
         data-vim-item
         :class="[item, grills && !meta ? 'text-foreground' : idle]"
         :style="{ '--i': 9 }"
