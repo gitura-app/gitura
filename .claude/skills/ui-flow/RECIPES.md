@@ -39,6 +39,20 @@ frozen:
 ```
 
 Animation delays survive this rule, so delayed loaders still wait their 200ms.
+Staggered showpiece enters would also stay hidden for their delay, so the rule
+drops showpiece animations (and their pointer transforms) outright.
+
+The effects switch is a second rule keyed on the root attribute
+(`html[data-effects="off"]`). It keeps the quiet enters, exits and transitions,
+ends every other animation at once (delay included), and removes the
+showpieces' light layers (`::before`/`::after`). Match showpiece classes by
+utility prefix (`[class^="wow-"], [class*=" wow-"], [class*=":wow-"]`). A bare
+`[class*="wow-"]` also matches colour utilities such as `bg-wow-1` and
+cancels their transitions.
+
+The script check answers true when the switch is off, when reduced motion is
+on, or when it cannot ask (tests without `matchMedia`), so effects stay off in
+specs.
 
 ## Overlay enter and exit
 
@@ -60,7 +74,10 @@ Dialog, menu, popover, tooltip, toast. Fade plus a small scale from the trigger.
   allow-discrete` on `display`/`overlay` for the exit.
 - Tooltips: delay before the first one, none when moving between neighbours.
 - Menus and context menus sit in the frequent tier: enter `fast`, exit `faster`.
-- The backdrop fades; it never scales or blurs in.
+- The backdrop fades; it never scales or blurs in. A `backdrop-filter` blur
+  re-renders the whole window on every frame of the fade and whenever anything
+  behind it moves. Keep it behind the effects switch and off on renderers
+  without GPU compositing (gitura's `glass:` variant).
 - **Content outlives the open flag.** An overlay opened by `open = !!item`
   loses its content the instant `item` clears, so the exit animates an empty
   or "null" shell. Keep a separate open flag and leave the content in place
@@ -118,6 +135,9 @@ while hidden.
 
 - Padding and borders go on a wrapper inside the collapsing child, or the row
   never reaches zero.
+- Clip the child with `overflow: clip`. `overflow: hidden` makes it a scroll
+  container, and under WebKitGTK that made the content repaint slowly on
+  scroll.
 - This is the costly tier: every frame lays out whatever sits below. Build it,
   run it against the largest case, and read the frame times before deciding it
   is too expensive. Static siblings that only change position are cheap to lay
@@ -152,7 +172,12 @@ FLIP: record positions, apply the change, animate the delta with `transform`.
   and cap it on lists that can reach hundreds of rows.
 - Filtering and sorting move many items at once. Measure how many rows glide
   without dropping frames and cap the per-row glide there; above the cap, key
-  the list on the filter and fade it in as one block.
+  the list on the filter and fade it in as one block. The cap also covers
+  any per-row transition a bulk change starts (a width or colour on each
+  row), not only glides.
+- A glide list that opens rows by `grid-template-rows` never needs to measure
+  them, unlike `<TransitionGroup>` with a move class, which forces a layout of
+  every row mid-render.
 - Items present at first render do not animate. Where the framework mounts the
   transition together with its content, gate it with a flag that turns true
   after mount.
@@ -234,7 +259,8 @@ half-lit rows:
 ## Value change
 
 - Numbers: `font-variant-numeric: tabular-nums`; a ticking counter cuts or
-  crossfades, never a count-up the user must wait for.
+  crossfades. A count-up is a showpiece: only for a number that just arrived,
+  and with effects off it shows the final value at once.
 - Progress bars: transition `transform: scaleX()` with `transform-origin:
   left`, not `width`.
 - A row changed by a background update: flash its background once and let it
@@ -256,6 +282,35 @@ smear. Suppress transitions for the frame of the switch, or wrap it in
 `document.startViewTransition()` for a single root crossfade. The view
 transition captures the whole page first; on a heavy screen that capture frame
 can run past 100ms, so measure it before keeping it.
+
+While a view transition runs, set an attribute naming it on the root
+(`html[data-vt="<name>"]`) and scope its `::view-transition-*` rules to that
+attribute, so two kinds of transition never share styles. Skip it when the
+effects check says no or the renderer lacks `startViewTransition`, and make the
+change directly.
+
+## Showpiece
+
+Every showpiece is behind the effects switch, and script effects return early
+when the effects check says no.
+
+- **Springs and enters.** Keyframe utilities on the `show` duration and spring
+  easing. Effects off swaps the easing to `ease-out` and the duration to an
+  occasional-tier token through the same variables.
+- **Pointer-following** (tilt, spotlight). Measure the box once when the
+  pointer enters and write at most once a frame from `requestAnimationFrame`.
+  Measuring on every move forces a layout right after the previous move's
+  write. Reset on leave.
+- **Continuous light** (a glow while a command runs). An animated custom
+  property (`@property` driving a conic gradient) repaints on the main thread
+  every frame for as long as it runs. Give it `steps(n)` timing (about 20 a
+  second) and one layer, never a blurred second copy.
+- **Cascades.** Stagger the first 15 items or so. The rest appear with no
+  animation.
+- **Celebrations** (confetti, a burst). Draw on one canvas that removes itself,
+  `aria-hidden` and `pointer-events: none`, from the element that earned it.
+- **Colours.** Effects take only their own accent tokens, which are adjusted
+  for contrast in each theme.
 
 ## Stack notes
 
@@ -315,3 +370,4 @@ Verify against the weakest target before relying on:
 | same-document View Transitions | Chromium and Safari 18+; feature-detect always |
 | `interpolate-size` / `calc-size()` | Chromium only; use the grid-rows collapse elsewhere |
 | GPU compositing of `transform`/`opacity` | not guaranteed in embedded webviews; test in the real shell |
+| `backdrop-filter` | WebKitGTK without DMA-BUF (Wails on NVIDIA) renders it on the CPU; gate it |

@@ -76,6 +76,9 @@ Before touching a component, confirm the plumbing:
   Point the fallbacks at the tokens once, centrally.
 - **Reduced motion.** One global `prefers-reduced-motion: reduce` rule that
   turns every edge into a pop, exempting progress indicators.
+- **Effects switch.** When the app has [showpieces](#showpiece-outside-the-budget),
+  a user setting turns them on, off by default, through one root attribute that
+  the CSS keys on and one function that script asks.
 - **A way to run every screen.** The inventory and the verification both need
   the app running with realistic data, including a large case of whatever it
   lists (a long list, a big document). When the backend cannot be started,
@@ -163,8 +166,9 @@ and the only pops are constant-tier edges or carry a measurement.
 
 Read [`RECIPES.md`](RECIPES.md) before writing motion code: it holds the
 pattern for each kind of edge, the traps each pattern has, and notes per
-stack. Reuse the framework's and component kit's own transition mechanism
-before adding a library.
+stack. Reuse, in order: the codebase's own presets and helpers (in gitura,
+`frontend/src/components/motion/` and the Motion section of `AGENTS.md`), the
+framework's and component kit's transition mechanism, and only then a library.
 
 ### 5. Verify
 
@@ -229,10 +233,31 @@ not be run is reported as unverified, edge by edge, never folded into "done".
   `transform` (FLIP) to giving up the glide.
 - More than about a dozen elements moving independently: animate their
   container.
+- A bulk change (marking a folder of files done, a refresh that touches every
+  row) starts every per-element transition at once. Past a measured cap (15 in
+  gitura) the change cuts.
 - Entering lists animate only items added after first render. First render of
   a long or virtualised list appears as one block.
 - Streaming content (logs, tokens, terminal output) appends without animation,
   and stays outside any container that measures its children to animate them.
+
+### Showpiece: outside the budget
+
+A **showpiece** is motion meant to be noticed: a spring overshoot, a ring of
+light, a sheen, confetti, a count-up, a tilt that follows the pointer. It marks
+a moment instead of carrying an edge, so the time budget does not size it. It
+has its own tokens (a long `show` duration, a spring easing) and its own
+utilities.
+
+- It runs only behind the [effects switch](#1-foundation-once-per-codebase).
+  With the switch off the flow stays: springs ease out, `show` shortens to an
+  occasional-tier token, and every other showpiece is gone.
+- It rides on an edge that already flows, at an earned moment (all files
+  viewed, a check passing, new content arriving). Content and input never wait
+  for it.
+- A cascade or celebration plays on at most the same cap as a bulk change;
+  past it, nothing plays.
+- Recipes and render costs are under Showpiece in [`RECIPES.md`](RECIPES.md).
 
 ## What good flow obeys
 

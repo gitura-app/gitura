@@ -1,3 +1,4 @@
+import { ref } from 'vue'
 import { toast } from 'vue-sonner'
 import { errorMessage } from '@/lib/utils'
 
@@ -17,4 +18,19 @@ export function onEnter(e: KeyboardEvent, run: () => unknown): void {
   if (e.isComposing) return
   e.preventDefault()
   void run()
+}
+
+/** Wraps a button's action with a flag that is true while it runs, for BusyLabel; a press while it runs is dropped. */
+export function pending<A extends unknown[]>(run: (...args: A) => Promise<unknown>) {
+  const busy = ref(false)
+  async function start(...args: A): Promise<void> {
+    if (busy.value) return
+    busy.value = true
+    try {
+      await run(...args)
+    } finally {
+      busy.value = false
+    }
+  }
+  return { busy, start }
 }

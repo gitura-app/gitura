@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
+import { SWAP } from '@/components/motion/motion'
 import PaneResizer from '@/components/shell/PaneResizer.vue'
 import GuideMessageList from '@/components/guide/GuideMessageList.vue'
 import GuideStopPanel from '@/components/guide/GuideStopPanel.vue'
@@ -598,24 +599,26 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div v-if="step < 0" data-vim-pane class="absolute inset-0 overflow-y-auto">
-          <div class="mx-auto flex max-w-3xl flex-col gap-6 p-6">
-            <header>
-              <h1 class="text-lg font-semibold">{{ review.title }}</h1>
-              <p class="text-sm text-muted-foreground">{{ stops.length }} stops<template v-if="review.agent"> · prepared by an agent</template></p>
-            </header>
-            <PlainMarkdownBody v-if="review.intro_md" :content="review.intro_md" />
-            <GuideStopTable :stops="stops" @select="go" />
-            <section v-if="reviewMessages.length" class="space-y-2">
-              <h2 class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Conversation</h2>
-              <GuideMessageList :messages="reviewMessages" />
-            </section>
-            <div><Button @click="go(0)">Start with stop 1<ChevronRight class="size-4" /></Button></div>
+        <Transition v-bind="SWAP">
+          <div v-if="step < 0" key="overview" data-vim-pane class="absolute inset-0 overflow-y-auto">
+            <div class="mx-auto flex max-w-3xl flex-col gap-6 p-6">
+              <header>
+                <h1 class="text-lg font-semibold">{{ review.title }}</h1>
+                <p class="text-sm text-muted-foreground">{{ stops.length }} stops<template v-if="review.agent"> · prepared by an agent</template></p>
+              </header>
+              <PlainMarkdownBody v-if="review.intro_md" :content="review.intro_md" />
+              <GuideStopTable :stops="stops" @select="go" />
+              <section v-if="reviewMessages.length" class="space-y-2">
+                <h2 class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Conversation</h2>
+                <GuideMessageList :messages="reviewMessages" />
+              </section>
+              <div><Button @click="go(0)">Start with stop 1<ChevronRight class="size-4" /></Button></div>
+            </div>
           </div>
-        </div>
-        <div v-else-if="step >= lastStep" data-vim-pane class="absolute inset-0 overflow-y-auto">
-          <GuideSummary :review="review" :busy="busy" :kept="summaryChoices" @select="go" @publish="publish" @finish="finish" />
-        </div>
+          <div v-else-if="step >= lastStep" key="summary" data-vim-pane class="absolute inset-0 overflow-y-auto">
+            <GuideSummary :review="review" :busy="busy" :kept="summaryChoices" @select="go" @publish="publish" @finish="finish" />
+          </div>
+        </Transition>
       </div>
     </div>
 
@@ -648,7 +651,7 @@ onUnmounted(() => {
         </div>
         <DialogFooter>
           <Button variant="ghost" @click="retry = null">Cancel</Button>
-          <Button :disabled="busy" @click="postAnyway">Post anyway</Button>
+          <Button :disabled="busy" @click="postAnyway"><BusyLabel :busy="busy">Post anyway</BusyLabel></Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

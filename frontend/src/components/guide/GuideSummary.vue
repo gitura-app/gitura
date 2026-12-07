@@ -7,6 +7,8 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Textarea } from '@/components/ui/textarea'
 import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
+import Reveal from '@/components/motion/Reveal.vue'
+import { collapse, collapsible } from '@/components/motion/motion'
 import type * as model from '@/bindings/gitura/internal/model'
 import { GuideEffectiveVerdict } from '@/bindings/gitura/internal/app/app'
 import { effectiveVerdict, isPublished, learnEffectiveVerdict, publishChoices, type SummaryChoice } from '@/lib/guide'
@@ -106,31 +108,47 @@ const undecided = computed(() => props.review.stops.filter((s) => !s.verdict).le
           <span class="font-mono">{{ c.pr }}</span>
           <span class="text-muted-foreground">· {{ REVIEW_LABELS[shown(c)] }}</span>
         </label>
-        <p v-if="shown(c) !== c.verdict" class="text-xs text-muted-foreground">
-          {{ REVIEW_LABELS[shown(c)] }} — GitHub doesn't let you approve or request changes on your own PR
-        </p>
-        <p v-if="lookupErrors.has(lookupKey(c.pr, c.verdict))" class="flex items-center gap-2 text-xs text-destructive">
-          Could not check what GitHub would receive: {{ lookupErrors.get(lookupKey(c.pr, c.verdict)) }}
-          <Button variant="outline" size="sm" class="h-6 px-2 text-xs" @click="ask(c.pr, c.verdict)">Retry</Button>
-        </p>
-        <Textarea v-if="c.post" v-model="c.body" rows="3" :aria-label="`Review comment for ${c.pr}`" placeholder="Review comment" />
+        <Transition v-bind="collapse">
+          <div v-if="shown(c) !== c.verdict" :class="collapsible">
+            <p class="min-h-0 text-xs text-muted-foreground">{{ REVIEW_LABELS[shown(c)] }} — GitHub doesn't let you approve or request changes on your own PR</p>
+          </div>
+        </Transition>
+        <Transition v-bind="collapse">
+          <div v-if="lookupErrors.has(lookupKey(c.pr, c.verdict))" :class="collapsible">
+            <p class="flex min-h-0 items-center gap-2 text-xs text-destructive">
+              Could not check what GitHub would receive: {{ lookupErrors.get(lookupKey(c.pr, c.verdict)) }}
+              <Button variant="outline" size="sm" class="h-6 px-2 text-xs" @click="ask(c.pr, c.verdict)">Retry</Button>
+            </p>
+          </div>
+        </Transition>
+        <Transition v-bind="collapse">
+          <div v-if="c.post" :class="collapsible">
+            <div class="min-h-0"><Textarea v-model="c.body" rows="3" :aria-label="`Review comment for ${c.pr}`" placeholder="Review comment" /></div>
+          </div>
+        </Transition>
       </div>
-      <p v-if="blocked" class="text-xs text-destructive">{{ blocked.pr }} needs a comment to {{ REVIEW_LABELS[shown(blocked)].toLowerCase() }}.</p>
+      <Transition v-bind="collapse">
+        <div v-if="blocked" :class="collapsible">
+          <p class="min-h-0 text-xs text-destructive">{{ blocked.pr }} needs a comment to {{ REVIEW_LABELS[shown(blocked)].toLowerCase() }}.</p>
+        </div>
+      </Transition>
       <Button size="sm" class="gap-1.5" :disabled="busy || !toPost.length || !!blocked" @click="publish">
         <Send class="size-4" /><BusyLabel :busy="busy">Post {{ toPost.length }} review{{ toPost.length === 1 ? '' : 's' }}</BusyLabel>
       </Button>
     </section>
 
-    <section v-if="review.published.length" class="space-y-1">
-      <h3 class="text-sm font-medium">Posted</h3>
-      <ul class="space-y-0.5 text-sm">
-        <li v-for="url in review.published" :key="url">
-          <button type="button" class="flex items-center gap-1 text-sky-600 hover:underline dark:text-sky-400" @click="Browser.OpenURL(url)">
-            {{ url.replace('https://github.com/', '') }}<ExternalLink class="size-3" aria-hidden="true" />
-          </button>
-        </li>
-      </ul>
-    </section>
+    <Reveal axis="y" :open="review.published.length > 0" :class="!review.published.length && '-mt-6'">
+      <section class="space-y-1">
+        <h3 class="text-sm font-medium">Posted</h3>
+        <ul class="space-y-0.5 text-sm">
+          <li v-for="url in review.published" :key="url">
+            <button type="button" class="flex items-center gap-1 text-sky-600 hover:underline dark:text-sky-400" @click="Browser.OpenURL(url)">
+              {{ url.replace('https://github.com/', '') }}<ExternalLink class="size-3" aria-hidden="true" />
+            </button>
+          </li>
+        </ul>
+      </section>
+    </Reveal>
 
     <div class="flex items-center gap-3 border-t border-border pt-4">
       <Button :disabled="busy || review.status === 'finished'" class="gap-1.5" @click="emit('finish')">

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { CircleCheck, CircleDashed, CircleSlash, MessageCircle, CircleX } from '@lucide/vue'
+import { scaleIn } from '@/components/motion/motion'
 import { VERDICT_LABELS, type StopVerdict } from '@/lib/guide'
 
 const props = defineProps<{ verdict?: string }>()
@@ -16,5 +17,10 @@ const label = computed(() => VERDICT_LABELS[props.verdict as Exclude<StopVerdict
 </script>
 
 <template>
-  <component :is="shown.icon" class="size-4 shrink-0" :class="shown.class" role="img" :aria-label="label" />
+  <!-- A changed verdict crossfades its icon in place. -->
+  <span class="inline-grid size-4 shrink-0 *:[grid-area:1/1]" role="img" :aria-label="label">
+    <Transition v-bind="scaleIn">
+      <component :is="shown.icon" :key="verdict ?? ''" class="size-4" :class="shown.class" aria-hidden="true" />
+    </Transition>
+  </span>
 </template>
