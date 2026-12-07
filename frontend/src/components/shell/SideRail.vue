@@ -36,15 +36,17 @@ function viewLabel(v: (typeof VIEWS)[number]): string {
   return count ? `${v.label} (${count} ${v.counted})` : v.label
 }
 
-// Design grills stay out of the way until an agent has started one.
+// Design grills and the inbox stay out of the way until there is something in them.
 const showGrills = computed(() => props.hasGrills || props.grills)
+const showInbox = computed(() => !!props.inboxCount || props.inbox)
 
 // Where the selection highlight sits: on "Pull requests", "Inbox", "Guided reviews" or "Design grills", or on the active
 // view below the divider (h-9 buttons, gap-1). Keep in step with the order of the buttons below.
 const selectionY = computed(() => {
-  if (!props.meta) return props.grills ? '7.5rem' : props.guides ? '5rem' : props.inbox ? '2.5rem' : '0'
+  const inboxSlot = Number(showInbox.value)
+  if (!props.meta) return `${(props.grills ? 2 + inboxSlot : props.guides ? 1 + inboxSlot : props.inbox ? 1 : 0) * 2.5}rem`
   const views = `${VIEWS.findIndex((v) => v.value === reviewTab.value)} * 2.5rem`
-  return props.focused ? `calc(${views})` : `calc(${views} + ${showGrills.value ? '10.75rem' : '8.25rem'} + 1px)`
+  return props.focused ? `calc(${views})` : `calc(${views} + ${(2 + inboxSlot + Number(showGrills.value)) * 2.5 + 0.75}rem + 1px)`
 })
 const home = computed(() => !props.meta && !props.guides && !props.grills && !props.inbox)
 const inboxLabel = computed(() => (props.inboxCount ? `Inbox (${props.inboxCount} open)` : 'Inbox'))
@@ -111,7 +113,7 @@ const idle = 'text-muted-foreground hover:bg-accent hover:text-foreground'
       ><GitPullRequest :class="icon" /></button>
       <!-- Second: its badge is work waiting on the user, while guided reviews and grills mostly open when an agent starts one. -->
       <button
-        v-if="!focused"
+        v-if="!focused && showInbox"
         data-vim-item
         :class="[item, inbox && !meta ? 'text-foreground' : idle]"
         :style="{ '--i': 8 }"

@@ -52,8 +52,13 @@ describe('SideRail inbox', () => {
     expect(wrapper.emitted('inbox')).toHaveLength(1)
   })
 
-  it('shows no badge when nothing is open', () => {
+  it('hides the button while nothing is open', () => {
     const wrapper = mount(SideRail, { props: { meta: null, login: 'me', inboxCount: 0 }, global: { stubs: { UserMenu: true } } })
+    expect(wrapper.find('[aria-label^="Inbox"]').exists()).toBe(false)
+  })
+
+  it('keeps the button, without a badge, while its page is open', () => {
+    const wrapper = mount(SideRail, { props: { meta: null, login: 'me', inboxCount: 0, inbox: true }, global: { stubs: { UserMenu: true } } })
     expect(wrapper.get('[aria-label="Inbox"]').find('span').exists()).toBe(false)
   })
 })
