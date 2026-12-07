@@ -10,7 +10,7 @@ export const LEVELS: Record<GrillLevel, { label: string; help: string; rank: num
 }
 
 export function level(q: model.GrillQuestion): GrillLevel {
-  return q.level in LEVELS ? (q.level as GrillLevel) : 'check'
+  return Object.hasOwn(LEVELS, q.level) ? (q.level as GrillLevel) : 'check'
 }
 
 /** Rounds in order, then the questions that need the most attention first. */

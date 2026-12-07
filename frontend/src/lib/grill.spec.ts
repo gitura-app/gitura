@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { GrillAction, GrillQuestion, GrillRecommendation, GrillSession } from '@/bindings/gitura/internal/model'
-import { answerLabel, busy, listening, mainAction, pickAnswer, picked, preview, replying, rounds, shownAnswer, sortQuestions, unsettled } from './grill'
+import { answerLabel, busy, level, listening, mainAction, pickAnswer, picked, preview, replying, rounds, shownAnswer, sortQuestions, unsettled } from './grill'
 
 const question = (q: Partial<GrillQuestion>) =>
   new GrillQuestion({ id: 'q1', round: 1, title: 'T', level: 'check', rec: new GrillRecommendation({ option: 'A', why: 'w' }), status: 'open', messages: [], ...q })
@@ -15,6 +15,10 @@ describe('sortQuestions', () => {
     ]
     expect(sortQuestions(qs).map((q) => q.id)).toEqual(['q1', 'q2', 'q9', 'q10'])
     expect(rounds(qs)).toEqual([2, 1])
+  })
+
+  it('reads an unknown level, even a prototype key, as check', () => {
+    expect(level(question({ level: 'constructor' }))).toBe('check')
   })
 })
 

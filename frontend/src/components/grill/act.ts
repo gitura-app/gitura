@@ -11,3 +11,10 @@ export async function act(run: () => Promise<unknown>, what: string): Promise<bo
     return false
   }
 }
+
+/** Runs run for Enter in a note box, except while an input method is still composing the text. */
+export function onEnter(e: KeyboardEvent, run: () => unknown): void {
+  if (e.isComposing) return
+  e.preventDefault()
+  void run()
+}

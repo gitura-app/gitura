@@ -9,7 +9,7 @@ import { StageGrillAction, UnstageGrillAction } from '@/bindings/gitura/internal
 import { GrillAction } from '@/bindings/gitura/internal/model'
 import type * as model from '@/bindings/gitura/internal/model'
 import GrillStagedNote from './GrillStagedNote.vue'
-import { act } from './act'
+import { act, onEnter } from './act'
 
 const props = defineProps<{ grill: model.GrillSession }>()
 
@@ -20,7 +20,7 @@ const draft = ref('')
 async function addFeedback() {
   const text = draft.value.trim()
   if (!text) return
-  if (await act(() => StageGrillAction(props.grill.id, new GrillAction({ type: 'visual_feedback', text })), 'add the feedback')) draft.value = ''
+  if (await act(() => StageGrillAction(props.grill.id, new GrillAction({ type: 'visual_feedback', text })), 'add the feedback') && draft.value.trim() === text) draft.value = ''
 }
 
 const unstage = (a: GrillAction) => act(() => UnstageGrillAction(props.grill.id, a.id ?? ''), 'remove the feedback')
@@ -44,7 +44,7 @@ const unstage = (a: GrillAction) => act(() => UnstageGrillAction(props.grill.id,
       </div>
     </ScrollArea>
     <div v-if="grill.status !== 'finished'" class="space-y-2 border-t border-border p-3">
-      <Textarea v-model="draft" aria-label="Feedback on the visual" placeholder="e.g. Put the streak count on the left" rows="2" @keydown.enter.exact.prevent="addFeedback" />
+      <Textarea v-model="draft" aria-label="Feedback on the visual" placeholder="e.g. Put the streak count on the left" rows="2" @keydown.enter.exact="onEnter($event, addFeedback)" />
       <Button size="sm" variant="secondary" :disabled="!draft.trim()" @click="addFeedback">Add feedback</Button>
     </div>
   </aside>

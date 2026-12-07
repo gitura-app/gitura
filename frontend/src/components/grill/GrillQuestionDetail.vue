@@ -9,7 +9,7 @@ import { GrillAction, GrillAnswer } from '@/bindings/gitura/internal/model'
 import type * as model from '@/bindings/gitura/internal/model'
 import { LEVELS, deferShown, isRec, level, ownText, pickAnswer, picked, shownAnswer, stagedFor } from '@/lib/grill'
 import GrillDiscussion from './GrillDiscussion.vue'
-import { act } from './act'
+import { act, onEnter } from './act'
 
 const props = defineProps<{ grill: model.GrillSession; question: model.GrillQuestion; busy: boolean }>()
 
@@ -24,10 +24,20 @@ const LEVEL_CLASS = { careful: 'text-amber-600 dark:text-amber-400', yours: 'tex
 const finished = computed(() => props.grill.status === 'finished')
 const q = computed(() => props.question)
 const lvl = computed(() => level(q.value))
-const keys = computed(() => picked(q.value, props.grill.staged))
-const own = computed(() => ownText(q.value, props.grill.staged))
-const deferred = computed(() => deferShown(q.value, props.grill.staged))
-const acceptedText = computed(() => !q.value.options?.length && shownAnswer(q.value, props.grill.staged)?.kind === 'accept')
+// The answer just picked, until the page reloads the grill with it, so quick toggles on a multi question build on each other.
+const optimistic = ref<{ id: string; answer: GrillAnswer | null } | null>(null)
+watch(() => props.grill, () => (optimistic.value = null))
+const staged = computed(() => {
+  const o = optimistic.value
+  if (!o) return props.grill.staged
+  const rest = props.grill.staged.filter((a) => a.question_id !== o.id || (a.type !== 'answer' && a.type !== 'defer'))
+  return o.answer ? [...rest, new GrillAction({ type: 'answer', question_id: o.id, answer: o.answer })] : rest
+})
+const keys = computed(() => picked(q.value, staged.value))
+const own = computed(() => ownText(q.value, staged.value))
+const deferred = computed(() => deferShown(q.value, staged.value))
+const stagedDefer = computed(() => stagedFor(props.grill.staged, q.value.id).find((a) => a.type === 'defer'))
+const acceptedText = computed(() => !q.value.options?.length && shownAnswer(q.value, staged.value)?.kind === 'accept')
 
 const ownOpen = ref(false)
 const ownDraft = reactive<Record<string, string>>({})
@@ -36,21 +46,26 @@ watch(() => q.value.id, () => (ownOpen.value = false))
 const stage = (action: GrillAction) => act(() => StageGrillAction(props.grill.id, action), 'save your answer')
 const answer = (a: GrillAnswer) => stage(new GrillAction({ type: 'answer', question_id: q.value.id, answer: a }))
 
+const unstage = (id: string) => act(() => UnstageGrillAction(props.grill.id, id), 'change your answer')
+
 async function pick(key: string) {
-  const a = pickAnswer(q.value, props.grill.staged, key)
-  if (a) return answer(a)
-  // The last option of a multi question was unpicked: take back the staged answer.
+  const a = pickAnswer(q.value, staged.value, key)
+  optimistic.value = { id: q.value.id, answer: a }
+  // A null answer means the last option of a multi question was unpicked: take back the staged answer.
   const id = stagedFor(props.grill.staged, q.value.id).find((s) => s.type === 'answer')?.id
-  if (id) await act(() => UnstageGrillAction(props.grill.id, id), 'change your answer')
+  const ok = a ? await answer(a) : !id || (await unstage(id))
+  if (!ok) optimistic.value = null
 }
 
+const toggleDefer = () => (stagedDefer.value ? unstage(stagedDefer.value.id ?? '') : stage(new GrillAction({ type: 'defer', question_id: q.value.id })))
+
 async function useOwn() {
-  const text = ownDraft[q.value.id]?.trim()
+  const id = q.value.id
+  const text = ownDraft[id]?.trim()
   if (!text) return
-  if (await answer(new GrillAnswer({ kind: 'text', text }))) {
-    ownDraft[q.value.id] = ''
-    ownOpen.value = false
-  }
+  if (!(await answer(new GrillAnswer({ kind: 'text', text })))) return
+  if (ownDraft[id]?.trim() === text) ownDraft[id] = ''
+  ownOpen.value = false
 }
 
 const row = 'flex w-full items-start gap-3 px-3 py-2.5 text-left transition-[background-color] duration-fast enabled:hover:bg-muted/50'
@@ -112,21 +127,21 @@ const mark = (on: boolean, dashed = false) =>
         </span>
       </button>
 
-      <div v-if="!finished" :class="own && 'bg-primary/5'">
-        <button type="button" :class="row" :aria-expanded="ownOpen" @click="ownOpen = !ownOpen">
+      <div v-if="!finished || own" :class="own && 'bg-primary/5'">
+        <button type="button" :class="row" :disabled="finished" :aria-expanded="ownOpen" @click="ownOpen = !ownOpen">
           <span class="grid size-5 shrink-0 place-items-center rounded-full border" :class="mark(!!own, true)"><PenLine class="size-3" aria-hidden="true" /></span>
           <span class="min-w-0 flex-1 space-y-0.5">
-            <span class="block text-sm">Write my own answer</span>
+            <span class="block text-sm">{{ finished ? 'My own answer' : 'Write my own answer' }}</span>
             <span class="block text-xs text-muted-foreground">{{ own ? `“${own}”` : 'None of these fit, or you want a mix.' }}</span>
           </span>
         </button>
-        <div v-if="ownOpen" class="space-y-2 px-3 pb-3 pl-11">
+        <div v-if="ownOpen && !finished" class="space-y-2 px-3 pb-3 pl-11">
           <Textarea
             v-model="ownDraft[q.id]"
             aria-label="Your answer"
             placeholder="e.g. Web app first, native once we have 1,000 users"
             rows="2"
-            @keydown.enter.exact.prevent="useOwn"
+            @keydown.enter.exact="onEnter($event, useOwn)"
           />
           <Button v-if="ownDraft[q.id]?.trim()" size="sm" variant="secondary" @click="useOwn">Use this answer</Button>
         </div>
@@ -136,7 +151,7 @@ const mark = (on: boolean, dashed = false) =>
         type="button"
         :class="[row, deferred && 'bg-primary/5']"
         :aria-pressed="deferred"
-        @click="stage(new GrillAction({ type: 'defer', question_id: q.id }))"
+        @click="toggleDefer"
       >
         <span class="grid size-5 shrink-0 place-items-center rounded-full border" :class="mark(deferred, true)"><Clock class="size-3" aria-hidden="true" /></span>
         <span class="min-w-0 flex-1 space-y-0.5">

@@ -284,25 +284,26 @@ function goBack() {
 }
 
 // An agent started a guided review. A review in progress is not swapped out from under the user: they get a toast instead.
+// A --focus window has no list to go back to, so it leaves these to the main window.
 async function openAgentGuide() {
-  if (!authState.value.is_authenticated) return
+  if (!authState.value.is_authenticated || focused.value !== false) return
   const id = await TakeGuideOpen()
   if (!id) return
   if (currentPage.value === 'review' || currentPage.value === 'local' || currentPage.value === 'guide') toast('An agent started a guided review', { action: { label: 'Open', onClick: () => openGuide(id) } })
   else openGuide(id)
 }
-watch(() => authState.value.is_authenticated, openAgentGuide)
+watch([() => authState.value.is_authenticated, focused], openAgentGuide)
 Events.On('guide:open', () => void openAgentGuide())
 
 // An agent started a design grill. Work in progress is not swapped out from under the user: they get a toast instead.
 async function openAgentGrill() {
-  if (!authState.value.is_authenticated) return
+  if (!authState.value.is_authenticated || focused.value !== false) return
   const id = await TakeGrillOpen()
   if (!id) return
   if (currentPage.value === 'review' || currentPage.value === 'local' || currentPage.value === 'guide' || currentPage.value === 'grill') toast('An agent started a design grill', { action: { label: 'Open', onClick: () => openGrill(id) } })
   else openGrill(id)
 }
-watch(() => authState.value.is_authenticated, openAgentGrill)
+watch([() => authState.value.is_authenticated, focused], openAgentGrill)
 Events.On('grill:open', () => void openAgentGrill())
 
 function goHome() {

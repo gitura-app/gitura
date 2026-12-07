@@ -9,7 +9,7 @@ import { GrillAction } from '@/bindings/gitura/internal/model'
 import type * as model from '@/bindings/gitura/internal/model'
 import { replying, stagedFor } from '@/lib/grill'
 import GrillStagedNote from './GrillStagedNote.vue'
-import { act } from './act'
+import { act, onEnter } from './act'
 
 const props = defineProps<{ grill: model.GrillSession; question: model.GrillQuestion; busy: boolean }>()
 
@@ -27,14 +27,19 @@ async function addToSend() {
   const text = draft.value
   if (!text) return
   const id = q.value.id
-  if (await act(() => StageGrillAction(props.grill.id, new GrillAction({ type: 'note', question_id: id, text })), 'add the note')) drafts[id] = ''
+  if (await act(() => StageGrillAction(props.grill.id, new GrillAction({ type: 'note', question_id: id, text })), 'add the note')) clearDraft(id, text)
 }
 
 async function askNow() {
   const text = draft.value
   if (!text || props.busy) return
   const id = q.value.id
-  if (await act(() => AskGrill(props.grill.id, id, text), 'ask the agent')) drafts[id] = ''
+  if (await act(() => AskGrill(props.grill.id, id, text), 'ask the agent')) clearDraft(id, text)
+}
+
+// Text typed while the request ran stays.
+function clearDraft(id: string, sent: string) {
+  if (drafts[id]?.trim() === sent) drafts[id] = ''
 }
 
 const unstage = (a: GrillAction) => act(() => UnstageGrillAction(props.grill.id, a.id ?? ''), 'remove the note')
@@ -73,7 +78,7 @@ const explore = () => act(() => ExploreGrill(props.grill.id, q.value.id), 'ask f
         <span class="block text-sm font-medium">Ask the agent about this question</span>
         <span class="block text-xs text-muted-foreground">Ask now for an answer right away, or add it to your next send.</span>
       </label>
-      <Textarea :id="`ask-${q.id}`" v-model="drafts[q.id]" placeholder="e.g. What breaks if we pick B?" rows="2" @keydown.enter.exact.prevent="addToSend" />
+      <Textarea :id="`ask-${q.id}`" v-model="drafts[q.id]" placeholder="e.g. What breaks if we pick B?" rows="2" @keydown.enter.exact="onEnter($event, addToSend)" />
       <div class="flex flex-wrap items-center gap-2">
         <Button v-if="canExplore" size="sm" variant="outline" :disabled="busy" @click="explore">
           <Columns2 class="size-4" aria-hidden="true" /> Compare pros and cons

@@ -105,10 +105,20 @@ const redraw = () => act(() => VisualizeGrill(props.grillId), 'ask for a redraw'
 const setSubagent = (on: boolean) => act(() => SetGrillSubagent(props.grillId, on), 'change the setting')
 
 // ⌘/Ctrl+Enter only ever sends: writing the design doc always goes through the confirm step.
-useEventListener(window, 'keydown', (e: KeyboardEvent) => {
-  if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || !grill.value?.staged.length || busy.value || finished.value) return
+let sending = false
+useEventListener(window, 'keydown', async (e: KeyboardEvent) => {
+  if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.repeat || sending) return
+  const t = e.target
+  // Not from a dialog over the page, nor from a note box holding text that hasn't been added yet.
+  if ((t instanceof Element && t.closest('[role="dialog"]')) || (t instanceof HTMLTextAreaElement && t.value.trim())) return
+  if (!grill.value?.staged.length || busy.value || finished.value) return
   e.preventDefault()
-  void send()
+  sending = true
+  try {
+    await send()
+  } finally {
+    sending = false
+  }
 })
 
 const off = Events.On('grill:updated', ({ data }) => {
