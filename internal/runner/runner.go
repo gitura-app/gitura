@@ -89,8 +89,29 @@ func Run(
 	}
 	argv = substitutePlaceholders(argv, placeholderReplacer(input, localPath, vars, usePlaceholder))
 
-	// #nosec G204 -- argv comes from the user's own command config; untrusted input is substituted per-argument, never re-split.
+	var stdin io.Reader
+	if !usePlaceholder {
+		stdin = strings.NewReader(input)
+	}
+	return execute(ctx, result, argv, localPath, stdin, onChunk)
+}
+
+// RunArgv runs argv as is, with no shell and no placeholders, writing input to its stdin; dir, when
+// set, is its working directory. name labels the result. Cancelling ctx kills it, like Run.
+func RunArgv(ctx context.Context, name string, argv []string, dir, input string, onChunk OutputChunkHandler) model.RunResult {
+	result := model.RunResult{CommandName: name, Input: input, StartedAt: time.Now().UTC().Format(time.RFC3339)}
+	if len(argv) == 0 || argv[0] == "" {
+		return parseFailureResult(result, errEmptyCommand)
+	}
+	return execute(ctx, result, argv, dir, strings.NewReader(input), onChunk)
+}
+
+// execute runs argv in dir with stdin, streaming its output to onChunk, and fills in result.
+func execute(ctx context.Context, result model.RunResult, argv []string, dir string, stdin io.Reader, onChunk OutputChunkHandler) model.RunResult {
+	// #nosec G204 -- argv comes from the user's own command config or an inbox item's reply command; no shell parses it.
 	c := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	c.Dir = dir
+	c.Stdin = stdin
 
 	stdoutPipe, err := c.StdoutPipe()
 	if err != nil {
@@ -100,9 +121,10 @@ func Run(
 	if err != nil {
 		return startFailureResult(result, err)
 	}
-	configureCommand(c, input, localPath, usePlaceholder)
 	if err := c.Start(); err != nil {
-		return startFailureResult(result, err)
+		result = startFailureResult(result, err)
+		result.Cancelled = ctx.Err() != nil
+		return result
 	}
 
 	var stdoutBuf, stderrBuf bytes.Buffer
@@ -113,8 +135,9 @@ func Run(
 	go readOutputStream(&streamWG, streamErrs, "stdout", stdoutPipe, &stdoutBuf, onChunk)
 	go readOutputStream(&streamWG, streamErrs, "stderr", stderrPipe, &stderrBuf, onChunk)
 
-	runErr := c.Wait()
+	// Wait closes the pipes, so every read must finish first or the end of the output is lost.
 	streamWG.Wait()
+	runErr := c.Wait()
 	close(streamErrs)
 	for streamErr := range streamErrs {
 		if streamErr != nil {
@@ -226,15 +249,6 @@ func parseFailureResult(result model.RunResult, err error) model.RunResult {
 	result.FinishedAt = time.Now().UTC().Format(time.RFC3339)
 
 	return result
-}
-
-func configureCommand(command *exec.Cmd, input string, localPath string, usePlaceholder bool) {
-	if localPath != "" {
-		command.Dir = localPath
-	}
-	if !usePlaceholder {
-		command.Stdin = strings.NewReader(input)
-	}
 }
 
 func applyRunResult(result *model.RunResult, ctx context.Context, runErr error) {
