@@ -17,6 +17,7 @@
           :meta="navMeta"
           :guides="currentPage === 'guides' || currentPage === 'guide'"
           :grills="currentPage === 'grills' || currentPage === 'grill'"
+          :has-grills="hasGrills"
           :login="authState.login"
           :avatar-src="authAvatarSrc"
           :focused="focused !== false"
@@ -149,7 +150,7 @@ import SettingsPage from '@/pages/SettingsPage.vue'
 import { Toaster } from '@/components/ui/sonner'
 import { toast } from 'vue-sonner'
 import { RefreshCw } from '@lucide/vue'
-import { ImportGuideFile, IsFocused, OpenFolderPicker, TakeGrillOpen, TakeGuideOpen, TakeLaunch } from '@/bindings/gitura/internal/app/app'
+import { ImportGuideFile, IsFocused, ListGrills, OpenFolderPicker, TakeGrillOpen, TakeGuideOpen, TakeLaunch } from '@/bindings/gitura/internal/app/app'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useAuth } from '@/composables/useAuth'
 import { buildAvatarProxyURL } from '@/lib/avatar'
@@ -305,6 +306,19 @@ async function openAgentGrill() {
 }
 watch([() => authState.value.is_authenticated, focused], openAgentGrill)
 Events.On('grill:open', () => void openAgentGrill())
+
+const hasGrills = ref(false)
+async function checkGrills() {
+  if (!authState.value.is_authenticated || focused.value !== false) return
+  try {
+    hasGrills.value = (await ListGrills()).length > 0
+  } catch {
+    // Fail open so the grills page stays reachable.
+    hasGrills.value = true
+  }
+}
+watch([() => authState.value.is_authenticated, focused], checkGrills)
+Events.On('grill:updated', () => void checkGrills())
 
 function goHome() {
   if (focused.value !== false) return
