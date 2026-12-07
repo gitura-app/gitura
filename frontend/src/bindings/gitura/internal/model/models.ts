@@ -1722,6 +1722,268 @@ export class InFlightReviewDTO {
 }
 
 /**
+ * InboxAction is a button on an inbox item that answers it.
+ */
+export class InboxAction {
+    "id": string;
+    "label": string;
+    "message"?: string;
+    "style"?: string;
+
+    /** Creates a new InboxAction instance. */
+    constructor($$source: Partial<InboxAction> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("label" in $$source)) {
+            this["label"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new InboxAction instance from a string or object.
+     */
+    static createFrom($$source: any = {}): InboxAction {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new InboxAction($$parsedSource as Partial<InboxAction>);
+    }
+}
+
+/**
+ * InboxEvent is one entry of an inbox item's log.
+ */
+export class InboxEvent {
+    "seq": number;
+    "item_id": string;
+
+    /**
+     * Kind is posted, reposted, response, command, closed or dismissed.
+     */
+    "kind": string;
+
+    /**
+     * ActionID and ActionLabel are the button a response used, "" for a reply alone.
+     */
+    "action_id"?: string;
+    "action_label"?: string;
+
+    /**
+     * Text is a response's free text or a close's note.
+     */
+    "text"?: string;
+
+    /**
+     * Message is the plain text a response sends to the agent: on the reply command's stdin, or for pulling.
+     */
+    "message"?: string;
+
+    /**
+     * ExitCode and Error are a command event's result; Error is "" on success.
+     */
+    "exit_code"?: number;
+    "error"?: string;
+    "created_at": string;
+
+    /** Creates a new InboxEvent instance. */
+    constructor($$source: Partial<InboxEvent> = {}) {
+        if (!("seq" in $$source)) {
+            this["seq"] = 0;
+        }
+        if (!("item_id" in $$source)) {
+            this["item_id"] = "";
+        }
+        if (!("kind" in $$source)) {
+            this["kind"] = "";
+        }
+        if (!("created_at" in $$source)) {
+            this["created_at"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new InboxEvent instance from a string or object.
+     */
+    static createFrom($$source: any = {}): InboxEvent {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new InboxEvent($$parsedSource as Partial<InboxEvent>);
+    }
+}
+
+/**
+ * InboxItem is a decision an agent or script asked the user for.
+ */
+export class InboxItem {
+    "id": string;
+    "key"?: string;
+    "source": string;
+    "title": string;
+    "summary"?: string;
+    "body_md": string;
+    "links": InboxLink[];
+    "actions": InboxAction[];
+    "allow_reply": boolean;
+    "reply_command"?: InboxReplyCommand | null;
+    "done_on_response"?: boolean;
+
+    /**
+     * Status is open, actioned (the response reached the agent) or done; CreatedAt moves to a re-post's time.
+     */
+    "status": string;
+    "created_at": string;
+    "updated_at": string;
+    "events": InboxEvent[];
+
+    /** Creates a new InboxItem instance. */
+    constructor($$source: Partial<InboxItem> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("source" in $$source)) {
+            this["source"] = "";
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("body_md" in $$source)) {
+            this["body_md"] = "";
+        }
+        if (!("links" in $$source)) {
+            this["links"] = [];
+        }
+        if (!("actions" in $$source)) {
+            this["actions"] = [];
+        }
+        if (!("allow_reply" in $$source)) {
+            this["allow_reply"] = false;
+        }
+        if (!("status" in $$source)) {
+            this["status"] = "";
+        }
+        if (!("created_at" in $$source)) {
+            this["created_at"] = "";
+        }
+        if (!("updated_at" in $$source)) {
+            this["updated_at"] = "";
+        }
+        if (!("events" in $$source)) {
+            this["events"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new InboxItem instance from a string or object.
+     */
+    static createFrom($$source: any = {}): InboxItem {
+        const $$createField6_0 = $$createType33;
+        const $$createField7_0 = $$createType35;
+        const $$createField9_0 = $$createType37;
+        const $$createField14_0 = $$createType39;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("links" in $$parsedSource) {
+            $$parsedSource["links"] = $$createField6_0($$parsedSource["links"]);
+        }
+        if ("actions" in $$parsedSource) {
+            $$parsedSource["actions"] = $$createField7_0($$parsedSource["actions"]);
+        }
+        if ("reply_command" in $$parsedSource) {
+            $$parsedSource["reply_command"] = $$createField9_0($$parsedSource["reply_command"]);
+        }
+        if ("events" in $$parsedSource) {
+            $$parsedSource["events"] = $$createField14_0($$parsedSource["events"]);
+        }
+        return new InboxItem($$parsedSource as Partial<InboxItem>);
+    }
+}
+
+/**
+ * InboxLink is a link shown on an inbox item.
+ */
+export class InboxLink {
+    "label": string;
+    "url": string;
+
+    /** Creates a new InboxLink instance. */
+    constructor($$source: Partial<InboxLink> = {}) {
+        if (!("label" in $$source)) {
+            this["label"] = "";
+        }
+        if (!("url" in $$source)) {
+            this["url"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new InboxLink instance from a string or object.
+     */
+    static createFrom($$source: any = {}): InboxLink {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new InboxLink($$parsedSource as Partial<InboxLink>);
+    }
+}
+
+/**
+ * InboxReplyCommand is the command gitura runs, as argv with no shell, when the user responds to an item.
+ * The response is written to its stdin as plain text.
+ */
+export class InboxReplyCommand {
+    "argv": string[];
+    "cwd"?: string;
+
+    /** Creates a new InboxReplyCommand instance. */
+    constructor($$source: Partial<InboxReplyCommand> = {}) {
+        if (!("argv" in $$source)) {
+            this["argv"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new InboxReplyCommand instance from a string or object.
+     */
+    static createFrom($$source: any = {}): InboxReplyCommand {
+        const $$createField0_0 = $$createType6;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("argv" in $$parsedSource) {
+            $$parsedSource["argv"] = $$createField0_0($$parsedSource["argv"]);
+        }
+        return new InboxReplyCommand($$parsedSource as Partial<InboxReplyCommand>);
+    }
+}
+
+/**
+ * InboxUpdate is the "inbox:updated" event's payload; ItemID is "" when items were added or removed.
+ */
+export class InboxUpdate {
+    "item_id": string;
+
+    /** Creates a new InboxUpdate instance. */
+    constructor($$source: Partial<InboxUpdate> = {}) {
+        if (!("item_id" in $$source)) {
+            this["item_id"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new InboxUpdate instance from a string or object.
+     */
+    static createFrom($$source: any = {}): InboxUpdate {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new InboxUpdate($$parsedSource as Partial<InboxUpdate>);
+    }
+}
+
+/**
  * IssueCommentDTO represents a general comment left on the pull request itself.
  */
 export class IssueCommentDTO {
@@ -2193,7 +2455,7 @@ export class PRListResult {
      * Creates a new PRListResult instance from a string or object.
      */
     static createFrom($$source: any = {}): PRListResult {
-        const $$createField0_0 = $$createType33;
+        const $$createField0_0 = $$createType41;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("items" in $$parsedSource) {
             $$parsedSource["items"] = $$createField0_0($$parsedSource["items"]);
@@ -2238,10 +2500,10 @@ export class PROverviewDTO {
      * Creates a new PROverviewDTO instance from a string or object.
      */
     static createFrom($$source: any = {}): PROverviewDTO {
-        const $$createField0_0 = $$createType34;
-        const $$createField1_0 = $$createType36;
-        const $$createField2_0 = $$createType38;
-        const $$createField3_0 = $$createType39;
+        const $$createField0_0 = $$createType42;
+        const $$createField1_0 = $$createType44;
+        const $$createField2_0 = $$createType46;
+        const $$createField3_0 = $$createType47;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("summary" in $$parsedSource) {
             $$parsedSource["summary"] = $$createField0_0($$parsedSource["summary"]);
@@ -2292,10 +2554,10 @@ export class PRTimelineDTO {
      * Creates a new PRTimelineDTO instance from a string or object.
      */
     static createFrom($$source: any = {}): PRTimelineDTO {
-        const $$createField0_0 = $$createType41;
-        const $$createField1_0 = $$createType38;
-        const $$createField2_0 = $$createType36;
-        const $$createField3_0 = $$createType39;
+        const $$createField0_0 = $$createType49;
+        const $$createField1_0 = $$createType46;
+        const $$createField2_0 = $$createType44;
+        const $$createField3_0 = $$createType47;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("commits" in $$parsedSource) {
             $$parsedSource["commits"] = $$createField0_0($$parsedSource["commits"]);
@@ -2354,7 +2616,7 @@ export class ParsedDiffDTO {
      * Creates a new ParsedDiffDTO instance from a string or object.
      */
     static createFrom($$source: any = {}): ParsedDiffDTO {
-        const $$createField6_0 = $$createType43;
+        const $$createField6_0 = $$createType51;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("hunks" in $$parsedSource) {
             $$parsedSource["hunks"] = $$createField6_0($$parsedSource["hunks"]);
@@ -2408,8 +2670,8 @@ export class PendingReviewDTO {
      * Creates a new PendingReviewDTO instance from a string or object.
      */
     static createFrom($$source: any = {}): PendingReviewDTO {
-        const $$createField1_0 = $$createType45;
-        const $$createField4_0 = $$createType47;
+        const $$createField1_0 = $$createType53;
+        const $$createField4_0 = $$createType55;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("comments" in $$parsedSource) {
             $$parsedSource["comments"] = $$createField1_0($$parsedSource["comments"]);
@@ -2545,7 +2807,7 @@ export class PullRequestSummary {
      * Creates a new PullRequestSummary instance from a string or object.
      */
     static createFrom($$source: any = {}): PullRequestSummary {
-        const $$createField18_0 = $$createType49;
+        const $$createField18_0 = $$createType57;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("labels" in $$parsedSource) {
             $$parsedSource["labels"] = $$createField18_0($$parsedSource["labels"]);
@@ -2714,7 +2976,7 @@ export class ReviewSubmitRequest {
      * Creates a new ReviewSubmitRequest instance from a string or object.
      */
     static createFrom($$source: any = {}): ReviewSubmitRequest {
-        const $$createField2_0 = $$createType51;
+        const $$createField2_0 = $$createType59;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("submodules" in $$parsedSource) {
             $$parsedSource["submodules"] = $$createField2_0($$parsedSource["submodules"]);
@@ -2981,7 +3243,7 @@ export class SubmoduleDraftsDTO {
      * Creates a new SubmoduleDraftsDTO instance from a string or object.
      */
     static createFrom($$source: any = {}): SubmoduleDraftsDTO {
-        const $$createField8_0 = $$createType47;
+        const $$createField8_0 = $$createType55;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("in_flight_review" in $$parsedSource) {
             $$parsedSource["in_flight_review"] = $$createField8_0($$parsedSource["in_flight_review"]);
@@ -3102,7 +3364,7 @@ export class ViewedFilesDTO {
      * Creates a new ViewedFilesDTO instance from a string or object.
      */
     static createFrom($$source: any = {}): ViewedFilesDTO {
-        const $$createField0_0 = $$createType53;
+        const $$createField0_0 = $$createType61;
         const $$createField1_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("files" in $$parsedSource) {
@@ -3148,25 +3410,33 @@ const $$createType28 = GuideLocalTarget.createFrom;
 const $$createType29 = $Create.Nullable($$createType28);
 const $$createType30 = GuideFocus.createFrom;
 const $$createType31 = $Create.Array($$createType30);
-const $$createType32 = PRListItem.createFrom;
+const $$createType32 = InboxLink.createFrom;
 const $$createType33 = $Create.Array($$createType32);
-const $$createType34 = PullRequestSummary.createFrom;
-const $$createType35 = IssueCommentDTO.createFrom;
-const $$createType36 = $Create.Array($$createType35);
-const $$createType37 = ReviewDTO.createFrom;
-const $$createType38 = $Create.Array($$createType37);
-const $$createType39 = $Create.Map($Create.Any, $Create.Any);
-const $$createType40 = CommitDTO.createFrom;
+const $$createType34 = InboxAction.createFrom;
+const $$createType35 = $Create.Array($$createType34);
+const $$createType36 = InboxReplyCommand.createFrom;
+const $$createType37 = $Create.Nullable($$createType36);
+const $$createType38 = InboxEvent.createFrom;
+const $$createType39 = $Create.Array($$createType38);
+const $$createType40 = PRListItem.createFrom;
 const $$createType41 = $Create.Array($$createType40);
-const $$createType42 = DiffHunkDTO.createFrom;
-const $$createType43 = $Create.Array($$createType42);
-const $$createType44 = DraftCommentDTO.createFrom;
-const $$createType45 = $Create.Array($$createType44);
-const $$createType46 = InFlightReviewDTO.createFrom;
-const $$createType47 = $Create.Nullable($$createType46);
-const $$createType48 = LabelDTO.createFrom;
+const $$createType42 = PullRequestSummary.createFrom;
+const $$createType43 = IssueCommentDTO.createFrom;
+const $$createType44 = $Create.Array($$createType43);
+const $$createType45 = ReviewDTO.createFrom;
+const $$createType46 = $Create.Array($$createType45);
+const $$createType47 = $Create.Map($Create.Any, $Create.Any);
+const $$createType48 = CommitDTO.createFrom;
 const $$createType49 = $Create.Array($$createType48);
-const $$createType50 = SubmoduleReviewChoice.createFrom;
+const $$createType50 = DiffHunkDTO.createFrom;
 const $$createType51 = $Create.Array($$createType50);
-const $$createType52 = FileKeyDTO.createFrom;
+const $$createType52 = DraftCommentDTO.createFrom;
 const $$createType53 = $Create.Array($$createType52);
+const $$createType54 = InFlightReviewDTO.createFrom;
+const $$createType55 = $Create.Nullable($$createType54);
+const $$createType56 = LabelDTO.createFrom;
+const $$createType57 = $Create.Array($$createType56);
+const $$createType58 = SubmoduleReviewChoice.createFrom;
+const $$createType59 = $Create.Array($$createType58);
+const $$createType60 = FileKeyDTO.createFrom;
+const $$createType61 = $Create.Array($$createType60);

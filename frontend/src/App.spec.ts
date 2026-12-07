@@ -17,6 +17,7 @@ vi.mock('@/bindings/gitura/internal/app/app', () => ({
   TakeGuideOpen: () => Promise.resolve(''),
   TakeGrillOpen: () => Promise.resolve(''),
   ListGrills: () => Promise.resolve([]),
+  CountOpenInboxItems: () => Promise.resolve(0),
   GetKeybindings: () => Promise.resolve({}),
 }))
 

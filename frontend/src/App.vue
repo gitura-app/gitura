@@ -18,10 +18,13 @@
           :guides="currentPage === 'guides' || currentPage === 'guide'"
           :grills="currentPage === 'grills' || currentPage === 'grill'"
           :has-grills="hasGrills"
+          :inbox="currentPage === 'inbox'"
+          :inbox-count="inboxCount"
           :login="authState.login"
           :avatar-src="authAvatarSrc"
           :focused="focused !== false"
           @home="goHome"
+          @inbox="openInbox()"
           @guides="openGuides()"
           @grills="openGrills()"
           @settings="settingsDialogOpen = true"
@@ -36,7 +39,7 @@
     <div class="flex-1 min-w-0 flex flex-col overflow-hidden">
     <TitleStrip
       :meta="authState.is_authenticated ? navMeta : null"
-      :fallback="!authState.is_authenticated ? 'gitura' : currentPage === 'guide' ? guideTitle : currentPage === 'guides' ? 'Guided reviews' : currentPage === 'grill' ? grillTitle : currentPage === 'grills' ? 'Design grills' : !focused ? 'Pull Requests' : 'gitura'"
+      :fallback="!authState.is_authenticated ? 'gitura' : currentPage === 'guide' ? guideTitle : currentPage === 'guides' ? 'Guided reviews' : currentPage === 'grill' ? grillTitle : currentPage === 'grills' ? 'Design grills' : currentPage === 'inbox' ? 'Inbox' : !focused ? 'Pull Requests' : 'gitura'"
       :local-label="authState.is_authenticated && currentPage === 'local' ? localLabel : undefined"
       :focused="focused !== false"
       @open-pr="openPRInBrowser"
@@ -88,6 +91,7 @@
             @title="(t) => (guideTitle = t)"
           />
           <GrillListPage v-else-if="page === 'grills' && focused === false" :class="cell" @open="openGrill" />
+          <InboxPage v-else-if="page === 'inbox' && focused === false" :class="cell" />
           <GrillPage
             v-else-if="page === 'grill' && grillId"
             :key="grillId"
@@ -146,11 +150,12 @@ import GuideListPage from '@/pages/GuideListPage.vue'
 import GuidePage from '@/pages/GuidePage.vue'
 import GrillListPage from '@/pages/GrillListPage.vue'
 import GrillPage from '@/pages/GrillPage.vue'
+import InboxPage from '@/pages/InboxPage.vue'
 import SettingsPage from '@/pages/SettingsPage.vue'
 import { Toaster } from '@/components/ui/sonner'
 import { toast } from 'vue-sonner'
 import { RefreshCw } from '@lucide/vue'
-import { ImportGuideFile, IsFocused, ListGrills, OpenFolderPicker, TakeGrillOpen, TakeGuideOpen, TakeLaunch } from '@/bindings/gitura/internal/app/app'
+import { CountOpenInboxItems, ImportGuideFile, IsFocused, ListGrills, OpenFolderPicker, TakeGrillOpen, TakeGuideOpen, TakeLaunch } from '@/bindings/gitura/internal/app/app'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useAuth } from '@/composables/useAuth'
 import { buildAvatarProxyURL } from '@/lib/avatar'
@@ -167,7 +172,7 @@ import { useReviewTabs, type ReviewTab } from '@/composables/useReviewTabs'
 import { useToggles } from '@/composables/useToggles'
 
 const { authState, refreshAuthState, logout } = useAuth()
-const currentPage = ref<'prList' | 'review' | 'local' | 'guides' | 'guide' | 'grills' | 'grill'>('prList')
+const currentPage = ref<'prList' | 'review' | 'local' | 'guides' | 'guide' | 'grills' | 'grill' | 'inbox'>('prList')
 const grillId = ref('')
 const grillTitle = ref('Design grill')
 const guideId = ref('')
@@ -190,7 +195,7 @@ const focused = ref<boolean | null>(null)
 const authChecked = ref(false)
 
 const page = computed(() => (!authChecked.value ? 'boot' : !authState.value.is_authenticated ? 'auth' : currentPage.value))
-const PAGE_DEPTH = { boot: 0, auth: 0, prList: 1, guides: 1, grills: 1, review: 2, local: 2, guide: 2, grill: 2 }
+const PAGE_DEPTH = { boot: 0, auth: 0, prList: 1, inbox: 1, guides: 1, grills: 1, review: 2, local: 2, guide: 2, grill: 2 }
 // arrive and signOut are rare; the others are page changes, moved one tier faster because they repeat all day.
 // hidden! takes the old page away in one frame where fading it out over the new one dropped frames.
 const PAGE_MOTION = {
@@ -264,6 +269,27 @@ function openGuide(id: string) {
     currentPage.value = 'guide'
   })
 }
+
+function openInbox() {
+  if (focused.value !== false) return
+  void turnPage(false, null, () => (currentPage.value = 'inbox'))
+}
+
+// The rail's badge: inbox items waiting on the user. Items posted by scripts or agents while the app runs arrive through inbox:updated.
+const inboxCount = ref(0)
+let latestCount = 0
+async function countInbox() {
+  if (!authState.value.is_authenticated) return
+  const seq = ++latestCount
+  try {
+    const n = await CountOpenInboxItems()
+    if (seq === latestCount) inboxCount.value = n
+  } catch {
+    // The badge is a hint; the inbox page reports a database it can't read.
+  }
+}
+watch(() => authState.value.is_authenticated, () => void countInbox())
+Events.On('inbox:updated', () => void countInbox())
 
 function openGrills() {
   if (focused.value !== false) return
@@ -341,6 +367,7 @@ async function openLaunch() {
     if (pr) handleOpenReview({ owner: pr.owner, repo: pr.repo, number: pr.number, title: pr.title, state: pr.state, is_draft: pr.is_draft, html_url: pr.html_url })
     else if (launch?.local_path) handleOpenLocal(launch.local_path)
     else if (launch?.guide_id) openGuide(launch.guide_id)
+    else if (launch?.grill_id) openGrill(launch.grill_id)
   } catch (e) {
     toast.error('Could not open: ' + errorMessage(e))
   }

@@ -126,3 +126,35 @@ CREATE TABLE IF NOT EXISTS grill_event (
     created_at TEXT    NOT NULL
 );
 CREATE INDEX IF NOT EXISTS grill_event_session ON grill_event (session_id, seq);
+
+-- inbox_item is a decision an agent or script asks the user for. links and actions are JSON lists; reply_command is
+-- JSON {argv, cwd} or ''. done_on_response skips actioned: the item is done once a response reaches the agent.
+-- key, when set, names the item across re-posts: at most one item per key is not done.
+CREATE TABLE IF NOT EXISTS inbox_item (
+    id            TEXT    NOT NULL PRIMARY KEY,
+    key           TEXT    NOT NULL DEFAULT '',
+    source        TEXT    NOT NULL,
+    title         TEXT    NOT NULL,
+    summary       TEXT    NOT NULL DEFAULT '',
+    body_md       TEXT    NOT NULL DEFAULT '',
+    links         TEXT    NOT NULL DEFAULT '[]',
+    actions       TEXT    NOT NULL DEFAULT '[]',
+    allow_reply   BOOLEAN NOT NULL DEFAULT 1,
+    reply_command TEXT    NOT NULL DEFAULT '',
+    done_on_response BOOLEAN NOT NULL DEFAULT 0,
+    status        TEXT    NOT NULL DEFAULT 'open',
+    created_at    TEXT    NOT NULL,
+    updated_at    TEXT    NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS inbox_item_live_key ON inbox_item (key) WHERE key != '' AND status != 'done';
+
+-- inbox_event is the inbox's ordered log across items: posts, the user's responses, reply command results and
+-- status changes. Agents wait on it.
+CREATE TABLE IF NOT EXISTS inbox_event (
+    seq        INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    item_id    TEXT    NOT NULL REFERENCES inbox_item (id) ON DELETE CASCADE,
+    kind       TEXT    NOT NULL,
+    data       TEXT    NOT NULL DEFAULT '{}',
+    created_at TEXT    NOT NULL
+);
+CREATE INDEX IF NOT EXISTS inbox_event_item ON inbox_event (item_id, seq);

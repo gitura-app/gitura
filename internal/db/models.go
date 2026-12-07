@@ -87,6 +87,31 @@ type GuideStop struct {
 	ReviewedSha string
 }
 
+type InboxEvent struct {
+	Seq       int64
+	ItemID    string
+	Kind      string
+	Data      string
+	CreatedAt string
+}
+
+type InboxItem struct {
+	ID             string
+	Key            string
+	Source         string
+	Title          string
+	Summary        string
+	BodyMd         string
+	Links          string
+	Actions        string
+	AllowReply     bool
+	ReplyCommand   string
+	DoneOnResponse bool
+	Status         string
+	CreatedAt      string
+	UpdatedAt      string
+}
+
 type PRState struct {
 	Owner     string
 	Repo      string

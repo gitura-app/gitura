@@ -17,6 +17,7 @@ import (
 	"gitura/internal/ghapi"
 	"gitura/internal/grill"
 	"gitura/internal/guide"
+	"gitura/internal/inbox"
 	"gitura/internal/logger"
 	"gitura/internal/model"
 	"gitura/internal/settings"
@@ -38,6 +39,7 @@ func init() {
 	application.RegisterEvent[application.Void]("guide:open")
 	application.RegisterEvent[model.GrillUpdate]("grill:updated")
 	application.RegisterEvent[application.Void]("grill:open")
+	application.RegisterEvent[model.InboxUpdate]("inbox:updated")
 }
 
 // App is the main application struct exposed to Wails.
@@ -150,6 +152,8 @@ type App struct {
 	grills *grill.Store
 	// grillOpen is the design grill to show next; see TakeGrillOpen.
 	grillOpen atomic.Pointer[string]
+	// inbox stores the decisions agents ask the user for; nil when the state database could not be opened.
+	inbox *inbox.Store
 	// publishMu serializes PublishGuideReview from its duplicate check to recording the post.
 	publishMu sync.Mutex
 	// postReceipts holds, by review and PR key, the URL of a post GitHub confirmed but the store failed to
