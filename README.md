@@ -85,12 +85,13 @@ in gitura, obviously.
 - **Open a PR from the command line** — `gitura 123` or `gitura my-branch` opens that PR straight away; the repository comes from the current directory's `origin` remote, or pass `--repo owner/repo`. A running window is reused unless you pass `--new-window`. `--focus` opens it in its own window with only that review: no PR list, nothing to navigate away to, and the main window is left alone. `gitura --local [path]` reviews the local changes of a checkout instead (default: the current directory), and `gitura --tour file.json` opens a shared guided review
 - **Guided reviews** — an AI agent (or a `tour.json` someone shared) walks you through several PRs and local changes, across repositories, in the order it sets: at each stop you see its notes and questions and the diff at the lines that matter, record a verdict and comment, and can ask the agent why. The summary can post each PR's verdict to GitHub, and the agent gets your verdicts back. See [Agent-guided reviews](#agent-guided-reviews)
 - **Design grills**: an AI agent interviews you about a design before anyone builds it. Its questions come in rounds, each with lettered options rated on a few axes and the agent's recommendation; you answer in any order, ask the agent about any question, compare the options' pros and cons, and send your answers in batches. The agent can draw a prototype or diagram of the design as it stands, and writes the settled design to a doc at the end. Based on Jason Ku's [grill-with-ui](https://github.com/jasonku09/grill-with-ui). See [Design grills](#design-grills)
+- **Inbox** — agents and scripts that run without you, like a scheduled support sweep, post the decisions they need: the context, a draft, and buttons such as Send or Make it shorter. Answer with a click or a reply, and gitura runs the command the item names to hand your answer back. Posting never opens a window; items wait until you open gitura. See [Inbox](#inbox)
 - **Dark, light, and system themes**
 - **Readable type** — Inter and JetBrains Mono by default; switch to Atkinson Hyperlegible or system fonts and scale the text size in Settings
 
 ## Agent-guided reviews
 
-gitura is an MCP server for agents. Add it to your agent with the command `gitura mcp`, which speaks MCP on stdio, relays to the running gitura and starts gitura if it isn't running. For Claude Code:
+gitura is an MCP server for agents. Add it to your agent with the command `gitura mcp`, which speaks MCP on stdio and relays to the running gitura. With none running it serves agents itself, and starts gitura only to show a review or grill. For Claude Code:
 
 ```sh
 claude mcp add gitura -- gitura mcp
@@ -102,7 +103,7 @@ or in an MCP config file:
 { "mcpServers": { "gitura": { "command": "gitura", "args": ["mcp"] } } }
 ```
 
-To teach an agent in any project how to build a good review (merge order, hotspots, review questions) and keep the review going, install the [`gitura-guided-review`](skills/gitura-guided-review/SKILL.md) skill: copy `skills/gitura-guided-review/` into `~/.claude/skills/`, or into a project's `.claude/skills/`. Then ask the agent to walk you through a set of PRs. It calls `start_review` with the stops in order, `wait_for_events` to see your verdicts and questions, `send_message` to answer, and `add_stops` when something else needs a look; `get_review` and `list_reviews` let it pick a review back up. Only the main gitura window serves agents, on a socket in a directory only you can open.
+To teach an agent in any project how to build a good review (merge order, hotspots, review questions) and keep the review going, install the [`gitura-guided-review`](skills/gitura-guided-review/SKILL.md) skill: copy `skills/gitura-guided-review/` into `~/.claude/skills/`, or into a project's `.claude/skills/`. Then ask the agent to walk you through a set of PRs. It calls `start_review` with the stops in order, `wait_for_events` to see your verdicts and questions, `send_message` to answer, and `add_stops` when something else needs a look; `get_review` and `list_reviews` let it pick a review back up. A running gitura serves agents from its main window only, on a socket in a directory only you can open.
 
 ### Design grills
 
@@ -140,6 +141,18 @@ A design grill runs over the same `gitura mcp` server. Install the [`gitura-desi
 ```
 
 Each stop has exactly one of `pr` (`owner/repo#N` or a PR URL) and `local` (`repo` as `owner/repo` and/or an absolute `path`, with `base` `merge-base` or `HEAD`). `focus` sides are `RIGHT` (new file, default) or `LEFT`; `risk` is `low`, `medium` or `high`.
+
+### Inbox
+
+The inbox is for agents you aren't watching. Install the [`gitura-inbox`](skills/gitura-inbox/SKILL.md) skill the same way (copy `skills/gitura-inbox/` into `~/.claude/skills/` or a project's `.claude/skills/`) in the project a scheduled or unattended agent runs in. It posts an item with `post_inbox_item` over `gitura mcp`, or from any script with the CLI:
+
+```sh
+gitura inbox post < item.json                 # prints the item's id
+gitura inbox close <id|key> [--note text]
+gitura inbox list [--json] [--status open|actioned|done] [--source name]
+```
+
+An item has a title, a markdown body, links, up to eight action buttons and a reply box. A stable `key` makes the next run update its item instead of adding one. When you answer, gitura runs the item's `reply_command` (an argv, no shell) with your answer on stdin and shows its output in the run panel, so the answer can reach a T3 Code thread, a resumed Claude Code or Codex session, a webhook or a script; an agent still running can wait for it with `wait_for_inbox_events` instead. Items go from open to actioned once your answer reaches the agent, and to done when it closes them or you dismiss them.
 
 ## Install
 
@@ -247,6 +260,7 @@ cd frontend && bun run typecheck && bun run test && bun run build
 │   ├── ghapi/              # GitHub REST + GraphQL API client
 │   ├── grill/              # Design grills: question validation, store and MCP tools
 │   ├── guide/              # Guided reviews: tour.json format, store, MCP server and `gitura mcp` bridge
+│   ├── inbox/              # Inbox: item validation, store, MCP tools and the `gitura inbox` command
 │   ├── gitlocal/           # Local git working-tree diffs
 │   ├── keyring/            # OS keychain token storage (go-keyring)
 │   ├── logger/             # Structured slog logger (GITURA_LOG_LEVEL)
@@ -254,7 +268,7 @@ cd frontend && bun run typecheck && bun run test && bun run build
 │   ├── runner/             # CLI command execution for review comments
 │   ├── settings/           # User preferences (settings.toml)
 │   └── unidiff/            # Unified-diff hunk parser
-├── skills/                 # Agent skills published for other projects (gitura-guided-review, gitura-design-grill)
+├── skills/                 # Agent skills published for other projects (gitura-guided-review, gitura-design-grill, gitura-inbox)
 ├── press/                  # Media kit: brand assets, screenshots, demo-video sources and the sample-repo seed
 ├── frontend/src/
 │   ├── components/         # comment/, diff/, guide/, markdown/, pr/, run/, shell/, ui/ (shadcn-vue)

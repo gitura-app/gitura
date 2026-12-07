@@ -13,7 +13,7 @@ Adapted from Jason Ku's [grill-with-ui](https://github.com/jasonku09/grill-with-
 
 ### 1. Connect
 
-Look for gitura's MCP tools: `start_grill`, `update_grill`, `wait_for_grill_events`, `set_visual`, `finish_grill`, `get_grill`, `list_grills`. If they are missing, ask the user to add the MCP server and restart the session; `gitura mcp` speaks MCP on stdio and starts gitura when it isn't running:
+Look for gitura's MCP tools: `start_grill`, `update_grill`, `wait_for_grill_events`, `set_visual`, `finish_grill`, `get_grill`, `list_grills`. If they are missing, ask the user to add the MCP server and restart the session; `gitura mcp` speaks MCP on stdio, and `start_grill` opens gitura when it isn't running:
 
 ```sh
 claude mcp add gitura -- gitura mcp
