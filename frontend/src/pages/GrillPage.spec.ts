@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import type * as model from '@/bindings/gitura/internal/model'
 import GrillPage from './GrillPage.vue'
 
@@ -78,15 +78,19 @@ async function open(g: model.GrillSession) {
   return w
 }
 
-const buttonNamed = (w: Awaited<ReturnType<typeof open>>, text: string) => w.findAll('button').find((b) => b.text().includes(text))
+// The main action is teleported into the title strip, outside the page's own DOM.
+const buttonNamed = (text: string) => new DOMWrapper(document.body).findAll('button').find((b) => b.text().includes(text))
 
 describe('GrillPage', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    document.body.innerHTML = '<div id="title-strip-actions"></div>'
+  })
 
   it('selects the first open question and stages a picked option', async () => {
     const w = await open(session())
     expect(w.find('h2').text()).toBe('Question q1')
-    await buttonNamed(w, 'Second')?.trigger('click')
+    await buttonNamed('Second')?.trigger('click')
     expect(api.StageGrillAction).toHaveBeenCalledWith('g', expect.objectContaining({ type: 'answer', question_id: 'q1', answer: { kind: 'option', option: 'B' } }))
   })
 
@@ -94,9 +98,9 @@ describe('GrillPage', () => {
     const staged = [{ id: 's1', type: 'answer', question_id: 'q1', answer: { kind: 'accept' } }]
     const w = await open(session({ staged }))
     // Every question has an answer once the staged one goes out, so writing the doc is the main action.
-    expect(buttonNamed(w, 'Send and write design doc')).toBeTruthy()
+    expect(buttonNamed('Send and write design doc')).toBeTruthy()
     const w2 = await open(session({ staged: [{ id: 's1', type: 'note', question_id: 'q1', text: 'why?' }] }))
-    await buttonNamed(w2, 'Send 1 to agent')?.trigger('click')
+    await buttonNamed('Send 1 to agent')?.trigger('click')
     expect(api.SendGrill).toHaveBeenCalledWith('g', false)
     w.unmount()
     w2.unmount()
@@ -104,7 +108,7 @@ describe('GrillPage', () => {
 
   it('asks before writing the design doc and warns about open questions', async () => {
     const w = await open(session({ questions: session().questions.map((q) => ({ ...q, status: 'answered', answer: { kind: 'accept' } })) }))
-    await buttonNamed(w, 'Write design doc')?.trigger('click')
+    await buttonNamed('Write design doc')?.trigger('click')
     expect(w.text()).toContain('and end the grill?')
     expect(w.text()).not.toContain('no answer yet')
     await w.findAll('button').filter((b) => b.text().includes('Write design doc')).at(-1)?.trigger('click')
@@ -115,7 +119,7 @@ describe('GrillPage', () => {
   it('shows working while an agent handles a send, and warns when nobody listens', async () => {
     const since = new Date().toISOString()
     const working = await open(session({ working: true, working_since: since }))
-    expect(buttonNamed(working, 'Working…')?.attributes('disabled')).toBeDefined()
+    expect(buttonNamed('Working…')?.attributes('disabled')).toBeDefined()
     working.unmount()
     const alone = await open(session({ listen_until: '' }))
     expect(alone.text()).toContain('No agent is listening.')
@@ -125,14 +129,21 @@ describe('GrillPage', () => {
   it('asks the agent now with the typed question', async () => {
     const w = await open(session())
     await w.find('textarea#ask-q1').setValue('What breaks with B?')
-    await buttonNamed(w, 'Ask now')?.trigger('click')
+    await buttonNamed('Ask now')?.trigger('click')
     expect(api.AskGrill).toHaveBeenCalledWith('g', 'q1', 'What breaks with B?')
+    w.unmount()
+  })
+
+  it('shows the agent note in place of the intent', async () => {
+    const w = await open(session({ note: 'Round two covers the rest.' }))
+    expect(w.text()).toContain('Round two covers the rest.')
+    expect(w.text()).not.toContain('Track habits.')
     w.unmount()
   })
 
   it('opens the design doc once finished', async () => {
     const w = await open(session({ status: 'finished' }))
-    await buttonNamed(w, 'Open design doc')?.trigger('click')
+    await buttonNamed('Open design doc')?.trigger('click')
     expect(api.OpenGrillDoc).toHaveBeenCalledWith('g')
     w.unmount()
   })

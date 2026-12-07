@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { BookOpen, Check, CheckCircle2, ChevronRight, CircleDot, Clock, MessageSquare, RotateCcw, X } from '@lucide/vue'
 import { ScrollArea } from '@/components/ui/scroll-area'
+import { SidePane } from '@/components/layout'
 import CountUp from '@/components/motion/CountUp.vue'
 import { collapse, collapsible, scaleIn } from '@/components/motion/motion'
 import { reducedMotion } from '@/components/motion/wow'
@@ -50,7 +51,7 @@ const discard = (q: model.GrillQuestion) => act(() => DiscardGrillQuestion(props
 </script>
 
 <template>
-  <nav data-vim-pane class="flex w-80 shrink-0 flex-col border-r border-border" aria-label="Questions">
+  <SidePane as="nav" aria-label="Questions">
     <ScrollArea class="min-h-0 flex-1">
       <section v-for="r in roundList" :key="r" class="py-1" :aria-label="`Round ${r}`">
         <button
@@ -140,5 +141,5 @@ const discard = (q: model.GrillQuestion) => act(() => DiscardGrillQuestion(props
         </div>
       </Transition>
     </div>
-  </nav>
+  </SidePane>
 </template>
