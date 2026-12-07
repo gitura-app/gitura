@@ -16,11 +16,13 @@
         <SideRail
           :meta="navMeta"
           :guides="currentPage === 'guides' || currentPage === 'guide'"
+          :grills="currentPage === 'grills' || currentPage === 'grill'"
           :login="authState.login"
           :avatar-src="authAvatarSrc"
           :focused="focused !== false"
           @home="goHome"
           @guides="openGuides()"
+          @grills="openGrills()"
           @settings="settingsDialogOpen = true"
           :search-shortcut="keyLabel(keybindings.quickOpen)"
           @search="searchOpen = true"
@@ -33,7 +35,7 @@
     <div class="flex-1 min-w-0 flex flex-col overflow-hidden">
     <TitleStrip
       :meta="authState.is_authenticated ? navMeta : null"
-      :fallback="!authState.is_authenticated ? 'gitura' : currentPage === 'guide' ? guideTitle : currentPage === 'guides' ? 'Guided reviews' : !focused ? 'Pull Requests' : 'gitura'"
+      :fallback="!authState.is_authenticated ? 'gitura' : currentPage === 'guide' ? guideTitle : currentPage === 'guides' ? 'Guided reviews' : currentPage === 'grill' ? grillTitle : currentPage === 'grills' ? 'Design grills' : !focused ? 'Pull Requests' : 'gitura'"
       :local-label="authState.is_authenticated && currentPage === 'local' ? localLabel : undefined"
       :focused="focused !== false"
       @open-pr="openPRInBrowser"
@@ -84,6 +86,15 @@
             @update-pr-meta="(m) => (guideMeta = m)"
             @title="(t) => (guideTitle = t)"
           />
+          <GrillListPage v-else-if="page === 'grills' && focused === false" :class="cell" @open="openGrill" />
+          <GrillPage
+            v-else-if="page === 'grill' && grillId"
+            :key="grillId"
+            :class="cell"
+            :grill-id="grillId"
+            @close="openGrills()"
+            @title="(t) => (grillTitle = t)"
+          />
         </KeepAlive>
       </Transition>
     </main>
@@ -132,11 +143,13 @@ import PRReviewPage from '@/pages/PRReviewPage.vue'
 import LocalReviewPage from '@/pages/LocalReviewPage.vue'
 import GuideListPage from '@/pages/GuideListPage.vue'
 import GuidePage from '@/pages/GuidePage.vue'
+import GrillListPage from '@/pages/GrillListPage.vue'
+import GrillPage from '@/pages/GrillPage.vue'
 import SettingsPage from '@/pages/SettingsPage.vue'
 import { Toaster } from '@/components/ui/sonner'
 import { toast } from 'vue-sonner'
 import { RefreshCw } from '@lucide/vue'
-import { ImportGuideFile, IsFocused, OpenFolderPicker, TakeGuideOpen, TakeLaunch } from '@/bindings/gitura/internal/app/app'
+import { ImportGuideFile, IsFocused, OpenFolderPicker, TakeGrillOpen, TakeGuideOpen, TakeLaunch } from '@/bindings/gitura/internal/app/app'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useAuth } from '@/composables/useAuth'
 import { buildAvatarProxyURL } from '@/lib/avatar'
@@ -153,7 +166,9 @@ import { useReviewTabs, type ReviewTab } from '@/composables/useReviewTabs'
 import { useToggles } from '@/composables/useToggles'
 
 const { authState, refreshAuthState, logout } = useAuth()
-const currentPage = ref<'prList' | 'review' | 'local' | 'guides' | 'guide'>('prList')
+const currentPage = ref<'prList' | 'review' | 'local' | 'guides' | 'guide' | 'grills' | 'grill'>('prList')
+const grillId = ref('')
+const grillTitle = ref('Design grill')
 const guideId = ref('')
 const guideTitle = ref('Guided review')
 // The PR a guided review's current stop shows, for the title strip and the rail's review views.
@@ -174,7 +189,7 @@ const focused = ref<boolean | null>(null)
 const authChecked = ref(false)
 
 const page = computed(() => (!authChecked.value ? 'boot' : !authState.value.is_authenticated ? 'auth' : currentPage.value))
-const PAGE_DEPTH = { boot: 0, auth: 0, prList: 1, guides: 1, review: 2, local: 2, guide: 2 }
+const PAGE_DEPTH = { boot: 0, auth: 0, prList: 1, guides: 1, grills: 1, review: 2, local: 2, guide: 2, grill: 2 }
 // arrive and signOut are rare; the others are page changes, moved one tier faster because they repeat all day.
 // hidden! takes the old page away in one frame where fading it out over the new one dropped frames.
 const PAGE_MOTION = {
@@ -249,9 +264,22 @@ function openGuide(id: string) {
   })
 }
 
-/** The title strip's back arrow: a guided review goes back to the guided review list. */
+function openGrills() {
+  if (focused.value !== false) return
+  void turnPage(currentPage.value === 'grill', null, () => (currentPage.value = 'grills'))
+}
+
+function openGrill(id: string) {
+  void turnPage(false, null, () => {
+    grillId.value = id
+    currentPage.value = 'grill'
+  })
+}
+
+/** The title strip's back arrow: a guided review or design grill goes back to its list. */
 function goBack() {
   if (currentPage.value === 'guide') openGuides()
+  else if (currentPage.value === 'grill') openGrills()
   else goHome()
 }
 
@@ -265,6 +293,17 @@ async function openAgentGuide() {
 }
 watch(() => authState.value.is_authenticated, openAgentGuide)
 Events.On('guide:open', () => void openAgentGuide())
+
+// An agent started a design grill. Work in progress is not swapped out from under the user: they get a toast instead.
+async function openAgentGrill() {
+  if (!authState.value.is_authenticated) return
+  const id = await TakeGrillOpen()
+  if (!id) return
+  if (currentPage.value === 'review' || currentPage.value === 'local' || currentPage.value === 'guide' || currentPage.value === 'grill') toast('An agent started a design grill', { action: { label: 'Open', onClick: () => openGrill(id) } })
+  else openGrill(id)
+}
+watch(() => authState.value.is_authenticated, openAgentGrill)
+Events.On('grill:open', () => void openAgentGrill())
 
 function goHome() {
   if (focused.value !== false) return

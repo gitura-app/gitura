@@ -1,0 +1,139 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import type * as model from '@/bindings/gitura/internal/model'
+import GrillPage from './GrillPage.vue'
+
+const api = vi.hoisted(() => ({
+  GetGrill: vi.fn(),
+  SendGrill: vi.fn(async (..._: unknown[]) => {}),
+  AskGrill: vi.fn(async (..._: unknown[]) => {}),
+  StageGrillAction: vi.fn(async (..._: unknown[]) => {}),
+  OpenGrillDoc: vi.fn(async (..._: unknown[]) => {}),
+}))
+
+vi.mock('@/bindings/gitura/internal/app/app', () => ({
+  GetGrill: api.GetGrill,
+  SendGrill: api.SendGrill,
+  AskGrill: api.AskGrill,
+  StageGrillAction: api.StageGrillAction,
+  OpenGrillDoc: api.OpenGrillDoc,
+  UnstageGrillAction: vi.fn(async () => {}),
+  DiscardGrillQuestion: vi.fn(async () => {}),
+  ExploreGrill: vi.fn(async () => {}),
+  VisualizeGrill: vi.fn(async () => {}),
+  SetGrillSubagent: vi.fn(async () => {}),
+}))
+vi.mock('@wailsio/runtime', async (importOriginal) => ({ ...(await importOriginal<object>()), Events: { On: () => () => {} } }))
+
+function session(over: Partial<model.GrillSession> = {}): model.GrillSession {
+  const q = (id: string, status: string, answer: model.GrillAnswer | null = null) => ({
+    id,
+    round: 1,
+    title: `Question ${id}`,
+    body: 'Context.',
+    level: 'check',
+    level_reason: 'high stakes, clear answer',
+    options: [
+      { key: 'A', text: 'First', ratings: { ux: 'good', risk: 'poor' } },
+      { key: 'B', text: 'Second' },
+    ],
+    rec: { option: 'A', why: 'Because.' },
+    status,
+    answer,
+    updated: false,
+    explore: [],
+    exploring: false,
+    messages: [],
+  })
+  return {
+    id: 'g',
+    topic: 'Habits',
+    intent: 'Track habits.',
+    doc: 'docs/design.md',
+    project: '/p',
+    status: 'open',
+    note: '',
+    use_subagent: true,
+    axes: [{ key: 'ux', name: 'UX' }, { key: 'risk', name: 'Risk' }],
+    terms: [],
+    questions: [q('q1', 'open'), q('q2', 'answered', { kind: 'accept' })],
+    visual: { kind: '', version: 0, note: '', html: '', out_of_date: false, drawing: false, messages: [] },
+    staged: [],
+    listen_until: new Date(Date.now() + 60_000).toISOString(),
+    working: false,
+    working_since: '',
+    pending: [],
+    handled_seq: 0,
+    last_seq: 0,
+    created_at: '',
+    updated_at: '',
+    ...over,
+  } as model.GrillSession
+}
+
+async function open(g: model.GrillSession) {
+  api.GetGrill.mockResolvedValue(g)
+  const w = mount(GrillPage, { props: { grillId: 'g' }, attachTo: document.body })
+  await flushPromises()
+  return w
+}
+
+const buttonNamed = (w: Awaited<ReturnType<typeof open>>, text: string) => w.findAll('button').find((b) => b.text().includes(text))
+
+describe('GrillPage', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('selects the first open question and stages a picked option', async () => {
+    const w = await open(session())
+    expect(w.find('h2').text()).toBe('Question q1')
+    await buttonNamed(w, 'Second')?.trigger('click')
+    expect(api.StageGrillAction).toHaveBeenCalledWith('g', expect.objectContaining({ type: 'answer', question_id: 'q1', answer: { kind: 'option', option: 'B' } }))
+  })
+
+  it('sends staged changes from the split button', async () => {
+    const staged = [{ id: 's1', type: 'answer', question_id: 'q1', answer: { kind: 'accept' } }]
+    const w = await open(session({ staged }))
+    // Every question has an answer once the staged one goes out, so writing the doc is the main action.
+    expect(buttonNamed(w, 'Send and write design doc')).toBeTruthy()
+    const w2 = await open(session({ staged: [{ id: 's1', type: 'note', question_id: 'q1', text: 'why?' }] }))
+    await buttonNamed(w2, 'Send 1 to agent')?.trigger('click')
+    expect(api.SendGrill).toHaveBeenCalledWith('g', false)
+    w.unmount()
+    w2.unmount()
+  })
+
+  it('asks before writing the design doc and warns about open questions', async () => {
+    const w = await open(session({ questions: session().questions.map((q) => ({ ...q, status: 'answered', answer: { kind: 'accept' } })) }))
+    await buttonNamed(w, 'Write design doc')?.trigger('click')
+    expect(w.text()).toContain('and end the grill?')
+    expect(w.text()).not.toContain('no answer yet')
+    await w.findAll('button').filter((b) => b.text().includes('Write design doc')).at(-1)?.trigger('click')
+    expect(api.SendGrill).toHaveBeenCalledWith('g', true)
+    w.unmount()
+  })
+
+  it('shows working while an agent handles a send, and warns when nobody listens', async () => {
+    const since = new Date().toISOString()
+    const working = await open(session({ working: true, working_since: since }))
+    expect(buttonNamed(working, 'Working…')?.attributes('disabled')).toBeDefined()
+    working.unmount()
+    const alone = await open(session({ listen_until: '' }))
+    expect(alone.text()).toContain('No agent is listening.')
+    alone.unmount()
+  })
+
+  it('asks the agent now with the typed question', async () => {
+    const w = await open(session())
+    await w.find('textarea#ask-q1').setValue('What breaks with B?')
+    await buttonNamed(w, 'Ask now')?.trigger('click')
+    expect(api.AskGrill).toHaveBeenCalledWith('g', 'q1', 'What breaks with B?')
+    w.unmount()
+  })
+
+  it('opens the design doc once finished', async () => {
+    const w = await open(session({ status: 'finished' }))
+    await buttonNamed(w, 'Open design doc')?.trigger('click')
+    expect(api.OpenGrillDoc).toHaveBeenCalledWith('g')
+    w.unmount()
+  })
+})

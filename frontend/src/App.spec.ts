@@ -15,6 +15,7 @@ vi.mock('@/bindings/gitura/internal/app/app', () => ({
   IsFocused: () => isFocused(),
   TakeLaunch: () => takeLaunch(),
   TakeGuideOpen: () => Promise.resolve(''),
+  TakeGrillOpen: () => Promise.resolve(''),
   GetKeybindings: () => Promise.resolve({}),
 }))
 
@@ -46,6 +47,10 @@ vi.mock('@/pages/GuidePage.vue', () => ({
       return () => h('div', { id: 'guide' }, 'guide')
     },
   }),
+}))
+
+vi.mock('@/pages/GrillPage.vue', () => ({
+  default: defineComponent({ props: { grillId: { type: String, required: true } }, setup: () => () => h('div', { id: 'grill' }, 'grill') }),
 }))
 
 function pr(number: number) {
