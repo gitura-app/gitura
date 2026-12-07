@@ -13,7 +13,7 @@ A **guided review** is an ordered set of **stops**. Each stop points at a GitHub
 
 Look for gitura's MCP tools: `start_review`, `wait_for_events`, `send_message`, `add_stops`, `get_review`, `list_reviews`. If they are present, go to step 2.
 
-If they are missing, ask the user to add the MCP server and restart the session. `gitura mcp` speaks MCP on stdio and starts gitura when it isn't running:
+If they are missing, ask the user to add the MCP server and restart the session. `gitura mcp` speaks MCP on stdio, and `start_review` opens gitura when it isn't running:
 
 ```sh
 claude mcp add gitura -- gitura mcp

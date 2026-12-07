@@ -2,17 +2,22 @@
 package main
 
 import (
+	"context"
 	_ "embed"
 	"errors"
 	"flag"
 	"log"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"gitura/internal/app"
+	"gitura/internal/db"
 	"gitura/internal/guide"
+	"gitura/internal/inbox"
 )
 
 // githubClientID is gitura's GitHub OAuth app. Client IDs are public, so every build can sign in;
@@ -23,11 +28,7 @@ var githubClientID = "Ov23li230n2XsI07KBVy"
 var appIcon []byte
 
 func main() {
-	// `gitura mcp` is the stdio MCP server agents start; it relays to the running app.
-	if len(os.Args) == 2 && os.Args[1] == "mcp" {
-		if err := runMCPBridge(); err != nil {
-			log.Fatal(err)
-		}
+	if runSubcommand(os.Args[1:]) {
 		return
 	}
 
@@ -77,10 +78,52 @@ func main() {
 	}
 }
 
+// runSubcommand runs the window-less subcommands and reports whether args named one.
+func runSubcommand(args []string) bool {
+	switch {
+	// `gitura mcp` is the stdio MCP server agents start; it relays to the running app.
+	case len(args) == 1 && args[0] == "mcp":
+		if err := runMCPBridge(); err != nil {
+			log.Fatal(err)
+		}
+		return true
+	// `gitura inbox` lets scripts post to and read the inbox without the app.
+	case len(args) >= 1 && args[0] == "inbox":
+		os.Exit(runInbox(args[1:]))
+	}
+	return false
+}
+
+// runMCPBridge relays to the running app, or, with none running, serves agents itself, so posting to the inbox
+// from a scheduled run never opens a window.
 func runMCPBridge() error {
 	path, err := guide.SocketPath()
 	if err != nil {
 		return err
 	}
-	return guide.Bridge(path, os.Stdin, os.Stdout, guide.LaunchApp, 30*time.Second)
+	if guide.Listening(path) {
+		return guide.Bridge(path, os.Stdin, os.Stdout, guide.LaunchApp, 30*time.Second)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return app.ServeLocalMCP(ctx, os.Stdin, os.Stdout, func(args ...string) error {
+		_, err := guide.StartApp(args...)
+		return err
+	})
+}
+
+// runInbox runs `gitura inbox` against the state database directly; a running app picks the change up within a second.
+func runInbox(args []string) int {
+	cacheDir, err := os.UserCacheDir()
+	if err != nil {
+		log.Print(err)
+		return 1
+	}
+	sqlDB, err := db.Open(cacheDir)
+	if err != nil {
+		log.Print(err)
+		return 1
+	}
+	defer func() { _ = sqlDB.Close() }()
+	return inbox.RunCLI(context.Background(), inbox.NewStore(sqlDB), args, os.Stdin, os.Stdout, os.Stderr)
 }

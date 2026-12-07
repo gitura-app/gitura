@@ -45,6 +45,16 @@ func isDir(path string) bool {
 	return err == nil && info.IsDir()
 }
 
+// Listening reports whether an app answers on the socket at path.
+func Listening(path string) bool {
+	c, err := net.DialTimeout("unix", path, time.Second)
+	if err != nil {
+		return false
+	}
+	_ = c.Close()
+	return true
+}
+
 // Listen opens the socket at path in a directory only this user can enter; that directory's mode
 // is the only access control. It fails when another instance is already listening there.
 func Listen(path string) (net.Listener, error) {
@@ -56,8 +66,7 @@ func Listen(path string) (net.Listener, error) {
 	if err := os.Chmod(dir, 0o700); err != nil {
 		return nil, err
 	}
-	if c, err := net.DialTimeout("unix", path, time.Second); err == nil {
-		_ = c.Close()
+	if Listening(path) {
 		return nil, fmt.Errorf("guide: another gitura is serving %s", path)
 	}
 	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -160,11 +169,17 @@ func dialUntil(path string, wait time.Duration, exited <-chan error) (net.Conn, 
 // LaunchApp starts this executable as the app, detached from the calling bridge and its stdio, and
 // returns a channel that receives its exit.
 func LaunchApp() (<-chan error, error) {
+	return StartApp()
+}
+
+// StartApp starts this executable as the app with args, detached from the caller and its stdio, and returns
+// a channel that receives its exit. A running app takes the args over and the started one exits.
+func StartApp(args ...string) (<-chan error, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return nil, err
 	}
-	cmd := exec.Command(exe) // #nosec G204 -- this binary itself, no arguments.
+	cmd := exec.Command(exe, args...) // #nosec G204 -- this binary itself, with launch flags its callers build.
 	cmd.SysProcAttr = detached()
 	if err := cmd.Start(); err != nil {
 		return nil, err

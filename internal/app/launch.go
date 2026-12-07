@@ -20,14 +20,17 @@ import (
 type launchTarget struct {
 	dir, repo, ref string
 	local, tour    bool
+	// guideID and grillID are a stored guided review or design grill to show.
+	guideID, grillID string
 }
 
-// Launch is what the command line asked to open: a PR, local changes at LocalPath, or the guided
-// review GuideID imported from a tour.json file.
+// Launch is what the command line asked to open: a PR, local changes at LocalPath, the guided review
+// GuideID (imported from a tour.json file or started by an agent), or the design grill GrillID.
 type Launch struct {
 	PR        *model.PullRequestSummary `json:"pr,omitempty"`
 	LocalPath string                    `json:"local_path,omitempty"`
 	GuideID   string                    `json:"guide_id,omitempty"`
+	GrillID   string                    `json:"grill_id,omitempty"`
 }
 
 type launchArgs struct {
@@ -47,15 +50,17 @@ func parseArgs(args []string, dir string, usage io.Writer) (launchArgs, error) {
 	focus := fs.Bool("focus", false, "open the PR or local changes in a separate window that shows only that review")
 	local := fs.Bool("local", false, "review the local changes of the repository at `path` (default: the current directory)")
 	tour := fs.String("tour", "", "open the guided review in tour.json `file`")
+	openGuide := fs.String("open-guide", "", "show the stored guided review `id` (gitura mcp uses it while the app is closed)")
+	openGrill := fs.String("open-grill", "", "show the stored design grill `id` (gitura mcp uses it while the app is closed)")
 	fs.Usage = func() {
-		if _, err := fmt.Fprintln(fs.Output(), "Usage: gitura [--new-window | --focus] [--repo owner/repo] [PR number | branch]\n       gitura [--new-window | --focus] --local [path]\n       gitura [--new-window | --focus] --tour file\n       gitura mcp   (MCP server for agents, on stdio)"); err == nil {
+		if _, err := fmt.Fprintln(fs.Output(), "Usage: gitura [--new-window | --focus] [--repo owner/repo] [PR number | branch]\n       gitura [--new-window | --focus] --local [path]\n       gitura [--new-window | --focus] --tour file\n       gitura mcp   (MCP server for agents, on stdio)\n       gitura inbox post|close|list   (the inbox, for scripts; gitura inbox --help)"); err == nil {
 			fs.PrintDefaults()
 		}
 	}
 	if err := fs.Parse(args); err != nil {
 		return launchArgs{}, err
 	}
-	target, err := pickTarget(fs, dir, *repo, *tour, *local)
+	target, err := pickLaunch(fs, dir, *repo, *tour, *local, *openGuide, *openGrill)
 	if err == nil && *focus && target == nil {
 		err = fmt.Errorf("--focus needs a PR, --local or --tour")
 	}
@@ -83,6 +88,18 @@ func pickTarget(fs *flag.FlagSet, dir, repo, tour string, local bool) (*launchTa
 		return &launchTarget{dir: dir, repo: repo, ref: fs.Arg(0)}, nil
 	}
 	return nil, nil
+}
+
+// pickLaunch is pickTarget, or the stored guided review or design grill --open-guide or --open-grill asks to
+// show, which can't be combined with anything else.
+func pickLaunch(fs *flag.FlagSet, dir, repo, tour string, local bool, guideID, grillID string) (*launchTarget, error) {
+	if guideID == "" && grillID == "" {
+		return pickTarget(fs, dir, repo, tour, local)
+	}
+	if repo != "" || tour != "" || local || fs.NArg() > 0 || (guideID != "" && grillID != "") {
+		return nil, fmt.Errorf("--open-guide and --open-grill can't be combined with each other or anything else to open")
+	}
+	return &launchTarget{guideID: guideID, grillID: grillID}, nil
 }
 
 // ConfigureLaunch applies the command line: it queues the PR or local changes to open and, unless
@@ -177,6 +194,9 @@ func (a *App) TakeLaunch() (*Launch, error) {
 	if t == nil {
 		return nil, nil
 	}
+	if t.guideID != "" || t.grillID != "" {
+		return &Launch{GuideID: t.guideID, GrillID: t.grillID}, nil
+	}
 	if t.tour {
 		id, err := a.importGuide(absIn(t.dir, t.ref))
 		if err != nil {
@@ -185,20 +205,25 @@ func (a *App) TakeLaunch() (*Launch, error) {
 		return &Launch{GuideID: id}, nil
 	}
 	if t.local {
-		dir, err := gitlocal.TopLevel(a.ctx, absIn(t.dir, t.ref))
-		if err != nil {
-			return nil, err
-		}
-		if pr := a.openPRForPushedBranch(dir); pr != nil {
-			return &Launch{PR: pr}, nil
-		}
-		return &Launch{LocalPath: dir}, nil
+		return a.launchLocal(t)
 	}
 	pr, err := a.resolveLaunchPR(t)
 	if err != nil {
 		return nil, err
 	}
 	return &Launch{PR: pr}, nil
+}
+
+// launchLocal opens the local checkout t names, or the open PR for its branch when everything is pushed.
+func (a *App) launchLocal(t *launchTarget) (*Launch, error) {
+	dir, err := gitlocal.TopLevel(a.ctx, absIn(t.dir, t.ref))
+	if err != nil {
+		return nil, err
+	}
+	if pr := a.openPRForPushedBranch(dir); pr != nil {
+		return &Launch{PR: pr}, nil
+	}
+	return &Launch{LocalPath: dir}, nil
 }
 
 // openPRForPushedBranch returns the open PR for dir's branch when everything local is

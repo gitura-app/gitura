@@ -17,7 +17,8 @@ function configure() {
         "command:run:pending": $$createType0,
         "grill:updated": $$createType2,
         "guide:updated": $$createType3,
-        "pr:load-progress": $$createType4,
+        "inbox:updated": $$createType4,
+        "pr:load-progress": $$createType5,
     }));
 }
 
@@ -26,6 +27,7 @@ const $$createType0 = model$0.RunResult.createFrom;
 const $$createType1 = model$0.RunOutput.createFrom;
 const $$createType2 = model$0.GrillUpdate.createFrom;
 const $$createType3 = model$0.GuideUpdate.createFrom;
-const $$createType4 = model$0.LoadProgress.createFrom;
+const $$createType4 = model$0.InboxUpdate.createFrom;
+const $$createType5 = model$0.LoadProgress.createFrom;
 
 configure();

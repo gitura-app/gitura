@@ -21,6 +21,7 @@ declare module "@wailsio/runtime" {
             "grill:updated": model$0.GrillUpdate;
             "guide:open": void;
             "guide:updated": model$0.GuideUpdate;
+            "inbox:updated": model$0.InboxUpdate;
             "launch": void;
             "local:changed": void;
             "pr:load-progress": model$0.LoadProgress;

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // While reviewing, the rail also switches the review view.
 import { computed } from 'vue'
-import { FileDiff, FileUp, FolderGit2, GitPullRequest, LayoutList, MessageCircleQuestion, MessagesSquare, Plus, Route, Search } from '@lucide/vue'
+import { FileDiff, FileUp, FolderGit2, GitPullRequest, Inbox, LayoutList, MessageCircleQuestion, MessagesSquare, Plus, Route, Search } from '@lucide/vue'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import logoUrl from '@/assets/images/logo.svg'
 import UserMenu from './UserMenu.vue'
@@ -10,8 +10,20 @@ import type { PRRef } from '@/types/pr'
 
 const { reviewTab, tabBadges } = useReviewTabs()
 
-const props = defineProps<{ meta: PRRef | null; login: string; avatarSrc?: string; focused?: boolean; searchShortcut?: string; guides?: boolean; grills?: boolean; hasGrills?: boolean }>()
-const emit = defineEmits<{ (e: 'home'): void; (e: 'guides'): void; (e: 'grills'): void; (e: 'settings'): void; (e: 'logout'): void; (e: 'search'): void; (e: 'local'): void; (e: 'tour'): void }>()
+const props = defineProps<{
+  meta: PRRef | null
+  login: string
+  avatarSrc?: string
+  focused?: boolean
+  searchShortcut?: string
+  guides?: boolean
+  grills?: boolean
+  hasGrills?: boolean
+  inbox?: boolean
+  /** Inbox items waiting on the user, for the badge. */
+  inboxCount?: number
+}>()
+const emit = defineEmits<{ (e: 'home'): void; (e: 'inbox'): void; (e: 'guides'): void; (e: 'grills'): void; (e: 'settings'): void; (e: 'logout'): void; (e: 'search'): void; (e: 'local'): void; (e: 'tour'): void }>()
 
 const VIEWS = [
   { value: 'overview', label: 'Overview', icon: LayoutList, counted: 'unresolved reviews' },
@@ -27,13 +39,15 @@ function viewLabel(v: (typeof VIEWS)[number]): string {
 // Design grills stay out of the way until an agent has started one.
 const showGrills = computed(() => props.hasGrills || props.grills)
 
-// Where the selection highlight sits: on "Pull requests", "Guided reviews" or "Design grills", or on the active view below the
-// divider (h-9 buttons, gap-1).
+// Where the selection highlight sits: on "Pull requests", "Inbox", "Guided reviews" or "Design grills", or on the active
+// view below the divider (h-9 buttons, gap-1). Keep in step with the order of the buttons below.
 const selectionY = computed(() => {
-  if (!props.meta) return props.grills ? '5rem' : props.guides ? '2.5rem' : '0'
+  if (!props.meta) return props.grills ? '7.5rem' : props.guides ? '5rem' : props.inbox ? '2.5rem' : '0'
   const views = `${VIEWS.findIndex((v) => v.value === reviewTab.value)} * 2.5rem`
-  return props.focused ? `calc(${views})` : `calc(${views} + ${showGrills.value ? '8.25rem' : '5.75rem'} + 1px)`
+  return props.focused ? `calc(${views})` : `calc(${views} + ${showGrills.value ? '10.75rem' : '8.25rem'} + 1px)`
 })
+const home = computed(() => !props.meta && !props.guides && !props.grills && !props.inbox)
+const inboxLabel = computed(() => (props.inboxCount ? `Inbox (${props.inboxCount} open)` : 'Inbox'))
 
 const item = 'group relative grid place-items-center h-9 w-9 rounded-md wow-pop'
 const icon = 'h-4 w-4 transition-transform duration-slow ease-spring group-active:scale-60'
@@ -87,18 +101,43 @@ const idle = 'text-muted-foreground hover:bg-accent hover:text-foreground'
       <button
         v-if="!focused"
         data-vim-item
-        :class="[item, !meta && !guides && !grills ? 'text-foreground' : idle]"
+        :class="[item, home ? 'text-foreground' : idle]"
         :style="{ '--i': 7 }"
         aria-label="Pull requests"
-        :aria-current="!meta && !guides && !grills ? 'page' : undefined"
+        :aria-current="home ? 'page' : undefined"
         title="Pull requests"
         @click="emit('home')"
       ><GitPullRequest :class="icon" /></button>
+      <!-- Second: its badge is work waiting on the user, while guided reviews and grills mostly open when an agent starts one. -->
+      <button
+        v-if="!focused"
+        data-vim-item
+        :class="[item, inbox && !meta ? 'text-foreground' : idle]"
+        :style="{ '--i': 8 }"
+        :aria-label="inboxLabel"
+        :aria-current="inbox && !meta ? 'page' : undefined"
+        :title="inboxLabel"
+        @click="emit('inbox')"
+      >
+        <Inbox :class="icon" />
+        <Transition
+          enter-active-class="wow-pop"
+          leave-active-class="animate-out fade-out-0 zoom-out-75 ease-out animation-duration-faster"
+        >
+          <span
+            v-if="inboxCount"
+            :key="Math.min(inboxCount, 100)"
+            :style="{ '--i': 0 }"
+            class="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-primary text-primary-foreground text-[0.625rem] font-semibold leading-4 text-center tabular-nums"
+            aria-hidden="true"
+          >{{ inboxCount > 99 ? '99+' : inboxCount }}</span>
+        </Transition>
+      </button>
       <button
         v-if="!focused"
         data-vim-item
         :class="[item, guides && !meta ? 'text-foreground' : idle]"
-        :style="{ '--i': 8 }"
+        :style="{ '--i': 9 }"
         aria-label="Guided reviews"
         :aria-current="guides && !meta ? 'page' : undefined"
         title="Guided reviews"
@@ -108,7 +147,7 @@ const idle = 'text-muted-foreground hover:bg-accent hover:text-foreground'
         v-if="!focused && showGrills"
         data-vim-item
         :class="[item, grills && !meta ? 'text-foreground' : idle]"
-        :style="{ '--i': 9 }"
+        :style="{ '--i': 10 }"
         aria-label="Design grills"
         :aria-current="grills && !meta ? 'page' : undefined"
         title="Design grills"
@@ -150,7 +189,7 @@ const idle = 'text-muted-foreground hover:bg-accent hover:text-foreground'
       </Transition>
     </div>
     <div class="flex-1" />
-    <div class="pb-3 wow-pop" :style="{ '--i': 10 }">
+    <div class="pb-3 wow-pop" :style="{ '--i': 11 }">
       <UserMenu :login="login" :avatar-src="avatarSrc" @settings="emit('settings')" @logout="emit('logout')" />
     </div>
   </nav>

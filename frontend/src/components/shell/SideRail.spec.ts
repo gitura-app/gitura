@@ -39,3 +39,21 @@ describe('SideRail design grills', () => {
     expect(mountRail({ grills: true }).find('[aria-label="Design grills"]').exists()).toBe(true)
   })
 })
+
+describe('SideRail inbox', () => {
+  it('sits second, counts open items for screen readers, and opens the inbox', async () => {
+    const wrapper = mount(SideRail, { props: { meta: null, login: 'me', inboxCount: 4, inbox: true, hasGrills: true }, global: { stubs: { UserMenu: true } } })
+    const nav = wrapper.findAll('[aria-label="Pull requests"], [aria-label^="Inbox"], [aria-label="Guided reviews"], [aria-label="Design grills"]')
+    expect(nav.map((b) => b.attributes('aria-label'))).toEqual(['Pull requests', 'Inbox (4 open)', 'Guided reviews', 'Design grills'])
+    const inbox = wrapper.get('[aria-label^="Inbox"]')
+    expect(inbox.attributes('aria-current')).toBe('page')
+    expect(inbox.get('span').text()).toBe('4')
+    await inbox.trigger('click')
+    expect(wrapper.emitted('inbox')).toHaveLength(1)
+  })
+
+  it('shows no badge when nothing is open', () => {
+    const wrapper = mount(SideRail, { props: { meta: null, login: 'me', inboxCount: 0 }, global: { stubs: { UserMenu: true } } })
+    expect(wrapper.get('[aria-label="Inbox"]').find('span').exists()).toBe(false)
+  })
+})

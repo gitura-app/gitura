@@ -54,6 +54,11 @@ export const GuideOpen = "guide:open";
 export const GuideUpdated = "guide:updated";
 
 /**
+ * Name of the custom event "inbox:updated".
+ */
+export const InboxUpdated = "inbox:updated";
+
+/**
  * Name of the custom event "launch".
  */
 export const Launch = "launch";

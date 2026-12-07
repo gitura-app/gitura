@@ -9,6 +9,17 @@ import (
 	"context"
 )
 
+const countOpenInboxItems = `-- name: CountOpenInboxItems :one
+SELECT COUNT(*) FROM inbox_item WHERE status = 'open'
+`
+
+func (q *Queries) CountOpenInboxItems(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countOpenInboxItems)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteGrillSession = `-- name: DeleteGrillSession :exec
 DELETE FROM grill_session WHERE id = ?
 `
@@ -158,6 +169,84 @@ func (q *Queries) GetGuideReview(ctx context.Context, id string) (GuideReview, e
 	return i, err
 }
 
+const getInboxItem = `-- name: GetInboxItem :one
+SELECT id, "key", source, title, summary, body_md, links, actions, allow_reply, reply_command, done_on_response, status, created_at, updated_at FROM inbox_item WHERE id = ?
+`
+
+func (q *Queries) GetInboxItem(ctx context.Context, id string) (InboxItem, error) {
+	row := q.db.QueryRowContext(ctx, getInboxItem, id)
+	var i InboxItem
+	err := row.Scan(
+		&i.ID,
+		&i.Key,
+		&i.Source,
+		&i.Title,
+		&i.Summary,
+		&i.BodyMd,
+		&i.Links,
+		&i.Actions,
+		&i.AllowReply,
+		&i.ReplyCommand,
+		&i.DoneOnResponse,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getLatestInboxItemByKey = `-- name: GetLatestInboxItemByKey :one
+SELECT id, "key", source, title, summary, body_md, links, actions, allow_reply, reply_command, done_on_response, status, created_at, updated_at FROM inbox_item WHERE key = ? AND key != '' ORDER BY updated_at DESC LIMIT 1
+`
+
+func (q *Queries) GetLatestInboxItemByKey(ctx context.Context, key string) (InboxItem, error) {
+	row := q.db.QueryRowContext(ctx, getLatestInboxItemByKey, key)
+	var i InboxItem
+	err := row.Scan(
+		&i.ID,
+		&i.Key,
+		&i.Source,
+		&i.Title,
+		&i.Summary,
+		&i.BodyMd,
+		&i.Links,
+		&i.Actions,
+		&i.AllowReply,
+		&i.ReplyCommand,
+		&i.DoneOnResponse,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getLiveInboxItemByKey = `-- name: GetLiveInboxItemByKey :one
+SELECT id, "key", source, title, summary, body_md, links, actions, allow_reply, reply_command, done_on_response, status, created_at, updated_at FROM inbox_item WHERE key = ? AND key != '' AND status != 'done'
+`
+
+func (q *Queries) GetLiveInboxItemByKey(ctx context.Context, key string) (InboxItem, error) {
+	row := q.db.QueryRowContext(ctx, getLiveInboxItemByKey, key)
+	var i InboxItem
+	err := row.Scan(
+		&i.ID,
+		&i.Key,
+		&i.Source,
+		&i.Title,
+		&i.Summary,
+		&i.BodyMd,
+		&i.Links,
+		&i.Actions,
+		&i.AllowReply,
+		&i.ReplyCommand,
+		&i.DoneOnResponse,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getPRState = `-- name: GetPRState :one
 SELECT owner, repo, number, local_path
 FROM pr_state
@@ -234,6 +323,24 @@ type GuideReviewFingerprintRow struct {
 func (q *Queries) GuideReviewFingerprint(ctx context.Context) (GuideReviewFingerprintRow, error) {
 	row := q.db.QueryRowContext(ctx, guideReviewFingerprint)
 	var i GuideReviewFingerprintRow
+	err := row.Scan(&i.Ids, &i.Updated)
+	return i, err
+}
+
+const inboxItemFingerprint = `-- name: InboxItemFingerprint :one
+SELECT CAST(COALESCE((SELECT group_concat(id) FROM (SELECT id FROM inbox_item ORDER BY id)), '') AS TEXT) AS ids,
+       CAST(COALESCE(MAX(updated_at), '') AS TEXT) AS updated
+FROM inbox_item
+`
+
+type InboxItemFingerprintRow struct {
+	Ids     string
+	Updated string
+}
+
+func (q *Queries) InboxItemFingerprint(ctx context.Context) (InboxItemFingerprintRow, error) {
+	row := q.db.QueryRowContext(ctx, inboxItemFingerprint)
+	var i InboxItemFingerprintRow
 	err := row.Scan(&i.Ids, &i.Updated)
 	return i, err
 }
@@ -396,6 +503,71 @@ func (q *Queries) InsertGuideStop(ctx context.Context, arg InsertGuideStopParams
 		arg.Spec,
 		arg.Verdict,
 		arg.Comment,
+	)
+	return err
+}
+
+const insertInboxEvent = `-- name: InsertInboxEvent :one
+INSERT INTO inbox_event (item_id, kind, data, created_at)
+VALUES (?, ?, ?, ?)
+RETURNING seq
+`
+
+type InsertInboxEventParams struct {
+	ItemID    string
+	Kind      string
+	Data      string
+	CreatedAt string
+}
+
+func (q *Queries) InsertInboxEvent(ctx context.Context, arg InsertInboxEventParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, insertInboxEvent,
+		arg.ItemID,
+		arg.Kind,
+		arg.Data,
+		arg.CreatedAt,
+	)
+	var seq int64
+	err := row.Scan(&seq)
+	return seq, err
+}
+
+const insertInboxItem = `-- name: InsertInboxItem :exec
+INSERT INTO inbox_item (id, key, source, title, summary, body_md, links, actions, allow_reply, reply_command, done_on_response, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type InsertInboxItemParams struct {
+	ID             string
+	Key            string
+	Source         string
+	Title          string
+	Summary        string
+	BodyMd         string
+	Links          string
+	Actions        string
+	AllowReply     bool
+	ReplyCommand   string
+	DoneOnResponse bool
+	CreatedAt      string
+	UpdatedAt      string
+}
+
+func (q *Queries) InsertInboxItem(ctx context.Context, arg InsertInboxItemParams) error {
+	_, err := q.db.ExecContext(ctx, insertInboxItem,
+		arg.ID,
+		arg.Key,
+		arg.Source,
+		arg.Title,
+		arg.Summary,
+		arg.BodyMd,
+		arg.Links,
+		arg.Actions,
+		arg.AllowReply,
+		arg.ReplyCommand,
+		arg.DoneOnResponse,
+		arg.CreatedAt,
+		arg.UpdatedAt,
 	)
 	return err
 }
@@ -818,6 +990,176 @@ func (q *Queries) ListGuideStops(ctx context.Context, reviewID string) ([]ListGu
 	return items, nil
 }
 
+const listInboxChangesAfter = `-- name: ListInboxChangesAfter :many
+SELECT item_id, CAST(MAX(seq) AS INTEGER) AS seq
+FROM inbox_event
+WHERE seq > ?
+GROUP BY item_id
+`
+
+type ListInboxChangesAfterRow struct {
+	ItemID string
+	Seq    int64
+}
+
+func (q *Queries) ListInboxChangesAfter(ctx context.Context, seq int64) ([]ListInboxChangesAfterRow, error) {
+	rows, err := q.db.QueryContext(ctx, listInboxChangesAfter, seq)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListInboxChangesAfterRow
+	for rows.Next() {
+		var i ListInboxChangesAfterRow
+		if err := rows.Scan(&i.ItemID, &i.Seq); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listInboxEventsAfter = `-- name: ListInboxEventsAfter :many
+SELECT seq, item_id, kind, data, created_at FROM inbox_event WHERE seq > ? ORDER BY seq
+`
+
+func (q *Queries) ListInboxEventsAfter(ctx context.Context, seq int64) ([]InboxEvent, error) {
+	rows, err := q.db.QueryContext(ctx, listInboxEventsAfter, seq)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InboxEvent
+	for rows.Next() {
+		var i InboxEvent
+		if err := rows.Scan(
+			&i.Seq,
+			&i.ItemID,
+			&i.Kind,
+			&i.Data,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listInboxItemEvents = `-- name: ListInboxItemEvents :many
+SELECT seq, item_id, kind, data, created_at FROM inbox_event WHERE item_id = ? ORDER BY seq
+`
+
+func (q *Queries) ListInboxItemEvents(ctx context.Context, itemID string) ([]InboxEvent, error) {
+	rows, err := q.db.QueryContext(ctx, listInboxItemEvents, itemID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InboxEvent
+	for rows.Next() {
+		var i InboxEvent
+		if err := rows.Scan(
+			&i.Seq,
+			&i.ItemID,
+			&i.Kind,
+			&i.Data,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listInboxItems = `-- name: ListInboxItems :many
+SELECT id, "key", source, title, summary, body_md, links, actions, allow_reply, reply_command, done_on_response, status, created_at, updated_at FROM inbox_item ORDER BY created_at DESC
+`
+
+func (q *Queries) ListInboxItems(ctx context.Context) ([]InboxItem, error) {
+	rows, err := q.db.QueryContext(ctx, listInboxItems)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InboxItem
+	for rows.Next() {
+		var i InboxItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.Key,
+			&i.Source,
+			&i.Title,
+			&i.Summary,
+			&i.BodyMd,
+			&i.Links,
+			&i.Actions,
+			&i.AllowReply,
+			&i.ReplyCommand,
+			&i.DoneOnResponse,
+			&i.Status,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listInboxItemsUpdatedAfter = `-- name: ListInboxItemsUpdatedAfter :many
+SELECT id FROM inbox_item WHERE updated_at > ?
+`
+
+func (q *Queries) ListInboxItemsUpdatedAfter(ctx context.Context, updatedAt string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listInboxItemsUpdatedAfter, updatedAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSubmoduleViewed = `-- name: ListSubmoduleViewed :many
 SELECT submodule, path, pointer, fingerprint
 FROM submodule_file_viewed
@@ -863,6 +1205,46 @@ func (q *Queries) ListSubmoduleViewed(ctx context.Context, arg ListSubmoduleView
 		return nil, err
 	}
 	return items, nil
+}
+
+const replaceInboxItem = `-- name: ReplaceInboxItem :exec
+UPDATE inbox_item
+SET source = ?, title = ?, summary = ?, body_md = ?, links = ?, actions = ?, allow_reply = ?, reply_command = ?, done_on_response = ?,
+    status = 'open', created_at = ?, updated_at = ?
+WHERE id = ?
+`
+
+type ReplaceInboxItemParams struct {
+	Source         string
+	Title          string
+	Summary        string
+	BodyMd         string
+	Links          string
+	Actions        string
+	AllowReply     bool
+	ReplyCommand   string
+	DoneOnResponse bool
+	CreatedAt      string
+	UpdatedAt      string
+	ID             string
+}
+
+func (q *Queries) ReplaceInboxItem(ctx context.Context, arg ReplaceInboxItemParams) error {
+	_, err := q.db.ExecContext(ctx, replaceInboxItem,
+		arg.Source,
+		arg.Title,
+		arg.Summary,
+		arg.BodyMd,
+		arg.Links,
+		arg.Actions,
+		arg.AllowReply,
+		arg.ReplyCommand,
+		arg.DoneOnResponse,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	return err
 }
 
 const saveGuidePost = `-- name: SaveGuidePost :exec
@@ -1169,6 +1551,21 @@ func (q *Queries) SetGuideStopVerdict(ctx context.Context, arg SetGuideStopVerdi
 	return result.RowsAffected()
 }
 
+const setInboxItemStatus = `-- name: SetInboxItemStatus :exec
+UPDATE inbox_item SET status = ?, updated_at = ? WHERE id = ?
+`
+
+type SetInboxItemStatusParams struct {
+	Status    string
+	UpdatedAt string
+	ID        string
+}
+
+func (q *Queries) SetInboxItemStatus(ctx context.Context, arg SetInboxItemStatusParams) error {
+	_, err := q.db.ExecContext(ctx, setInboxItemStatus, arg.Status, arg.UpdatedAt, arg.ID)
+	return err
+}
+
 const touchGrillSession = `-- name: TouchGrillSession :exec
 UPDATE grill_session SET updated_at = ?1, touched_at = ?1 WHERE id = ?2
 `
@@ -1194,6 +1591,20 @@ type TouchGuideReviewParams struct {
 
 func (q *Queries) TouchGuideReview(ctx context.Context, arg TouchGuideReviewParams) error {
 	_, err := q.db.ExecContext(ctx, touchGuideReview, arg.UpdatedAt, arg.ID)
+	return err
+}
+
+const touchInboxItem = `-- name: TouchInboxItem :exec
+UPDATE inbox_item SET updated_at = ? WHERE id = ?
+`
+
+type TouchInboxItemParams struct {
+	UpdatedAt string
+	ID        string
+}
+
+func (q *Queries) TouchInboxItem(ctx context.Context, arg TouchInboxItemParams) error {
+	_, err := q.db.ExecContext(ctx, touchInboxItem, arg.UpdatedAt, arg.ID)
 	return err
 }
 

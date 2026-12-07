@@ -1,12 +1,14 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"testing"
 
+	"github.com/google/go-github/v93/github"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -96,4 +98,57 @@ func TestActivationToken_LaunchEnv_SurvivesGTKUnsettingIt(t *testing.T) {
 		require.NoError(t, err, string(out))
 		assert.Contains(t, string(out), "token="+tc.want+"\n", tc)
 	}
+}
+
+func TestParseArgs_OpenStored_ReturnsStoredTarget(t *testing.T) {
+	la, err := parseArgs([]string{"--open-guide", "g1"}, "/w", io.Discard)
+	require.NoError(t, err)
+	assert.Equal(t, &launchTarget{guideID: "g1"}, la.target)
+
+	la, err = parseArgs([]string{"--focus", "--open-grill", "q1"}, "/w", io.Discard)
+	require.NoError(t, err)
+	assert.Equal(t, &launchTarget{grillID: "q1"}, la.target)
+	assert.True(t, la.focus)
+}
+
+func TestParseArgs_OpenStoredCombined_ReturnsError(t *testing.T) {
+	for _, args := range [][]string{
+		{"--open-guide", "g1", "--open-grill", "q1"},
+		{"--open-guide", "g1", "12"},
+		{"--open-grill", "q1", "--repo", "o/r", "12"},
+		{"--open-guide", "g1", "--local"},
+		{"--open-grill", "q1", "--tour", "tour.json"},
+		{"--open-guide", "g1", "--repo", "o/r"},
+	} {
+		_, err := parseArgs(args, "/w", io.Discard)
+		assert.Error(t, err, args)
+	}
+}
+
+func TestTakeLaunch_StoredTarget_ReturnsIDOnce(t *testing.T) {
+	client, err := github.NewClient()
+	require.NoError(t, err)
+	for _, tc := range []struct {
+		target launchTarget
+		want   Launch
+	}{
+		{launchTarget{guideID: "g1"}, Launch{GuideID: "g1"}},
+		{launchTarget{grillID: "q1"}, Launch{GrillID: "q1"}},
+	} {
+		a := New("")
+		a.ctx, a.ghClient = context.Background(), client
+		a.launch.Store(&tc.target)
+		got, err := a.TakeLaunch()
+		require.NoError(t, err)
+		assert.Equal(t, &tc.want, got)
+		again, err := a.TakeLaunch()
+		require.NoError(t, err)
+		assert.Nil(t, again)
+	}
+}
+
+func TestSecondInstance_OpenGuide_QueuesStoredTarget(t *testing.T) {
+	a := New("")
+	a.secondInstance(application.SecondInstanceData{Args: []string{"/usr/bin/gitura", "--open-guide", "g1"}, WorkingDir: "/w"})
+	assert.Equal(t, &launchTarget{guideID: "g1"}, a.launch.Load())
 }
