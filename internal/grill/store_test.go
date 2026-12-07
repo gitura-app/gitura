@@ -441,6 +441,46 @@ func TestStoreFollow_ChangeFromAnotherProcess_Reports(t *testing.T) {
 	}, 2*time.Second, 10*time.Millisecond)
 }
 
+func TestStoreWait_IdleGrill_KeepsUpdatedAtAndReportsToFollower(t *testing.T) {
+	dir := t.TempDir()
+	open := func() *Store {
+		sqlDB, err := db.Open(dir)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = sqlDB.Close() })
+		return NewStore(sqlDB)
+	}
+	writer, follower := open(), open()
+	clock := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	writer.now = func() time.Time { clock = clock.Add(time.Second); return clock }
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	idle := newGrill(t, writer, question("q1", 1, "A"))
+	newer := newGrill(t, writer, question("q1", 1, "A"))
+	reported := make(chan string, 16)
+	follower.OnChange = func(id string) { reported <- id }
+	follower.Follow(ctx, 10*time.Millisecond)
+
+	_, err := writer.Wait(ctx, idle.ID, idle.LastSeq, 10*time.Millisecond)
+	require.NoError(t, err)
+
+	got, err := writer.Get(ctx, idle.ID)
+	require.NoError(t, err)
+	assert.Equal(t, idle.UpdatedAt, got.UpdatedAt)
+	list, err := writer.List(ctx)
+	require.NoError(t, err)
+	require.Len(t, list, 2)
+	assert.Equal(t, []string{newer.ID, idle.ID}, []string{list[0].ID, list[1].ID})
+	require.Eventually(t, func() bool {
+		select {
+		case id := <-reported:
+			return id == idle.ID
+		default:
+			return false
+		}
+	}, 2*time.Second, 10*time.Millisecond)
+}
+
 func TestCheckAnswer_Multi_TakesOptions(t *testing.T) {
 	q := question("q1", 1, "")
 	q.Multi, q.Rec = true, model.GrillRecommendation{Options: []string{"A", "B"}, Why: "Both."}

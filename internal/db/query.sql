@@ -117,7 +117,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: GetGrillSession :one
 SELECT id, topic, intent, doc, project, status, note, use_subagent, axes, terms, staged, visual, visual_html,
-       handled_seq, listen_until, created_at, updated_at
+       handled_seq, listen_until, created_at, updated_at, touched_at
 FROM grill_session
 WHERE id = ?;
 
@@ -151,14 +151,17 @@ UPDATE grill_session SET use_subagent = ? WHERE id = ?;
 -- name: SetGrillVisual :exec
 UPDATE grill_session SET visual = ?, visual_html = ? WHERE id = ?;
 
--- name: SetGrillListening :exec
-UPDATE grill_session SET handled_seq = MAX(handled_seq, CAST(sqlc.arg(handled_seq) AS INTEGER)), listen_until = sqlc.arg(listen_until) WHERE id = sqlc.arg(id);
+-- name: SetGrillListening :execrows
+UPDATE grill_session
+SET handled_seq = MAX(handled_seq, CAST(sqlc.arg(handled_seq) AS INTEGER)), listen_until = sqlc.arg(listen_until),
+    touched_at = sqlc.arg(touched_at)
+WHERE id = sqlc.arg(id);
 
 -- name: SetGrillListenUntil :exec
 UPDATE grill_session SET listen_until = ? WHERE id = ?;
 
 -- name: TouchGrillSession :exec
-UPDATE grill_session SET updated_at = ? WHERE id = ?;
+UPDATE grill_session SET updated_at = sqlc.arg(stamp), touched_at = sqlc.arg(stamp) WHERE id = sqlc.arg(id);
 
 -- name: DeleteGrillSession :exec
 DELETE FROM grill_session WHERE id = ?;
@@ -207,8 +210,8 @@ GROUP BY session_id;
 
 -- name: GrillSessionFingerprint :one
 SELECT CAST(COALESCE((SELECT group_concat(id) FROM (SELECT id FROM grill_session ORDER BY id)), '') AS TEXT) AS ids,
-       CAST(COALESCE(MAX(updated_at), '') AS TEXT) AS updated
+       CAST(COALESCE(MAX(touched_at), '') AS TEXT) AS updated
 FROM grill_session;
 
--- name: ListGrillSessionsUpdatedAfter :many
-SELECT id FROM grill_session WHERE updated_at > ?;
+-- name: ListGrillSessionsTouchedAfter :many
+SELECT id FROM grill_session WHERE touched_at > ?;

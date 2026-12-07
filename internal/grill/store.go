@@ -326,7 +326,7 @@ func (s *Store) Delete(ctx context.Context, id string) error {
 	return nil
 }
 
-// tx runs fn in a transaction on grill id, then bumps its updated_at and wakes its waiters. The grill must
+// tx runs fn in a transaction on grill id, then bumps its updated_at and touched_at and wakes its waiters. The grill must
 // exist beforehand unless create is set, since fn creates it.
 func (s *Store) tx(ctx context.Context, id string, create bool, fn func(*db.Queries) error) error {
 	tx, err := s.sql.BeginTx(ctx, nil)
@@ -343,7 +343,7 @@ func (s *Store) tx(ctx context.Context, id string, create bool, fn func(*db.Quer
 	if err := fn(q); err != nil {
 		return err
 	}
-	if err := q.TouchGrillSession(ctx, db.TouchGrillSessionParams{UpdatedAt: s.stamp(), ID: id}); err != nil {
+	if err := q.TouchGrillSession(ctx, db.TouchGrillSessionParams{Stamp: s.stamp(), ID: id}); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
@@ -412,7 +412,7 @@ func (s *Store) Follow(ctx context.Context, every time.Duration) {
 			fp, err := s.q.GrillSessionFingerprint(ctx)
 			return fp.Ids, fp.Updated, err
 		},
-		UpdatedAfter: s.q.ListGrillSessionsUpdatedAfter,
+		UpdatedAfter: s.q.ListGrillSessionsTouchedAfter,
 		ChangesAfter: func(ctx context.Context, seq int64) ([]guide.Change, error) {
 			rows, err := s.q.ListGrillChangesAfter(ctx, seq)
 			out := make([]guide.Change, len(rows))
