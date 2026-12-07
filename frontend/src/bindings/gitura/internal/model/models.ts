@@ -559,6 +559,701 @@ export class FileKeyDTO {
 }
 
 /**
+ * GrillAction is one change the user makes on a grill: staged until sent, or sent on its own.
+ */
+export class GrillAction {
+    /**
+     * ID tells staged actions apart; empty on sent ones.
+     */
+    "id"?: string;
+
+    /**
+     * Type is "answer", "note", "defer", "explore", "visualize", "visual_feedback" or "finish".
+     */
+    "type": string;
+    "question_id"?: string;
+    "answer"?: GrillAnswer | null;
+    "text"?: string;
+
+    /** Creates a new GrillAction instance. */
+    constructor($$source: Partial<GrillAction> = {}) {
+        if (!("type" in $$source)) {
+            this["type"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GrillAction instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GrillAction {
+        const $$createField3_0 = $$createType5;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("answer" in $$parsedSource) {
+            $$parsedSource["answer"] = $$createField3_0($$parsedSource["answer"]);
+        }
+        return new GrillAction($$parsedSource as Partial<GrillAction>);
+    }
+}
+
+/**
+ * GrillAnswer is the user's answer to a grill question.
+ */
+export class GrillAnswer {
+    /**
+     * Kind is "accept" (the recommendation), "option" (other options) or "text" (the user's own words).
+     */
+    "kind": string;
+    "option"?: string;
+    "options"?: string[];
+    "text"?: string;
+
+    /** Creates a new GrillAnswer instance. */
+    constructor($$source: Partial<GrillAnswer> = {}) {
+        if (!("kind" in $$source)) {
+            this["kind"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GrillAnswer instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GrillAnswer {
+        const $$createField2_0 = $$createType6;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("options" in $$parsedSource) {
+            $$parsedSource["options"] = $$createField2_0($$parsedSource["options"]);
+        }
+        return new GrillAnswer($$parsedSource as Partial<GrillAnswer>);
+    }
+}
+
+/**
+ * GrillAxis is one axis options are rated on.
+ */
+export class GrillAxis {
+    "key": string;
+    "name": string;
+
+    /** Creates a new GrillAxis instance. */
+    constructor($$source: Partial<GrillAxis> = {}) {
+        if (!("key" in $$source)) {
+            this["key"] = "";
+        }
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GrillAxis instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GrillAxis {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new GrillAxis($$parsedSource as Partial<GrillAxis>);
+    }
+}
+
+/**
+ * GrillExploreRow is one option's pros and cons.
+ */
+export class GrillExploreRow {
+    "option": string;
+    "pros": string[];
+    "cons": string[];
+
+    /** Creates a new GrillExploreRow instance. */
+    constructor($$source: Partial<GrillExploreRow> = {}) {
+        if (!("option" in $$source)) {
+            this["option"] = "";
+        }
+        if (!("pros" in $$source)) {
+            this["pros"] = [];
+        }
+        if (!("cons" in $$source)) {
+            this["cons"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GrillExploreRow instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GrillExploreRow {
+        const $$createField1_0 = $$createType6;
+        const $$createField2_0 = $$createType6;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("pros" in $$parsedSource) {
+            $$parsedSource["pros"] = $$createField1_0($$parsedSource["pros"]);
+        }
+        if ("cons" in $$parsedSource) {
+            $$parsedSource["cons"] = $$createField2_0($$parsedSource["cons"]);
+        }
+        return new GrillExploreRow($$parsedSource as Partial<GrillExploreRow>);
+    }
+}
+
+/**
+ * GrillMessage is one entry of a question's or the visual's discussion.
+ */
+export class GrillMessage {
+    "seq": number;
+
+    /**
+     * Author is "user" or "agent".
+     */
+    "author": string;
+    "body": string;
+    "created_at": string;
+
+    /** Creates a new GrillMessage instance. */
+    constructor($$source: Partial<GrillMessage> = {}) {
+        if (!("seq" in $$source)) {
+            this["seq"] = 0;
+        }
+        if (!("author" in $$source)) {
+            this["author"] = "";
+        }
+        if (!("body" in $$source)) {
+            this["body"] = "";
+        }
+        if (!("created_at" in $$source)) {
+            this["created_at"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GrillMessage instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GrillMessage {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new GrillMessage($$parsedSource as Partial<GrillMessage>);
+    }
+}
+
+/**
+ * GrillOption is one lettered answer to a grill question.
+ */
+export class GrillOption {
+    "key": string;
+    "text": string;
+    "detail"?: string;
+
+    /**
+     * Ratings maps an axis key to "good", "mixed", "poor" or "na"; empty on a "yours" question.
+     */
+    "ratings"?: { [_ in string]?: string };
+
+    /** Creates a new GrillOption instance. */
+    constructor($$source: Partial<GrillOption> = {}) {
+        if (!("key" in $$source)) {
+            this["key"] = "";
+        }
+        if (!("text" in $$source)) {
+            this["text"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GrillOption instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GrillOption {
+        const $$createField3_0 = $$createType7;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("ratings" in $$parsedSource) {
+            $$parsedSource["ratings"] = $$createField3_0($$parsedSource["ratings"]);
+        }
+        return new GrillOption($$parsedSource as Partial<GrillOption>);
+    }
+}
+
+/**
+ * GrillQuestion is a question with where the user stands on it.
+ */
+export class GrillQuestion {
+    "id": string;
+    "round": number;
+    "deps"?: string[];
+    "title": string;
+    "body"?: string;
+
+    /**
+     * Level is "skim", "check", "careful" or "yours".
+     */
+    "level": string;
+    "level_reason": string;
+    "multi"?: boolean;
+
+    /**
+     * Options is empty for a question with no sensible options; Rec.Text then holds the recommendation.
+     */
+    "options"?: GrillOption[];
+    "rec": GrillRecommendation;
+
+    /**
+     * Durable marks a decision that is hard to reverse, surprising without context and a real trade-off.
+     */
+    "durable"?: boolean;
+
+    /**
+     * Status is "open", "answered", "deferred" or "reopened".
+     */
+    "status": string;
+    "answer": GrillAnswer | null;
+
+    /**
+     * Updated marks a recommendation the agent changed since the user last answered.
+     */
+    "updated": boolean;
+
+    /**
+     * Explore is the option comparison, once the agent wrote it; Exploring while the user waits for it.
+     */
+    "explore": GrillExploreRow[];
+    "exploring": boolean;
+    "messages": GrillMessage[];
+
+    /** Creates a new GrillQuestion instance. */
+    constructor($$source: Partial<GrillQuestion> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("round" in $$source)) {
+            this["round"] = 0;
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("level" in $$source)) {
+            this["level"] = "";
+        }
+        if (!("level_reason" in $$source)) {
+            this["level_reason"] = "";
+        }
+        if (!("rec" in $$source)) {
+            this["rec"] = (new GrillRecommendation());
+        }
+        if (!("status" in $$source)) {
+            this["status"] = "";
+        }
+        if (!("answer" in $$source)) {
+            this["answer"] = null;
+        }
+        if (!("updated" in $$source)) {
+            this["updated"] = false;
+        }
+        if (!("explore" in $$source)) {
+            this["explore"] = [];
+        }
+        if (!("exploring" in $$source)) {
+            this["exploring"] = false;
+        }
+        if (!("messages" in $$source)) {
+            this["messages"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GrillQuestion instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GrillQuestion {
+        const $$createField2_0 = $$createType6;
+        const $$createField8_0 = $$createType9;
+        const $$createField9_0 = $$createType10;
+        const $$createField12_0 = $$createType5;
+        const $$createField14_0 = $$createType12;
+        const $$createField16_0 = $$createType14;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("deps" in $$parsedSource) {
+            $$parsedSource["deps"] = $$createField2_0($$parsedSource["deps"]);
+        }
+        if ("options" in $$parsedSource) {
+            $$parsedSource["options"] = $$createField8_0($$parsedSource["options"]);
+        }
+        if ("rec" in $$parsedSource) {
+            $$parsedSource["rec"] = $$createField9_0($$parsedSource["rec"]);
+        }
+        if ("answer" in $$parsedSource) {
+            $$parsedSource["answer"] = $$createField12_0($$parsedSource["answer"]);
+        }
+        if ("explore" in $$parsedSource) {
+            $$parsedSource["explore"] = $$createField14_0($$parsedSource["explore"]);
+        }
+        if ("messages" in $$parsedSource) {
+            $$parsedSource["messages"] = $$createField16_0($$parsedSource["messages"]);
+        }
+        return new GrillQuestion($$parsedSource as Partial<GrillQuestion>);
+    }
+}
+
+/**
+ * GrillRecommendation is the agent's pick for a question and why.
+ */
+export class GrillRecommendation {
+    "option"?: string;
+    "options"?: string[];
+    "text"?: string;
+    "why": string;
+
+    /** Creates a new GrillRecommendation instance. */
+    constructor($$source: Partial<GrillRecommendation> = {}) {
+        if (!("why" in $$source)) {
+            this["why"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GrillRecommendation instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GrillRecommendation {
+        const $$createField1_0 = $$createType6;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("options" in $$parsedSource) {
+            $$parsedSource["options"] = $$createField1_0($$parsedSource["options"]);
+        }
+        return new GrillRecommendation($$parsedSource as Partial<GrillRecommendation>);
+    }
+}
+
+/**
+ * GrillSession is a design grill: the agent's questions, the user's answers and what waits to be sent.
+ */
+export class GrillSession {
+    "id": string;
+    "topic": string;
+    "intent": string;
+
+    /**
+     * Doc is the design doc's path relative to Project.
+     */
+    "doc": string;
+    "project": string;
+
+    /**
+     * Status is "open" or "finished".
+     */
+    "status": string;
+
+    /**
+     * Note is the agent's one-line status for the user, e.g. that every branch is settled.
+     */
+    "note": string;
+    "use_subagent": boolean;
+    "axes": GrillAxis[];
+    "terms": GrillTerm[];
+    "questions": GrillQuestion[];
+    "visual": GrillVisual;
+    "staged": GrillAction[];
+
+    /**
+     * ListenUntil is when the agent's current wait for events lapses; an agent listens until then.
+     */
+    "listen_until": string;
+
+    /**
+     * Working is set while the agent has sends it has not handled; WorkingSince is the oldest one's time.
+     */
+    "working": boolean;
+    "working_since": string;
+
+    /**
+     * Pending is what the agent has not handled yet, oldest first.
+     */
+    "pending": GrillAction[];
+
+    /**
+     * HandledSeq is the last send the agent acknowledged; an agent resuming waits after it.
+     */
+    "handled_seq": number;
+    "last_seq": number;
+    "created_at": string;
+    "updated_at": string;
+
+    /** Creates a new GrillSession instance. */
+    constructor($$source: Partial<GrillSession> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("topic" in $$source)) {
+            this["topic"] = "";
+        }
+        if (!("intent" in $$source)) {
+            this["intent"] = "";
+        }
+        if (!("doc" in $$source)) {
+            this["doc"] = "";
+        }
+        if (!("project" in $$source)) {
+            this["project"] = "";
+        }
+        if (!("status" in $$source)) {
+            this["status"] = "";
+        }
+        if (!("note" in $$source)) {
+            this["note"] = "";
+        }
+        if (!("use_subagent" in $$source)) {
+            this["use_subagent"] = false;
+        }
+        if (!("axes" in $$source)) {
+            this["axes"] = [];
+        }
+        if (!("terms" in $$source)) {
+            this["terms"] = [];
+        }
+        if (!("questions" in $$source)) {
+            this["questions"] = [];
+        }
+        if (!("visual" in $$source)) {
+            this["visual"] = (new GrillVisual());
+        }
+        if (!("staged" in $$source)) {
+            this["staged"] = [];
+        }
+        if (!("listen_until" in $$source)) {
+            this["listen_until"] = "";
+        }
+        if (!("working" in $$source)) {
+            this["working"] = false;
+        }
+        if (!("working_since" in $$source)) {
+            this["working_since"] = "";
+        }
+        if (!("pending" in $$source)) {
+            this["pending"] = [];
+        }
+        if (!("handled_seq" in $$source)) {
+            this["handled_seq"] = 0;
+        }
+        if (!("last_seq" in $$source)) {
+            this["last_seq"] = 0;
+        }
+        if (!("created_at" in $$source)) {
+            this["created_at"] = "";
+        }
+        if (!("updated_at" in $$source)) {
+            this["updated_at"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GrillSession instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GrillSession {
+        const $$createField8_0 = $$createType16;
+        const $$createField9_0 = $$createType18;
+        const $$createField10_0 = $$createType20;
+        const $$createField11_0 = $$createType21;
+        const $$createField12_0 = $$createType23;
+        const $$createField16_0 = $$createType23;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("axes" in $$parsedSource) {
+            $$parsedSource["axes"] = $$createField8_0($$parsedSource["axes"]);
+        }
+        if ("terms" in $$parsedSource) {
+            $$parsedSource["terms"] = $$createField9_0($$parsedSource["terms"]);
+        }
+        if ("questions" in $$parsedSource) {
+            $$parsedSource["questions"] = $$createField10_0($$parsedSource["questions"]);
+        }
+        if ("visual" in $$parsedSource) {
+            $$parsedSource["visual"] = $$createField11_0($$parsedSource["visual"]);
+        }
+        if ("staged" in $$parsedSource) {
+            $$parsedSource["staged"] = $$createField12_0($$parsedSource["staged"]);
+        }
+        if ("pending" in $$parsedSource) {
+            $$parsedSource["pending"] = $$createField16_0($$parsedSource["pending"]);
+        }
+        return new GrillSession($$parsedSource as Partial<GrillSession>);
+    }
+}
+
+/**
+ * GrillSummary is a design grill as the list of grills shows it.
+ */
+export class GrillSummary {
+    "id": string;
+    "topic": string;
+    "intent": string;
+    "status": string;
+    "questions": number;
+    "answered": number;
+    "updated_at": string;
+
+    /** Creates a new GrillSummary instance. */
+    constructor($$source: Partial<GrillSummary> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("topic" in $$source)) {
+            this["topic"] = "";
+        }
+        if (!("intent" in $$source)) {
+            this["intent"] = "";
+        }
+        if (!("status" in $$source)) {
+            this["status"] = "";
+        }
+        if (!("questions" in $$source)) {
+            this["questions"] = 0;
+        }
+        if (!("answered" in $$source)) {
+            this["answered"] = 0;
+        }
+        if (!("updated_at" in $$source)) {
+            this["updated_at"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GrillSummary instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GrillSummary {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new GrillSummary($$parsedSource as Partial<GrillSummary>);
+    }
+}
+
+/**
+ * GrillTerm is a word the grill settled on.
+ */
+export class GrillTerm {
+    "term": string;
+    "def": string;
+    "avoid"?: string[];
+
+    /** Creates a new GrillTerm instance. */
+    constructor($$source: Partial<GrillTerm> = {}) {
+        if (!("term" in $$source)) {
+            this["term"] = "";
+        }
+        if (!("def" in $$source)) {
+            this["def"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GrillTerm instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GrillTerm {
+        const $$createField2_0 = $$createType6;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("avoid" in $$parsedSource) {
+            $$parsedSource["avoid"] = $$createField2_0($$parsedSource["avoid"]);
+        }
+        return new GrillTerm($$parsedSource as Partial<GrillTerm>);
+    }
+}
+
+/**
+ * GrillUpdate is the "grill:updated" event's payload; SessionID is "" when the list of grills changed.
+ */
+export class GrillUpdate {
+    "session_id": string;
+
+    /** Creates a new GrillUpdate instance. */
+    constructor($$source: Partial<GrillUpdate> = {}) {
+        if (!("session_id" in $$source)) {
+            this["session_id"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GrillUpdate instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GrillUpdate {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new GrillUpdate($$parsedSource as Partial<GrillUpdate>);
+    }
+}
+
+/**
+ * GrillVisual is the prototype or diagram the agent drew for a grill.
+ */
+export class GrillVisual {
+    /**
+     * Kind is "prototype" or "diagram".
+     */
+    "kind": string;
+    "version": number;
+    "note": string;
+    "html": string;
+
+    /**
+     * OutOfDate is set when answers changed since this version was drawn.
+     */
+    "out_of_date": boolean;
+
+    /**
+     * Drawing is set from a draw request until the agent sets a new version or reports a failed draw.
+     */
+    "drawing": boolean;
+    "messages": GrillMessage[];
+
+    /** Creates a new GrillVisual instance. */
+    constructor($$source: Partial<GrillVisual> = {}) {
+        if (!("kind" in $$source)) {
+            this["kind"] = "";
+        }
+        if (!("version" in $$source)) {
+            this["version"] = 0;
+        }
+        if (!("note" in $$source)) {
+            this["note"] = "";
+        }
+        if (!("html" in $$source)) {
+            this["html"] = "";
+        }
+        if (!("out_of_date" in $$source)) {
+            this["out_of_date"] = false;
+        }
+        if (!("drawing" in $$source)) {
+            this["drawing"] = false;
+        }
+        if (!("messages" in $$source)) {
+            this["messages"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GrillVisual instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GrillVisual {
+        const $$createField6_0 = $$createType14;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("messages" in $$parsedSource) {
+            $$parsedSource["messages"] = $$createField6_0($$parsedSource["messages"]);
+        }
+        return new GrillVisual($$parsedSource as Partial<GrillVisual>);
+    }
+}
+
+/**
  * GuideFocus points a stop at a file and, optionally, a line range on one side of its diff.
  */
 export class GuideFocus {
@@ -816,9 +1511,9 @@ export class GuideReview {
      * Creates a new GuideReview instance from a string or object.
      */
     static createFrom($$source: any = {}): GuideReview {
-        const $$createField6_0 = $$createType5;
-        const $$createField7_0 = $$createType7;
-        const $$createField8_0 = $$createType8;
+        const $$createField6_0 = $$createType25;
+        const $$createField7_0 = $$createType27;
+        const $$createField8_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("stops" in $$parsedSource) {
             $$parsedSource["stops"] = $$createField6_0($$parsedSource["stops"]);
@@ -933,9 +1628,9 @@ export class GuideStop {
      * Creates a new GuideStop instance from a string or object.
      */
     static createFrom($$source: any = {}): GuideStop {
-        const $$createField5_0 = $$createType10;
-        const $$createField6_0 = $$createType12;
-        const $$createField8_0 = $$createType8;
+        const $$createField5_0 = $$createType29;
+        const $$createField6_0 = $$createType31;
+        const $$createField8_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("local" in $$parsedSource) {
             $$parsedSource["local"] = $$createField5_0($$parsedSource["local"]);
@@ -1498,7 +2193,7 @@ export class PRListResult {
      * Creates a new PRListResult instance from a string or object.
      */
     static createFrom($$source: any = {}): PRListResult {
-        const $$createField0_0 = $$createType14;
+        const $$createField0_0 = $$createType33;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("items" in $$parsedSource) {
             $$parsedSource["items"] = $$createField0_0($$parsedSource["items"]);
@@ -1543,10 +2238,10 @@ export class PROverviewDTO {
      * Creates a new PROverviewDTO instance from a string or object.
      */
     static createFrom($$source: any = {}): PROverviewDTO {
-        const $$createField0_0 = $$createType15;
-        const $$createField1_0 = $$createType17;
-        const $$createField2_0 = $$createType19;
-        const $$createField3_0 = $$createType20;
+        const $$createField0_0 = $$createType34;
+        const $$createField1_0 = $$createType36;
+        const $$createField2_0 = $$createType38;
+        const $$createField3_0 = $$createType39;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("summary" in $$parsedSource) {
             $$parsedSource["summary"] = $$createField0_0($$parsedSource["summary"]);
@@ -1597,10 +2292,10 @@ export class PRTimelineDTO {
      * Creates a new PRTimelineDTO instance from a string or object.
      */
     static createFrom($$source: any = {}): PRTimelineDTO {
-        const $$createField0_0 = $$createType22;
-        const $$createField1_0 = $$createType19;
-        const $$createField2_0 = $$createType17;
-        const $$createField3_0 = $$createType20;
+        const $$createField0_0 = $$createType41;
+        const $$createField1_0 = $$createType38;
+        const $$createField2_0 = $$createType36;
+        const $$createField3_0 = $$createType39;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("commits" in $$parsedSource) {
             $$parsedSource["commits"] = $$createField0_0($$parsedSource["commits"]);
@@ -1659,7 +2354,7 @@ export class ParsedDiffDTO {
      * Creates a new ParsedDiffDTO instance from a string or object.
      */
     static createFrom($$source: any = {}): ParsedDiffDTO {
-        const $$createField6_0 = $$createType24;
+        const $$createField6_0 = $$createType43;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("hunks" in $$parsedSource) {
             $$parsedSource["hunks"] = $$createField6_0($$parsedSource["hunks"]);
@@ -1713,8 +2408,8 @@ export class PendingReviewDTO {
      * Creates a new PendingReviewDTO instance from a string or object.
      */
     static createFrom($$source: any = {}): PendingReviewDTO {
-        const $$createField1_0 = $$createType26;
-        const $$createField4_0 = $$createType28;
+        const $$createField1_0 = $$createType45;
+        const $$createField4_0 = $$createType47;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("comments" in $$parsedSource) {
             $$parsedSource["comments"] = $$createField1_0($$parsedSource["comments"]);
@@ -1850,7 +2545,7 @@ export class PullRequestSummary {
      * Creates a new PullRequestSummary instance from a string or object.
      */
     static createFrom($$source: any = {}): PullRequestSummary {
-        const $$createField18_0 = $$createType30;
+        const $$createField18_0 = $$createType49;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("labels" in $$parsedSource) {
             $$parsedSource["labels"] = $$createField18_0($$parsedSource["labels"]);
@@ -2019,7 +2714,7 @@ export class ReviewSubmitRequest {
      * Creates a new ReviewSubmitRequest instance from a string or object.
      */
     static createFrom($$source: any = {}): ReviewSubmitRequest {
-        const $$createField2_0 = $$createType32;
+        const $$createField2_0 = $$createType51;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("submodules" in $$parsedSource) {
             $$parsedSource["submodules"] = $$createField2_0($$parsedSource["submodules"]);
@@ -2066,8 +2761,8 @@ export class ReviewSubmitResult {
      * Creates a new ReviewSubmitResult instance from a string or object.
      */
     static createFrom($$source: any = {}): ReviewSubmitResult {
-        const $$createField2_0 = $$createType8;
-        const $$createField3_0 = $$createType8;
+        const $$createField2_0 = $$createType6;
+        const $$createField3_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("submodule_review_urls" in $$parsedSource) {
             $$parsedSource["submodule_review_urls"] = $$createField2_0($$parsedSource["submodule_review_urls"]);
@@ -2286,7 +2981,7 @@ export class SubmoduleDraftsDTO {
      * Creates a new SubmoduleDraftsDTO instance from a string or object.
      */
     static createFrom($$source: any = {}): SubmoduleDraftsDTO {
-        const $$createField8_0 = $$createType28;
+        const $$createField8_0 = $$createType47;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("in_flight_review" in $$parsedSource) {
             $$parsedSource["in_flight_review"] = $$createField8_0($$parsedSource["in_flight_review"]);
@@ -2407,8 +3102,8 @@ export class ViewedFilesDTO {
      * Creates a new ViewedFilesDTO instance from a string or object.
      */
     static createFrom($$source: any = {}): ViewedFilesDTO {
-        const $$createField0_0 = $$createType34;
-        const $$createField1_0 = $$createType8;
+        const $$createField0_0 = $$createType53;
+        const $$createField1_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("files" in $$parsedSource) {
             $$parsedSource["files"] = $$createField0_0($$parsedSource["files"]);
@@ -2425,34 +3120,53 @@ const $$createType0 = ReviewCommentDTO.createFrom;
 const $$createType1 = $Create.Array($$createType0);
 const $$createType2 = DiffLineDTO.createFrom;
 const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = GuideStop.createFrom;
-const $$createType5 = $Create.Array($$createType4);
-const $$createType6 = GuideMessage.createFrom;
-const $$createType7 = $Create.Array($$createType6);
-const $$createType8 = $Create.Array($Create.Any);
-const $$createType9 = GuideLocalTarget.createFrom;
-const $$createType10 = $Create.Nullable($$createType9);
-const $$createType11 = GuideFocus.createFrom;
+const $$createType4 = GrillAnswer.createFrom;
+const $$createType5 = $Create.Nullable($$createType4);
+const $$createType6 = $Create.Array($Create.Any);
+const $$createType7 = $Create.Map($Create.Any, $Create.Any);
+const $$createType8 = GrillOption.createFrom;
+const $$createType9 = $Create.Array($$createType8);
+const $$createType10 = GrillRecommendation.createFrom;
+const $$createType11 = GrillExploreRow.createFrom;
 const $$createType12 = $Create.Array($$createType11);
-const $$createType13 = PRListItem.createFrom;
+const $$createType13 = GrillMessage.createFrom;
 const $$createType14 = $Create.Array($$createType13);
-const $$createType15 = PullRequestSummary.createFrom;
-const $$createType16 = IssueCommentDTO.createFrom;
-const $$createType17 = $Create.Array($$createType16);
-const $$createType18 = ReviewDTO.createFrom;
-const $$createType19 = $Create.Array($$createType18);
-const $$createType20 = $Create.Map($Create.Any, $Create.Any);
-const $$createType21 = CommitDTO.createFrom;
-const $$createType22 = $Create.Array($$createType21);
-const $$createType23 = DiffHunkDTO.createFrom;
-const $$createType24 = $Create.Array($$createType23);
-const $$createType25 = DraftCommentDTO.createFrom;
-const $$createType26 = $Create.Array($$createType25);
-const $$createType27 = InFlightReviewDTO.createFrom;
-const $$createType28 = $Create.Nullable($$createType27);
-const $$createType29 = LabelDTO.createFrom;
-const $$createType30 = $Create.Array($$createType29);
-const $$createType31 = SubmoduleReviewChoice.createFrom;
-const $$createType32 = $Create.Array($$createType31);
-const $$createType33 = FileKeyDTO.createFrom;
-const $$createType34 = $Create.Array($$createType33);
+const $$createType15 = GrillAxis.createFrom;
+const $$createType16 = $Create.Array($$createType15);
+const $$createType17 = GrillTerm.createFrom;
+const $$createType18 = $Create.Array($$createType17);
+const $$createType19 = GrillQuestion.createFrom;
+const $$createType20 = $Create.Array($$createType19);
+const $$createType21 = GrillVisual.createFrom;
+const $$createType22 = GrillAction.createFrom;
+const $$createType23 = $Create.Array($$createType22);
+const $$createType24 = GuideStop.createFrom;
+const $$createType25 = $Create.Array($$createType24);
+const $$createType26 = GuideMessage.createFrom;
+const $$createType27 = $Create.Array($$createType26);
+const $$createType28 = GuideLocalTarget.createFrom;
+const $$createType29 = $Create.Nullable($$createType28);
+const $$createType30 = GuideFocus.createFrom;
+const $$createType31 = $Create.Array($$createType30);
+const $$createType32 = PRListItem.createFrom;
+const $$createType33 = $Create.Array($$createType32);
+const $$createType34 = PullRequestSummary.createFrom;
+const $$createType35 = IssueCommentDTO.createFrom;
+const $$createType36 = $Create.Array($$createType35);
+const $$createType37 = ReviewDTO.createFrom;
+const $$createType38 = $Create.Array($$createType37);
+const $$createType39 = $Create.Map($Create.Any, $Create.Any);
+const $$createType40 = CommitDTO.createFrom;
+const $$createType41 = $Create.Array($$createType40);
+const $$createType42 = DiffHunkDTO.createFrom;
+const $$createType43 = $Create.Array($$createType42);
+const $$createType44 = DraftCommentDTO.createFrom;
+const $$createType45 = $Create.Array($$createType44);
+const $$createType46 = InFlightReviewDTO.createFrom;
+const $$createType47 = $Create.Nullable($$createType46);
+const $$createType48 = LabelDTO.createFrom;
+const $$createType49 = $Create.Array($$createType48);
+const $$createType50 = SubmoduleReviewChoice.createFrom;
+const $$createType51 = $Create.Array($$createType50);
+const $$createType52 = FileKeyDTO.createFrom;
+const $$createType53 = $Create.Array($$createType52);

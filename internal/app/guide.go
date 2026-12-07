@@ -19,16 +19,20 @@ import (
 
 	"gitura/internal/ghapi"
 	"gitura/internal/gitlocal"
+	"gitura/internal/grill"
 	"gitura/internal/guide"
 	"gitura/internal/logger"
 	"gitura/internal/model"
 )
 
-// startGuides opens the guided review store and, on the window that serves agents, the MCP socket.
+// startGuides opens the guided review and design grill stores and, on the window that serves agents, the MCP socket.
 func (a *App) startGuides(ctx context.Context, sqlDB *sql.DB) {
 	a.guides = guide.NewStore(sqlDB)
 	a.guides.OnChange = func(id string) { a.emit("guide:updated", model.GuideUpdate{ReviewID: id}) }
 	a.guides.Follow(ctx, time.Second)
+	a.grills = grill.NewStore(sqlDB)
+	a.grills.OnChange = func(id string) { a.emit("grill:updated", model.GrillUpdate{SessionID: id}) }
+	a.grills.Follow(ctx, time.Second)
 	if !a.serveMCP {
 		return
 	}
@@ -43,7 +47,7 @@ func (a *App) startGuides(ctx context.Context, sqlDB *sql.DB) {
 		return
 	}
 	logger.L.Info("guide: serving MCP", "path", path)
-	go guide.Serve(ctx, ln, guide.NewMCPServer(a.guides, a.openGuide))
+	go guide.Serve(ctx, ln, guide.NewMCPServer(a.guides, a.openGuide, grill.MCPTools(a.grills, a.openGrill)))
 }
 
 // openGuide brings the window forward and asks the frontend to show guided review id.
