@@ -438,12 +438,19 @@ func (s *Store) Wait(ctx context.Context, id string, after int64, timeout time.D
 	return sends, err
 }
 
+// listen bumps touched_at, not updated_at: an agent waiting is no edit, and mustn't lift the grill up the list.
 func (s *Store) listen(ctx context.Context, id string, handled int64, until time.Time) error {
-	return s.tx(ctx, id, false, func(q *db.Queries) error {
-		return q.SetGrillListening(ctx, db.SetGrillListeningParams{
-			HandledSeq: handled, ListenUntil: until.UTC().Format(timeLayout), ID: id,
-		})
+	n, err := s.q.SetGrillListening(ctx, db.SetGrillListeningParams{
+		HandledSeq: handled, ListenUntil: until.UTC().Format(timeLayout), TouchedAt: s.stamp(), ID: id,
 	})
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	s.changed(id)
+	return nil
 }
 
 func (s *Store) wait(ctx context.Context, id string, after int64, timeout time.Duration) ([]Send, error) {

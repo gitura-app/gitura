@@ -72,7 +72,7 @@ func (q *Queries) FinishGrill(ctx context.Context, arg FinishGrillParams) error 
 
 const getGrillSession = `-- name: GetGrillSession :one
 SELECT id, topic, intent, doc, project, status, note, use_subagent, axes, terms, staged, visual, visual_html,
-       handled_seq, listen_until, created_at, updated_at
+       handled_seq, listen_until, created_at, updated_at, touched_at
 FROM grill_session
 WHERE id = ?
 `
@@ -98,6 +98,7 @@ func (q *Queries) GetGrillSession(ctx context.Context, id string) (GrillSession,
 		&i.ListenUntil,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TouchedAt,
 	)
 	return i, err
 }
@@ -203,7 +204,7 @@ func (q *Queries) GetRepoLocalPath(ctx context.Context, arg GetRepoLocalPathPara
 
 const grillSessionFingerprint = `-- name: GrillSessionFingerprint :one
 SELECT CAST(COALESCE((SELECT group_concat(id) FROM (SELECT id FROM grill_session ORDER BY id)), '') AS TEXT) AS ids,
-       CAST(COALESCE(MAX(updated_at), '') AS TEXT) AS updated
+       CAST(COALESCE(MAX(touched_at), '') AS TEXT) AS updated
 FROM grill_session
 `
 
@@ -582,12 +583,12 @@ func (q *Queries) ListGrillSessions(ctx context.Context) ([]ListGrillSessionsRow
 	return items, nil
 }
 
-const listGrillSessionsUpdatedAfter = `-- name: ListGrillSessionsUpdatedAfter :many
-SELECT id FROM grill_session WHERE updated_at > ?
+const listGrillSessionsTouchedAfter = `-- name: ListGrillSessionsTouchedAfter :many
+SELECT id FROM grill_session WHERE touched_at > ?
 `
 
-func (q *Queries) ListGrillSessionsUpdatedAfter(ctx context.Context, updatedAt string) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, listGrillSessionsUpdatedAfter, updatedAt)
+func (q *Queries) ListGrillSessionsTouchedAfter(ctx context.Context, touchedAt string) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listGrillSessionsTouchedAfter, touchedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -908,19 +909,31 @@ func (q *Queries) SetGrillListenUntil(ctx context.Context, arg SetGrillListenUnt
 	return err
 }
 
-const setGrillListening = `-- name: SetGrillListening :exec
-UPDATE grill_session SET handled_seq = MAX(handled_seq, CAST(?1 AS INTEGER)), listen_until = ?2 WHERE id = ?3
+const setGrillListening = `-- name: SetGrillListening :execrows
+UPDATE grill_session
+SET handled_seq = MAX(handled_seq, CAST(?1 AS INTEGER)), listen_until = ?2,
+    touched_at = ?3
+WHERE id = ?4
 `
 
 type SetGrillListeningParams struct {
 	HandledSeq  int64
 	ListenUntil string
+	TouchedAt   string
 	ID          string
 }
 
-func (q *Queries) SetGrillListening(ctx context.Context, arg SetGrillListeningParams) error {
-	_, err := q.db.ExecContext(ctx, setGrillListening, arg.HandledSeq, arg.ListenUntil, arg.ID)
-	return err
+func (q *Queries) SetGrillListening(ctx context.Context, arg SetGrillListeningParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setGrillListening,
+		arg.HandledSeq,
+		arg.ListenUntil,
+		arg.TouchedAt,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const setGrillNote = `-- name: SetGrillNote :exec
@@ -1157,16 +1170,16 @@ func (q *Queries) SetGuideStopVerdict(ctx context.Context, arg SetGuideStopVerdi
 }
 
 const touchGrillSession = `-- name: TouchGrillSession :exec
-UPDATE grill_session SET updated_at = ? WHERE id = ?
+UPDATE grill_session SET updated_at = ?1, touched_at = ?1 WHERE id = ?2
 `
 
 type TouchGrillSessionParams struct {
-	UpdatedAt string
-	ID        string
+	Stamp string
+	ID    string
 }
 
 func (q *Queries) TouchGrillSession(ctx context.Context, arg TouchGrillSessionParams) error {
-	_, err := q.db.ExecContext(ctx, touchGrillSession, arg.UpdatedAt, arg.ID)
+	_, err := q.db.ExecContext(ctx, touchGrillSession, arg.Stamp, arg.ID)
 	return err
 }
 

@@ -78,6 +78,7 @@ CREATE TABLE IF NOT EXISTS guide_post (
 -- grill_session is a design grill an agent started: it asks the user design questions and writes a design doc.
 -- axes, terms and staged are JSON lists; visual is the drawn visual's JSON metadata, '' before the first draw.
 -- handled_seq is the last send the agent acknowledged; listen_until is when its current wait lapses.
+-- updated_at changes on edits only; touched_at on every write, an agent's listening too, for other windows to poll.
 CREATE TABLE IF NOT EXISTS grill_session (
     id           TEXT    NOT NULL PRIMARY KEY,
     topic        TEXT    NOT NULL,
@@ -95,7 +96,8 @@ CREATE TABLE IF NOT EXISTS grill_session (
     handled_seq  INTEGER NOT NULL DEFAULT 0,
     listen_until TEXT    NOT NULL DEFAULT '',
     created_at   TEXT    NOT NULL,
-    updated_at   TEXT    NOT NULL
+    updated_at   TEXT    NOT NULL,
+    touched_at   TEXT    NOT NULL DEFAULT ''
 );
 
 -- grill_question holds a grill's questions in the order they were asked; spec is the question as the agent

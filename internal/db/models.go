@@ -43,6 +43,7 @@ type GrillSession struct {
 	ListenUntil string
 	CreatedAt   string
 	UpdatedAt   string
+	TouchedAt   string
 }
 
 type GuideEvent struct {
