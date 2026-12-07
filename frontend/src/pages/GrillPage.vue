@@ -109,7 +109,7 @@ const setSubagent = (on: boolean) => act(() => SetGrillSubagent(props.grillId, o
 
 // ⌘/Ctrl+Enter only ever sends: writing the design doc always goes through the confirm step.
 useEventListener(window, 'keydown', (e: KeyboardEvent) => {
-  if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.repeat || sending.value) return
+  if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.repeat || sending.value || confirming.value) return
   const t = e.target
   // Not from a dialog over the page, nor from a note box holding text that hasn't been added yet.
   if ((t instanceof Element && t.closest('[role="dialog"]')) || (t instanceof HTMLTextAreaElement && t.value.trim())) return
@@ -138,7 +138,7 @@ onUnmounted(off)
             Write <code class="font-mono text-xs">{{ grill.doc }}</code> and end the grill?
             <span v-if="openWarning" class="text-amber-600 dark:text-amber-400">{{ openWarning }}</span>
           </p>
-          <Button size="sm" variant="ghost" @click="confirming = false">Cancel</Button>
+          <Button size="sm" variant="ghost" :disabled="finishing" @click="confirming = false">Cancel</Button>
           <Button size="sm" @click="finish"><FileText class="size-4" aria-hidden="true" /> <BusyLabel :busy="finishing">Write design doc</BusyLabel></Button>
         </div>
         <div v-else key="main" class="flex min-w-0 items-center gap-3 [grid-area:1/1]">

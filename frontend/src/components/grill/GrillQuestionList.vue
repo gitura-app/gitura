@@ -36,7 +36,9 @@ const ringing = ref(new Set<string>())
 watch(currentRound, (r, before) => {
   if (before === undefined || r <= before || reducedMotion()) return
   risingRound.value = r
-  setTimeout(() => (risingRound.value = 0), 1400)
+  setTimeout(() => {
+    if (risingRound.value === r) risingRound.value = 0
+  }, 1400)
 })
 watch(() => props.grill.questions, (qs, before) => {
   if (!before || reducedMotion()) return
