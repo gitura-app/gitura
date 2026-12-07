@@ -85,6 +85,7 @@ const idle = 'text-muted-foreground hover:bg-accent hover:text-foreground'
       :aria-keyshortcuts="searchShortcut?.replace('Ctrl', 'Control') || undefined"
       @click="emit('search')"
     ><Search :class="icon" /></button>
+    <div v-if="!focused" class="h-px w-6 bg-border mt-2 mb-1 wow-pop" :style="{ '--i': 6 }" />
     <div class="relative flex flex-col items-center gap-1 mt-1">
       <div
         v-if="meta || !focused"
