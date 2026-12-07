@@ -267,6 +267,36 @@ func TestStoreUpdate_OptionsDropAnswer_ReopensQuestion(t *testing.T) {
 	assert.Nil(t, byID(g, "q1").Answer)
 }
 
+func TestStoreUpdate_AcceptedRecChanges_ReopensQuestion(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	g := newGrill(t, s, question("q1", 1, "A"), question("q2", 1, "A"))
+	accept := model.GrillAnswer{Kind: "accept"}
+	require.NoError(t, s.Update(ctx, g.ID, Update{Answers: []Answered{{QuestionID: "q1", Answer: accept}, {QuestionID: "q2", Answer: accept}}}))
+	require.NoError(t, s.Update(ctx, g.ID, Update{Questions: []model.GrillQuestionSpec{question("q1", 1, "B"), question("q2", 1, "A")}}))
+	g, err := s.Get(ctx, g.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "reopened", byID(g, "q1").Status)
+	assert.Equal(t, "answered", byID(g, "q2").Status)
+}
+
+func TestStoreUpdate_OptionKeysChange_ClearsComparison(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	g := newGrill(t, s, question("q1", 1, "A"), question("q2", 1, "A"))
+	rows := []model.GrillExploreRow{{Option: "A", Pros: []string{"p"}, Cons: []string{"c"}}, {Option: "B", Pros: []string{"p"}, Cons: []string{"c"}}}
+	require.NoError(t, s.Update(ctx, g.ID, Update{Explore: []Explored{{QuestionID: "q1", Rows: rows}, {QuestionID: "q2", Rows: rows}}}))
+	q1 := question("q1", 1, "A")
+	q1.Options = []model.GrillOption{{Key: "A", Text: "First"}, {Key: "C", Text: "Third"}}
+	q2 := question("q2", 1, "A")
+	q2.Options[1].Text = "Second, reworded"
+	require.NoError(t, s.Update(ctx, g.ID, Update{Questions: []model.GrillQuestionSpec{q1, q2}}))
+	g, err := s.Get(ctx, g.ID)
+	require.NoError(t, err)
+	assert.Empty(t, byID(g, "q1").Explore)
+	assert.Len(t, byID(g, "q2").Explore, 2)
+}
+
 func TestStoreUpdate_BadInput_ReturnsError(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()

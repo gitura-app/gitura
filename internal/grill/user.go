@@ -196,7 +196,7 @@ func (s *Store) send(ctx context.Context, q *db.Queries, r db.GrillSession, acti
 	now := s.stamp()
 	for i, a := range actions {
 		staged := a.ID != ""
-		if a, err = checkAction(specs, a); err != nil && staged {
+		if a, err = checkAction(specs, a); err != nil && staged && a.QuestionID != "" {
 			// A staged answer can go stale when the agent rewrites its question's options.
 			return fmt.Errorf("%w; question %q changed since you staged it, so pick again", err, a.QuestionID)
 		}

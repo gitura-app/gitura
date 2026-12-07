@@ -82,7 +82,7 @@ func (t tools) start(ctx context.Context, _ *mcp.CallToolRequest, in startIn) (*
 
 type updateIn struct {
 	GrillID   string                    `json:"grill_id"`
-	Questions []model.GrillQuestionSpec `json:"questions,omitempty" jsonschema:"new questions (the next round) and new versions of known ones by id; a changed rec on an unanswered question is marked updated for the user"`
+	Questions []model.GrillQuestionSpec `json:"questions,omitempty" jsonschema:"new questions (the next round) and new versions of known ones by id; a changed rec on an unanswered question is marked updated for the user, and reopens one whose answer was to accept the rec; changed option keys clear its explore rows"`
 	Reopen    []string                  `json:"reopen,omitempty" jsonschema:"ids of answered questions to ask again; their answers are cleared"`
 	Answers   []Answered                `json:"answers,omitempty" jsonschema:"answers the user gave you outside gitura, e.g. in the terminal; sends already carry theirs"`
 	Replies   []Reply                   `json:"replies,omitempty" jsonschema:"your replies in discussions, after the user's notes"`

@@ -175,21 +175,49 @@ func replaceQuestion(ctx context.Context, q *db.Queries, id string, row db.ListG
 	if err != nil {
 		return err
 	}
-	updated := row.Updated || (row.Status != "answered" && !reflect.DeepEqual(was.Rec, spec.Rec))
+	recChanged := !reflect.DeepEqual(was.Rec, spec.Rec)
+	updated := row.Updated || (row.Status != "answered" && recChanged)
 	if err := q.SetGrillQuestionSpec(ctx, db.SetGrillQuestionSpecParams{Spec: string(b), Updated: updated, SessionID: id, ID: spec.ID}); err != nil {
 		return err
 	}
-	if row.Answer == "" {
-		return nil
-	}
-	var a model.GrillAnswer
-	if err := json.Unmarshal([]byte(row.Answer), &a); err != nil {
+	if err := dropStaleExplore(ctx, q, id, row, was, spec); err != nil {
 		return err
 	}
-	if checkAnswer(spec, &a) == nil {
-		return nil
+	keep, err := answerStands(spec, row.Answer, recChanged)
+	if err != nil || keep {
+		return err
 	}
 	return q.SetGrillQuestionAnswer(ctx, db.SetGrillQuestionAnswerParams{Status: "reopened", Answer: "", SessionID: id, ID: spec.ID})
+}
+
+// dropStaleExplore clears the comparison rows when the option keys change, as the rows are per option. A pending
+// request still stands.
+func dropStaleExplore(ctx context.Context, q *db.Queries, id string, row db.ListGrillQuestionsRow, was, spec model.GrillQuestionSpec) error {
+	if row.Explore == "" || reflect.DeepEqual(optionKeys(was), optionKeys(spec)) {
+		return nil
+	}
+	return q.SetGrillQuestionExplore(ctx, db.SetGrillQuestionExploreParams{Explore: "", Exploring: row.Exploring, SessionID: id, ID: spec.ID})
+}
+
+func optionKeys(spec model.GrillQuestionSpec) []string {
+	keys := make([]string, len(spec.Options))
+	for i, o := range spec.Options {
+		keys[i] = o.Key
+	}
+	return keys
+}
+
+// answerStands reports whether a stored answer still fits the rewritten question. An accept means whatever the
+// recommendation was, so it lapses when the recommendation changes.
+func answerStands(spec model.GrillQuestionSpec, raw string, recChanged bool) (bool, error) {
+	if raw == "" {
+		return true, nil
+	}
+	var a model.GrillAnswer
+	if err := json.Unmarshal([]byte(raw), &a); err != nil {
+		return false, err
+	}
+	return checkAnswer(spec, &a) == nil && (a.Kind != "accept" || !recChanged), nil
 }
 
 func putAnswers(ctx context.Context, q *db.Queries, id string, answers []Answered) error {
