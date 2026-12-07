@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { Bot, User } from '@lucide/vue'
 import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
-import type * as model from '@/bindings/gitura/internal/model'
 
-defineProps<{ messages: model.GuideMessage[] }>()
+// Guided review and design grill messages both fit this shape.
+defineProps<{ messages: { seq: number; author: string; body: string; imported?: boolean }[] }>()
 </script>
 
 <template>

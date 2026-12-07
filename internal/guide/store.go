@@ -14,7 +14,6 @@ import (
 	"github.com/google/uuid"
 
 	"gitura/internal/db"
-	"gitura/internal/logger"
 	"gitura/internal/model"
 )
 
@@ -595,81 +594,4 @@ func (s *Store) changed(id string) {
 	if s.OnChange != nil {
 		s.OnChange(id)
 	}
-}
-
-// Follow reports, like its own, the review changes other processes sharing the database make: the
-// MCP-serving window's agent, or a reviewer in a --new-window instance. A review added or deleted there
-// is reported as id "", the list changing. It returns once it has read where the tables stand, so it
-// reports every change made after that, polling every interval in the background until ctx ends.
-// Polling continues even when that first read fails.
-func (s *Store) Follow(ctx context.Context, every time.Duration) {
-	var seen followed
-	if err := seen.poll(ctx, s.q, func(string) {}); err != nil {
-		// Polling goes on: a database busy at launch mustn't hide other windows' changes all session. The
-		// first poll that works then reports every review once.
-		logger.L.Warn("guide: can't read where other windows' changes stand yet", "err", err)
-	}
-	go func() {
-		t := time.NewTicker(every)
-		defer t.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-t.C:
-			}
-			_ = seen.poll(ctx, s.q, s.changed)
-		}
-	}()
-}
-
-// followed is how far Follow has seen the guide tables.
-type followed struct {
-	seq     int64
-	reviews string
-	updated string
-}
-
-// poll reports to changed each review with events or a review row newer than f, and "" when reviews were
-// added or deleted, then moves f up to now.
-func (f *followed) poll(ctx context.Context, q *db.Queries, changed func(string)) error {
-	fp, err := q.GuideReviewFingerprint(ctx)
-	if err != nil {
-		return err
-	}
-	ids := map[string]bool{}
-	if fp.Updated > f.updated {
-		// shortcut: rows touched in the same millisecond as the last one seen are missed; events still cover them.
-		rows, err := q.ListGuideReviewsUpdatedAfter(ctx, f.updated)
-		if err != nil {
-			return err
-		}
-		for _, id := range rows {
-			ids[id] = true
-		}
-	}
-	if err := f.pollEvents(ctx, q, ids); err != nil {
-		return err
-	}
-	if fp.Ids != f.reviews {
-		ids[""] = true
-	}
-	f.reviews, f.updated = fp.Ids, max(f.updated, fp.Updated)
-	for id := range ids {
-		changed(id)
-	}
-	return nil
-}
-
-// pollEvents adds to ids each review with events after f's, moving f past them.
-func (f *followed) pollEvents(ctx context.Context, q *db.Queries, ids map[string]bool) error {
-	events, err := q.ListGuideChangesAfter(ctx, f.seq)
-	if err != nil {
-		return err
-	}
-	for _, r := range events {
-		f.seq = max(f.seq, r.Seq)
-		ids[r.ReviewID] = true
-	}
-	return nil
 }

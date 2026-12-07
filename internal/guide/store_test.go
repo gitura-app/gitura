@@ -430,13 +430,13 @@ func TestFollowedPoll_DeleteAndCreateBetweenPolls_ReportsList(t *testing.T) {
 	r, err := s.Create(ctx, testTour(t, "a"), false, true)
 	require.NoError(t, err)
 	var seen followed
-	require.NoError(t, seen.poll(ctx, s.q, func(string) {}))
+	require.NoError(t, seen.poll(ctx, guideTables(s.q), func(string) {}))
 
 	require.NoError(t, s.Delete(ctx, r.ID))
 	_, err = s.Create(ctx, testTour(t, "b"), false, true)
 	require.NoError(t, err)
 	var reported []string
-	require.NoError(t, seen.poll(ctx, s.q, func(id string) { reported = append(reported, id) }))
+	require.NoError(t, seen.poll(ctx, guideTables(s.q), func(id string) { reported = append(reported, id) }))
 	assert.Contains(t, reported, "", "the same count and timestamps hide the deletion; waiters on it must still wake")
 }
 

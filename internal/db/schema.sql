@@ -74,3 +74,53 @@ CREATE TABLE IF NOT EXISTS guide_post (
     updated_at TEXT NOT NULL,
     PRIMARY KEY (review_id, pr)
 );
+
+-- grill_session is a design grill an agent started: it asks the user design questions and writes a design doc.
+-- axes, terms and staged are JSON lists; visual is the drawn visual's JSON metadata, '' before the first draw.
+-- handled_seq is the last send the agent acknowledged; listen_until is when its current wait lapses.
+CREATE TABLE IF NOT EXISTS grill_session (
+    id           TEXT    NOT NULL PRIMARY KEY,
+    topic        TEXT    NOT NULL,
+    intent       TEXT    NOT NULL DEFAULT '',
+    doc          TEXT    NOT NULL,
+    project      TEXT    NOT NULL,
+    status       TEXT    NOT NULL DEFAULT 'open',
+    note         TEXT    NOT NULL DEFAULT '',
+    use_subagent BOOLEAN NOT NULL DEFAULT 1,
+    axes         TEXT    NOT NULL DEFAULT '[]',
+    terms        TEXT    NOT NULL DEFAULT '[]',
+    staged       TEXT    NOT NULL DEFAULT '[]',
+    visual       TEXT    NOT NULL DEFAULT '',
+    visual_html  TEXT    NOT NULL DEFAULT '',
+    handled_seq  INTEGER NOT NULL DEFAULT 0,
+    listen_until TEXT    NOT NULL DEFAULT '',
+    created_at   TEXT    NOT NULL,
+    updated_at   TEXT    NOT NULL
+);
+
+-- grill_question holds a grill's questions in the order they were asked; spec is the question as the agent
+-- wrote it, answer and explore are JSON or ''.
+CREATE TABLE IF NOT EXISTS grill_question (
+    session_id TEXT    NOT NULL REFERENCES grill_session (id) ON DELETE CASCADE,
+    id         TEXT    NOT NULL,
+    position   INTEGER NOT NULL,
+    spec       TEXT    NOT NULL,
+    status     TEXT    NOT NULL DEFAULT 'open',
+    answer     TEXT    NOT NULL DEFAULT '',
+    updated    BOOLEAN NOT NULL DEFAULT 0,
+    explore    TEXT    NOT NULL DEFAULT '',
+    exploring  BOOLEAN NOT NULL DEFAULT 0,
+    PRIMARY KEY (session_id, id)
+);
+
+-- grill_event is a grill's ordered log: the user's sends, which agents wait on, and discussion messages, whose
+-- thread is a question id or 'visual'.
+CREATE TABLE IF NOT EXISTS grill_event (
+    seq        INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    session_id TEXT    NOT NULL REFERENCES grill_session (id) ON DELETE CASCADE,
+    thread     TEXT    NOT NULL DEFAULT '',
+    kind       TEXT    NOT NULL,
+    data       TEXT    NOT NULL DEFAULT '{}',
+    created_at TEXT    NOT NULL
+);
+CREATE INDEX IF NOT EXISTS grill_event_session ON grill_event (session_id, seq);
