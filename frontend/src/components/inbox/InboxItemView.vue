@@ -109,27 +109,29 @@ function onKeydown(e: KeyboardEvent): void {
           :disabled="busy"
           @keydown="onKeydown"
         />
-        <div class="flex flex-wrap items-center gap-2">
-          <Button
-            v-for="a in item.actions"
-            :key="a.id"
-            size="sm"
-            :variant="variant(a.style)"
-            :title="a.message || undefined"
-            :disabled="busy"
-            @click="respond(a.id)"
-          ><BusyLabel :busy="sending === a.id">{{ a.label }}</BusyLabel></Button>
-          <Button
-            v-if="item.allow_reply"
-            size="sm"
-            variant="secondary"
-            :disabled="busy || !draft.trim()"
-            title="Send your reply (Ctrl+Enter)"
-            @click="respond('')"
-          ><BusyLabel :busy="sending === ''">Reply</BusyLabel></Button>
-          <Button size="sm" variant="ghost" class="ml-auto text-muted-foreground" :disabled="busy" @click="emit('dismiss')">
+        <div class="flex items-start gap-2">
+          <Button size="sm" variant="ghost" class="text-muted-foreground" :disabled="busy" @click="emit('dismiss')">
             <BusyLabel :busy="sending === 'dismiss'">Dismiss</BusyLabel>
           </Button>
+          <div class="ml-auto flex flex-wrap justify-end gap-2">
+            <Button
+              v-for="a in item.actions"
+              :key="a.id"
+              size="sm"
+              :variant="variant(a.style)"
+              :title="a.message || undefined"
+              :disabled="busy"
+              @click="respond(a.id)"
+            ><BusyLabel :busy="sending === a.id">{{ a.label }}</BusyLabel></Button>
+            <Button
+              v-if="item.allow_reply"
+              size="sm"
+              variant="secondary"
+              :disabled="busy || !draft.trim()"
+              title="Send your reply (Ctrl+Enter)"
+              @click="respond('')"
+            ><BusyLabel :busy="sending === ''">Reply</BusyLabel></Button>
+          </div>
         </div>
       </div>
     </footer>
