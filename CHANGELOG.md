@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.18.0](https://github.com/gitura-app/gitura/compare/v1.17.1...v1.18.0) (2026-12-07)
+
+
+### Features
+
+* **app:** bind design grills and emit grill:updated and grill:open ([e6aa18a](https://github.com/gitura-app/gitura/commit/e6aa18a3855a42caf516140efdf0acc4d9f20e74))
+* **grill,guide:** make design grills and guided reviews flow like the PR list ([#144](https://github.com/gitura-app/gitura/issues/144)) ([d906f25](https://github.com/gitura-app/gitura/commit/d906f251ad292d502ba1b13307035987ec4b9f32))
+* **grill:** add motion to the design grill pages ([597d208](https://github.com/gitura-app/gitura/commit/597d2083ae1cc27121cd5569cd7eca4517f512a2))
+* **grill:** add the design grill pages ([5fa1a3d](https://github.com/gitura-app/gitura/commit/5fa1a3d986876946609693a9e691aacd4d488962))
+* **grill:** let an agent grill you about a design in gitura, ending in a design doc ([#142](https://github.com/gitura-app/gitura/issues/142)) ([4711671](https://github.com/gitura-app/gitura/commit/4711671a80327b1c0d16d0c9c1273b64879d39e8))
+* **grill:** store design grills and serve them to agents over MCP ([4377d85](https://github.com/gitura-app/gitura/commit/4377d8512099f27f28f734e91f41ec153bb82402))
+* **guide:** add motion to the guided review pages ([f6fc52d](https://github.com/gitura-app/gitura/commit/f6fc52d1af2f29bdbee5f23dfb76e45e8f6d5185))
+* **guide:** open guided stops on the diff with the file list hidden ([f5c56a4](https://github.com/gitura-app/gitura/commit/f5c56a4dbd56c8e77b90ca786c20b632753906b7))
+* **guide:** show only the diff at a guided stop, and have tours cover every file ([#140](https://github.com/gitura-app/gitura/issues/140)) ([3772e99](https://github.com/gitura-app/gitura/commit/3772e999ae184cb0b4b1bef51ea268cc9763e491))
+
+
+### Bug Fixes
+
+* **grill:** guard sends and note boxes against lost or doubled input ([9320173](https://github.com/gitura-app/gitura/commit/93201737d6d1c9d165fec2e9a8446b781ee23243))
+* **grill:** keep an agent's wait from bumping a grill's updated_at ([d003b93](https://github.com/gitura-app/gitura/commit/d003b9326751b5d0a1b50fd5458bc2ba925aeca0))
+* **grill:** keep an agent's wait from bumping a grill's updated_at ([#143](https://github.com/gitura-app/gitura/issues/143)) ([54e6e9a](https://github.com/gitura-app/gitura/commit/54e6e9ab6c7197d10fffbc1d60426ce25f802d1b))
+* **grill:** keep the confirm step from racing a second send ([4d6bef2](https://github.com/gitura-app/gitura/commit/4d6bef23d6ef3eef3f0f870d33498568a3a02260))
+* **grill:** reopen accepted answers when the recommendation changes ([2766801](https://github.com/gitura-app/gitura/commit/276680121df67639d748ed2ef663ae4397801984))
+
 ## [1.17.1](https://github.com/gitura-app/gitura/compare/v1.17.0...v1.17.1) (2026-12-04)
 
 
