@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.19.0](https://github.com/gitura-app/gitura/compare/v1.18.0...v1.19.0) (2026-12-07)
+
+
+### Features
+
+* **inbox:** let agents ask you for a decision and get your answer back ([ad63e04](https://github.com/gitura-app/gitura/commit/ad63e0402920087f7276eebfca13f5e46bdb1ac3))
+* **inbox:** let agents ask you for a decision and get your answer back ([#147](https://github.com/gitura-app/gitura/issues/147)) ([8148c2d](https://github.com/gitura-app/gitura/commit/8148c2dd08f1957cd81829d633c61a2c93f5ec63))
+* **inbox:** move Dismiss to the left of the composer, away from the actions ([dc3df52](https://github.com/gitura-app/gitura/commit/dc3df52fd6416b3301ca04ef0c8563ae915457b1))
+* **runner:** run an argv with input on stdin, without a shell ([0717fdc](https://github.com/gitura-app/gitura/commit/0717fdccb2e3af9f781abd0feaa7a1efaad01178))
+
+
+### Bug Fixes
+
+* **grill:** hide the design grills rail button until a grill exists ([54969ee](https://github.com/gitura-app/gitura/commit/54969ee3b701c6995e24cd0631cca528dfa27871))
+* **grill:** keep the design grills button off the rail until a grill exists ([#145](https://github.com/gitura-app/gitura/issues/145)) ([54969ee](https://github.com/gitura-app/gitura/commit/54969ee3b701c6995e24cd0631cca528dfa27871))
+
 ## [1.18.0](https://github.com/gitura-app/gitura/compare/v1.17.1...v1.18.0) (2026-12-07)
 
 
