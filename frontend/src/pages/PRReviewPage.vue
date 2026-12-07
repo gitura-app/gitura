@@ -17,6 +17,7 @@ import CommentDetailPanel from '@/components/comment/CommentDetailPanel.vue'
 import RunPanel from '@/components/run/RunPanel.vue'
 import DiffReviewView from '@/components/diff/DiffReviewView.vue'
 import PROverviewPanel from '@/components/pr/PROverviewPanel.vue'
+import { PageState, PageToolbar, SidePane, TitleActions } from '@/components/layout'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import CountUp from '@/components/motion/CountUp.vue'
 import { confetti } from '@/components/motion/wow'
@@ -361,7 +362,7 @@ watch(
 <template>
   <div class="relative flex flex-col h-full">
     <!-- Refresh affects the whole PR, so it lives in the title strip. -->
-    <Teleport v-if="shown" defer to="#title-strip-pr-actions">
+    <TitleActions v-if="shown" pr>
       <Button
         variant="ghost"
         size="icon"
@@ -369,13 +370,12 @@ watch(
         :disabled="loading || refreshing"
         :aria-label="refreshing ? 'Refreshing pull request' : 'Refresh pull request'"
         :title="refreshing ? 'Refreshing…' : 'Refresh pull request'"
-        style="--wails-draggable: no-drag"
         @click="refreshPRView()"
       >
         <RefreshCw :class="['h-3.5 w-3.5', (loading || refreshing) && 'animate-spin']" />
       </Button>
-    </Teleport>
-    <Teleport v-if="shown" defer to="#title-strip-actions">
+    </TitleActions>
+    <TitleActions v-if="shown">
       <!-- In the strip from the start, not once the PR has loaded: the list only holds open PRs, so an unknown state counts
            as open. It closes up once the PR is merged or closed. -->
       <Transition v-bind="collapseX('-ml-0.5!')">
@@ -390,7 +390,6 @@ watch(
                   aria-label="Merge or close pull request"
                   :aria-keyshortcuts="bindings.merge.replace('Ctrl', 'Control') || undefined"
                   :title="bindings.merge ? `Merge or close pull request (${keyLabel(bindings.merge)})` : 'Merge or close pull request'"
-                  style="--wails-draggable: no-drag"
                 >
                   <GitMerge class="h-3.5 w-3.5" />
                   Merge
@@ -407,7 +406,7 @@ watch(
           </span>
         </span>
       </Transition>
-    </Teleport>
+    </TitleActions>
 
     <Dialog :open="confirmOpen" @update:open="(open: boolean) => { if (!open && !actionRunning) confirmOpen = false }">
       <DialogContent class="max-w-sm">
@@ -443,8 +442,8 @@ watch(
           <Transition :name="tabMotion">
             <div v-show="reviewTab === 'conversation'" class="flex min-h-0 min-w-0 overflow-hidden [grid-area:1/1]">
               <!-- Left: thread list with its own filter -->
-              <div class="w-72 shrink-0 border-r border-border flex flex-col min-h-0">
-                <div class="h-10 shrink-0 border-b border-border px-3 flex items-center gap-2">
+              <SidePane>
+                <template #header>
                   <span class="min-w-0 truncate text-xs font-medium">Threads</span>
                   <!-- Equal columns, so the thumb can slide between them with a transform alone. -->
                   <div class="relative ml-auto grid shrink-0 grid-cols-2 whitespace-nowrap rounded-md bg-muted p-0.5 text-xs" role="group" aria-label="Thread filter">
@@ -466,8 +465,8 @@ watch(
                       @click="!showResolved && toggleShowResolved()"
                     >All <CountUp :value="threads.length" class="opacity-60" /></button>
                   </div>
-                </div>
-                <div data-vim-pane class="flex-1 min-h-0 overflow-y-auto">
+                </template>
+                <div class="flex-1 min-h-0 overflow-y-auto">
                   <CommentSummaryList
                     :threads="queue"
                     :total="threads.length"
@@ -481,12 +480,12 @@ watch(
                     @ran="handleRan"
                   />
                 </div>
-              </div>
+              </SidePane>
 
               <!-- Right: thread pager and detail -->
               <div ref="conversationPane" class="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden">
                 <!-- Stays when no thread is listed, so the detail below never jumps. -->
-                <div class="h-10 shrink-0 border-b border-border px-4 flex items-center gap-1 text-xs">
+                <PageToolbar class="gap-1">
                   <span class="text-muted-foreground tabular-nums">
                     <template v-if="queue.length > 0">Thread {{ currentIndex + 1 }} of <CountUp :value="queue.length" /></template>
                     <template v-else>No threads</template>
@@ -499,7 +498,7 @@ watch(
                   <Button variant="ghost" size="sm" class="h-7 gap-1 text-xs" :disabled="!canGoForward" @click="goNext()">
                     Next <ChevronRight class="h-3.5 w-3.5" />
                   </Button>
-                </div>
+                </PageToolbar>
                 <CommentDetailPanel
                   ref="detailPanel"
                   data-vim-pane
@@ -559,12 +558,7 @@ watch(
           </Transition>
         </div>
 
-        <div v-else-if="error" class="[grid-area:1/1] flex flex-col items-center justify-center gap-3 p-6 animate-in fade-in-0 animation-duration-base">
-          <p class="text-sm text-destructive text-center wow-shake">{{ error }}</p>
-          <Button variant="outline" size="sm" :disabled="loading" @click="loadPR()">
-            <BusyLabel :busy="loading">Retry</BusyLabel>
-          </Button>
-        </div>
+        <PageState v-else-if="error" class="[grid-area:1/1]" :error="error" :busy="loading" @retry="loadPR()" />
 
         <div v-else class="relative overflow-hidden [grid-area:1/1] grid place-items-center">
           <!-- Delayed, so a fast load goes straight to the content. -->

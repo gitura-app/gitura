@@ -7,6 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import Reveal from '@/components/motion/Reveal.vue'
+import { PageState, PageToolbar } from '@/components/layout'
 import { loaderShown, SWAP, TEXT_SWAP } from '@/components/motion/motion'
 import { confetti, reducedMotion, vPointer } from '@/components/motion/wow'
 import { Textarea } from '@/components/ui/textarea'
@@ -637,7 +638,7 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
   >
     <!-- ── Top toolbar ────────────────────────────────────────────────────── -->
     <Teleport defer :to="toolbarTarget || 'body'" :disabled="!toolbarTarget || !active">
-      <div class="flex items-center gap-2" :class="toolbarTarget && active ? 'min-w-0 flex-1' : 'h-10 shrink-0 border-b border-border px-3'">
+      <PageToolbar :class="toolbarTarget && active && 'min-h-0 min-w-0 flex-1 shrink border-0 p-0'">
         <div class="flex min-w-0 items-center">
           <Button
             variant="ghost"
@@ -725,17 +726,14 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
             <Trash2 class="h-4 w-4" />
           </Button>
         </Reveal>
-      </div>
+      </PageToolbar>
     </Teleport>
 
     <div class="relative flex min-h-0 flex-1 flex-col">
       <Transition v-bind="SWAP">
         <!-- ── Error (files load) ─────────────────────────────────────────────── -->
         <!-- Only when there is nothing to show: a failed refresh keeps the files already loaded. -->
-        <div
-          v-if="filesError && !files.length"
-          class="flex-1 flex flex-col items-center justify-center gap-3 p-6"
-        >
+        <PageState v-if="filesError && !files.length">
           <!-- Stays up while the retry runs, and dims once the wait is real. A different message cross-fades in the same cell. -->
           <div class="grid w-full transition-opacity" :class="{ 'opacity-50 delay-200': filesLoading }">
             <Transition v-bind="TEXT_SWAP">
@@ -743,7 +741,7 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
             </Transition>
           </div>
           <Button variant="outline" size="sm" @click="loadFiles">Retry</Button>
-        </div>
+        </PageState>
 
         <!-- ── Main split ─────────────────────────────────────────────────────── -->
         <div v-else class="flex flex-1 min-h-0 overflow-hidden">

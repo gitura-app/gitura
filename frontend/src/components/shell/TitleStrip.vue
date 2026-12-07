@@ -96,7 +96,7 @@ watch(
                 title="Open on GitHub"
                 @click="emit('open-pr')"
               ><ExternalLink class="h-3.5 w-3.5" /></button>
-              <div id="title-strip-pr-actions" class="contents *:animate-in *:fade-in-0" />
+              <div id="title-strip-pr-actions" class="contents *:animate-in *:fade-in-0" style="--wails-draggable: no-drag" />
             </div>
           </template>
           <span v-else-if="localLabel" :key="shown" class="text-sm font-medium truncate min-w-[4rem]" :title="localLabel">{{ localLabel }}</span>

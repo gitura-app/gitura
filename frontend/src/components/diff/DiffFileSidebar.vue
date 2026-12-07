@@ -16,6 +16,7 @@ import { DIVERGED_NOTICE, groupedTree, groupKey, groupSubmodules, noticeText, su
 import DiffFileTree from './DiffFileTree.vue'
 import Reveal from '@/components/motion/Reveal.vue'
 import CountUp from '@/components/motion/CountUp.vue'
+import { PageToolbar } from '@/components/layout'
 import { loaderShown, SWAP, TEXT_SWAP } from '@/components/motion/motion'
 
 const props = defineProps<{
@@ -176,7 +177,7 @@ function onTreeKeydown(event: KeyboardEvent): void {
 
 <template>
   <div class="flex flex-col h-full border-r border-border" aria-label="Changed files">
-    <div class="relative h-9 shrink-0 border-b border-border px-3 flex items-center gap-2 text-xs">
+    <PageToolbar class="relative">
       <Transition enter-active-class="animate-in fade-in-0">
         <div v-if="!loading && files.length > 0" class="flex min-w-0 flex-1 items-center gap-2">
           <!-- Both states share one cell, so they cross-fade without moving the filter button. -->
@@ -239,7 +240,7 @@ function onTreeKeydown(event: KeyboardEvent): void {
           </DropdownMenu>
         </div>
       </Transition>
-    </div>
+    </PageToolbar>
 
     <div class="relative flex min-h-0 flex-1 flex-col">
       <!-- Stays mounted so it can fade out; the bars only pulse while it is the loader. -->
