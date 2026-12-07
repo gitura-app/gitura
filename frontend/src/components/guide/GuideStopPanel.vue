@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
+import { collapse, collapsible } from '@/components/motion/motion'
+import { reducedMotion } from '@/components/motion/wow'
 import type * as model from '@/bindings/gitura/internal/model'
 import { nextRevision, VERDICT_LABELS, type StopVerdict, type UnsavedComment } from '@/lib/guide'
 import GuideMessageList from './GuideMessageList.vue'
@@ -81,20 +83,27 @@ function send(): void {
   })
 }
 
-// A new message scrolls into view; opening the stop starts at its notes.
+// A new message scrolls into view, and again once it has glided open; opening the stop starts at its notes.
 const scroller = useTemplateRef('scroller')
+let pin = false
 watch(() => props.messages.length, async () => {
+  pin = true
   await nextTick()
   if (scroller.value) scroller.value.scrollTop = scroller.value.scrollHeight
 })
+function pinBottom(e: TransitionEvent): void {
+  if (!pin || e.propertyName !== 'grid-template-rows' || !scroller.value) return
+  pin = false
+  scroller.value.scrollTo({ top: scroller.value.scrollHeight, behavior: reducedMotion() ? 'auto' : 'smooth' })
+}
 
 const lines = (f: model.GuideFocus) => (f.start_line ? `:${f.start_line}${f.end_line && f.end_line !== f.start_line ? `–${f.end_line}` : ''}` : '')
 const target = computed(() => props.stop.pr || props.localPath || props.stop.local?.repo || props.stop.local?.path || '')
 </script>
 
 <template>
-  <div class="flex h-full flex-col text-sm">
-    <div ref="scroller" class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
+  <div class="flex h-full flex-col text-sm animate-in fade-in-0">
+    <div ref="scroller" class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4" @transitionend="pinBottom">
       <header class="space-y-1.5">
         <div class="flex items-center gap-2">
           <GuideVerdictIcon :verdict="stop.verdict" />
@@ -142,26 +151,36 @@ const target = computed(() => props.stop.pr || props.localPath || props.stop.loc
         </ul>
       </section>
 
-      <section v-if="messages.length">
-        <h3 class="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">Conversation</h3>
-        <GuideMessageList :messages="messages" />
-      </section>
+      <Transition v-bind="collapse">
+        <div v-if="messages.length" :class="collapsible">
+          <section class="min-h-0">
+            <h3 class="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">Conversation</h3>
+            <GuideMessageList :messages="messages" />
+          </section>
+        </div>
+      </Transition>
     </div>
 
     <footer ref="composer" class="shrink-0 space-y-2 border-t border-border p-3">
-      <div v-if="stop.verdict || comment" class="flex items-start gap-1.5 rounded-md bg-muted px-2 py-1.5 text-xs">
-        <p class="line-clamp-3 min-w-0 flex-1 leading-4" :title="comment">
-          <GuideVerdictIcon :verdict="stop.verdict" class="mr-1 inline-block align-[-3px]" /><span class="mr-1.5 font-medium">{{ chosen ? VERDICT_LABELS[chosen] : 'No verdict' }}</span><span class="text-muted-foreground">{{ comment }}</span>
-        </p>
-        <template v-if="comment">
-          <Button v-if="!draft.trim()" variant="ghost" size="icon" class="-my-1 size-6 text-muted-foreground" aria-label="Edit note" title="Edit note" @click="editNote">
-            <Pencil class="size-3.5" />
-          </Button>
-          <Button variant="ghost" size="icon" class="-my-1 size-6 text-muted-foreground" aria-label="Clear note" title="Clear note" @click="emit('comment', stop.id, '', nextRevision())">
-            <X class="size-3.5" />
-          </Button>
-        </template>
-      </div>
+      <Transition v-bind="collapse">
+        <div v-if="stop.verdict || comment" :class="collapsible">
+          <div class="min-h-0">
+            <div class="flex items-start gap-1.5 rounded-md bg-muted px-2 py-1.5 text-xs">
+              <p class="line-clamp-3 min-w-0 flex-1 leading-4" :title="comment">
+                <GuideVerdictIcon :verdict="stop.verdict" class="mr-1 align-[-3px]" /><span class="mr-1.5 font-medium">{{ chosen ? VERDICT_LABELS[chosen] : 'No verdict' }}</span><span class="text-muted-foreground">{{ comment }}</span>
+              </p>
+              <template v-if="comment">
+                <Button v-if="!draft.trim()" variant="ghost" size="icon" class="-my-1 size-6 text-muted-foreground" aria-label="Edit note" title="Edit note" @click="editNote">
+                  <Pencil class="size-3.5" />
+                </Button>
+                <Button variant="ghost" size="icon" class="-my-1 size-6 text-muted-foreground" aria-label="Clear note" title="Clear note" @click="emit('comment', stop.id, '', nextRevision())">
+                  <X class="size-3.5" />
+                </Button>
+              </template>
+            </div>
+          </div>
+        </div>
+      </Transition>
       <Textarea
         v-model="draft"
         rows="2"
