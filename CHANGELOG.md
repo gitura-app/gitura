@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.20.0](https://github.com/gitura-app/gitura/compare/v1.19.0...v1.20.0) (2026-12-07)
+
+
+### Features
+
+* **shell:** separate the start actions from the views in the side rail ([e6d9e86](https://github.com/gitura-app/gitura/commit/e6d9e86f6f1f382d83419823269c328b499be7a2))
+* **shell:** set the start buttons apart from the pages in the side rail ([#148](https://github.com/gitura-app/gitura/issues/148)) ([7b75df7](https://github.com/gitura-app/gitura/commit/7b75df73ce518564b13d0d655cc183c65c50cd67))
+
+
+### Bug Fixes
+
+* **inbox:** hide the side rail's inbox button while nothing is open ([36aaa99](https://github.com/gitura-app/gitura/commit/36aaa998e7926b3e5b4506f70dd05309a2e72132))
+* **inbox:** keep an empty inbox out of the side rail ([#150](https://github.com/gitura-app/gitura/issues/150)) ([c5ba54f](https://github.com/gitura-app/gitura/commit/c5ba54f93d644e24afd050b55b6c9e23b5f6f491))
+
 ## [1.19.0](https://github.com/gitura-app/gitura/compare/v1.18.0...v1.19.0) (2026-12-07)
 
 
