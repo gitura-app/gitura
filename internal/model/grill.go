@@ -12,7 +12,7 @@ type GrillQuestionSpec struct {
 	LevelReason string `json:"level_reason" jsonschema:"what drove the level, e.g. high stakes, close call"`
 	Multi       bool   `json:"multi,omitempty" jsonschema:"true when the user may pick any number of the options"`
 	// Options is empty for a question with no sensible options; Rec.Text then holds the recommendation.
-	Options []GrillOption       `json:"options,omitempty" jsonschema:"2-4 lettered options; empty when there are no sensible options"`
+	Options []GrillOption       `json:"options,omitempty" jsonschema:"2-4 lettered options, four whenever there are four real alternatives; empty when there are no sensible options"`
 	Rec     GrillRecommendation `json:"rec"`
 	// Durable marks a decision that is hard to reverse, surprising without context and a real trade-off.
 	Durable bool `json:"durable,omitempty" jsonschema:"true for a locked decision: hard to reverse, surprising without context, a real trade-off"`
