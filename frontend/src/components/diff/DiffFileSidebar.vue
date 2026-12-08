@@ -1,24 +1,17 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { ChevronRight, FolderGit2, ListFilter, ShieldOff } from '@lucide/vue'
+import { ChevronRight, FolderGit2, ShieldOff } from '@lucide/vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { isTestFile } from '@/lib/testFiles'
 import type * as model from '@/bindings/gitura/internal/model'
 import { fileKey, flattenFileTree, keyOf, repoOf, treeKey } from '@/lib/fileTree'
 import { rowTone } from '@/lib/listRow'
 import { DIVERGED_NOTICE, groupedTree, groupKey, groupSubmodules, noticeText, submoduleChange, submoduleRouting } from '@/lib/submodules'
 import DiffFileTree from './DiffFileTree.vue'
+import DiffFileListHeader from './DiffFileListHeader.vue'
 import Reveal from '@/components/motion/Reveal.vue'
-import CountUp from '@/components/motion/CountUp.vue'
 import { PageState, PageToolbar, SectionHeading } from '@/components/layout'
-import { loaderShown, SWAP, TEXT_SWAP } from '@/components/motion/motion'
+import { loaderShown, SWAP } from '@/components/motion/motion'
 
 const props = defineProps<{
   files: model.PRFileDTO[]
@@ -37,11 +30,12 @@ const props = defineProps<{
   justViewed?: Set<string>
   /** Reviewing a local working tree, where comments on submodule files need no routing. */
   local?: boolean
+  /** The viewed count and filter are shown elsewhere, in the page's toolbar. */
+  headerless?: boolean
 }>()
 
 const hideViewed = defineModel<boolean>('hideViewed', { default: false })
 const hideTests = defineModel<boolean>('hideTests', { default: false })
-const autoViewTests = defineModel<boolean>('autoViewTests', { default: false })
 
 const emit = defineEmits<{
   (e: 'select', key: string): void
@@ -64,20 +58,11 @@ const ACCESS_PROBLEMS = new Set(['no access', 'not on GitHub'])
 const tree = computed(() => groupedTree(grouped.value))
 const sum = (files: model.PRFileDTO[], key: 'additions' | 'deletions') => files.reduce((n, f) => (f.lines_unknown ? n : n + f[key]), 0)
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
-const testCount = computed(() => props.files.filter((f) => isTestFile(f.filename)).length)
-const hiddenCount = computed(() => props.files.length - shownFiles.value.length)
-const filtering = computed(() => hideViewed.value || hideTests.value)
 
 function showAll(): void {
   hideViewed.value = false
   hideTests.value = false
 }
-const changeSummary = computed(() => {
-  const added = props.files.filter((f) => f.status === 'added').length
-  const removed = props.files.filter((f) => f.status === 'removed').length
-  const changed = props.files.length - added - removed
-  return [changed && `${changed} modified`, added && `${added} added`, removed && `${removed} deleted`].filter(Boolean).join(' · ')
-})
 const viewedCount = computed(() => props.files.filter((f) => f.viewed).length)
 
 // Many rows changing at once (a folder, a load) cut instead of glide: a transition per row re-lays out the tree every frame.
@@ -178,69 +163,13 @@ function onTreeKeydown(event: KeyboardEvent): void {
 
 <template>
   <div class="flex flex-col h-full border-r border-border" aria-label="Changed files">
-    <PageToolbar class="relative">
-      <Transition enter-active-class="animate-in fade-in-0">
-        <div v-if="!loading && files.length > 0" class="flex min-w-0 flex-1 items-center gap-2">
-          <!-- Both states share one cell, so they cross-fade without moving the filter button. -->
-          <div class="grid min-w-0 flex-1 items-center">
-            <Transition v-bind="TEXT_SWAP">
-              <span v-if="viewedError" class="flex min-w-0 items-center gap-2 [grid-area:1/1]">
-                <span class="min-w-0 flex-1 truncate text-muted-foreground" :title="viewedError">Viewed status unavailable</span>
-                <Button variant="outline" size="xs" class="shrink-0" @click="emit('retry-viewed')">Retry</Button>
-              </span>
-              <span v-else class="truncate tabular-nums text-muted-foreground [grid-area:1/1]" :title="changeSummary">
-                <CountUp :value="viewedCount" /> of {{ files.length }} viewed
-              </span>
-            </Transition>
-          </div>
-          <div
-            class="absolute inset-x-0 -bottom-px h-0.5 bg-primary/70 origin-left transition-[transform,opacity] duration-show ease-spring"
-            :class="{ 'opacity-0': viewedError }"
-            :style="{ transform: `scaleX(${viewedCount / files.length})` }"
-            role="progressbar"
-            aria-label="Files viewed"
-            :aria-hidden="!!viewedError"
-            :aria-valuenow="viewedCount"
-            aria-valuemin="0"
-            :aria-valuemax="files.length"
-          >
-            <!-- Re-keyed so every change of the count lights the bar up once. -->
-            <span
-              :key="viewedCount"
-              aria-hidden="true"
-              class="absolute inset-x-0 -top-0.5 bottom-0 [[data-effects=off]_&]:hidden bg-linear-to-r from-wow-1 via-wow-2 to-wow-3 shadow-[0_0_12px_2px_var(--color-wow-2)] animate-out fade-out-0 fill-mode-forwards animation-duration-show"
-            />
-          </div>
-          <DropdownMenu>
-            <DropdownMenuTrigger as-child>
-              <Button
-                variant="ghost"
-                size="2xs"
-                class="-mr-1.5 gap-1 px-1.5"
-                :class="filtering ? 'text-primary' : 'text-muted-foreground'"
-                :aria-label="filtering ? `Filter files, ${hiddenCount} hidden` : 'Filter files'"
-                title="Filter files"
-              >
-                <ListFilter class="h-3.5 w-3.5" />
-                <Reveal axis="x" :open="hiddenCount > 0" class="tabular-nums" :class="{ '-ml-1': !hiddenCount }">{{ hiddenCount }} hidden</Reveal>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" class="w-60">
-              <DropdownMenuCheckboxItem v-model="hideViewed" @select.prevent>
-                <span class="flex-1">Hide viewed files</span>
-                <span class="text-xs text-muted-foreground tabular-nums">{{ viewedCount }}</span>
-              </DropdownMenuCheckboxItem>
-              <DropdownMenuCheckboxItem v-model="hideTests" @select.prevent>
-                <span class="flex-1">Hide test files</span>
-                <span class="text-xs text-muted-foreground tabular-nums">{{ testCount }}</span>
-              </DropdownMenuCheckboxItem>
-              <DropdownMenuCheckboxItem v-model="autoViewTests" :disabled="!hideTests" @select.prevent>
-                Mark hidden tests as viewed
-              </DropdownMenuCheckboxItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </Transition>
+    <PageToolbar v-if="!headerless" class="relative">
+      <DiffFileListHeader
+        :files="files"
+        :viewed-error="viewedError"
+        :loading="loading"
+        @retry-viewed="emit('retry-viewed')"
+      />
     </PageToolbar>
 
     <div class="relative flex min-h-0 flex-1 flex-col">
