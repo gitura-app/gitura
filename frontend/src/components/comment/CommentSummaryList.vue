@@ -100,7 +100,7 @@ function reviewLabel(thread: model.CommentThreadDTO): string {
       <template v-if="!showResolved && total > 0">
         <span class="relative grid size-12 place-items-center rounded-full text-wow-2 wow-pop wow-ring"><DrawnCheck ring class="size-10" /></span>
         All {{ total }} threads are resolved.
-        <Button variant="outline" size="sm" class="h-7 text-xs" @click="emit('show-all')">Show all threads</Button>
+        <Button variant="outline" size="xs" @click="emit('show-all')">Show all threads</Button>
       </template>
       <template v-else>No comments to show.</template>
     </div>

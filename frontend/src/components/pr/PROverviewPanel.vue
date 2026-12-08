@@ -168,8 +168,8 @@ async function copyBranch(name: string): Promise<void> {
                     <ArrowLeft v-if="i" class="size-3.5 shrink-0" aria-hidden="true" />
                     <Button
                       variant="secondary"
-                      size="sm"
-                      class="h-6 min-w-0 max-w-full shrink gap-1 px-2 font-mono text-xs font-normal"
+                      size="2xs"
+                      class="min-w-0 max-w-full shrink gap-1 px-2 font-mono font-normal"
                       :aria-label="`Copy ${branch.role} branch ${branch.label}`"
                       :title="`Copy ${branch.name}`"
                       @click="copyBranch(branch.name)"
@@ -342,9 +342,9 @@ async function copyBranch(name: string): Promise<void> {
                             <div class="min-w-0">
                               <div class="flex items-center gap-2 min-w-0 flex-wrap">
                                 <span class="text-sm font-medium truncate">{{ review.author_login }}</span>
-                                <Badge variant="secondary" class="text-[0.625rem] font-normal shrink-0">{{ reviewLabel(review) }}</Badge>
+                                <Badge variant="secondary" class="font-normal shrink-0" size="sm">{{ reviewLabel(review) }}</Badge>
                                 <span data-burst class="relative inline-flex shrink-0 rounded-full" :class="cascade && 'pop-late'">
-                                  <Badge variant="outline" class="text-[0.625rem] uppercase">{{ reviewStateLabel(review) }}</Badge>
+                                  <Badge variant="outline" class="uppercase" size="sm">{{ reviewStateLabel(review) }}</Badge>
                                 </span>
                               </div>
                               <div class="text-xs text-muted-foreground">{{ formatTimestamp(review.submitted_at) }}</div>
@@ -358,7 +358,7 @@ async function copyBranch(name: string): Promise<void> {
                             :duration="{ enter: 700, leave: 80 }"
                           >
                             <span v-if="review.all_threads_resolved" class="relative inline-flex shrink-0 self-start rounded-full">
-                              <Badge variant="secondary" class="text-[0.625rem]"><DrawnCheck /> All conversations resolved</Badge>
+                              <Badge variant="secondary" size="sm"><DrawnCheck /> All conversations resolved</Badge>
                             </span>
                           </Transition>
                           <div v-if="cmds.length" class="self-start" :class="hoverRunClass">

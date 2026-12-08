@@ -119,7 +119,7 @@ const target = computed(() => props.stop.pr || props.localPath || props.stop.loc
           <template v-else>
             <span class="min-w-0 truncate font-mono" :title="target">{{ target }}</span>
             <span class="shrink-0">({{ stop.local?.base === 'HEAD' ? 'uncommitted' : 'branch changes' }})</span>
-            <Button variant="ghost" size="sm" class="ml-auto h-6 gap-1 px-1.5 text-xs" @click="emit('pick-folder')">
+            <Button variant="ghost" size="2xs" class="ml-auto gap-1 px-1.5" @click="emit('pick-folder')">
               <FolderOpen class="size-3.5" /> {{ localPath ? 'Change' : 'Choose folder' }}
             </Button>
           </template>
@@ -146,7 +146,7 @@ const target = computed(() => props.stop.pr || props.localPath || props.stop.loc
               @click="emit('focus', f)"
             >
               <FileCode class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <span class="truncate">{{ f.path }}</span><span class="shrink-0 text-amber-600 dark:text-amber-400">{{ lines(f) }}</span>
+              <span class="truncate">{{ f.path }}</span><span class="shrink-0 text-warning">{{ lines(f) }}</span>
             </button>
           </li>
         </ul>
@@ -170,10 +170,10 @@ const target = computed(() => props.stop.pr || props.localPath || props.stop.loc
                   <GuideVerdictIcon :verdict="stop.verdict" class="mr-1 align-[-3px]" /><span class="mr-1.5 font-medium">{{ chosen ? VERDICT_LABELS[chosen] : 'No verdict' }}</span><span class="text-muted-foreground">{{ comment }}</span>
                 </p>
                 <template v-if="comment">
-                  <Button v-if="!draft.trim()" variant="ghost" size="icon" class="-my-1 size-6 text-muted-foreground" aria-label="Edit note" title="Edit note" @click="editNote">
+                  <Button v-if="!draft.trim()" variant="ghost" size="icon-2xs" class="-my-1 text-muted-foreground" aria-label="Edit note" title="Edit note" @click="editNote">
                     <Pencil class="size-3.5" />
                   </Button>
-                  <Button variant="ghost" size="icon" class="-my-1 size-6 text-muted-foreground" aria-label="Clear note" title="Clear note" @click="emit('comment', stop.id, '', nextRevision())">
+                  <Button variant="ghost" size="icon-2xs" class="-my-1 text-muted-foreground" aria-label="Clear note" title="Clear note" @click="emit('comment', stop.id, '', nextRevision())">
                     <X class="size-3.5" />
                   </Button>
                 </template>
@@ -200,8 +200,7 @@ const target = computed(() => props.stop.pr || props.localPath || props.stop.loc
               v-for="v in VERDICTS"
               :key="v"
               variant="outline"
-              size="icon"
-              class="size-8"
+              size="icon-sm"
               :class="stop.verdict === v && 'border-primary bg-primary/10'"
               :aria-label="VERDICT_LABELS[v]"
               :aria-pressed="stop.verdict === v"

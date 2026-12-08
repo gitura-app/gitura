@@ -179,8 +179,8 @@ onUnmounted(() => {
       </Select>
       <Button
         variant="ghost"
-        size="icon"
-        class="h-7 w-7 text-muted-foreground hover:text-foreground"
+        size="icon-xs"
+        class="text-muted-foreground hover:text-foreground"
         aria-label="Refresh local changes"
         title="Refresh local changes"
         @click="reload()"
@@ -189,8 +189,7 @@ onUnmounted(() => {
       </Button>
       <Button
         variant="ghost"
-        size="icon"
-        class="h-7 w-7"
+        size="icon-xs"
         :class="runPanelOpen ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'"
         :aria-expanded="runPanelOpen"
         aria-label="Run history"

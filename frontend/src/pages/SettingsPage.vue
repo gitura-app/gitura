@@ -375,8 +375,8 @@ const headerActions = computed(() => [
             v-for="a in headerActions"
             :key="a.section"
             variant="ghost"
-            size="sm"
-            class="h-7 text-xs transition-[opacity,visibility]"
+            size="xs"
+            class="transition-[opacity,visibility]"
             :class="(section !== a.section || a.hidden) && 'invisible opacity-0'"
             @click="a.run"
           >
@@ -500,8 +500,8 @@ const headerActions = computed(() => [
                     <span class="flex-1 font-mono text-sm">{{ item.login }}</span>
                     <Button
                       variant="ghost"
-                      size="icon"
-                      class="h-6 w-6 text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
+                      size="icon-2xs"
+                      class="text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
                       :aria-label="`Remove ${item.login} from ignored commenters`"
                       @click="handleRemove(item.login)"
                     >
@@ -560,8 +560,8 @@ const headerActions = computed(() => [
                     </div>
                     <Button
                       variant="ghost"
-                      size="icon"
-                      class="h-6 w-6 shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
+                      size="icon-2xs"
+                      class="shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
                       :aria-label="`Edit command ${cmd.name}`"
                       title="Edit"
                       @click="openComposer(cmd)"
@@ -570,8 +570,8 @@ const headerActions = computed(() => [
                     </Button>
                     <Button
                       variant="ghost"
-                      size="icon"
-                      class="h-6 w-6 shrink-0 text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
+                      size="icon-2xs"
+                      class="shrink-0 text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
                       :aria-label="`Remove command ${cmd.name}`"
                       @click="handleRemoveCommand(cmd.name)"
                     >
@@ -664,8 +664,8 @@ const headerActions = computed(() => [
                     <span class="min-w-0 flex-1 truncate font-mono text-sm">{{ dir }}</span>
                     <Button
                       variant="ghost"
-                      size="icon"
-                      class="h-6 w-6 text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
+                      size="icon-2xs"
+                      class="text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
                       :aria-label="`Remove ${dir} from project folders`"
                       @click="saveProjectDirs((projectDirs ?? []).filter((d) => d !== dir))"
                     >
@@ -696,8 +696,8 @@ const headerActions = computed(() => [
               </div>
               <Button
                 variant="outline"
-                size="sm"
-                class="relative grid h-7 min-w-24 justify-items-center font-mono text-xs"
+                size="xs"
+                class="relative grid min-w-24 justify-items-center font-mono"
                 :class="recording === action.id && 'wow-glow'"
                 :aria-label="`Change shortcut for ${action.label}`"
                 @click="startRecording(action.id)"

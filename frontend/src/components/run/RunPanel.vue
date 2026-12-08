@@ -120,7 +120,7 @@ const swapLeave = 'animate-out fade-out-0 animation-duration-fast'
           <span class="text-sm font-medium">Run History</span>
           <Badge
             variant="secondary"
-            class="text-xs px-1.5 py-0 tabular-nums transition-[opacity,visibility]"
+            class="px-1.5 py-0 tabular-nums transition-[opacity,visibility]"
             :class="hasRuns ? 'duration-fast' : 'invisible opacity-0 duration-faster'"
           >
             {{ runs.length }}
@@ -160,8 +160,8 @@ const swapLeave = 'animate-out fade-out-0 animation-duration-fast'
           >
             <Button
               variant="ghost"
-              size="sm"
-              class="h-6 gap-1 px-2 text-xs text-muted-foreground"
+              size="2xs"
+              class="gap-1 px-2 text-muted-foreground"
               aria-label="Clear run history"
               @click="clearHistory"
             >
@@ -171,8 +171,7 @@ const swapLeave = 'animate-out fade-out-0 animation-duration-fast'
           </span>
           <Button
             variant="ghost"
-            size="icon"
-            class="h-6 w-6"
+            size="icon-2xs"
             aria-label="Close run history"
             @click="emit('close')"
           >
@@ -219,7 +218,7 @@ const swapLeave = 'animate-out fade-out-0 animation-duration-fast'
                         <span
                           v-else-if="statusIcon(run) === 'success'"
                           key="success"
-                          class="relative flex rounded-full text-green-600 dark:text-green-400"
+                          class="relative flex rounded-full text-success"
                           :class="{ 'wow-ring': ended(run, 'success') }"
                         >
                           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4" aria-hidden="true">
@@ -244,7 +243,7 @@ const swapLeave = 'animate-out fade-out-0 animation-duration-fast'
                       <Badge
                         v-if="!run.running"
                         :variant="run.cancelled || run.exit_code === 0 ? 'secondary' : 'destructive'"
-                        class="text-xs shrink-0"
+                        class="shrink-0"
                         :class="run.cancelled && 'text-muted-foreground'"
                       >
                         {{ run.cancelled ? 'cancelled' : `exit ${run.exit_code}` }}

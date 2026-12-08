@@ -214,8 +214,8 @@ function onTreeKeydown(event: KeyboardEvent): void {
             <DropdownMenuTrigger as-child>
               <Button
                 variant="ghost"
-                size="sm"
-                class="h-6 -mr-1.5 gap-1 px-1.5 text-xs"
+                size="2xs"
+                class="-mr-1.5 gap-1 px-1.5"
                 :class="filtering ? 'text-primary' : 'text-muted-foreground'"
                 :aria-label="filtering ? `Filter files, ${hiddenCount} hidden` : 'Filter files'"
                 title="Filter files"
@@ -267,7 +267,7 @@ function onTreeKeydown(event: KeyboardEvent): void {
           class="flex-1 flex flex-col items-center justify-center gap-2 p-4 text-center text-xs text-muted-foreground"
         >
           All {{ files.length }} files are hidden by filters.
-          <Button variant="outline" size="sm" class="h-7 text-xs" @click="showAll">Show all files</Button>
+          <Button variant="outline" size="xs" @click="showAll">Show all files</Button>
         </div>
 
         <div v-else ref="listEl" class="flex-1 overflow-y-auto min-h-0">
@@ -309,17 +309,17 @@ function onTreeKeydown(event: KeyboardEvent): void {
                   <template v-if="g.files.length || !g.pointer.submodule_unavailable">
                     <span class="shrink-0 text-[0.625rem] text-muted-foreground tabular-nums">{{ g.files.length }} {{ g.files.length === 1 ? 'file' : 'files' }}</span>
                     <span v-if="g.additions || g.deletions" class="flex shrink-0 gap-1 text-[0.625rem] tabular-nums" :title="g.linesUnknown ? 'Counted from the files opened so far' : undefined">
-                      <span v-if="g.additions" class="text-green-600 dark:text-green-400">+{{ g.additions }}</span>
-                      <span v-if="g.deletions" class="text-red-500 dark:text-red-400">-{{ g.deletions }}</span>
+                      <span v-if="g.additions" class="text-diff-add">+{{ g.additions }}</span>
+                      <span v-if="g.deletions" class="text-diff-del">-{{ g.deletions }}</span>
                       <span v-if="g.linesUnknown" class="text-muted-foreground">so far</span>
                     </span>
                   </template>
                 </span>
                 <span v-if="g.pointer.submodule_range || g.pointer.submodule_backwards || g.pointer.submodule_diverged" class="flex min-w-0 flex-wrap items-center gap-1.5 pl-4.5 text-[0.625rem] text-muted-foreground">
                   <span v-if="g.pointer.submodule_range" class="min-w-0 truncate rounded bg-muted px-1 font-mono">{{ g.pointer.submodule_range }}</span>
-                  <Badge v-if="g.change" variant="outline" class="shrink-0 px-1 py-0 text-[0.625rem]">{{ g.change }}</Badge>
-                  <Badge v-if="g.pointer.submodule_backwards" variant="outline" class="shrink-0 border-amber-500/60 px-1 py-0 text-[0.625rem] text-amber-700 dark:text-amber-300">Moved backwards</Badge>
-                  <Badge v-if="g.pointer.submodule_diverged" variant="outline" class="shrink-0 border-amber-500/60 px-1 py-0 text-[0.625rem] text-amber-700 dark:text-amber-300" :title="DIVERGED_NOTICE">Diverged</Badge>
+                  <Badge v-if="g.change" variant="outline" class="shrink-0" size="sm">{{ g.change }}</Badge>
+                  <Badge v-if="g.pointer.submodule_backwards" variant="warning" class="shrink-0" size="sm">Moved backwards</Badge>
+                  <Badge v-if="g.pointer.submodule_diverged" variant="warning" class="shrink-0" size="sm" :title="DIVERGED_NOTICE">Diverged</Badge>
                 </span>
                 <span v-if="g.pointer.submodule_unavailable" class="flex min-w-0 items-center gap-1 pl-4.5 text-[0.625rem] text-muted-foreground" :title="capitalize(g.pointer.submodule_unavailable)">
                   <ShieldOff v-if="ACCESS_PROBLEMS.has(g.pointer.submodule_unavailable)" class="h-3 w-3 shrink-0" /><span class="truncate">{{ capitalize(g.pointer.submodule_unavailable) }}</span>
@@ -328,7 +328,7 @@ function onTreeKeydown(event: KeyboardEvent): void {
                   {{ g.routing.text }}
                   <a v-if="g.routing.pr" :href="g.routing.url" class="text-foreground underline underline-offset-2">{{ g.routing.pr }}</a>{{ g.routing.after }}
                 </span>
-                <span v-if="g.pointer.submodule_viewed_unknown" class="min-w-0 truncate pl-4.5 text-[0.625rem] text-amber-700 dark:text-amber-300" :title="`Couldn't read the Viewed marks on ${g.pointer.submodule_pr}; its files may show as not viewed. Refreshing tries again.`">
+                <span v-if="g.pointer.submodule_viewed_unknown" class="min-w-0 truncate pl-4.5 text-[0.625rem] text-warning" :title="`Couldn't read the Viewed marks on ${g.pointer.submodule_pr}; its files may show as not viewed. Refreshing tries again.`">
                   Couldn't read Viewed marks from {{ g.pointer.submodule_pr }}
                 </span>
               </div>

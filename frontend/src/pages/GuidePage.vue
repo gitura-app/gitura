@@ -482,8 +482,7 @@ onUnmounted(() => {
       <div class="flex min-w-0 shrink-0 items-center gap-1 pl-3" :style="stop && panelOpen ? { width: `${panelWidth}px` } : undefined">
         <Button
           variant="ghost"
-          size="icon"
-          class="h-7 w-7"
+          size="icon-xs"
           :class="panelOpen ? 'text-foreground' : 'text-muted-foreground'"
           :disabled="!stop"
           :aria-pressed="panelOpen"
@@ -491,12 +490,12 @@ onUnmounted(() => {
           title="Stop notes"
           @click="panelOpen = !panelOpen"
         ><PanelLeft class="size-4" /></Button>
-        <Button variant="ghost" size="icon" class="h-7 w-7" :disabled="step <= -1" aria-label="Previous stop" :title="`Previous stop (${keyLabel(bindings.prevStop)})`" @click="go(step - 1)">
+        <Button variant="ghost" size="icon-xs" :disabled="step <= -1" aria-label="Previous stop" :title="`Previous stop (${keyLabel(bindings.prevStop)})`" @click="go(step - 1)">
           <ChevronLeft class="size-4" />
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
-            <Button variant="ghost" size="sm" class="h-7 min-w-0 max-w-sm shrink gap-1.5 px-2 text-xs" aria-label="Go to a stop">
+            <Button variant="ghost" size="xs" class="min-w-0 max-w-sm shrink gap-1.5 px-2" aria-label="Go to a stop">
               <GuideVerdictIcon v-if="stop" :verdict="stop.verdict" />
               <span class="truncate">{{ stepLabel }}</span>
               <ChevronDown class="size-3.5 shrink-0 text-muted-foreground" />
@@ -515,7 +514,7 @@ onUnmounted(() => {
             <DropdownMenuItem @select="go(lastStep)">Summary</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        <Button variant="ghost" size="icon" class="h-7 w-7" :disabled="step >= lastStep" aria-label="Next stop" :title="`Next stop (${keyLabel(bindings.nextStop)})`" @click="go(step + 1)">
+        <Button variant="ghost" size="icon-xs" :disabled="step >= lastStep" aria-label="Next stop" :title="`Next stop (${keyLabel(bindings.nextStop)})`" @click="go(step + 1)">
           <ChevronRight class="size-4" />
         </Button>
       </div>
@@ -523,7 +522,7 @@ onUnmounted(() => {
       <div id="guide-diff-toolbar" class="flex min-w-0 flex-1 items-center" />
       <DropdownMenu>
         <DropdownMenuTrigger as-child>
-          <Button variant="ghost" size="icon" class="h-7 w-7 text-muted-foreground" aria-label="Guided review actions"><Ellipsis class="size-4" /></Button>
+          <Button variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="Guided review actions"><Ellipsis class="size-4" /></Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem class="gap-2" @select="saveOpen = true"><Save class="size-4" />Save tour…</DropdownMenuItem>

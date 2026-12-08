@@ -78,7 +78,7 @@ const discard = (q: model.GrillQuestion) => act(() => DiscardGrillQuestion(props
                 :style="r === risingRound ? { '--i': i + 1 } : undefined"
                 @animationend.self="$event.animationName === 'wow-ring' && ringing.delete(q.id)"
               >
-                <component :is="statusIcon(q)" class="mt-0.5 size-4 shrink-0" :class="q.status === 'answered' ? 'text-emerald-600' : 'text-muted-foreground'" aria-hidden="true" />
+                <component :is="statusIcon(q)" class="mt-0.5 size-4 shrink-0" :class="q.status === 'answered' ? 'text-success' : 'text-muted-foreground'" aria-hidden="true" />
                 <div class="min-w-0 flex-1 space-y-0.5">
                   <div class="flex items-baseline gap-2">
                     <!-- Its ::before covers the whole row, so the row selects the question while the discard button stays its own. -->
@@ -93,13 +93,13 @@ const discard = (q: model.GrillQuestion) => act(() => DiscardGrillQuestion(props
                     <span
                       v-if="level(q) === 'careful' || level(q) === 'yours'"
                       class="shrink-0 text-[11px]"
-                      :class="level(q) === 'careful' ? 'text-amber-600 dark:text-amber-400' : 'text-sky-600 dark:text-sky-400'"
+                      :class="level(q) === 'careful' ? 'text-warning' : 'text-sky-600 dark:text-sky-400'"
                       :title="LEVELS[level(q)].help"
                     >{{ LEVELS[level(q)].label }}</span>
                   </div>
                   <p class="line-clamp-2 text-xs text-muted-foreground">{{ preview(q) }}</p>
                   <p class="flex flex-wrap items-center gap-x-3 pt-0.5 text-[11px] text-muted-foreground empty:hidden">
-                    <span v-if="q.answer" class="flex min-w-0 items-center gap-1"><Check class="size-3 shrink-0 text-emerald-600" aria-hidden="true" /><span class="truncate">{{ answerLabel(q) }}</span></span>
+                    <span v-if="q.answer" class="flex min-w-0 items-center gap-1"><Check class="size-3 shrink-0 text-success" aria-hidden="true" /><span class="truncate">{{ answerLabel(q) }}</span></span>
                     <span v-else-if="q.status === 'deferred'">Deferred</span>
                     <span v-if="q.messages.length" class="flex items-center gap-1" :aria-label="`${q.messages.length} ${q.messages.length === 1 ? 'message' : 'messages'}`"><MessageSquare class="size-3" aria-hidden="true" /> {{ q.messages.length }}</span>
                     <Transition v-bind="scaleIn"><span v-if="q.updated" class="text-sky-600 dark:text-sky-400">Recommendation updated</span></Transition>

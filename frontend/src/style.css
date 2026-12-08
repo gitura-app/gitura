@@ -34,6 +34,13 @@
   --color-border: hsl(240 5.9% 90%);
   --color-input: hsl(240 5.9% 90%);
   --color-ring: hsl(240 10% 3.9%);
+  --color-success: #059669;
+  --color-warning: #b45309;
+  /* -bg is the tint hue, used with an opacity; the bare token is for text. */
+  --color-diff-add: #059669;
+  --color-diff-add-bg: #10b981;
+  --color-diff-del: #e11d48;
+  --color-diff-del-bg: #f43f5e;
   --radius: 0.5rem;
 }
 
@@ -211,6 +218,10 @@
   --color-border: hsl(240 3.7% 15.9%);
   --color-input: hsl(240 3.7% 15.9%);
   --color-ring: hsl(240 4.9% 83.9%);
+  --color-success: #34d399;
+  --color-warning: #fcd34d;
+  --color-diff-add: #34d399;
+  --color-diff-del: #fb7185;
   --color-wow-1: #34d399;
   --color-wow-2: #2dd4bf;
   --color-wow-3: #a3e635;
@@ -237,8 +248,8 @@
 .dark .hljs-bullet                                                         { color: #eac55f; }
 .dark .hljs-emphasis                                                       { color: #adbac7; font-style: italic; }
 .dark .hljs-strong                                                         { color: #adbac7; font-weight: 700; }
-.dark .hljs-addition                                                       { color: #b4f1b4; background-color: #1b4721; }
-.dark .hljs-deletion                                                       { color: #ffd8d3; background-color: #78191b; }
+.hljs-addition { color: var(--color-diff-add); background-color: color-mix(in oklab, var(--color-diff-add-bg) 15%, transparent); }
+.hljs-deletion { color: var(--color-diff-del); background-color: color-mix(in oklab, var(--color-diff-del-bg) 15%, transparent); }
 
 /* Light mode: align hljs background with app muted color */
 .hljs { background: var(--color-muted); }

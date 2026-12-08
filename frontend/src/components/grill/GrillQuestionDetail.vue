@@ -16,11 +16,11 @@ import { act, onEnter, pending } from './act'
 const props = defineProps<{ grill: model.GrillSession; question: model.GrillQuestion; busy: boolean }>()
 
 const RATING_CLASS: Record<string, string> = {
-  good: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
-  mixed: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+  good: 'bg-success/15 text-success',
+  mixed: 'bg-warning/15 text-warning',
   poor: 'bg-red-500/15 text-red-700 dark:text-red-300',
 }
-const LEVEL_CLASS = { careful: 'text-amber-600 dark:text-amber-400', yours: 'text-sky-600 dark:text-sky-400', check: '', skim: '' }
+const LEVEL_CLASS = { careful: 'text-warning', yours: 'text-sky-600 dark:text-sky-400', check: '', skim: '' }
 
 const finished = computed(() => props.grill.status === 'finished')
 const q = computed(() => props.question)

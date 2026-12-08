@@ -7,7 +7,7 @@ import { VERDICT_LABELS, type StopVerdict } from '@/lib/guide'
 const props = defineProps<{ verdict?: string }>()
 
 const ICONS = {
-  approve: { icon: CircleCheck, class: 'text-emerald-500' },
+  approve: { icon: CircleCheck, class: 'text-success' },
   comment: { icon: MessageCircle, class: 'text-sky-500' },
   request_changes: { icon: CircleX, class: 'text-rose-500' },
   skip: { icon: CircleSlash, class: 'text-muted-foreground' },

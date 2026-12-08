@@ -20,7 +20,7 @@ describe('CommentDiffHunk', () => {
 
     expect(rows).toHaveLength(1)
     expect(rows[0].text()).toBe('+const after = 1')
-    expect(rows[0].classes()).toContain('border-yellow-400')
+    expect(rows[0].classes()).toContain('border-warning')
     expect(rows[0].html()).toBe(full.findAll('pre > span > span')[4].html())
     expect(rows[0].find('mark').exists()).toBe(true)
   })

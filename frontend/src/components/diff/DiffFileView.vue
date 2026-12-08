@@ -482,8 +482,8 @@ function focus(): void {
 defineExpose({ jumpChange, focus, stash: () => stashForm(fileKey(props.file)) })
 
 const SHAPE: Record<BlockKind, string> = {
-  added: 'fill-emerald-500/20 stroke-emerald-500/70',
-  deleted: 'fill-rose-500/20 stroke-rose-500/70',
+  added: 'fill-diff-add-bg/20 stroke-diff-add-bg/70',
+  deleted: 'fill-diff-del-bg/20 stroke-diff-del-bg/70',
   modified: 'fill-sky-500/20 stroke-sky-500/70',
 }
 
@@ -535,7 +535,7 @@ function statusVariant(status: string): 'default' | 'secondary' | 'destructive' 
 <template>
   <div class="flex min-h-0 flex-col overflow-hidden">
     <div class="relative flex shrink-0 items-center gap-3 border-b border-border bg-muted/30 px-4 py-2 wow-sheen">
-      <Badge :variant="statusVariant(file.status)" class="text-[0.625rem]">
+      <Badge :variant="statusVariant(file.status)" size="sm">
         {{ statusLabel(file.status) }}
       </Badge>
       <span class="flex min-w-0 flex-1 font-mono text-xs font-medium" :title="file.filename">
@@ -543,14 +543,14 @@ function statusVariant(status: string): 'default' | 'secondary' | 'destructive' 
         <span class="max-w-full shrink-0 truncate">{{ baseName }}</span>
       </span>
       <span v-if="!file.is_binary && file.changes > 0" class="flex shrink-0 gap-2 text-xs">
-        <span class="text-green-600 dark:text-green-400">+{{ file.additions }}</span>
-        <span class="text-red-500 dark:text-red-400">-{{ file.deletions }}</span>
+        <span class="text-diff-add">+{{ file.additions }}</span>
+        <span class="text-diff-del">-{{ file.deletions }}</span>
       </span>
       <Button
         v-if="commentable"
         variant="ghost"
-        size="icon-sm"
-        class="size-7 shrink-0 text-muted-foreground"
+        size="icon-xs"
+        class="shrink-0 text-muted-foreground"
         title="Comment on this file"
         aria-label="Comment on this file"
         :disabled="sending"
@@ -616,11 +616,11 @@ function statusVariant(status: string): 'default' | 'secondary' | 'destructive' 
         <dl class="mt-4 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 font-mono text-xs">
           <dt class="text-muted-foreground">from</dt>
           <dd class="break-all text-muted-foreground">
-            {{ pathChange.prefix }}<mark v-if="pathChange.from" class="rounded-sm bg-rose-500/20 px-0.5 text-rose-700 dark:text-rose-300">{{ pathChange.from }}</mark>{{ tail(pathChange.from, pathChange.suffix) }}
+            {{ pathChange.prefix }}<mark v-if="pathChange.from" class="rounded-sm bg-diff-del-bg/20 px-0.5 text-diff-del">{{ pathChange.from }}</mark>{{ tail(pathChange.from, pathChange.suffix) }}
           </dd>
           <dt class="text-muted-foreground">to</dt>
           <dd class="break-all">
-            {{ pathChange.prefix }}<mark v-if="pathChange.to" class="rounded-sm bg-emerald-500/20 px-0.5 text-emerald-700 dark:text-emerald-300">{{ pathChange.to }}</mark>{{ tail(pathChange.to, pathChange.suffix) }}
+            {{ pathChange.prefix }}<mark v-if="pathChange.to" class="rounded-sm bg-diff-add-bg/20 px-0.5 text-diff-add">{{ pathChange.to }}</mark>{{ tail(pathChange.to, pathChange.suffix) }}
           </dd>
         </dl>
       </div>
@@ -633,7 +633,7 @@ function statusVariant(status: string): 'default' | 'secondary' | 'destructive' 
     <template v-else>
       <p v-if="pathChange" class="shrink-0 truncate border-b border-border bg-sky-500/5 px-4 py-1.5 font-mono text-xs text-muted-foreground" :title="`${file.previous_filename} → ${file.filename}`">
         <span class="font-sans">{{ pathChangeTitle }}</span> from
-        {{ pathChange.prefix }}<mark v-if="pathChange.from" class="rounded-sm bg-rose-500/20 px-0.5 text-rose-700 dark:text-rose-300">{{ pathChange.from }}</mark>{{ tail(pathChange.from, pathChange.suffix) }}
+        {{ pathChange.prefix }}<mark v-if="pathChange.from" class="rounded-sm bg-diff-del-bg/20 px-0.5 text-diff-del">{{ pathChange.from }}</mark>{{ tail(pathChange.from, pathChange.suffix) }}
       </p>
       <!-- The bottom line is a shadow, not a border, so the box can close to nothing. -->
       <Transition v-bind="ROW_GLIDE">

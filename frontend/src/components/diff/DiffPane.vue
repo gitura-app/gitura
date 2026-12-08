@@ -53,8 +53,8 @@ const html = computed(() => {
 })
 
 const LINE_BG: Record<BlockKind, string> = {
-  added: 'bg-emerald-500/15',
-  deleted: 'bg-rose-500/15',
+  added: 'bg-diff-add-bg/15',
+  deleted: 'bg-diff-del-bg/15',
   modified: 'bg-sky-500/15',
 }
 // The selection bar sits on the line-number side of the row.
@@ -68,15 +68,15 @@ const FOCUS_BAR = {
 }
 // Sticky line numbers need an opaque cell; the tint is repeated underneath the number.
 const STICKY_TINT: Record<BlockKind, string> = {
-  added: 'before:bg-emerald-500/15',
-  deleted: 'before:bg-rose-500/15',
+  added: 'before:bg-diff-add-bg/15',
+  deleted: 'before:bg-diff-del-bg/15',
   modified: 'before:bg-sky-500/15',
 }
 // Only modified blocks pair lines, so changed words always sit on a modified-tinted line.
 const CHANGE_MARK = 'rounded-sm bg-sky-500/35 text-inherit'
 const MARK_BG: Record<BlockKind, string> = {
-  added: 'bg-emerald-500/70',
-  deleted: 'bg-rose-500/70',
+  added: 'bg-diff-add-bg/70',
+  deleted: 'bg-diff-del-bg/70',
   modified: 'bg-sky-500/70',
 }
 

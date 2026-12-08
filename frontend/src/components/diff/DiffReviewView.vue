@@ -642,21 +642,20 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
         <div class="flex min-w-0 items-center">
           <Button
             variant="ghost"
-            size="icon"
-            class="h-7 w-7"
+            size="icon-xs"
             :class="fileListOpen ? 'text-foreground' : 'text-muted-foreground'"
             :aria-pressed="fileListOpen"
             aria-label="File list"
             title="File list"
             @click="fileListOpen = !fileListOpen"
           ><ListTree class="size-4" /></Button>
-          <Button variant="ghost" size="icon" class="h-7 w-7" :disabled="!canGoPrev" aria-label="Previous file" :title="`Previous file (${keyLabel(bindings.prevFile)})`" @click="prevFile">
+          <Button variant="ghost" size="icon-xs" :disabled="!canGoPrev" aria-label="Previous file" :title="`Previous file (${keyLabel(bindings.prevFile)})`" @click="prevFile">
             <ChevronLeft class="h-4 w-4" />
           </Button>
           <span class="truncate px-1 text-xs text-muted-foreground tabular-nums" :title="`${keyLabel(bindings.prevChange)} ${keyLabel(bindings.nextChange)} step through changes`">
             {{ currentFilePosition > 0 ? `File ${currentFilePosition} of ${files.length}` : 'Select a file' }}
           </span>
-          <Button variant="ghost" size="icon" class="h-7 w-7" :disabled="!canGoNext" aria-label="Next file" :title="`Next file (${keyLabel(bindings.nextFile)})`" @click="nextFile">
+          <Button variant="ghost" size="icon-xs" :disabled="!canGoNext" aria-label="Next file" :title="`Next file (${keyLabel(bindings.nextFile)})`" @click="nextFile">
             <ChevronRight class="h-4 w-4" />
           </Button>
         </div>
@@ -664,7 +663,7 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
 
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
-            <Button variant="ghost" size="sm" class="h-7 shrink-0 gap-1.5 px-2 text-xs text-muted-foreground" title="Diff view options">
+            <Button variant="ghost" size="xs" class="shrink-0 gap-1.5 px-2 text-muted-foreground" title="Diff view options">
               <SlidersHorizontal class="h-3.5 w-3.5" />
               View
             </Button>
@@ -688,7 +687,7 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
         </DropdownMenu>
 
         <Reveal axis="x" :open="pendingCount > 0" class="shrink-0" :class="{ '-ml-2': !pendingCount }">
-          <Badge variant="secondary" class="gap-1 text-xs tabular-nums">
+          <Badge variant="secondary" class="gap-1 tabular-nums">
             {{ pendingCount }} pending
           </Badge>
         </Reveal>
@@ -838,10 +837,10 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
               >
                 <template v-if="notices?.backwards || notices?.diverged || notices?.routing" #notices>
                   <div class="flex shrink-0 flex-col gap-1 border-b border-border bg-muted/40 px-4 py-1.5 text-xs text-muted-foreground">
-                    <p v-if="notices.backwards" class="flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
+                    <p v-if="notices.backwards" class="flex items-center gap-1.5 text-warning">
                       <History class="h-3.5 w-3.5 shrink-0" />{{ BACKWARDS_NOTICE }}
                     </p>
-                    <p v-if="notices.diverged" class="flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
+                    <p v-if="notices.diverged" class="flex items-center gap-1.5 text-warning">
                       <GitFork class="h-3.5 w-3.5 shrink-0" />{{ DIVERGED_NOTICE }}
                     </p>
                     <p v-if="notices.routing" class="flex items-center gap-1.5">
@@ -912,7 +911,7 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
               <span class="truncate font-mono text-muted-foreground">
                 {{ c.path }}<template v-if="c.line">:{{ c.start_line ? `${c.start_line}–` : '' }}{{ c.line }}</template>
                 <template v-if="c.submodule"> · submodule {{ c.submodule }}</template>
-                <span v-if="!changedKeys.has(draftKey(c))" class="text-amber-700 dark:text-amber-300">· file no longer changed</span>
+                <span v-if="!changedKeys.has(draftKey(c))" class="text-warning">· file no longer changed</span>
               </span>
               <span class="whitespace-pre-wrap break-words">{{ c.body }}</span>
             </li>
@@ -967,7 +966,7 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
           <p v-if="submoduleDraftsLoading" class="text-xs text-muted-foreground">Checking the comments on submodule files…</p>
           <div v-else-if="submoduleDraftsError" role="alert" class="flex items-center gap-2 text-xs text-destructive">
             <span class="min-w-0 flex-1">Couldn't check where the comments on submodule files go: {{ submoduleDraftsError }}</span>
-            <Button variant="outline" size="sm" class="h-7 shrink-0" @click="loadSubmoduleDrafts(true)">Retry</Button>
+            <Button variant="outline" size="xs" class="shrink-0" @click="loadSubmoduleDrafts(true)">Retry</Button>
           </div>
 
           <div v-if="dialog.comments.length" class="flex min-w-0 flex-col gap-1">
@@ -985,7 +984,7 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
                   {{ c.path }}<template v-if="c.line">:{{ c.start_line ? `${c.start_line}–` : '' }}{{ c.line }}</template>
                   <template v-if="c.pointer"> (submodule pointer)</template>
                   <template v-if="c.submodule"> · submodule {{ c.submodule }}</template>
-                  <span v-if="!changedKeys.has(draftKey(c))" class="text-amber-700 dark:text-amber-300">· file no longer in this PR</span>
+                  <span v-if="!changedKeys.has(draftKey(c))" class="text-warning">· file no longer in this PR</span>
                 </span>
                 <span class="whitespace-pre-wrap break-words">{{ c.body }}</span>
               </li>

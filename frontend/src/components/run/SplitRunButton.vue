@@ -104,7 +104,7 @@ const btnSize = computed(() => props.size ?? 'sm')
     >
       <!-- RunCommands answers as soon as the run starts: the spinner replaces the icon, and nothing is disabled, only when that wait is real -->
       <span class="grid *:col-start-1 *:row-start-1">
-        <Play class="h-3 w-3 text-green-500 transition-opacity" :class="running && 'opacity-0 delay-200'" />
+        <Play class="h-3 w-3 text-success transition-opacity" :class="running && 'opacity-0 delay-200'" />
         <Transition
           enter-active-class="transition-opacity delay-200"
           enter-from-class="opacity-0"
@@ -112,7 +112,7 @@ const btnSize = computed(() => props.size ?? 'sm')
           leave-to-class="opacity-0"
         >
           <span v-if="running">
-            <Loader2 class="h-3 w-3 animate-spin text-green-500" />
+            <Loader2 class="h-3 w-3 animate-spin text-success" />
           </span>
         </Transition>
       </span>

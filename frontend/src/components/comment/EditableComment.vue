@@ -97,15 +97,15 @@ function onKeydown(event: KeyboardEvent): void {
     <div v-if="$slots.header || (canEdit && !edit)" class="flex items-center gap-2">
       <slot name="header" />
       <div v-if="canEdit && !edit" class="ml-auto flex gap-0.5 opacity-0 transition-opacity duration-faster group-hover/edit:opacity-100 group-hover/edit:duration-0 focus-within:opacity-100 focus-within:duration-0">
-        <Button variant="ghost" size="icon" class="h-6 w-6" aria-label="Edit comment" title="Edit comment" @click="start">
+        <Button variant="ghost" size="icon-2xs" aria-label="Edit comment" title="Edit comment" @click="start">
           <Pencil class="h-3.5 w-3.5" />
         </Button>
         <!-- GitHub can't delete a submitted review, only its comments. -->
         <Button
           v-if="kind !== 'review'"
           variant="ghost"
-          size="icon"
-          class="h-6 w-6 hover:text-destructive"
+          size="icon-2xs"
+          class="hover:text-destructive"
           aria-label="Delete comment"
           title="Delete comment"
           @click="confirmingDelete = true; deleteError = ''"

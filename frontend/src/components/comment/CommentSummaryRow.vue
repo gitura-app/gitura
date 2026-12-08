@@ -38,7 +38,7 @@ const excerpt = computed(() => {
 
 const runIcons = {
   running: { icon: Loader2, class: 'text-muted-foreground animate-spin' },
-  success: { icon: CheckCircle2, class: 'text-green-500' },
+  success: { icon: CheckCircle2, class: 'text-success' },
   error: { icon: XCircle, class: 'text-destructive' },
   cancelled: { icon: MinusCircle, class: 'text-muted-foreground' },
 }
@@ -128,7 +128,7 @@ function handleKeydown(event: KeyboardEvent): void {
           <Transition v-bind="collapseX('-ml-2!')">
             <span v-if="thread.resolved" class="shrink-0" :class="collapsibleX">
               <span class="flex min-w-0">
-                <Badge variant="outline" class="text-xs text-muted-foreground border-muted-foreground/40"><DrawnCheck /> Resolved</Badge>
+                <Badge variant="outline" class="text-muted-foreground border-muted-foreground/40"><DrawnCheck /> Resolved</Badge>
               </span>
             </span>
           </Transition>

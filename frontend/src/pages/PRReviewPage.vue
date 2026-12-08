@@ -365,8 +365,8 @@ watch(
     <TitleActions v-if="shown" pr>
       <Button
         variant="ghost"
-        size="icon"
-        class="h-7 w-7 text-muted-foreground hover:text-foreground"
+        size="icon-xs"
+        class="text-muted-foreground hover:text-foreground"
         :disabled="loading || refreshing"
         :aria-label="refreshing ? 'Refreshing pull request' : 'Refresh pull request'"
         :title="refreshing ? 'Refreshing…' : 'Refresh pull request'"
@@ -385,8 +385,8 @@ watch(
               <DropdownMenuTrigger as-child>
                 <Button
                   variant="outline"
-                  size="sm"
-                  class="h-7 gap-1.5 px-2.5 text-xs border-emerald-500/40 bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25 hover:text-emerald-800 dark:text-emerald-300 dark:hover:text-emerald-200"
+                  size="xs"
+                  class="gap-1.5 px-2.5 border-success/40 bg-success/15 text-success hover:bg-success/25 hover:text-success"
                   aria-label="Merge or close pull request"
                   :aria-keyshortcuts="bindings.merge.replace('Ctrl', 'Control') || undefined"
                   :title="bindings.merge ? `Merge or close pull request (${keyLabel(bindings.merge)})` : 'Merge or close pull request'"
@@ -492,10 +492,10 @@ watch(
                   </span>
                   <span class="flex-1" />
                   <span class="hidden lg:inline text-muted-foreground/70 mr-2"><kbd class="font-sans">{{ keyLabel(bindings.prevThread) }}</kbd> <kbd class="font-sans">{{ keyLabel(bindings.nextThread) }}</kbd> to move, <kbd class="font-sans">{{ keyLabel(bindings.prevComment) }}</kbd> <kbd class="font-sans">{{ keyLabel(bindings.nextComment) }}</kbd> through comments</span>
-                  <Button variant="ghost" size="sm" class="h-7 gap-1 text-xs" :disabled="!canGoBack" @click="goPrev()">
+                  <Button variant="ghost" size="xs" class="gap-1" :disabled="!canGoBack" @click="goPrev()">
                     <ChevronLeft class="h-3.5 w-3.5" /> Previous
                   </Button>
-                  <Button variant="ghost" size="sm" class="h-7 gap-1 text-xs" :disabled="!canGoForward" @click="goNext()">
+                  <Button variant="ghost" size="xs" class="gap-1" :disabled="!canGoForward" @click="goNext()">
                     Next <ChevronRight class="h-3.5 w-3.5" />
                   </Button>
                 </PageToolbar>
@@ -584,7 +584,7 @@ watch(
       <div v-if="commands.length > 0" class="h-9 shrink-0 border-t border-border px-2 flex items-center gap-1 text-xs">
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
-            <Button variant="ghost" size="sm" class="h-7 gap-1.5 text-xs min-w-0 max-w-[60%]" aria-label="Local checkout for commands">
+            <Button variant="ghost" size="xs" class="gap-1.5 min-w-0 max-w-[60%]" aria-label="Local checkout for commands">
               <FolderOpen class="h-3.5 w-3.5 shrink-0" />
               <span class="text-muted-foreground shrink-0">Run in</span>
               <span class="font-mono truncate" :class="!localPath && 'text-muted-foreground italic font-sans'">{{ localPath || 'not set' }}</span>
@@ -603,7 +603,7 @@ watch(
               <Button
                 variant="outline"
                 size="sm"
-                class="h-8 shrink-0"
+                class="shrink-0"
                 aria-label="Browse for local repository folder"
                 @click="browseForPath()"
               >
@@ -614,8 +614,8 @@ watch(
         </DropdownMenu>
         <Button
           variant="ghost"
-          size="sm"
-          class="ml-auto h-7 gap-1.5 text-xs"
+          size="xs"
+          class="ml-auto gap-1.5"
           :class="runPanelOpen ? 'text-foreground' : 'text-muted-foreground'"
           :aria-expanded="runPanelOpen"
           @click="runPanelOpen = !runPanelOpen"

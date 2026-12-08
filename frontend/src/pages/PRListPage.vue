@@ -228,7 +228,7 @@
                 <CountUp :value="visibleItems.length" class="text-base font-semibold text-foreground" />
                 {{ countNoun }}
               </span>
-              <span v-if="rawResult.incomplete_results" class="ml-1 text-yellow-500">(incomplete)</span>
+              <span v-if="rawResult.incomplete_results" class="ml-1 text-warning">(incomplete)</span>
             </span>
           </Transition>
         </p>
@@ -283,7 +283,7 @@
                       <p
                         :key="errorText"
                         class="text-sm"
-                        :class="rateLimitReset ? 'text-yellow-700 dark:text-yellow-300' : 'text-muted-foreground'"
+                        :class="rateLimitReset ? 'text-warning' : 'text-muted-foreground'"
                       >
                         {{ errorText }}
                       </p>
@@ -398,14 +398,14 @@
                   <component
                     :is="pr.is_draft ? GitPullRequestDraft : GitPullRequest"
                     class="h-4 w-4 mt-0.5 shrink-0 transition-[scale,rotate] duration-fast group-hover/row:scale-125 group-hover/row:-rotate-12 group-hover/row:duration-slower group-hover/row:ease-spring"
-                    :class="pr.is_draft ? 'text-muted-foreground' : 'text-emerald-600 dark:text-emerald-400'"
+                    :class="pr.is_draft ? 'text-muted-foreground' : 'text-success'"
                     aria-hidden="true"
                   />
                   <div class="flex-1 min-w-0">
                     <div class="flex items-center gap-2 min-w-0">
                       <span data-pr-title class="text-sm font-medium truncate" :title="pr.title">{{ pr.title }}</span>
                       <span v-if="parent" class="sr-only">, stacked on #{{ parent.number }}</span>
-                      <Badge v-if="pr.is_draft" variant="secondary" class="shrink-0 text-xs">
+                      <Badge v-if="pr.is_draft" variant="secondary" class="shrink-0">
                         Draft
                       </Badge>
                     </div>
