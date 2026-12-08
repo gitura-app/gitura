@@ -76,7 +76,7 @@ function onKeydown(e: KeyboardEvent): void {
           >{{ l.label }}<ExternalLink class="size-3" aria-hidden="true" /></a>
         </div>
         <PlainMarkdownBody v-if="item.body_md" class="mt-4" :content="item.body_md" />
-        <div class="mt-8 grid gap-6 border-t border-border pt-4 sm:grid-cols-[1fr_16rem] sm:gap-8">
+        <div class="mt-8 space-y-4 border-t border-border pt-4">
           <section aria-labelledby="inbox-history">
             <h2 id="inbox-history" class="mb-2 text-xs font-medium text-muted-foreground">History</h2>
             <InboxHistory :events="item.events" />
