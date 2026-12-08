@@ -111,7 +111,7 @@ describe('GrillPage', () => {
     await buttonNamed('Write design doc')?.trigger('click')
     expect(w.text()).toContain('and end the grill?')
     expect(w.text()).not.toContain('no answer yet')
-    await w.findAll('button').filter((b) => b.text().includes('Write design doc')).at(-1)?.trigger('click')
+    await new DOMWrapper(document.body).findAll('button').filter((b) => b.text().includes('Write design doc')).at(-1)?.trigger('click')
     expect(api.SendGrill).toHaveBeenCalledWith('g', true)
     w.unmount()
   })

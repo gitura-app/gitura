@@ -129,22 +129,31 @@ onUnmounted(off)
 <template>
   <PageState v-if="loadError && !grill" class="h-full" :error="loadError" @retry="load" />
   <div v-else-if="grill" class="flex h-full flex-col">
-    <TitleActions v-if="!confirming">
-      <div class="ml-1 flex">
-        <Button size="sm" class="h-7 text-xs" :variant="main.run ? 'default' : 'secondary'" :class="menu && 'rounded-r-none'" :disabled="!main.run" @click="main.run?.()">
-          <component :is="main.icon" class="size-3.5" :class="action.main === 'working' && 'animate-spin'" aria-hidden="true" />
-          <BusyLabel :busy="sending">{{ main.label() }}</BusyLabel>
-        </Button>
-        <DropdownMenu v-if="menu">
-          <DropdownMenuTrigger as-child>
-            <Button size="sm" :variant="main.run ? 'default' : 'secondary'" class="h-7 rounded-l-none border-l border-background/20 px-2" aria-label="More actions">
-              <ChevronDown class="size-3.5" />
+    <TitleActions>
+      <!-- The confirm step takes the main action's place, so writing the doc is confirmed where it was asked for. -->
+      <div class="ml-1 grid justify-items-end">
+        <Transition v-bind="TEXT_SWAP">
+          <div v-if="confirming" key="confirm" class="flex gap-2 [grid-area:1/1]">
+            <Button size="sm" variant="ghost" class="h-7 text-xs" :disabled="finishing" @click="confirming = false">Cancel</Button>
+            <Button size="sm" class="h-7 text-xs" @click="finish"><FileText class="size-3.5" aria-hidden="true" /> <BusyLabel :busy="finishing">Write design doc</BusyLabel></Button>
+          </div>
+          <div v-else key="main" class="flex justify-end [grid-area:1/1]">
+            <Button size="sm" class="h-7 text-xs" :variant="main.run ? 'default' : 'secondary'" :class="menu && 'rounded-r-none'" :disabled="!main.run" @click="main.run?.()">
+              <component :is="main.icon" class="size-3.5" :class="action.main === 'working' && 'animate-spin'" aria-hidden="true" />
+              <BusyLabel :busy="sending">{{ main.label() }}</BusyLabel>
             </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem @select="menu.run()">{{ menu.label }}</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+            <DropdownMenu v-if="menu">
+              <DropdownMenuTrigger as-child>
+                <Button size="sm" :variant="main.run ? 'default' : 'secondary'" class="h-7 rounded-l-none border-l border-background/20 px-2" aria-label="More actions">
+                  <ChevronDown class="size-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem @select="menu.run()">{{ menu.label }}</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </Transition>
       </div>
     </TitleActions>
     <PageToolbar class="grid">
@@ -154,8 +163,6 @@ onUnmounted(off)
             Write <code class="font-mono">{{ grill.doc }}</code> and end the grill?
             <span v-if="openWarning" class="text-amber-600 dark:text-amber-400">{{ openWarning }}</span>
           </p>
-          <Button size="sm" variant="ghost" class="h-7 text-xs" :disabled="finishing" @click="confirming = false">Cancel</Button>
-          <Button size="sm" class="h-7 text-xs" @click="finish"><FileText class="size-3.5" aria-hidden="true" /> <BusyLabel :busy="finishing">Write design doc</BusyLabel></Button>
         </div>
         <div v-else key="main" class="flex min-w-0 items-center gap-2 [grid-area:1/1]">
           <!-- The note replaces the intent rather than adding a third bar under the title strip. -->
