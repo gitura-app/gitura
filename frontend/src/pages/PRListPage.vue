@@ -10,9 +10,9 @@
     >
       <!-- Involvement types -->
       <section class="[--i:1]">
-        <h3 class="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
+        <SectionHeading class="mb-3">
           Involvement
-        </h3>
+        </SectionHeading>
         <div class="space-y-2">
           <label class="flex items-center gap-2 cursor-pointer select-none">
             <Checkbox
@@ -51,7 +51,7 @@
 
       <!-- Repository filter (searchable from loaded results) -->
       <section class="[--i:3]">
-        <h3 class="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
+        <SectionHeading class="mb-3">
           Repository
           <button
             class="ml-1 text-xs text-muted-foreground hover:text-foreground transition-[color,opacity,visibility]"
@@ -61,7 +61,7 @@
           >
             ✕
           </button>
-        </h3>
+        </SectionHeading>
         <div class="relative">
           <Input
             v-model="repoSearch"
@@ -98,7 +98,7 @@
 
       <!-- Organisation filter (searchable from loaded results) -->
       <section class="[--i:4]">
-        <h3 class="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
+        <SectionHeading class="mb-3">
           Organisation
           <button
             class="ml-1 text-xs text-muted-foreground hover:text-foreground transition-[color,opacity,visibility]"
@@ -108,7 +108,7 @@
           >
             ✕
           </button>
-        </h3>
+        </SectionHeading>
         <div class="relative">
           <Input
             v-model="orgSearch"
@@ -145,7 +145,7 @@
 
       <!-- Author filter -->
       <section class="[--i:5]">
-        <h3 class="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
+        <SectionHeading class="mb-3">
           PR Author
           <button
             class="ml-1 text-xs text-muted-foreground hover:text-foreground transition-[color,opacity,visibility]"
@@ -155,7 +155,7 @@
           >
             ✕
           </button>
-        </h3>
+        </SectionHeading>
         <Input
           v-model="filters.author.value"
           placeholder="github-login"
@@ -167,7 +167,7 @@
 
       <!-- Updated after filter -->
       <section class="[--i:6]">
-        <h3 class="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
+        <SectionHeading class="mb-3">
           Updated after
           <button
             class="ml-1 text-xs text-muted-foreground hover:text-foreground transition-[color,opacity,visibility]"
@@ -177,7 +177,7 @@
           >
             ✕
           </button>
-        </h3>
+        </SectionHeading>
         <Input
           v-model="filters.updatedAfter.value"
           type="date"
@@ -243,22 +243,7 @@
           >
             <RefreshCw :class="[refreshIcon, spinning && 'animate-spin']" @animationiteration="onSpinTurn" />
           </Button>
-          <!-- Equal columns, so the thumb can slide between them with a transform alone. -->
-          <div class="relative ml-2 grid h-8 shrink-0 grid-cols-2 whitespace-nowrap rounded-md bg-muted p-0.5 text-xs" role="group" aria-label="PR list layout">
-            <span
-              aria-hidden="true"
-              class="absolute inset-y-0.5 left-0.5 w-[calc(50%-0.125rem)] rounded bg-background shadow-sm transition-[translate] duration-fast ease-in-out"
-              :class="tree && 'translate-x-full'"
-            />
-            <button
-              v-for="on in [false, true]"
-              :key="String(on)"
-              class="relative rounded px-2 py-0.5 transition-colors duration-fast"
-              :class="tree === on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'"
-              :aria-pressed="tree === on"
-              @click="tree !== on && (tree = on)"
-            >{{ on ? 'Tree' : 'List' }}</button>
-          </div>
+          <SegmentedSwitch v-model="tree" :options="LAYOUTS" class="ml-2" aria-label="PR list layout" />
         </div>
       </div>
 
@@ -332,28 +317,24 @@
             </div>
 
             <!-- Empty: no PRs at all, or none matching the active filters -->
-            <div
+            <PageState
               v-else-if="rawResult && visibleItems.length === 0"
               :key="filters.hasActiveFilters.value ? 'no-match' : 'empty'"
-              class="relative flex flex-col items-center justify-center gap-3 overflow-hidden rounded-lg py-20 text-center"
+              class="py-20"
+              :icon="filters.hasActiveFilters.value ? Filter : GitPullRequest"
             >
-              <div class="relative" :class="arriving && 'wow-focus-in'">
-                <div class="pr-float grid size-20 place-items-center rounded-full border border-border bg-card/70 shadow-lg shadow-wow-1/20">
-                  <component :is="filters.hasActiveFilters.value ? Filter : GitPullRequest" class="size-9 text-wow-1" />
-                </div>
-              </div>
               <template v-if="filters.hasActiveFilters.value">
-                <p class="relative text-sm text-muted-foreground">No pull requests match the current filters.</p>
-                <Button variant="ghost" size="sm" class="relative" @click="filters.clearAllFilters()">
+                <p>No pull requests match the current filters.</p>
+                <Button variant="ghost" size="sm" @click="filters.clearAllFilters()">
                   Clear filters
                 </Button>
               </template>
               <template v-else>
-                <p class="relative text-sm text-muted-foreground">No open pull requests found.</p>
+                <p>No open pull requests found.</p>
                 <Button
                   size="lg"
                   variant="outline"
-                  class="group/refresh relative"
+                  class="group/refresh"
                   :disabled="refreshBlocked"
                   @click="refresh()"
                 >
@@ -361,7 +342,7 @@
                   Refresh pull requests
                 </Button>
               </template>
-            </div>
+            </PageState>
 
             <!-- PR rows -->
             <TransitionGroup
@@ -390,7 +371,7 @@
                 />
                 <button
                   data-vim-item
-                  class="relative w-full text-left flex items-start gap-3 py-3 pr-4 pl-[calc(1rem+var(--indent)*1.75rem)] transition-[scale,translate,padding] duration-fast hover:translate-x-[calc(var(--px,0)*1rem)] hover:scale-[1.012] hover:duration-slower hover:ease-spring active:scale-[0.985] active:duration-faster focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer"
+                  class="relative w-full text-left flex items-start gap-3 py-2.5 pr-3 pl-[calc(0.75rem+var(--indent)*1.75rem)] transition-[scale,translate,padding] duration-fast hover:translate-x-[calc(var(--px,0)*1rem)] hover:scale-[1.012] hover:duration-slower hover:ease-spring active:scale-[0.985] active:duration-faster focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer"
                   :style="{ '--indent': Math.min(Math.max(depth - 1, 0), 5) }"
                   @click="openPR(pr)"
                 >
@@ -451,6 +432,7 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
 import CountUp from '@/components/motion/CountUp.vue'
+import { PageState, SectionHeading, SegmentedSwitch } from '@/components/layout'
 import { reducedMotion } from '@/components/motion/wow'
 import { usePRFilters } from '@/composables/usePRFilters'
 import { toggleRef } from '@/composables/useToggles'
@@ -470,6 +452,7 @@ const emit = defineEmits<{
 }>()
 
 const tree = toggleRef('pr_list_tree')
+const LAYOUTS = [{ value: false, label: 'List' }, { value: true, label: 'Tree' }]
 
 // ── State ─────────────────────────────────────────────────────────────────────
 
@@ -874,13 +857,3 @@ onDeactivated(() => {
   changedRows.value = new Set()
 })
 </script>
-
-<style scoped>
-.pr-float {
-  animation: pr-float 5s ease-in-out infinite alternate;
-}
-@keyframes pr-float {
-  from { translate: 0 0.25rem; rotate: -5deg; }
-  to { translate: 0 -0.5rem; rotate: 5deg; }
-}
-</style>

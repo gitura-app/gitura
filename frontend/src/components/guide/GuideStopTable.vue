@@ -3,8 +3,10 @@ import { computed } from 'vue'
 import { FolderGit2, GitPullRequest } from '@lucide/vue'
 import type * as model from '@/bindings/gitura/internal/model'
 import { groupStops } from '@/lib/guide'
+import { ROW_PAD, rowTone } from '@/lib/listRow'
 import GuideVerdictIcon from './GuideVerdictIcon.vue'
 import GuideRiskBadge from './GuideRiskBadge.vue'
+import { SectionHeading } from '@/components/layout'
 
 const props = defineProps<{ stops: model.GuideStop[]; current?: number }>()
 const emit = defineEmits<{ (e: 'select', index: number): void }>()
@@ -15,14 +17,14 @@ const groups = computed(() => groupStops(props.stops))
 <template>
   <div class="space-y-4">
     <section v-for="g in groups" :key="g.group">
-      <h3 v-if="g.group" class="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{{ g.group }}</h3>
+      <SectionHeading v-if="g.group" class="mb-1">{{ g.group }}</SectionHeading>
       <ol class="divide-y divide-border rounded-md border border-border">
         <li v-for="{ stop, index } in g.stops" :key="stop.id">
           <button
             type="button"
             data-vim-item
-            class="flex w-full items-center gap-3 px-3 py-2 text-left text-sm transition-colors duration-fast hover:bg-accent"
-            :class="index === current && 'bg-accent'"
+            class="flex w-full items-center gap-3 text-left text-sm transition-colors duration-fast"
+            :class="[ROW_PAD, rowTone(index === current)]"
             :aria-current="index === current ? 'step' : undefined"
             @click="emit('select', index)"
           >

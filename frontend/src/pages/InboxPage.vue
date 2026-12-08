@@ -13,6 +13,7 @@ import InboxStatusDot from '@/components/inbox/InboxStatusDot.vue'
 import { DismissInboxItem, GetInboxItem, ListInboxItems, RespondInboxItem } from '@/bindings/gitura/internal/app/app'
 import type * as model from '@/bindings/gitura/internal/model'
 import { age, snippet, sourceHue } from '@/lib/inbox'
+import { ROW_PAD, rowTone } from '@/lib/listRow'
 import { errorMessage } from '@/lib/utils'
 
 const items = ref<model.InboxItem[] | null>(null)
@@ -122,8 +123,8 @@ onUnmounted(off)
           <div class="grid grid-cols-[minmax(0,1fr)]">
             <!-- The title button stretches over the row; the chip and Dismiss sit above it, so no button nests in another. -->
             <div
-              class="group relative flex min-h-0 items-start gap-2.5 px-3 py-2.5 ring-inset ring-ring transition-colors duration-fast hover:bg-accent/60 has-focus-visible:ring-2"
-              :class="i.id === selectedId && 'bg-accent'"
+              class="group relative flex min-h-0 items-start gap-2.5 ring-inset ring-ring transition-colors duration-fast has-focus-visible:ring-2"
+              :class="[ROW_PAD, rowTone(i.id === selectedId)]"
             >
               <span class="mt-2"><InboxStatusDot :status="i.status" /></span>
               <span class="min-w-0 flex-1">
@@ -161,9 +162,7 @@ onUnmounted(off)
             </div>
           </div>
         </GlideList>
-        <p v-if="items?.length && !rows.length" class="px-3 py-6 text-center text-sm text-muted-foreground animate-in fade-in-0 animation-duration-base">
-          {{ source ? `Nothing open from ${source}.` : 'Nothing waits on you.' }}
-        </p>
+        <PageState v-if="items?.length && !rows.length">{{ source ? `Nothing open from ${source}.` : 'Nothing waits on you.' }}</PageState>
       </div>
     </SidePane>
 
@@ -179,17 +178,13 @@ onUnmounted(off)
         @dismiss="dismissSelected"
         @filter="filter"
       />
-      <PageState v-else-if="items && !items.length">
-        <div class="max-w-md space-y-2 text-sm text-muted-foreground">
-          <Inbox class="size-5" aria-hidden="true" />
-          <p class="font-medium text-foreground">No decisions waiting.</p>
-          <p>
-            Agents and scripts post here when they need you to decide something. An agent can call
-            <code class="rounded bg-muted px-1 font-mono text-xs">post_inbox_item</code> through
-            <code class="rounded bg-muted px-1 font-mono text-xs">gitura mcp</code>, and a script can pipe JSON to
-            <code class="rounded bg-muted px-1 font-mono text-xs">gitura inbox post</code>.
-          </p>
-        </div>
+      <PageState v-else-if="items && !items.length" :icon="Inbox" title="No decisions waiting.">
+        <p class="max-w-md">
+          Agents and scripts post here when they need you to decide something. An agent can call
+          <code class="rounded bg-muted px-1 font-mono text-xs">post_inbox_item</code> through
+          <code class="rounded bg-muted px-1 font-mono text-xs">gitura mcp</code>, and a script can pipe JSON to
+          <code class="rounded bg-muted px-1 font-mono text-xs">gitura inbox post</code>.
+        </p>
       </PageState>
       <div v-else class="flex-1" />
       <RunPanel :open="runPanelOpen" @close="runPanelOpen = false" />

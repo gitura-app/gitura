@@ -58,11 +58,7 @@
       >
         <!-- Keeps PRListPage's scroll position and filter state while a review is open; emptied on sign-out. -->
         <KeepAlive :include="railLayout ? 'PRListPage' : []">
-          <div v-if="page === 'boot'" :class="[cell, 'grid place-items-center text-muted-foreground']" role="status" aria-label="Loading">
-            <div class="animate-in fade-in-0 delay-200 fill-mode-backwards">
-              <RefreshCw class="h-6 w-6 animate-spin" />
-            </div>
-          </div>
+          <PageState v-if="page === 'boot'" :class="cell" loading="Starting gitura…" />
           <AuthPage v-else-if="page === 'auth'" :class="cell" />
           <PRListPage
             v-else-if="page === 'prList' && focused === false"
@@ -154,7 +150,7 @@ import InboxPage from '@/pages/InboxPage.vue'
 import SettingsPage from '@/pages/SettingsPage.vue'
 import { Toaster } from '@/components/ui/sonner'
 import { toast } from 'vue-sonner'
-import { RefreshCw } from '@lucide/vue'
+import { PageState } from '@/components/layout'
 import { CountOpenInboxItems, ImportGuideFile, IsFocused, ListGrills, OpenFolderPicker, TakeGrillOpen, TakeGuideOpen, TakeLaunch } from '@/bindings/gitura/internal/app/app'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useAuth } from '@/composables/useAuth'

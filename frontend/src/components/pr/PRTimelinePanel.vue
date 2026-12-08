@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { Check, CornerDownRight, Eye, GitCommitHorizontal, MessageSquare, MessageSquareCode, X } from '@lucide/vue'
 import type * as model from '@/bindings/gitura/internal/model'
 import { Badge } from '@/components/ui/badge'
+import { EmptyNote, PageState } from '@/components/layout'
 import { buildTimeline, type TimelineEntry } from '@/lib/timeline'
 
 const props = defineProps<{
@@ -48,9 +49,8 @@ function formatTimestamp(iso: string): string {
 
 <template>
   <div>
-    <p v-if="!timeline" class="py-6 text-center text-sm text-muted-foreground animate-in fade-in-0 animation-duration-base delay-200 fill-mode-backwards">
-      Loading timeline…
-    </p>
+    <PageState v-if="!timeline" loading="Loading timeline…" />
+    <EmptyNote v-else-if="entries.length === 0">Nothing has happened on this pull request yet.</EmptyNote>
     <ol v-else aria-label="Pull request timeline">
       <li
         v-for="e in entries"
@@ -79,7 +79,6 @@ function formatTimestamp(iso: string): string {
           </p>
         </div>
       </li>
-      <li v-if="entries.length === 0" class="text-sm text-muted-foreground">Nothing has happened on this pull request yet.</li>
     </ol>
   </div>
 </template>

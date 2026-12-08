@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { cn, errorMessage } from '@/lib/utils'
+import { rowTone } from '@/lib/listRow'
 import { computed, reactive, ref, onMounted, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import {
@@ -17,6 +18,7 @@ import {
 } from '@/bindings/gitura/internal/app/app'
 import type * as model from '@/bindings/gitura/internal/model'
 import { Button } from '@/components/ui/button'
+import { PageState } from '@/components/layout'
 import { Input } from '@/components/ui/input'
 import { DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -488,10 +490,7 @@ const headerActions = computed(() => [
               </li>
               <li v-else-if="commenters?.length === 0" key="empty" class="grid">
                 <div class="min-h-0 overflow-hidden">
-                  <div class="flex flex-col items-center gap-2 py-6 text-muted-foreground">
-                    <UserX class="h-8 w-8 opacity-40" aria-hidden="true" />
-                    <p class="text-sm">No ignored commenters.</p>
-                  </div>
+                  <PageState :icon="UserX">No ignored commenters.</PageState>
                 </div>
               </li>
               <li v-for="(item, i) in loadError ? [] : commenters ?? []" :key="`item:${item.login}`" class="grid">
@@ -545,15 +544,12 @@ const headerActions = computed(() => [
               </li>
               <li v-else-if="commands?.length === 0" key="empty" class="grid">
                 <div class="min-h-0 overflow-hidden">
-                  <div class="flex flex-col items-center gap-2 py-6 text-muted-foreground">
-                    <Terminal class="h-8 w-8 opacity-30" aria-hidden="true" />
-                    <p class="text-sm">No commands configured.</p>
-                  </div>
+                  <PageState :icon="Terminal">No commands configured.</PageState>
                 </div>
               </li>
               <li v-for="(cmd, i) in loadCmdError ? [] : commands ?? []" :key="`item:${cmd.name}`" class="grid">
                 <div class="min-h-0 overflow-hidden">
-                  <div :class="[row, 'group wow-rise py-2.5 transition-colors', editingCmd?.name === cmd.name && 'bg-accent/40']" :style="{ '--i': rowDelay(i) }">
+                  <div :class="[row, 'group wow-rise py-2.5 transition-colors', editingCmd?.name === cmd.name && rowTone(true)]" :style="{ '--i': rowDelay(i) }">
                     <div class="min-w-0 flex-1">
                       <p class="text-sm font-medium">{{ cmd.name }}</p>
                       <p class="truncate font-mono text-xs text-muted-foreground">{{ cmd.command }}</p>
@@ -621,7 +617,7 @@ const headerActions = computed(() => [
             <div>
               <button
                 type="button"
-                :class="cn(row, 'w-full py-2 text-left text-sm transition-colors hover:bg-accent/40', !perKindOpen && 'rounded-b-lg')"
+                :class="cn(row, 'w-full py-2 text-left text-sm transition-colors', rowTone(), !perKindOpen && 'rounded-b-lg')"
                 :aria-expanded="perKindOpen"
                 aria-controls="per-target-defaults"
                 @click="perKindOpen = !perKindOpen"
@@ -652,10 +648,7 @@ const headerActions = computed(() => [
             <TransitionGroup tag="ul" v-bind="rows" class="divide-y divide-border" aria-label="Project folders list">
               <li v-if="projectDirs?.length === 0" key="empty" class="grid">
                 <div class="min-h-0 overflow-hidden">
-                  <div class="flex flex-col items-center gap-2 py-6 text-muted-foreground">
-                    <FolderGit2 class="h-8 w-8 opacity-40" aria-hidden="true" />
-                    <p class="text-sm">No project folders.</p>
-                  </div>
+                  <PageState :icon="FolderGit2">No project folders.</PageState>
                 </div>
               </li>
               <li v-for="(dir, i) in projectDirs ?? []" :key="`dir:${dir}`" class="grid">

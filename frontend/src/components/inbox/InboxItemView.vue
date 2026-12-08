@@ -3,7 +3,7 @@ import { computed, reactive } from 'vue'
 import { CircleCheck, ExternalLink } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { Composer } from '@/components/layout'
+import { Composer, SectionHeading } from '@/components/layout'
 import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import type * as model from '@/bindings/gitura/internal/model'
@@ -79,7 +79,7 @@ function onKeydown(e: KeyboardEvent): void {
         <PlainMarkdownBody v-if="item.body_md" class="mt-4" :content="item.body_md" />
         <div class="mt-8 space-y-4 border-t border-border pt-4">
           <section aria-labelledby="inbox-history">
-            <h2 id="inbox-history" class="mb-2 text-xs font-medium text-muted-foreground">History</h2>
+            <SectionHeading id="inbox-history" as="h2" class="mb-2">History</SectionHeading>
             <InboxHistory :events="item.events" />
           </section>
           <InboxReplyCommand :item="item" />

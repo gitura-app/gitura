@@ -7,6 +7,8 @@ import { Badge } from '@/components/ui/badge'
 import { useRuns } from '@/composables/useRuns'
 import type { Run } from '@/composables/useRuns'
 import RunOutput from './RunOutput.vue'
+import { ROW_PAD, rowTone } from '@/lib/listRow'
+import { PageState, SegmentedSwitch } from '@/components/layout'
 
 const props = defineProps<{
   open: boolean
@@ -23,6 +25,7 @@ const { runs, runsForThread, clearHistory, cancelRun } = useRuns()
 // Scope toggle: 'all' shows every run; 'thread' shows only runs for the current thread.
 type Scope = 'all' | 'thread'
 const scope = ref<Scope>('all')
+const SCOPES = [{ value: 'all', label: 'All' }, { value: 'thread', label: 'This thread' }] as const
 
 // When the thread changes, keep the scope stable (user choice persists).
 // When scope is 'thread' but there's no current thread, fall back to 'all' display.
@@ -128,28 +131,7 @@ const swapLeave = 'animate-out fade-out-0 animation-duration-fast'
 
           <!-- Scope toggle (only shown when a thread is active) -->
           <Transition :enter-active-class="swapEnter" :leave-active-class="swapLeave">
-            <div
-              v-if="currentThreadRootId"
-              class="relative ml-1 grid grid-cols-2 rounded-md border border-border text-xs overflow-hidden"
-            >
-              <span
-                class="absolute inset-y-0 left-0 w-1/2 bg-muted transition-transform ease-in-out"
-                :class="scope === 'thread' && 'translate-x-full'"
-                aria-hidden="true"
-              />
-              <button
-                class="relative px-2 py-0.5 transition-colors"
-                :class="scope === 'all' ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'"
-                :aria-pressed="scope === 'all'"
-                @click="scope = 'all'"
-              >All</button>
-              <button
-                class="relative px-2 py-0.5 transition-colors border-l border-border"
-                :class="scope === 'thread' ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'"
-                :aria-pressed="scope === 'thread'"
-                @click="scope = 'thread'"
-              >This thread</button>
-            </div>
+            <SegmentedSwitch v-if="currentThreadRootId" v-model="scope" :options="SCOPES" class="ml-1" aria-label="Runs shown" />
           </Transition>
 
           <div class="flex-1" />
@@ -187,25 +169,16 @@ const swapLeave = 'animate-out fade-out-0 animation-duration-fast'
               :enter-active-class="swapEnter"
               :leave-active-class="`absolute inset-x-0 top-0 ${swapLeave}`"
             >
-              <!-- Empty state -->
-              <div
-                v-if="!hasDisplayedRuns"
-                :key="scope"
-                class="flex flex-col items-center justify-center py-8 text-muted-foreground"
-              >
-                <Terminal class="h-6 w-6 opacity-30 mb-2" aria-hidden="true" />
-                <p class="text-xs">
-                  <template v-if="scope === 'thread'">No runs for this thread yet.</template>
-                  <template v-else>No runs yet. Run a command from a comment to see results here.</template>
-                </p>
-              </div>
+              <PageState v-if="!hasDisplayedRuns" :key="scope" :icon="Terminal">
+                {{ scope === 'thread' ? 'No runs for this thread yet.' : 'No runs yet. Run a command from a comment to see results here.' }}
+              </PageState>
 
               <TransitionGroup v-else key="runs" tag="div" class="relative divide-y divide-border" v-bind="rowMotionProps">
                 <div v-for="run in displayedRuns" :key="run.run_id">
                   <!-- Run summary row -->
                   <button
-                    class="relative w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-muted/40 transition-colors duration-faster hover:duration-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    :class="{ 'wow-sheen': ended(run, 'success'), 'run-flash': ended(run, 'error') }"
+                    class="relative w-full flex items-center gap-3 text-left transition-colors duration-faster hover:duration-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    :class="[ROW_PAD, rowTone(), { 'wow-sheen': ended(run, 'success'), 'run-flash': ended(run, 'error') }]"
                     :aria-expanded="expandedRunID === run.run_id"
                     @click="toggleExpand(run.run_id)"
                   >

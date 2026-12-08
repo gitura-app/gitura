@@ -3,6 +3,7 @@ import { computed, h, nextTick, onBeforeUnmount, onMounted, provide, reactive, r
 import { useElementSize, useEventListener, useResizeObserver } from '@vueuse/core'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { PageState } from '@/components/layout'
 import { ChevronRight, FileSymlink, MessageSquarePlus, Plus } from '@lucide/vue'
 import { describePathChange } from '@/lib/pathChange'
 import DiffPane from './DiffPane.vue'
@@ -598,9 +599,7 @@ function statusVariant(status: string): 'default' | 'secondary' | 'destructive' 
       </div>
     </Transition>
 
-    <div v-if="file.is_binary || diff?.is_binary" class="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">
-      Binary file — diff not available
-    </div>
+    <PageState v-if="file.is_binary || diff?.is_binary">Binary file — diff not available</PageState>
 
     <div v-else-if="pathChange && diff && hunks.length === 0" class="flex flex-1 items-center justify-center p-6">
       <div class="w-full max-w-2xl rounded-lg border border-border bg-muted/30 p-5">
@@ -626,9 +625,7 @@ function statusVariant(status: string): 'default' | 'secondary' | 'destructive' 
       </div>
     </div>
 
-    <div v-else-if="!diff || hunks.length === 0" class="flex flex-1 items-center justify-center text-sm text-muted-foreground">
-      {{ diff ? 'No textual changes' : 'No diff available' }}
-    </div>
+    <PageState v-else-if="!diff || hunks.length === 0">{{ diff ? 'No textual changes' : 'No diff available' }}</PageState>
 
     <template v-else>
       <p v-if="pathChange" class="shrink-0 truncate border-b border-border bg-sky-500/5 px-4 py-1.5 font-mono text-xs text-muted-foreground" :title="`${file.previous_filename} → ${file.filename}`">

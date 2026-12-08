@@ -8,8 +8,8 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import DiffReviewView from '@/components/diff/DiffReviewView.vue'
 import RunPanel from '@/components/run/RunPanel.vue'
-import { TitleActions } from '@/components/layout'
-import { reducedMotion, vPointer } from '@/components/motion/wow'
+import { PageState, TitleActions } from '@/components/layout'
+import { reducedMotion } from '@/components/motion/wow'
 import type { UnsentComments } from '@/lib/diffLayout'
 import { StartLocalReview, StopLocalReview } from '@/bindings/gitura/internal/app/app'
 import type * as model from '@/bindings/gitura/internal/model'
@@ -202,21 +202,8 @@ onUnmounted(() => {
 
     <div class="relative flex min-h-0 flex-1 flex-col">
       <Transition enter-active-class="animate-in fade-in-0" leave-active-class="absolute inset-0 animate-out fade-out-0 animation-duration-fast">
-        <div v-if="error" v-pointer class="relative flex flex-1 flex-col items-center justify-center overflow-hidden p-6">
-          <div class="wow-tilt wow-focus-in relative flex max-w-md flex-col items-center gap-3 rounded-xl border border-border bg-card/80 px-10 py-8 shadow-lg">
-            <FolderX class="size-8 text-wow-3 wow-pop [--i:4]" aria-hidden="true" />
-            <p class="text-sm text-destructive text-center">{{ error }}</p>
-            <Button variant="outline" size="sm" @click="start()">
-              <RefreshCw :class="starting && 'animate-spin delay-200'" />
-              Retry
-            </Button>
-          </div>
-        </div>
-        <div v-else-if="!started" class="flex-1 flex items-center justify-center text-muted-foreground">
-          <div class="relative rounded-full p-3 wow-glow animate-in fade-in-0 delay-200 fill-mode-backwards">
-            <RefreshCw class="h-6 w-6 animate-spin" />
-          </div>
-        </div>
+        <PageState v-if="error" :icon="FolderX" :error="error" :busy="starting" @retry="start()" />
+        <PageState v-else-if="!started" loading="Loading changes…" />
         <div v-else class="flex min-h-0 flex-1 flex-col overflow-hidden">
           <DiffReviewView
             ref="diffReviewRef"

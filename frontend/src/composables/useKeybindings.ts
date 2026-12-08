@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import { GetKeybindings, SetKeybindings } from '@/bindings/gitura/internal/app/app'
 import { errorMessage } from '@/lib/utils'
+import { keyLabel } from '@/lib/keyLabel'
 
 /**
  * `kind` is how a key is bound: a single key without modifiers (default), a `chord` held with Ctrl, Alt or Meta,
@@ -49,12 +50,7 @@ export const DEFAULT_KEYBINDINGS = Object.fromEntries(KEYBINDING_ACTIONS.map((a)
 const bindings = ref<Keybindings>({ ...DEFAULT_KEYBINDINGS })
 let loaded: Promise<void> | null = null
 
-const KEY_LABELS: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', ' ': 'Space', Escape: 'Esc' }
-
-export function keyLabel(key: string): string {
-  if (key.trim() && key.includes(' ')) return key.split(' ').map(keyLabel).join(' ')
-  return KEY_LABELS[key] ?? key
-}
+export { keyLabel }
 
 export function kindOf(action: KeybindingAction): Kind {
   const def = KEYBINDING_ACTIONS.find((a) => a.id === action)

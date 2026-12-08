@@ -3,7 +3,7 @@ import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { ExternalLink, FileCode, FolderOpen, Pencil, Send, X } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { Composer } from '@/components/layout'
+import { Composer, SectionHeading, ShortcutHint } from '@/components/layout'
 import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import { collapse, collapsible } from '@/components/motion/motion'
@@ -129,14 +129,14 @@ const target = computed(() => props.stop.pr || props.localPath || props.stop.loc
       <PlainMarkdownBody v-if="stop.notes_md" :content="stop.notes_md" />
 
       <section v-if="stop.questions?.length">
-        <h3 class="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">What to check</h3>
+        <SectionHeading class="mb-1.5">What to check</SectionHeading>
         <ul class="list-disc space-y-1 pl-5">
           <li v-for="(q, i) in stop.questions" :key="i">{{ q }}</li>
         </ul>
       </section>
 
       <section v-if="stop.focus?.length">
-        <h3 class="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">Where to look</h3>
+        <SectionHeading class="mb-1.5">Where to look</SectionHeading>
         <ul class="space-y-0.5">
           <li v-for="(f, i) in stop.focus" :key="i">
             <button
@@ -155,7 +155,7 @@ const target = computed(() => props.stop.pr || props.localPath || props.stop.loc
       <Transition v-bind="collapse">
         <div v-if="messages.length" :class="collapsible">
           <section class="min-h-0">
-            <h3 class="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">Conversation</h3>
+            <SectionHeading class="mb-1.5">Conversation</SectionHeading>
             <GuideMessageList :messages="messages" />
           </section>
         </div>
@@ -185,7 +185,7 @@ const target = computed(() => props.stop.pr || props.localPath || props.stop.loc
           v-model="draft"
           rows="2"
           class="max-h-48"
-          :placeholder="agent ? 'Ask the agent, or note your verdict… (Ctrl+Enter to ask)' : 'Note for your verdict…'"
+          :placeholder="agent ? 'Ask the agent, or note your verdict…' : 'Note for your verdict…'"
           :aria-label="agent ? 'Message to the agent' : 'Note for your verdict'"
           @keydown.ctrl.enter.prevent="send"
         />
@@ -193,6 +193,7 @@ const target = computed(() => props.stop.pr || props.localPath || props.stop.loc
           <Button v-if="agent" size="sm" :disabled="!draft.trim() || sending" title="Ask the agent (Ctrl+Enter)" @click="send">
             <Send class="size-4" aria-hidden="true" /><BusyLabel :busy="sending">Ask</BusyLabel>
           </Button>
+          <ShortcutHint v-if="agent" keys="Ctrl+Enter">to ask</ShortcutHint>
         </template>
         <template #end>
           <div class="flex gap-2" role="group" aria-label="Verdict">

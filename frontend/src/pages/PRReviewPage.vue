@@ -17,7 +17,7 @@ import CommentDetailPanel from '@/components/comment/CommentDetailPanel.vue'
 import RunPanel from '@/components/run/RunPanel.vue'
 import DiffReviewView from '@/components/diff/DiffReviewView.vue'
 import PROverviewPanel from '@/components/pr/PROverviewPanel.vue'
-import { PageState, PageToolbar, SidePane, TitleActions } from '@/components/layout'
+import { PageState, PageToolbar, SegmentedSwitch, ShortcutHint, SidePane, TitleActions } from '@/components/layout'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import CountUp from '@/components/motion/CountUp.vue'
 import { confetti } from '@/components/motion/wow'
@@ -98,6 +98,7 @@ const showDiffThreads = ref(toggles.value.show_comments)
 const refreshing = ref(false)
 const overview = ref<model.PROverviewDTO | null>(null)
 const showResolvedReviews = ref(toggles.value.show_resolved_reviews)
+const THREAD_FILTERS = [{ value: false, label: 'Unresolved' }, { value: true, label: 'All' }]
 
 const {
   threads,
@@ -445,26 +446,14 @@ watch(
               <SidePane>
                 <template #header>
                   <span class="min-w-0 truncate text-xs font-medium">Threads</span>
-                  <!-- Equal columns, so the thumb can slide between them with a transform alone. -->
-                  <div class="relative ml-auto grid shrink-0 grid-cols-2 whitespace-nowrap rounded-md bg-muted p-0.5 text-xs" role="group" aria-label="Thread filter">
-                    <span
-                      aria-hidden="true"
-                      class="absolute inset-y-0.5 left-0.5 w-[calc(50%-0.125rem)] rounded bg-background shadow-sm transition-[translate] duration-fast ease-in-out"
-                      :class="showResolved && 'translate-x-full'"
-                    />
-                    <button
-                      class="relative rounded px-2 py-0.5 transition-colors duration-fast"
-                      :class="!showResolved ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'"
-                      :aria-pressed="!showResolved"
-                      @click="showResolved && toggleShowResolved()"
-                    >Unresolved <CountUp :value="unresolvedCount" class="opacity-60" /></button>
-                    <button
-                      class="relative rounded px-2 py-0.5 transition-colors duration-fast"
-                      :class="showResolved ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'"
-                      :aria-pressed="showResolved"
-                      @click="!showResolved && toggleShowResolved()"
-                    >All <CountUp :value="threads.length" class="opacity-60" /></button>
-                  </div>
+                  <SegmentedSwitch
+                    v-slot="{ option }"
+                    :model-value="showResolved"
+                    :options="THREAD_FILTERS"
+                    class="ml-auto"
+                    aria-label="Thread filter"
+                    @update:model-value="toggleShowResolved()"
+                  >{{ option.label }} <CountUp :value="option.value ? threads.length : unresolvedCount" class="opacity-60" /></SegmentedSwitch>
                 </template>
                 <div class="flex-1 min-h-0 overflow-y-auto">
                   <CommentSummaryList
@@ -491,7 +480,7 @@ watch(
                     <template v-else>No threads</template>
                   </span>
                   <span class="flex-1" />
-                  <span class="hidden lg:inline text-muted-foreground/70 mr-2"><kbd class="font-sans">{{ keyLabel(bindings.prevThread) }}</kbd> <kbd class="font-sans">{{ keyLabel(bindings.nextThread) }}</kbd> to move, <kbd class="font-sans">{{ keyLabel(bindings.prevComment) }}</kbd> <kbd class="font-sans">{{ keyLabel(bindings.nextComment) }}</kbd> through comments</span>
+                  <span class="hidden lg:inline mr-2"><ShortcutHint :keys="[bindings.prevThread, bindings.nextThread]">to move,</ShortcutHint> <ShortcutHint :keys="[bindings.prevComment, bindings.nextComment]">through comments</ShortcutHint></span>
                   <Button variant="ghost" size="xs" class="gap-1" :disabled="!canGoBack" @click="goPrev()">
                     <ChevronLeft class="h-3.5 w-3.5" /> Previous
                   </Button>
@@ -560,17 +549,12 @@ watch(
 
         <PageState v-else-if="error" class="[grid-area:1/1]" :error="error" :busy="loading" @retry="loadPR()" />
 
-        <div v-else class="relative overflow-hidden [grid-area:1/1] grid place-items-center">
-          <!-- Delayed, so a fast load goes straight to the content. -->
-          <div class="relative flex flex-col items-center gap-3 text-muted-foreground animate-in fade-in-0 animation-duration-base delay-200 fill-mode-backwards">
-            <RefreshCw class="h-6 w-6 animate-spin" />
-            <div class="text-sm">Loading review…</div>
-            <div class="text-xs tabular-nums" :class="{ invisible: loadProgress.loaded === 0 }">
-              <CountUp :value="loadProgress.loaded" /> thread{{ loadProgress.loaded !== 1 ? 's' : '' }} loaded
-              <span v-if="loadProgress.total > 0"> of {{ loadProgress.total }}</span>
-            </div>
+        <PageState v-else class="[grid-area:1/1]" loading="Loading review…">
+          <div class="text-xs tabular-nums" :class="{ invisible: loadProgress.loaded === 0 }">
+            <CountUp :value="loadProgress.loaded" /> thread{{ loadProgress.loaded !== 1 ? 's' : '' }} loaded
+            <span v-if="loadProgress.total > 0"> of {{ loadProgress.total }}</span>
           </div>
-        </div>
+        </PageState>
       </Transition>
     </div>
 

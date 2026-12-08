@@ -65,6 +65,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
 import Reveal from '@/components/motion/Reveal.vue'
 import VerdictPicker from './VerdictPicker.vue'
+import { SectionHeading } from '@/components/layout'
 
 /** Where the submit-review dialog sends the drafts on each submodule's files. */
 const props = defineProps<{ drafts: model.SubmoduleDraftsDTO[] }>()
@@ -95,7 +96,7 @@ const held = (d: model.SubmoduleDraftsDTO, mode: SubmoduleChoice['mode']) => !!d
 
 <template>
   <section v-if="shown.length" class="flex min-w-0 flex-col gap-2" aria-label="Comments on submodule files">
-    <p class="text-xs font-medium text-muted-foreground">Comments on submodule files</p>
+    <SectionHeading as="p">Comments on submodule files</SectionHeading>
     <template v-for="d in shown" :key="d.path">
       <div v-if="routable(d) && choiceOf(choices, d.path)" class="flex min-w-0 flex-col gap-2 rounded-md border border-border px-3 py-2" :data-submodule="d.path">
         <div class="flex min-w-0 items-baseline gap-2 text-xs">
@@ -133,9 +134,9 @@ const held = (d: model.SubmoduleDraftsDTO, mode: SubmoduleChoice['mode']) => !!d
           {{ comments(d.folded) }} {{ d.outdated ? `${goes(d.folded)} into this review's text: ${foldReason(d, 'its PR\'s')}` : `outside its PR's diff ${goes(d.folded)} into this review's text` }}.
         </p>
       </div>
-      <p v-else-if="d.pr_unknown" class="text-xs text-muted-foreground" :data-submodule="d.path">
-        Couldn't check <span class="font-mono">{{ d.path }}</span> for an open pull request — its comments will be added to this review's text.
-        <Button variant="link" size="sm" class="h-auto p-0 text-xs" @click="emit('retry')">Retry</Button>
+      <p v-else-if="d.pr_unknown" class="flex items-center gap-2 text-xs text-muted-foreground" :data-submodule="d.path">
+        <span class="min-w-0 flex-1">Couldn't check <span class="font-mono">{{ d.path }}</span> for an open pull request — its comments will be added to this review's text.</span>
+        <Button variant="outline" size="xs" class="shrink-0" @click="emit('retry')">Retry</Button>
       </p>
       <p v-else class="text-xs text-muted-foreground" :data-submodule="d.path">
         <span class="font-mono">{{ d.path }}</span>: {{ comments(d.folded) }} added to this review's text

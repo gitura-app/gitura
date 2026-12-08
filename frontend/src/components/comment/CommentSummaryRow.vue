@@ -8,6 +8,7 @@ import { useRuns } from '@/composables/useRuns'
 import { useAvatarFallback } from '@/composables/useAvatarFallback'
 import { collapseX, collapsibleX, scaleIn } from '@/components/motion/motion'
 import DrawnCheck from './DrawnCheck.vue'
+import { ROW_PAD, rowTone } from '@/lib/listRow'
 
 const props = defineProps<{
   thread: model.CommentThreadDTO
@@ -76,8 +77,8 @@ function handleKeydown(event: KeyboardEvent): void {
     role="option"
     :aria-selected="selected"
     :data-root-id="thread.root_id"
-    class="relative block w-full text-left px-3 py-2.5 border-b border-border focus:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-    :class="[selected ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/50', cascade && 'wow-rise', resolvedNow && 'resolved-in']"
+    class="relative block w-full text-left border-b border-border focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer"
+    :class="[ROW_PAD, rowTone(selected), cascade && 'wow-rise', resolvedNow && 'resolved-in']"
     :style="{ '--i': index }"
     @click="emit('select', index)"
     @keydown="handleKeydown"

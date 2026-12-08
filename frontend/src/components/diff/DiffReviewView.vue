@@ -8,8 +8,8 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import Reveal from '@/components/motion/Reveal.vue'
 import { PageState, PageToolbar } from '@/components/layout'
-import { loaderShown, SWAP, TEXT_SWAP } from '@/components/motion/motion'
-import { confetti, reducedMotion, vPointer } from '@/components/motion/wow'
+import { loaderShown, SWAP } from '@/components/motion/motion'
+import { confetti, reducedMotion } from '@/components/motion/wow'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
@@ -732,15 +732,7 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
       <Transition v-bind="SWAP">
         <!-- ── Error (files load) ─────────────────────────────────────────────── -->
         <!-- Only when there is nothing to show: a failed refresh keeps the files already loaded. -->
-        <PageState v-if="filesError && !files.length">
-          <!-- Stays up while the retry runs, and dims once the wait is real. A different message cross-fades in the same cell. -->
-          <div class="grid w-full transition-opacity" :class="{ 'opacity-50 delay-200': filesLoading }">
-            <Transition v-bind="TEXT_SWAP">
-              <p :key="filesError" class="text-sm text-destructive text-center [grid-area:1/1]">{{ filesError }}</p>
-            </Transition>
-          </div>
-          <Button variant="outline" size="sm" @click="loadFiles">Retry</Button>
-        </PageState>
+        <PageState v-if="filesError && !files.length" :error="filesError" :busy="filesLoading" @retry="loadFiles" />
 
         <!-- ── Main split ─────────────────────────────────────────────────────── -->
         <div v-else class="flex flex-1 min-h-0 overflow-hidden">
@@ -772,40 +764,15 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
           <div class="relative flex-1 flex flex-col min-h-0 overflow-hidden">
             <Transition v-bind="fileSwap" @before-leave="(el) => el.setAttribute('inert', '')">
               <!-- Diff error -->
-              <div
-                v-if="diffError"
-                class="flex-1 flex flex-col items-center justify-center gap-3 p-6"
-              >
-                <div class="grid w-full">
-                  <Transition v-bind="TEXT_SWAP">
-                    <p :key="diffError" class="text-sm text-destructive text-center [grid-area:1/1]">{{ diffError }}</p>
-                  </Transition>
-                </div>
-                <Button
-                  v-if="currentFileKey"
-                  variant="outline"
-                  size="sm"
-                  @click="selectFile(currentFileKey)"
-                >
-                  Retry
-                </Button>
-              </div>
+              <PageState v-if="diffError" :error="diffError" :busy="diffLoading" @retry="currentFileKey && selectFile(currentFileKey)" />
 
               <!-- No file selected; blank while the first load runs, so the hint is not painted before the data -->
-              <div
-                v-else-if="!shownFile"
-                v-pointer
-                class="relative flex flex-1 items-center justify-center overflow-hidden text-sm text-muted-foreground"
-              >
+              <div v-else-if="!shownFile" class="flex flex-1">
                 <template v-if="!filesLoading && !diffLoading">
-                  <template v-if="files.length">Select a file to view its diff</template>
-                  <template v-else>
-                    <div class="wow-tilt wow-focus-in relative flex max-w-sm flex-col items-center gap-2 rounded-xl border border-border bg-card/80 px-10 py-8 text-center shadow-lg">
-                      <FileCheck2 class="mb-1 size-8 text-wow-2 wow-pop [--i:4]" aria-hidden="true" />
-                      <p class="text-base font-semibold text-foreground">{{ local ? 'Nothing to review' : 'No changed files' }}</p>
-                      <p>{{ local ? 'This scope has no changes. Edit a file or pick another scope.' : 'This pull request does not change any files.' }}</p>
-                    </div>
-                  </template>
+                  <PageState v-if="files.length">Select a file to view its diff</PageState>
+                  <PageState v-else :icon="FileCheck2" :title="local ? 'Nothing to review' : 'No changed files'">
+                    <p>{{ local ? 'This scope has no changes. Edit a file or pick another scope.' : 'This pull request does not change any files.' }}</p>
+                  </PageState>
                 </template>
               </div>
 
@@ -869,12 +836,11 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
               </DiffFileView>
             </Transition>
             <div v-if="wipe" :key="wipe" aria-hidden="true" class="diff-wipe pointer-events-none absolute inset-0 z-20 bg-background" @animationend="wipe = 0" />
-            <div
-              class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-background text-sm text-muted-foreground transition-[opacity,visibility]"
+            <PageState
+              loading="Loading diff…"
+              class="pointer-events-none absolute inset-0 z-10 bg-background transition-[opacity,visibility]"
               :class="loaderShown(diffLoading)"
-            >
-              Loading diff…
-            </div>
+            />
           </div>
         </div>
       </Transition>

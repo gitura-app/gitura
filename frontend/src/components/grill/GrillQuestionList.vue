@@ -8,6 +8,7 @@ import { collapse, collapsible, scaleIn } from '@/components/motion/motion'
 import { reducedMotion } from '@/components/motion/wow'
 import { DiscardGrillQuestion } from '@/bindings/gitura/internal/app/app'
 import type * as model from '@/bindings/gitura/internal/model'
+import { ROW_PAD, rowTone } from '@/lib/listRow'
 import { LEVELS, answerLabel, isOpen, level, preview, rounds, sortQuestions, stagedFor } from '@/lib/grill'
 import { act } from './act'
 
@@ -73,8 +74,8 @@ const discard = (q: model.GrillQuestion) => act(() => DiscardGrillQuestion(props
               <li
                 v-for="(q, i) in inRound(r)"
                 :key="q.id"
-                class="relative flex gap-2.5 border-l-2 px-3 py-2.5 transition-[background-color] duration-fast hover:bg-muted/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-inset"
-                :class="[q.id === selectedId ? 'border-primary bg-muted' : 'border-transparent', r === risingRound && 'wow-rise', ringing.has(q.id) && 'z-10 wow-ring']"
+                class="relative flex gap-2.5 transition-[background-color] duration-fast has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-inset"
+                :class="[ROW_PAD, rowTone(q.id === selectedId), r === risingRound && 'wow-rise', ringing.has(q.id) && 'z-10 wow-ring']"
                 :style="r === risingRound ? { '--i': i + 1 } : undefined"
                 @animationend.self="$event.animationName === 'wow-ring' && ringing.delete(q.id)"
               >

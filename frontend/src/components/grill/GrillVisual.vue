@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Loader2 } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
+import { PageState } from '@/components/layout'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Textarea } from '@/components/ui/textarea'
 import GuideMessageList from '@/components/guide/GuideMessageList.vue'
@@ -34,10 +34,8 @@ const unstage = (a: GrillAction) => act(() => UnstageGrillAction(props.grill.id,
     <Transition v-bind="SWAP">
       <!-- No allow-same-origin: the agent's page runs its scripts but can't reach gitura. -->
       <iframe v-if="visual.version" :key="visual.version" sandbox="allow-scripts" :srcdoc="visual.html" :title="`Design ${visual.kind || 'visual'}, version ${visual.version}`" class="min-h-0 flex-1 bg-white" />
-      <div v-else key="none" class="grid flex-1 place-items-center p-6 text-sm text-muted-foreground" role="status">
-        <p v-if="visual.drawing" class="flex items-center gap-2"><Loader2 class="size-4 animate-spin" aria-hidden="true" /> The agent is drawing the first version…</p>
-        <p v-else>No visual yet.</p>
-      </div>
+      <PageState v-else-if="visual.drawing" key="drawing" loading="The agent is drawing the first version…" />
+      <PageState v-else key="none">No visual yet.</PageState>
     </Transition>
   </section>
   <aside data-vim-pane class="flex w-80 shrink-0 flex-col border-l border-border" aria-label="Feedback on the visual">

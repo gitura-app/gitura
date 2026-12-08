@@ -18,6 +18,7 @@ import type { TaskSource } from '@/lib/taskList'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import SwapBox from '@/components/motion/SwapBox.vue'
 import { collapse, collapsible, crossfade } from '@/components/motion/motion'
+import { ShortcutHint } from '@/components/layout'
 
 const props = defineProps<{
   kind: Exclude<TaskSource, 'pr_body'> | 'draft'
@@ -127,7 +128,7 @@ function onKeydown(event: KeyboardEvent): void {
           <span class="grid min-w-0">
             <Transition v-bind="crossfade">
               <p v-if="error" :key="error" class="[grid-area:1/1] truncate text-xs text-destructive wow-shake" :title="error">{{ error }}</p>
-              <span v-else class="[grid-area:1/1] text-xs text-muted-foreground">Ctrl+Enter to save · Esc to cancel</span>
+              <span v-else class="[grid-area:1/1] text-xs text-muted-foreground"><ShortcutHint keys="Ctrl+Enter">to save</ShortcutHint> · <ShortcutHint keys="Escape">to cancel</ShortcutHint></span>
             </Transition>
           </span>
           <div class="ml-auto flex gap-2">

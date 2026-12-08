@@ -11,6 +11,7 @@ import DrawnCheck from './DrawnCheck.vue'
 import SplitRunButton from '@/components/run/SplitRunButton.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { PageState } from '@/components/layout'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { CheckCircle, Circle, FileCode, History } from '@lucide/vue'
 import SwapBox from '@/components/motion/SwapBox.vue'
@@ -131,10 +132,10 @@ defineExpose({ jumpComment })</script>
   <div class="grid min-h-0 flex-1 grid-cols-1 grid-rows-1 overflow-hidden">
     <!-- A deck of cards: the open thread drops back and the next one comes forward, from below or from above. -->
     <Transition :css="!swap.cut" :name="swap.back ? 'deck-back' : 'deck'">
-      <div
+      <PageState
         v-if="!thread"
         :key="allResolved ? 'done' : 'none'"
-        class="relative overflow-hidden [grid-area:1/1] flex flex-col items-center justify-center gap-3 text-muted-foreground text-sm p-6"
+        class="relative overflow-hidden [grid-area:1/1]"
       >
         <template v-if="allResolved">
           <span class="relative grid size-24 place-items-center rounded-full text-wow-2 wow-pop wow-ring"><DrawnCheck ring class="size-20" /></span>
@@ -142,7 +143,7 @@ defineExpose({ jumpComment })</script>
           <p class="relative wow-rise [--i:6]">Nothing on this pull request is waiting for an answer.</p>
         </template>
         <template v-else>Select a comment to begin.</template>
-      </div>
+      </PageState>
 
       <!-- Keyed so each thread comes in on its own and starts at the top. -->
       <ScrollArea v-else ref="scroller" :key="thread.root_id" class="[grid-area:1/1] min-h-0">

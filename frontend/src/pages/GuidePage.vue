@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
-import { PageState, PageToolbar, SidePane } from '@/components/layout'
+import { PageState, PageToolbar, SectionHeading, SidePane } from '@/components/layout'
 import { SWAP } from '@/components/motion/motion'
 import PaneResizer from '@/components/shell/PaneResizer.vue'
 import GuideMessageList from '@/components/guide/GuideMessageList.vue'
@@ -590,7 +590,7 @@ onUnmounted(() => {
             @draft-added="noteDraft"
             @draft-edited="(from, to) => moveDraft(kept.inline, from, to)"
           />
-          <PageState v-else-if="active?.local" class="text-sm text-muted-foreground">
+          <PageState v-else-if="active?.local">
             <p>No checkout of {{ active.local.repo || active.local.path }} was found on this machine.</p>
             <Button variant="outline" size="sm" class="gap-1.5" @click="pickFolder"><FolderOpen class="size-4" />Choose folder</Button>
           </PageState>
@@ -606,7 +606,7 @@ onUnmounted(() => {
               <PlainMarkdownBody v-if="review.intro_md" :content="review.intro_md" />
               <GuideStopTable :stops="stops" @select="go" />
               <section v-if="reviewMessages.length" class="space-y-2">
-                <h2 class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Conversation</h2>
+                <SectionHeading as="h2">Conversation</SectionHeading>
                 <GuideMessageList :messages="reviewMessages" />
               </section>
               <div><Button @click="go(0)">Start with stop 1<ChevronRight class="size-4" /></Button></div>

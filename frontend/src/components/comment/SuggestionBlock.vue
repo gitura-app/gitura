@@ -9,6 +9,7 @@ import { CheckCircle2, GitCommit } from '@lucide/vue'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import SwapBox from '@/components/motion/SwapBox.vue'
 import { collapse, collapsible } from '@/components/motion/motion'
+import { SectionHeading } from '@/components/layout'
 
 const props = defineProps<{
   comment: model.ReviewCommentDTO
@@ -84,7 +85,7 @@ async function handleCommit() {
   >
     <!-- Suggestion diff preview -->
     <div class="px-3 pt-2 pb-1">
-      <span class="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Suggested change</span>
+      <SectionHeading as="span">Suggested change</SectionHeading>
     </div>
     <pre
       class="font-mono text-xs overflow-x-auto px-3 pb-3 whitespace-pre"

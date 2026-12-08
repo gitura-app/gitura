@@ -13,6 +13,7 @@ import GlideList from '@/components/motion/GlideList.vue'
 import { scaleIn } from '@/components/motion/motion'
 import { reducedMotion } from '@/components/motion/wow'
 import { errorMessage } from '@/lib/utils'
+import { ROW_PAD, rowTone } from '@/lib/listRow'
 
 const emit = defineEmits<{ (e: 'open', id: string): void }>()
 
@@ -61,7 +62,7 @@ onUnmounted(off)
       <GlideList v-slot="{ item: g }" :items="grills" :item-key="(g) => g.id">
         <li class="grid" :class="arriving && grills.indexOf(g) < 15 && 'wow-rise'" :style="arriving ? { '--i': grills.indexOf(g) } : undefined">
           <div class="min-h-0">
-            <div class="group flex items-center gap-3 px-3 py-2.5">
+            <div class="group flex items-center gap-3 transition-colors duration-fast" :class="[ROW_PAD, rowTone()]">
               <button type="button" data-vim-item class="flex min-w-0 flex-1 items-center gap-3 text-left" @click="emit('open', g.id)">
                 <MessageCircleQuestion class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 <span class="min-w-0 flex-1">

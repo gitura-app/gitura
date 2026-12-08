@@ -12,11 +12,12 @@ import {
 import { isTestFile } from '@/lib/testFiles'
 import type * as model from '@/bindings/gitura/internal/model'
 import { fileKey, flattenFileTree, keyOf, repoOf, treeKey } from '@/lib/fileTree'
+import { rowTone } from '@/lib/listRow'
 import { DIVERGED_NOTICE, groupedTree, groupKey, groupSubmodules, noticeText, submoduleChange, submoduleRouting } from '@/lib/submodules'
 import DiffFileTree from './DiffFileTree.vue'
 import Reveal from '@/components/motion/Reveal.vue'
 import CountUp from '@/components/motion/CountUp.vue'
-import { PageToolbar } from '@/components/layout'
+import { PageState, PageToolbar, SectionHeading } from '@/components/layout'
 import { loaderShown, SWAP, TEXT_SWAP } from '@/components/motion/motion'
 
 const props = defineProps<{
@@ -185,7 +186,7 @@ function onTreeKeydown(event: KeyboardEvent): void {
             <Transition v-bind="TEXT_SWAP">
               <span v-if="viewedError" class="flex min-w-0 items-center gap-2 [grid-area:1/1]">
                 <span class="min-w-0 flex-1 truncate text-muted-foreground" :title="viewedError">Viewed status unavailable</span>
-                <button type="button" class="shrink-0 text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground" @click="emit('retry-viewed')">Retry</button>
+                <Button variant="outline" size="xs" class="shrink-0" @click="emit('retry-viewed')">Retry</Button>
               </span>
               <span v-else class="truncate tabular-nums text-muted-foreground [grid-area:1/1]" :title="changeSummary">
                 <CountUp :value="viewedCount" /> of {{ files.length }} viewed
@@ -255,20 +256,11 @@ function onTreeKeydown(event: KeyboardEvent): void {
 
       <Transition v-bind="SWAP">
         <div v-if="loading" />
-        <div
-          v-else-if="files.length === 0"
-          class="flex-1 flex items-center justify-center text-xs text-muted-foreground p-4 text-center"
-        >
-          No changed files
-        </div>
-
-        <div
-          v-else-if="shownFiles.length === 0"
-          class="flex-1 flex flex-col items-center justify-center gap-2 p-4 text-center text-xs text-muted-foreground"
-        >
+        <PageState v-else-if="files.length === 0">No changed files</PageState>
+        <PageState v-else-if="shownFiles.length === 0">
           All {{ files.length }} files are hidden by filters.
           <Button variant="outline" size="xs" @click="showAll">Show all files</Button>
-        </div>
+        </PageState>
 
         <div v-else ref="listEl" class="flex-1 overflow-y-auto min-h-0">
           <ul role="tree" aria-label="Changed files list" class="p-1" :class="bulkViewed && '**:transition-none'" @keydown="onTreeKeydown">
@@ -286,9 +278,9 @@ function onTreeKeydown(event: KeyboardEvent): void {
               @toggle="toggle"
               @set-viewed="(paths, viewed) => emit('set-viewed', paths, viewed)"
             />
-            <li v-if="grouped.groups.length" role="none" class="mx-2 mt-3 border-t border-border pb-1 pt-2 text-[0.625rem] font-semibold uppercase tracking-wide text-muted-foreground" :class="{ 'mt-0 border-t-0': !grouped.main.length }">
+            <SectionHeading v-if="grouped.groups.length" as="li" role="none" class="mx-2 mt-3 border-t border-border pb-1 pt-2" :class="{ 'mt-0 border-t-0': !grouped.main.length }">
               Submodules
-            </li>
+            </SectionHeading>
             <li v-for="g in groups" :key="g.pointer.filename" role="none" class="mb-1 grid grid-cols-1">
               <div
                 role="treeitem"
@@ -296,8 +288,8 @@ function onTreeKeydown(event: KeyboardEvent): void {
                 :aria-expanded="!collapsed.has(g.key)"
                 :tabindex="tabStop === g.rowKey ? 0 : -1"
                 :title="g.pointer.filename"
-                class="flex cursor-pointer select-none flex-col gap-0.5 rounded-md px-1 py-1.5 text-xs outline-none transition-colors duration-faster hover:bg-accent hover:duration-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                :class="{ 'wow-rise': cascade.has(g.rowKey) }"
+                class="flex cursor-pointer select-none flex-col gap-0.5 rounded-md px-1 py-1.5 text-xs outline-none transition-colors duration-faster hover:duration-0 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                :class="[rowTone(), { 'wow-rise': cascade.has(g.rowKey) }]"
                 :style="{ '--i': cascade.get(g.rowKey) }"
                 @click="onHeaderClick($event, g.key)"
                 @keydown.enter.space.self.prevent="toggle(g.key)"
