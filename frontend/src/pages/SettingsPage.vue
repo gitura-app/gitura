@@ -18,7 +18,7 @@ import {
 } from '@/bindings/gitura/internal/app/app'
 import type * as model from '@/bindings/gitura/internal/model'
 import { Button } from '@/components/ui/button'
-import { PageState } from '@/components/layout'
+import { PageState, PageToolbar, SidePane } from '@/components/layout'
 import { Input } from '@/components/ui/input'
 import { DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -350,22 +350,25 @@ const headerActions = computed(() => [
 
 <template>
   <Tabs v-model="section" orientation="vertical" class="h-full min-h-0 w-full flex-row gap-0">
-    <TabsList data-vim-pane class="isolate h-full w-48 shrink-0 flex-col items-stretch justify-start gap-0.5 overflow-hidden rounded-none border-r border-border bg-muted/30 p-2 *:data-[slot=tabs-indicator]:bg-accent *:data-[slot=tabs-indicator]:shadow-none">
-      <TabsTrigger
-        v-for="(s, i) in SECTIONS"
-        :key="s.value"
-        :value="s.value"
-        class="wow-rise h-8 flex-none justify-start gap-2 px-2 font-normal text-muted-foreground transition-none hover:bg-accent/60 hover:text-foreground data-[state=active]:text-foreground"
-        :style="{ '--i': i }"
-      >
-        <component :is="s.icon" aria-hidden="true" />
-        {{ s.label }}
-      </TabsTrigger>
-    </TabsList>
+    <SidePane as="nav" aria-label="Settings sections" :style="{ width: '12rem' }">
+      <TabsList class="isolate h-full w-full flex-col items-stretch justify-start gap-0.5 overflow-hidden rounded-none bg-transparent p-2 *:data-[slot=tabs-indicator]:bg-accent *:data-[slot=tabs-indicator]:shadow-none">
+        <TabsTrigger
+          v-for="(s, i) in SECTIONS"
+          :key="s.value"
+          :value="s.value"
+          :class="cn('wow-rise h-8 flex-none justify-start gap-2 px-2 font-normal text-muted-foreground transition-none hover:text-foreground data-[state=active]:text-foreground', rowTone())"
+          :style="{ '--i': i }"
+        >
+          <component :is="s.icon" aria-hidden="true" />
+          {{ s.label }}
+        </TabsTrigger>
+      </TabsList>
+    </SidePane>
 
     <div class="flex min-w-0 flex-1 flex-col">
-      <header class="flex h-12 shrink-0 items-center gap-2 border-b border-border pl-5 pr-12 text-sm">
-        <DialogTitle class="text-sm font-normal text-muted-foreground">Settings</DialogTitle>
+      <!-- pr-12 leaves room for the dialog's close button. -->
+      <PageToolbar class="pr-12">
+        <DialogTitle class="text-xs font-normal text-muted-foreground">Settings</DialogTitle>
         <span class="text-muted-foreground" aria-hidden="true">/</span>
         <span class="grid font-medium">
           <Transition v-bind="fade">
@@ -382,11 +385,11 @@ const headerActions = computed(() => [
             :class="(section !== a.section || a.hidden) && 'invisible opacity-0'"
             @click="a.run"
           >
-            <component :is="a.icon" class="h-3.5 w-3.5" aria-hidden="true" />
+            <component :is="a.icon" class="size-3.5" aria-hidden="true" />
             {{ a.label }}
           </Button>
         </span>
-      </header>
+      </PageToolbar>
 
       <div class="relative min-h-0 flex-1 overflow-hidden">
       <Transition v-bind="turn">
@@ -504,7 +507,7 @@ const headerActions = computed(() => [
                       :aria-label="`Remove ${item.login} from ignored commenters`"
                       @click="handleRemove(item.login)"
                     >
-                      <Trash2 class="h-3.5 w-3.5" aria-hidden="true" />
+                      <Trash2 class="size-3.5" aria-hidden="true" />
                     </Button>
                   </div>
                 </div>
@@ -562,7 +565,7 @@ const headerActions = computed(() => [
                       title="Edit"
                       @click="openComposer(cmd)"
                     >
-                      <Pencil class="h-3.5 w-3.5" aria-hidden="true" />
+                      <Pencil class="size-3.5" aria-hidden="true" />
                     </Button>
                     <Button
                       variant="ghost"
@@ -571,7 +574,7 @@ const headerActions = computed(() => [
                       :aria-label="`Remove command ${cmd.name}`"
                       @click="handleRemoveCommand(cmd.name)"
                     >
-                      <Trash2 class="h-3.5 w-3.5" aria-hidden="true" />
+                      <Trash2 class="size-3.5" aria-hidden="true" />
                     </Button>
                   </div>
                 </div>
@@ -627,7 +630,7 @@ const headerActions = computed(() => [
                   <span class="text-xs text-muted-foreground">Pick a different command for some run buttons</span>
                 </span>
                 <span v-if="overrideCount" class="text-xs text-muted-foreground">{{ overrideCount }} set</span>
-                <ChevronDown class="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-fast" :class="perKindOpen && 'rotate-180'" aria-hidden="true" />
+                <ChevronDown class="size-4 shrink-0 text-muted-foreground transition-transform duration-fast" :class="perKindOpen && 'rotate-180'" aria-hidden="true" />
               </button>
               <Reveal id="per-target-defaults" :open="perKindOpen" axis="y">
                 <div class="divide-y divide-border border-t border-border">
@@ -662,7 +665,7 @@ const headerActions = computed(() => [
                       :aria-label="`Remove ${dir} from project folders`"
                       @click="saveProjectDirs((projectDirs ?? []).filter((d) => d !== dir))"
                     >
-                      <Trash2 class="h-3.5 w-3.5" aria-hidden="true" />
+                      <Trash2 class="size-3.5" aria-hidden="true" />
                     </Button>
                   </div>
                 </div>

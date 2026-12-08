@@ -479,7 +479,7 @@ onUnmounted(() => {
   <div class="flex h-full flex-col">
     <PageToolbar class="gap-1 pl-0">
       <!-- As wide as the notes panel, so the Files controls after it line up with the file list. -->
-      <div class="flex min-w-0 shrink-0 items-center gap-1 pl-3" :style="stop && panelOpen ? { width: `${panelWidth}px` } : undefined">
+      <div class="flex min-w-0 shrink-0 items-center gap-1 pr-2 pl-3" :style="stop && panelOpen ? { width: `${panelWidth}px` } : undefined">
         <Button
           variant="ghost"
           size="icon-xs"
@@ -517,18 +517,18 @@ onUnmounted(() => {
         <Button variant="ghost" size="icon-xs" :disabled="step >= lastStep" aria-label="Next stop" :title="`Next stop (${keyLabel(bindings.nextStop)})`" @click="go(step + 1)">
           <ChevronRight class="size-4" />
         </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger as-child>
+            <Button variant="ghost" size="icon-xs" class="ml-auto text-muted-foreground" aria-label="Guided review actions"><Ellipsis class="size-4" /></Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem class="gap-2" @select="saveOpen = true"><Save class="size-4" />Save tour…</DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" @select="remove"><Trash2 />Delete review</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
       <!-- The shown PR's or checkout's Files toolbar moves in here, so a stop has one bar. -->
       <div id="guide-diff-toolbar" class="flex min-w-0 flex-1 items-center" />
-      <DropdownMenu>
-        <DropdownMenuTrigger as-child>
-          <Button variant="ghost" size="icon-xs" class="text-muted-foreground" aria-label="Guided review actions"><Ellipsis class="size-4" /></Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem class="gap-2" @select="saveOpen = true"><Save class="size-4" />Save tour…</DropdownMenuItem>
-          <DropdownMenuItem variant="destructive" @select="remove"><Trash2 />Delete review</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
     </PageToolbar>
 
     <PageState v-if="loadError" :error="loadError" @retry="load" />

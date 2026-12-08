@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { errorMessage } from '@/lib/utils'
-import { onMounted, reactive, ref, computed, watch, watchEffect, provide } from 'vue'
-import { RefreshCw, ChevronLeft, ChevronRight, Terminal, FolderOpen, ChevronUp, ChevronDown, GitMerge } from '@lucide/vue'
+import { nextTick, onMounted, reactive, ref, computed, watch, watchEffect, provide } from 'vue'
+import { RefreshCw, ChevronLeft, ChevronRight, FolderOpen, ChevronDown, GitMerge } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -15,6 +15,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import CommentSummaryList from '@/components/comment/CommentSummaryList.vue'
 import CommentDetailPanel from '@/components/comment/CommentDetailPanel.vue'
 import RunPanel from '@/components/run/RunPanel.vue'
+import RunHistoryButton from '@/components/run/RunHistoryButton.vue'
 import DiffReviewView from '@/components/diff/DiffReviewView.vue'
 import PROverviewPanel from '@/components/pr/PROverviewPanel.vue'
 import { PageState, PageToolbar, SegmentedSwitch, ShortcutHint, SidePane, TitleActions } from '@/components/layout'
@@ -23,7 +24,6 @@ import CountUp from '@/components/motion/CountUp.vue'
 import { confetti } from '@/components/motion/wow'
 import { collapse, collapseX, collapsible, collapsibleX } from '@/components/motion/motion'
 import { useCommentThreads } from '@/composables/useCommentThreads'
-import { useRuns } from '@/composables/useRuns'
 import { useAuth } from '@/composables/useAuth'
 import type { PRRef } from '@/types/pr'
 import type * as model from '@/bindings/gitura/internal/model'
@@ -85,10 +85,7 @@ reviewTab.value = props.focus?.length ? 'files' : 'overview'
 const commands = computed(() => sharedCommands.value ?? [])
 
 // ── Run panel ──────────────────────────────────────────────────────────────
-const { runs } = useRuns()
 const runPanelOpen = ref(false)
-
-const pendingRunCount = computed(() => runs.value.filter((r) => r.running).length)
 
 // ── DiffReviewView bridge ──────────────────────────────────────────────────
 const diffReviewRef = ref<InstanceType<typeof DiffReviewView> | null>(null)
@@ -154,9 +151,16 @@ function handleReplySent(comment: model.ReviewCommentDTO): void {
 }
 function handleSuggestionCommitted(): void {}
 
-function handleRan(): void {
-  // Auto-open the run panel when a run starts
+const runIn = ref<HTMLElement | null>(null)
+const runInFlash = ref(0)
+
+async function handleRan(): Promise<void> {
   runPanelOpen.value = true
+  if (localPath.value) return
+  // With no path the command runs in gitura's own working directory, so point at where to set it.
+  runInFlash.value++
+  await nextTick()
+  runIn.value?.querySelector('button')?.focus()
 }
 
 async function refreshOverview(): Promise<void> {
@@ -377,6 +381,7 @@ watch(
       </Button>
     </TitleActions>
     <TitleActions v-if="shown">
+      <RunHistoryButton v-model:open="runPanelOpen" />
       <!-- In the strip from the start, not once the PR has loaded: the list only holds open PRs, so an unknown state counts
            as open. It closes up once the PR is merged or closed. -->
       <Transition v-bind="collapseX('-ml-0.5!')">
@@ -563,60 +568,43 @@ watch(
         :open="runPanelOpen"
         :current-thread-root-id="reviewTab === 'conversation' ? currentThread?.root_id : undefined"
         @close="runPanelOpen = false"
-      />
-      <!-- Below every tab: runs started on one tab are watched from the others. -->
-      <div v-if="commands.length > 0" class="h-9 shrink-0 border-t border-border px-2 flex items-center gap-1 text-xs">
-        <DropdownMenu>
-          <DropdownMenuTrigger as-child>
-            <Button variant="ghost" size="xs" class="gap-1.5 min-w-0 max-w-[60%]" aria-label="Local checkout for commands">
-              <FolderOpen class="h-3.5 w-3.5 shrink-0" />
-              <span class="text-muted-foreground shrink-0">Run in</span>
-              <span class="font-mono truncate" :class="!localPath && 'text-muted-foreground italic font-sans'">{{ localPath || 'not set' }}</span>
-              <ChevronDown class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" side="top" class="w-80 p-2">
-            <div class="flex items-center gap-2">
-              <Input
-                :value="localPath"
-                placeholder="Local repo path..."
-                class="h-8 text-xs font-mono"
-                aria-label="Local repository path"
-                @change="(e: Event) => saveLocalPath((e.target as HTMLInputElement).value)"
-              />
-              <Button
-                variant="outline"
-                size="sm"
-                class="shrink-0"
-                aria-label="Browse for local repository folder"
-                @click="browseForPath()"
-              >
-                Browse
-              </Button>
-            </div>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <Button
-          variant="ghost"
-          size="xs"
-          class="ml-auto gap-1.5"
-          :class="runPanelOpen ? 'text-foreground' : 'text-muted-foreground'"
-          :aria-expanded="runPanelOpen"
-          @click="runPanelOpen = !runPanelOpen"
-        >
-          <Terminal class="h-3.5 w-3.5" />
-          Run history
-          <!-- Opens sideways so the label glides aside instead of jumping when a run starts or ends. -->
-          <Transition v-bind="collapseX('-ml-1.5!')">
-            <span v-if="pendingRunCount > 0" :class="collapsibleX">
-              <span class="min-w-0">
-                <span class="rounded-full bg-primary px-1.5 text-[0.625rem] text-primary-foreground tabular-nums">{{ pendingRunCount }}</span>
-              </span>
-            </span>
-          </Transition>
-          <ChevronUp class="h-3.5 w-3.5 transition-transform" :class="runPanelOpen && 'rotate-180'" />
-        </Button>
-      </div>
+      >
+        <template #run-in>
+          <span ref="runIn" class="relative flex min-w-0">
+            <span v-if="runInFlash" :key="runInFlash" aria-hidden="true" class="pointer-events-none absolute inset-0 rounded-md wow-ring" />
+            <DropdownMenu>
+              <DropdownMenuTrigger as-child>
+                <Button variant="ghost" size="xs" class="min-w-0 shrink gap-1.5" aria-label="Local checkout for commands">
+                  <FolderOpen class="h-3.5 w-3.5 shrink-0" />
+                  <span class="text-muted-foreground shrink-0">Run in</span>
+                  <span class="font-mono truncate" :class="!localPath && 'text-muted-foreground italic font-sans'">{{ localPath || 'not set' }}</span>
+                  <ChevronDown class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" class="w-80 p-2">
+                <div class="flex items-center gap-2">
+                  <Input
+                    :value="localPath"
+                    placeholder="Local repo path..."
+                    class="h-8 text-xs font-mono"
+                    aria-label="Local repository path"
+                    @change="(e: Event) => saveLocalPath((e.target as HTMLInputElement).value)"
+                  />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    class="shrink-0"
+                    aria-label="Browse for local repository folder"
+                    @click="browseForPath()"
+                  >
+                    Browse
+                  </Button>
+                </div>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </span>
+        </template>
+      </RunPanel>
     </template>
 
     <div v-if="mergedStamp" aria-hidden="true" class="pointer-events-none absolute inset-0 z-50 grid place-items-center wow-sheen">

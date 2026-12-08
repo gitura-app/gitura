@@ -2,12 +2,13 @@
 import { errorMessage } from '@/lib/utils'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useLocalStorage } from '@vueuse/core'
-import { FolderX, RefreshCw, Terminal } from '@lucide/vue'
+import { FolderX, RefreshCw } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import DiffReviewView from '@/components/diff/DiffReviewView.vue'
 import RunPanel from '@/components/run/RunPanel.vue'
+import RunHistoryButton from '@/components/run/RunHistoryButton.vue'
 import { PageState, TitleActions } from '@/components/layout'
 import { reducedMotion } from '@/components/motion/wow'
 import type { UnsentComments } from '@/lib/diffLayout'
@@ -187,17 +188,7 @@ onUnmounted(() => {
       >
         <RefreshCw :class="['h-3.5 w-3.5', refreshing && 'animate-spin delay-200']" />
       </Button>
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        :class="runPanelOpen ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'"
-        :aria-expanded="runPanelOpen"
-        aria-label="Run history"
-        title="Run history"
-        @click="runPanelOpen = !runPanelOpen"
-      >
-        <Terminal class="h-3.5 w-3.5" />
-      </Button>
+      <RunHistoryButton v-model:open="runPanelOpen" />
     </TitleActions>
 
     <div class="relative flex min-h-0 flex-1 flex-col">

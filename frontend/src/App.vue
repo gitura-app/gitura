@@ -101,7 +101,7 @@
     </main>
 
     <Dialog :open="settingsDialogOpen" @update:open="settingsDialogOpen = $event">
-      <DialogContent class="flex h-[min(34rem,85vh)] gap-0 overflow-hidden p-0 border border-border sm:max-w-3xl" :aria-describedby="undefined">
+      <DialogContent class="flex h-[min(34rem,85vh)] gap-0 overflow-hidden p-0 border border-border sm:max-w-3xl *:data-[slot=dialog-close]:top-3" :aria-describedby="undefined">
         <SettingsPage />
       </DialogContent>
     </Dialog>

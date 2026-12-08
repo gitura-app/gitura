@@ -141,6 +141,18 @@ describe('GrillPage', () => {
     w.unmount()
   })
 
+  it('adds visual feedback from the composer at the foot of the feedback pane', async () => {
+    const w = await open(session({ visual: { kind: 'screen', version: 1, note: '', html: '<p>v1</p>', out_of_date: false, drawing: false, messages: [] } }))
+    await buttonNamed('Visualize')?.trigger('click')
+    await flushPromises()
+    const box = w.get('textarea[aria-label="Feedback on the visual"]')
+    expect(box.element.closest('footer')).toBe(w.get('aside[aria-label="Feedback on the visual"] [data-slot="scroll-area-viewport"] footer').element)
+    await box.setValue('Move the streak left')
+    await box.trigger('keydown', { key: 'Enter' })
+    expect(api.StageGrillAction).toHaveBeenCalledWith('g', expect.objectContaining({ type: 'visual_feedback', text: 'Move the streak left' }))
+    w.unmount()
+  })
+
   it('opens the design doc once finished', async () => {
     const w = await open(session({ status: 'finished' }))
     await buttonNamed('Open design doc')?.trigger('click')

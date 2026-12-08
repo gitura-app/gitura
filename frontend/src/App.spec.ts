@@ -55,6 +55,11 @@ vi.mock('@/pages/GrillPage.vue', () => ({
   default: defineComponent({ props: { grillId: { type: String, required: true } }, setup: () => () => h('div', { id: 'grill' }, 'grill') }),
 }))
 
+// TitleStrip is stubbed, so the PR list's title actions need their teleport target here.
+beforeEach(() => {
+  document.body.innerHTML = '<div id="title-strip-actions"></div>'
+})
+
 function pr(number: number) {
   return {
     number,

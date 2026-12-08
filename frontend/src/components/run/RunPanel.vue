@@ -8,7 +8,7 @@ import { useRuns } from '@/composables/useRuns'
 import type { Run } from '@/composables/useRuns'
 import RunOutput from './RunOutput.vue'
 import { ROW_PAD, rowTone } from '@/lib/listRow'
-import { PageState, SegmentedSwitch } from '@/components/layout'
+import { PageState, PageToolbar, SegmentedSwitch } from '@/components/layout'
 
 const props = defineProps<{
   open: boolean
@@ -117,22 +117,23 @@ const swapLeave = 'animate-out fade-out-0 animation-duration-fast'
       @after-leave="rendered = false"
     >
       <div v-if="open" class="relative isolate flex h-[260px] flex-col overflow-hidden border-t border-border bg-background">
-        <!-- Panel header -->
-        <div class="run-header relative flex items-center gap-2 px-4 py-2 border-b border-border shrink-0" :class="{ 'wow-glow': busy }">
-          <Terminal class="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-          <span class="text-sm font-medium">Run History</span>
+        <PageToolbar class="run-header relative" :class="{ 'wow-glow': busy }">
+          <Terminal class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <span class="shrink-0 font-medium">Run history</span>
           <Badge
             variant="secondary"
-            class="px-1.5 py-0 tabular-nums transition-[opacity,visibility]"
+            size="sm"
+            class="tabular-nums transition-[opacity,visibility]"
             :class="hasRuns ? 'duration-fast' : 'invisible opacity-0 duration-faster'"
           >
             {{ runs.length }}
           </Badge>
 
-          <!-- Scope toggle (only shown when a thread is active) -->
           <Transition :enter-active-class="swapEnter" :leave-active-class="swapLeave">
-            <SegmentedSwitch v-if="currentThreadRootId" v-model="scope" :options="SCOPES" class="ml-1" aria-label="Runs shown" />
+            <SegmentedSwitch v-if="currentThreadRootId" v-model="scope" :options="SCOPES" aria-label="Runs shown" />
           </Transition>
+
+          <slot name="run-in" />
 
           <div class="flex-1" />
           <!-- The fade sits on a wrapper: the button zeroes its own transitions while it has keyboard focus -->
@@ -142,7 +143,7 @@ const swapLeave = 'animate-out fade-out-0 animation-duration-fast'
           >
             <Button
               variant="ghost"
-              size="2xs"
+              size="xs"
               class="gap-1 px-2 text-muted-foreground"
               aria-label="Clear run history"
               @click="clearHistory"
@@ -153,13 +154,13 @@ const swapLeave = 'animate-out fade-out-0 animation-duration-fast'
           </span>
           <Button
             variant="ghost"
-            size="icon-2xs"
+            size="icon-xs"
             aria-label="Close run history"
             @click="emit('close')"
           >
             <X class="h-3.5 w-3.5" />
           </Button>
-        </div>
+        </PageToolbar>
 
         <!-- Run list -->
         <ScrollArea class="flex-1 min-h-0">

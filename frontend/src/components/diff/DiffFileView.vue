@@ -1,10 +1,8 @@
 <script setup lang="ts">
 import { computed, h, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue'
 import { useElementSize, useEventListener, useResizeObserver } from '@vueuse/core'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import { PageState } from '@/components/layout'
-import { ChevronRight, FileSymlink, MessageSquarePlus, Plus } from '@lucide/vue'
+import { ChevronRight, FileSymlink, Plus } from '@lucide/vue'
 import { describePathChange } from '@/lib/pathChange'
 import DiffPane from './DiffPane.vue'
 import DiffInlineThread from './DiffInlineThread.vue'
@@ -60,6 +58,9 @@ const pathChangeTitle = computed(() => {
 })
 // Drops the joining slash next to an empty changed part (e.g. a file moved into a new folder).
 const tail = (middle: string, suffix: string) => (middle ? suffix : suffix.replace(/^\//, ''))
+const binary = computed(() => props.file.is_binary || !!props.diff?.is_binary)
+// Moved without changes, the diff area explains the rename itself.
+const renamedWithChanges = computed(() => !!pathChange.value && !binary.value && hunks.value.length > 0)
 const mode = computed(() =>
   props.file.status === 'added' ? 'right' : props.file.status === 'removed' ? 'left' : 'split',
 )
@@ -303,8 +304,6 @@ const { width: gutterW, height: gutterH } = useElementSize(gutterEl)
 const master = ref<Side>('RIGHT')
 const scrollTop = reactive<Record<Side, number>>({ LEFT: 0, RIGHT: 0 })
 const scrollLeft: Record<Side, number> = { LEFT: 0, RIGHT: 0 }
-const dirName = computed(() => props.file.filename.split('/').slice(0, -1).join('/'))
-const baseName = computed(() => props.file.filename.split('/').pop() ?? props.file.filename)
 
 interface PaneMetrics {
   top: number[]
@@ -480,7 +479,11 @@ watch([() => props.focus, layout], () => void nextTick(scrollToFocus), { immedia
 function focus(): void {
   scrollEls[sides.value[sides.value.length - 1]].value?.focus({ preventScroll: true })
 }
-defineExpose({ jumpChange, focus, stash: () => stashForm(fileKey(props.file)) })
+/** Opens the comment form for the whole file. */
+function commentOnFile(): void {
+  if (!sending.value) form.value = { ...FILE_TARGET, ...pinned() }
+}
+defineExpose({ jumpChange, focus, commentOnFile, stash: () => stashForm(fileKey(props.file)) })
 
 const SHAPE: Record<BlockKind, string> = {
   added: 'fill-diff-add-bg/20 stroke-diff-add-bg/70',
@@ -511,57 +514,21 @@ const connectors = computed(() => {
 const Connectors = () => h('svg', { class: 'absolute inset-0 overflow-visible', width: gutterW.value, height: gutterH.value },
   connectors.value.map((c, i) => h('path', { key: i, d: c.d, class: c.cls, 'stroke-width': 1 })))
 
-function statusLabel(status: string): string {
-  switch (status) {
-    case 'added': return 'Added'
-    case 'removed': return 'Deleted'
-    case 'renamed': return 'Renamed'
-    case 'copied': return 'Copied'
-    case 'submodule': return 'Submodule'
-    default: return 'Modified'
-  }
-}
-
-function statusVariant(status: string): 'default' | 'secondary' | 'destructive' | 'outline' {
-  switch (status) {
-    case 'added': return 'default'
-    case 'removed': return 'destructive'
-    case 'renamed':
-    case 'copied': return 'secondary'
-    default: return 'outline'
-  }
-}
 </script>
 
 <template>
   <div class="flex min-h-0 flex-col overflow-hidden">
-    <div class="relative flex shrink-0 items-center gap-3 border-b border-border bg-muted/30 px-4 py-2 wow-sheen">
-      <Badge :variant="statusVariant(file.status)" size="sm">
-        {{ statusLabel(file.status) }}
-      </Badge>
-      <span class="flex min-w-0 flex-1 font-mono text-xs font-medium" :title="file.filename">
-        <span v-if="dirName" class="min-w-0 truncate text-muted-foreground">{{ dirName }}/</span>
-        <span class="max-w-full shrink-0 truncate">{{ baseName }}</span>
-      </span>
-      <span v-if="!file.is_binary && file.changes > 0" class="flex shrink-0 gap-2 text-xs">
-        <span class="text-diff-add">+{{ file.additions }}</span>
-        <span class="text-diff-del">-{{ file.deletions }}</span>
-      </span>
-      <Button
-        v-if="commentable"
-        variant="ghost"
-        size="icon-xs"
-        class="shrink-0 text-muted-foreground"
-        title="Comment on this file"
-        aria-label="Comment on this file"
-        :disabled="sending"
-        @click="form = { ...FILE_TARGET, ...pinned() }"
-      >
-        <MessageSquarePlus />
-      </Button>
-      <slot name="header-actions" />
+    <!-- Notices from the review and the rename share one strip, shown only when one applies. -->
+    <div v-if="$slots.notices || renamedWithChanges" class="flex shrink-0 flex-col gap-1 border-b border-border bg-muted/40 px-4 py-1.5 text-xs text-muted-foreground">
+      <slot name="notices" />
+      <p v-if="renamedWithChanges && pathChange" class="flex min-w-0 items-center gap-1.5" :title="`${file.previous_filename} → ${file.filename}`">
+        <FileSymlink class="size-3.5 shrink-0" />
+        <span class="truncate font-mono">
+          <span class="font-sans">{{ pathChangeTitle }}</span> from
+          {{ pathChange.prefix }}<mark v-if="pathChange.from" class="rounded-sm bg-diff-del-bg/20 px-0.5 text-diff-del">{{ pathChange.from }}</mark>{{ tail(pathChange.from, pathChange.suffix) }}
+        </span>
+      </p>
     </div>
-    <slot name="notices" />
 
     <Transition v-bind="ROW_GLIDE">
       <div v-if="fileRows.length" class="grid max-h-[40%] shrink-0 bg-muted/20 shadow-[inset_0_-1px_0_var(--color-border)]">
@@ -599,7 +566,7 @@ function statusVariant(status: string): 'default' | 'secondary' | 'destructive' 
       </div>
     </Transition>
 
-    <PageState v-if="file.is_binary || diff?.is_binary">Binary file — diff not available</PageState>
+    <PageState v-if="binary">Binary file — diff not available</PageState>
 
     <div v-else-if="pathChange && diff && hunks.length === 0" class="flex flex-1 items-center justify-center p-6">
       <div class="w-full max-w-2xl rounded-lg border border-border bg-muted/30 p-5">
@@ -628,10 +595,6 @@ function statusVariant(status: string): 'default' | 'secondary' | 'destructive' 
     <PageState v-else-if="!diff || hunks.length === 0">{{ diff ? 'No textual changes' : 'No diff available' }}</PageState>
 
     <template v-else>
-      <p v-if="pathChange" class="shrink-0 truncate border-b border-border bg-sky-500/5 px-4 py-1.5 font-mono text-xs text-muted-foreground" :title="`${file.previous_filename} → ${file.filename}`">
-        <span class="font-sans">{{ pathChangeTitle }}</span> from
-        {{ pathChange.prefix }}<mark v-if="pathChange.from" class="rounded-sm bg-diff-del-bg/20 px-0.5 text-diff-del">{{ pathChange.from }}</mark>{{ tail(pathChange.from, pathChange.suffix) }}
-      </p>
       <!-- The bottom line is a shadow, not a border, so the box can close to nothing. -->
       <Transition v-bind="ROW_GLIDE">
         <div v-if="unplacedThreads.length || unplacedDrafts.length" class="grid max-h-[40%] shrink-0 grid-rows-[auto_minmax(0,1fr)] bg-muted/20 shadow-[inset_0_-1px_0_var(--color-border)]">
