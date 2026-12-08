@@ -14,6 +14,7 @@ import { useAvatarFallback } from '@/composables/useAvatarFallback'
 import { taskToggler } from '@/lib/taskList'
 import { collapse, collapsible, crossfade } from '@/components/motion/motion'
 import CountUp from '@/components/motion/CountUp.vue'
+import { EmptyNote, SegmentedSwitch } from '@/components/layout'
 import DrawnCheck from '@/components/comment/DrawnCheck.vue'
 import PRTimelinePanel from '@/components/pr/PRTimelinePanel.vue'
 import SplitRunButton from '@/components/run/SplitRunButton.vue'
@@ -31,6 +32,7 @@ const cmds = computed(() => commands.value ?? [])
 const hoverRunClass = 'opacity-0 transition-opacity duration-faster group-hover/edit:opacity-100 group-hover/edit:duration-0 focus-within:opacity-100 focus-within:duration-0 has-[[data-state=open]]:opacity-100'
 const showResolvedReviews = defineModel<boolean>('showResolvedReviews', { default: false })
 const mode = defineModel<'details' | 'timeline'>('mode', { default: 'details' })
+const MODES = [{ value: 'details', label: 'Details' }, { value: 'timeline', label: 'Timeline' }] as const
 
 const { avatarSrc, handleAvatarError, avatarInitial } = useAvatarFallback()
 
@@ -168,8 +170,8 @@ async function copyBranch(name: string): Promise<void> {
                     <ArrowLeft v-if="i" class="size-3.5 shrink-0" aria-hidden="true" />
                     <Button
                       variant="secondary"
-                      size="sm"
-                      class="h-6 min-w-0 max-w-full shrink gap-1 px-2 font-mono text-xs font-normal"
+                      size="2xs"
+                      class="min-w-0 max-w-full shrink gap-1 px-2 font-mono font-normal"
                       :aria-label="`Copy ${branch.role} branch ${branch.label}`"
                       :title="`Copy ${branch.name}`"
                       @click="copyBranch(branch.name)"
@@ -215,22 +217,7 @@ async function copyBranch(name: string): Promise<void> {
 
           <div key="mode" class="flex items-center gap-2" :class="cascade && 'wow-rise'" :style="{ '--i': 1 }">
             <h2 class="text-sm font-semibold">Activity</h2>
-            <!-- Equal columns, so the thumb can slide between them with a transform alone. -->
-            <div class="relative ml-auto grid shrink-0 grid-cols-2 whitespace-nowrap rounded-md bg-muted p-0.5 text-xs" role="group" aria-label="Activity layout">
-              <span
-                aria-hidden="true"
-                class="absolute inset-y-0.5 left-0.5 w-[calc(50%-0.125rem)] rounded bg-background shadow-sm transition-[translate] duration-fast ease-in-out"
-                :class="mode === 'timeline' && 'translate-x-full'"
-              />
-              <button
-                v-for="m in (['details', 'timeline'] as const)"
-                :key="m"
-                class="relative rounded px-2 py-0.5 capitalize transition-colors duration-fast"
-                :class="mode === m ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'"
-                :aria-pressed="mode === m"
-                @click="mode = m"
-              >{{ m }}</button>
-            </div>
+            <SegmentedSwitch v-model="mode" :options="MODES" class="ml-auto" aria-label="Activity layout" />
           </div>
 
           <PRTimelinePanel v-if="mode === 'timeline'" key="timeline" :timeline="timeline" :threads="threads" class="animate-in fade-in-0 animation-duration-base" />
@@ -246,9 +233,7 @@ async function copyBranch(name: string): Promise<void> {
               <TransitionGroup tag="div" v-bind="cardCollapse" @before-enter="celebrateNew">
                 <div v-if="visibleGeneralComments.length === 0" key="empty" class="mt-3" :class="collapsible">
                   <div class="min-h-0">
-                    <div class="rounded-lg border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">
-                      No general pull request comments.
-                    </div>
+                    <EmptyNote>No general pull request comments.</EmptyNote>
                   </div>
                 </div>
 
@@ -316,9 +301,7 @@ async function copyBranch(name: string): Promise<void> {
               <TransitionGroup tag="div" v-bind="cardCollapse" @before-enter="celebrateNew">
                 <div v-if="visibleReviews.length === 0" key="empty" class="mt-3" :class="collapsible">
                   <div class="min-h-0">
-                    <div class="rounded-lg border border-dashed border-border px-4 py-6 text-sm text-muted-foreground">
-                      No submitted reviews to show.
-                    </div>
+                    <EmptyNote>No submitted reviews to show.</EmptyNote>
                   </div>
                 </div>
 
@@ -342,9 +325,9 @@ async function copyBranch(name: string): Promise<void> {
                             <div class="min-w-0">
                               <div class="flex items-center gap-2 min-w-0 flex-wrap">
                                 <span class="text-sm font-medium truncate">{{ review.author_login }}</span>
-                                <Badge variant="secondary" class="text-[0.625rem] font-normal shrink-0">{{ reviewLabel(review) }}</Badge>
+                                <Badge variant="secondary" class="font-normal shrink-0" size="sm">{{ reviewLabel(review) }}</Badge>
                                 <span data-burst class="relative inline-flex shrink-0 rounded-full" :class="cascade && 'pop-late'">
-                                  <Badge variant="outline" class="text-[0.625rem] uppercase">{{ reviewStateLabel(review) }}</Badge>
+                                  <Badge variant="outline" class="uppercase" size="sm">{{ reviewStateLabel(review) }}</Badge>
                                 </span>
                               </div>
                               <div class="text-xs text-muted-foreground">{{ formatTimestamp(review.submitted_at) }}</div>
@@ -358,7 +341,7 @@ async function copyBranch(name: string): Promise<void> {
                             :duration="{ enter: 700, leave: 80 }"
                           >
                             <span v-if="review.all_threads_resolved" class="relative inline-flex shrink-0 self-start rounded-full">
-                              <Badge variant="secondary" class="text-[0.625rem]"><DrawnCheck /> All conversations resolved</Badge>
+                              <Badge variant="secondary" size="sm"><DrawnCheck /> All conversations resolved</Badge>
                             </span>
                           </Transition>
                           <div v-if="cmds.length" class="self-start" :class="hoverRunClass">

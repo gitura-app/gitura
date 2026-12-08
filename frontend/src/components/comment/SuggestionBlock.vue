@@ -9,6 +9,7 @@ import { CheckCircle2, GitCommit } from '@lucide/vue'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import SwapBox from '@/components/motion/SwapBox.vue'
 import { collapse, collapsible } from '@/components/motion/motion'
+import { SectionHeading } from '@/components/layout'
 
 const props = defineProps<{
   comment: model.ReviewCommentDTO
@@ -84,17 +85,17 @@ async function handleCommit() {
   >
     <!-- Suggestion diff preview -->
     <div class="px-3 pt-2 pb-1">
-      <span class="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Suggested change</span>
+      <SectionHeading as="span">Suggested change</SectionHeading>
     </div>
     <pre
       class="font-mono text-xs overflow-x-auto px-3 pb-3 whitespace-pre"
       aria-label="Suggested code"
-    ><template v-for="(line, i) in suggestionLines" :key="i"><span class="block bg-green-500/15 text-green-800 dark:text-green-300">+{{ line }}</span></template></pre>
+    ><template v-for="(line, i) in suggestionLines" :key="i"><span class="block bg-diff-add-bg/15 text-diff-add">+{{ line }}</span></template></pre>
 
     <SwapBox class="border-t border-border">
       <div
         v-if="committed"
-        class="flex items-center gap-2 px-3 py-2 bg-muted/20 text-sm text-green-700 dark:text-green-400"
+        class="flex items-center gap-2 px-3 py-2 bg-muted/20 text-sm text-success"
       >
         <CheckCircle2 class="h-4 w-4 shrink-0" aria-hidden="true" />
         <span>Committed: </span>

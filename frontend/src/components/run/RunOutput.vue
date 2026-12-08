@@ -8,6 +8,7 @@
 import { Loader2 } from '@lucide/vue'
 import { AnsiUp } from 'ansi_up'
 import type { Run } from '@/composables/useRuns'
+import { SectionHeading } from '@/components/layout'
 
 defineProps<{ run: Run }>()
 
@@ -21,17 +22,17 @@ function ansiToHtml(text: string): string {
 <template>
   <div class="bg-muted/30 border-t border-border px-4 py-3 space-y-2">
     <div v-if="run.input" class="space-y-1">
-      <p class="text-xs text-muted-foreground font-medium uppercase tracking-wide">Input</p>
+      <SectionHeading as="p">Input</SectionHeading>
       <pre class="text-xs font-mono bg-muted rounded px-2 py-1.5 overflow-x-auto whitespace-pre-wrap line-clamp-3">{{ run.input }}</pre>
     </div>
 
     <div v-if="run.stdout" class="space-y-1">
-      <p class="text-xs text-muted-foreground font-medium uppercase tracking-wide">Output</p>
+      <SectionHeading as="p">Output</SectionHeading>
       <pre class="text-xs font-mono bg-muted rounded px-2 py-1.5 overflow-x-auto max-h-32 overflow-y-auto whitespace-pre-wrap" v-html="ansiToHtml(run.stdout)" />
     </div>
 
     <div v-if="run.stderr" class="space-y-1">
-      <p class="text-xs text-muted-foreground font-medium uppercase tracking-wide">Stderr</p>
+      <SectionHeading as="p">Stderr</SectionHeading>
       <pre
         class="text-xs font-mono rounded px-2 py-1.5 overflow-x-auto max-h-24 overflow-y-auto whitespace-pre-wrap"
         :class="run.exit_code !== 0 ? 'bg-destructive/10 text-destructive' : 'bg-muted text-muted-foreground'"

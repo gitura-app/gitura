@@ -408,6 +408,33 @@ describe('DiffFileView', () => {
     expect(wrapper.text()).not.toContain('No textual changes')
   })
 
+  it('shows the review notices and the rename in one strip, and none when neither applies', () => {
+    const props = { diff, commentable: true, threads: [], drafts: [], showThreads: true,
+      wrapLines: true, postComment: vi.fn(), unsentComments: reactive(new Map()) as UnsentComments }
+    const moved = model.PRFileDTO.createFrom({ ...file, status: 'renamed', previous_filename: 'old/a.ts' })
+    const both = mount(DiffFileView, { props: { ...props, file: moved }, slots: { notices: '<p>diverged</p>' } })
+    const strip = both.find('p').element.parentElement
+    expect(strip?.textContent).toContain('diverged')
+    expect(strip?.textContent).toContain('Moved from old/a.ts')
+    both.unmount()
+
+    const plain = mount(DiffFileView, { props: { ...props, file } })
+    expect(plain.find('.border-b.bg-muted\\/40').exists()).toBe(false)
+    plain.unmount()
+  })
+
+  it('opens the comment form for the whole file from outside', async () => {
+    const wrapper = mount(DiffFileView, {
+      props: { file, diff, commentable: true, threads: [], drafts: [], showThreads: true,
+        wrapLines: true, postComment: vi.fn(), unsentComments: reactive(new Map()) as UnsentComments },
+    })
+    wrapper.vm.commentOnFile()
+    await flushPromises()
+    expect(wrapper.text()).toContain('On this file')
+    expect(wrapper.find('textarea').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
   it('focuses the head pane so keys scroll the diff', () => {
     const wrapper = mount(DiffFileView, {
       props: { file, diff, commentable: true, threads: [], drafts: [], showThreads: true,

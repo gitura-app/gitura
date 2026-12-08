@@ -254,7 +254,7 @@ export function useDiffReview(local = false) {
     } catch (err) {
       pendingReview.value = null
       const message = errorMessage(err)
-      if (message.includes('conflict:')) toast.error(message)
+      if (message.includes('conflict:')) toast.error('Could not load the pending review: ' + message)
       return false
     }
   }

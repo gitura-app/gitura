@@ -3,7 +3,7 @@ import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { ExternalLink, FileCode, FolderOpen, Pencil, Send, X } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { Composer } from '@/components/layout'
+import { Composer, SectionHeading, ShortcutHint } from '@/components/layout'
 import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import { collapse, collapsible } from '@/components/motion/motion'
@@ -119,7 +119,7 @@ const target = computed(() => props.stop.pr || props.localPath || props.stop.loc
           <template v-else>
             <span class="min-w-0 truncate font-mono" :title="target">{{ target }}</span>
             <span class="shrink-0">({{ stop.local?.base === 'HEAD' ? 'uncommitted' : 'branch changes' }})</span>
-            <Button variant="ghost" size="sm" class="ml-auto h-6 gap-1 px-1.5 text-xs" @click="emit('pick-folder')">
+            <Button variant="ghost" size="2xs" class="ml-auto gap-1 px-1.5" @click="emit('pick-folder')">
               <FolderOpen class="size-3.5" /> {{ localPath ? 'Change' : 'Choose folder' }}
             </Button>
           </template>
@@ -129,14 +129,14 @@ const target = computed(() => props.stop.pr || props.localPath || props.stop.loc
       <PlainMarkdownBody v-if="stop.notes_md" :content="stop.notes_md" />
 
       <section v-if="stop.questions?.length">
-        <h3 class="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">What to check</h3>
+        <SectionHeading class="mb-1.5">What to check</SectionHeading>
         <ul class="list-disc space-y-1 pl-5">
           <li v-for="(q, i) in stop.questions" :key="i">{{ q }}</li>
         </ul>
       </section>
 
       <section v-if="stop.focus?.length">
-        <h3 class="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">Where to look</h3>
+        <SectionHeading class="mb-1.5">Where to look</SectionHeading>
         <ul class="space-y-0.5">
           <li v-for="(f, i) in stop.focus" :key="i">
             <button
@@ -146,7 +146,7 @@ const target = computed(() => props.stop.pr || props.localPath || props.stop.loc
               @click="emit('focus', f)"
             >
               <FileCode class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <span class="truncate">{{ f.path }}</span><span class="shrink-0 text-amber-600 dark:text-amber-400">{{ lines(f) }}</span>
+              <span class="truncate">{{ f.path }}</span><span class="shrink-0 text-warning">{{ lines(f) }}</span>
             </button>
           </li>
         </ul>
@@ -155,7 +155,7 @@ const target = computed(() => props.stop.pr || props.localPath || props.stop.loc
       <Transition v-bind="collapse">
         <div v-if="messages.length" :class="collapsible">
           <section class="min-h-0">
-            <h3 class="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">Conversation</h3>
+            <SectionHeading class="mb-1.5">Conversation</SectionHeading>
             <GuideMessageList :messages="messages" />
           </section>
         </div>
@@ -170,10 +170,10 @@ const target = computed(() => props.stop.pr || props.localPath || props.stop.loc
                   <GuideVerdictIcon :verdict="stop.verdict" class="mr-1 align-[-3px]" /><span class="mr-1.5 font-medium">{{ chosen ? VERDICT_LABELS[chosen] : 'No verdict' }}</span><span class="text-muted-foreground">{{ comment }}</span>
                 </p>
                 <template v-if="comment">
-                  <Button v-if="!draft.trim()" variant="ghost" size="icon" class="-my-1 size-6 text-muted-foreground" aria-label="Edit note" title="Edit note" @click="editNote">
+                  <Button v-if="!draft.trim()" variant="ghost" size="icon-2xs" class="-my-1 text-muted-foreground" aria-label="Edit note" title="Edit note" @click="editNote">
                     <Pencil class="size-3.5" />
                   </Button>
-                  <Button variant="ghost" size="icon" class="-my-1 size-6 text-muted-foreground" aria-label="Clear note" title="Clear note" @click="emit('comment', stop.id, '', nextRevision())">
+                  <Button variant="ghost" size="icon-2xs" class="-my-1 text-muted-foreground" aria-label="Clear note" title="Clear note" @click="emit('comment', stop.id, '', nextRevision())">
                     <X class="size-3.5" />
                   </Button>
                 </template>
@@ -185,7 +185,7 @@ const target = computed(() => props.stop.pr || props.localPath || props.stop.loc
           v-model="draft"
           rows="2"
           class="max-h-48"
-          :placeholder="agent ? 'Ask the agent, or note your verdict… (Ctrl+Enter to ask)' : 'Note for your verdict…'"
+          :placeholder="agent ? 'Ask the agent, or note your verdict…' : 'Note for your verdict…'"
           :aria-label="agent ? 'Message to the agent' : 'Note for your verdict'"
           @keydown.ctrl.enter.prevent="send"
         />
@@ -193,6 +193,7 @@ const target = computed(() => props.stop.pr || props.localPath || props.stop.loc
           <Button v-if="agent" size="sm" :disabled="!draft.trim() || sending" title="Ask the agent (Ctrl+Enter)" @click="send">
             <Send class="size-4" aria-hidden="true" /><BusyLabel :busy="sending">Ask</BusyLabel>
           </Button>
+          <ShortcutHint v-if="agent" keys="Ctrl+Enter">to ask</ShortcutHint>
         </template>
         <template #end>
           <div class="flex gap-2" role="group" aria-label="Verdict">
@@ -200,8 +201,7 @@ const target = computed(() => props.stop.pr || props.localPath || props.stop.loc
               v-for="v in VERDICTS"
               :key="v"
               variant="outline"
-              size="icon"
-              class="size-8"
+              size="icon-sm"
               :class="stop.verdict === v && 'border-primary bg-primary/10'"
               :aria-label="VERDICT_LABELS[v]"
               :aria-pressed="stop.verdict === v"

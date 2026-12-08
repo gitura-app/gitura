@@ -31,8 +31,8 @@ const subDraft = (path: string): model.DraftCommentDTO => ({ ...draft(path), sub
 const pending = (...comments: model.DraftCommentDTO[]): model.PendingReviewDTO => ({ review_id: 0, comments, has_pending: true, head_sha: '' })
 const subDrafts: model.SubmoduleDraftsDTO[] = [{ path: 'lib', pr: 'o/lib#3', pr_url: 'https://github.com/o/lib/pull/3', to_pr: 1, folded: 0 }]
 
-// Renders the slots DiffReviewView fills, so its notices and Viewed label can be read.
-const FileViewStub = defineComponent({ setup: (_, { slots }) => () => h('div', [slots.notices?.(), slots['header-actions']?.()]) })
+// Renders the notices DiffReviewView fills in, so they can be read.
+const FileViewStub = defineComponent({ setup: (_, { slots }) => () => h('div', slots.notices?.()) })
 
 function mountView(headSha = '', extra: { threads?: model.CommentThreadDTO[]; local?: boolean } = {}) {
   return mount(DiffReviewView, {
@@ -137,7 +137,7 @@ describe('DiffReviewView submit dialog', () => {
     }))
     // Read after the reload: the submodule drafts all went, so there is nothing left to look up.
     expect(api.SubmoduleDrafts).toHaveBeenCalledTimes(1)
-    expect(toastError).toHaveBeenCalledWith('github: 422', { description: expect.stringContaining('already posted') })
+    expect(toastError).toHaveBeenCalledWith('Could not submit the review: github: 422', { description: expect.stringContaining('already posted') })
     expect(document.body.textContent).toContain('1 pending comment')
     expect(document.body.textContent).not.toContain('Comments on submodule files')
     wrapper.unmount()
@@ -483,6 +483,40 @@ describe('DiffReviewView rendered head', () => {
     await flushPromises()
     // A failed reload leaves the last diff up, at no known head.
     expect(wrapper.vm.renderedHead).toBe('')
+    wrapper.unmount()
+  })
+})
+
+describe('DiffReviewView file bar', () => {
+  const file = { filename: 'src/deep/a.go', status: 'modified', additions: 3, deletions: 1, changes: 4, viewed: false }
+  const commentOnFile = vi.fn()
+  const Stub = defineComponent({ setup: (_, { expose }) => { expose({ commentOnFile, focus: () => {} }); return () => h('div') } })
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    api.GetPRFiles.mockResolvedValue([file])
+    api.GetViewedFiles.mockResolvedValue({ files: [] })
+    api.GetFileDiff.mockResolvedValue({ hunks: [] })
+    api.SubmoduleDrafts.mockResolvedValue([])
+    api.SyncPendingReview.mockResolvedValue(null)
+  })
+
+  it('holds the shown file in the one bar: status, path with its position, changes, comment and Viewed', async () => {
+    const wrapper = mount(DiffReviewView, {
+      props: { threads: [], showThreads: true, isOwnPr: false, headSha: '', active: true, unsentComments: reactive(new Map()) as UnsentComments },
+      global: { stubs: { DiffFileSidebar: true, DiffFileView: Stub } },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    const bar = wrapper.find('.min-h-10')
+    expect(bar.text()).toContain('Modified')
+    expect(bar.text()).toContain('src/deep/')
+    expect(bar.text()).toContain('a.go')
+    expect(bar.text()).toContain('File 1 of 1')
+    expect(bar.text()).toContain('+3')
+    expect(bar.find('#viewed-toggle').exists()).toBe(true)
+    await bar.find('button[aria-label="Comment on this file"]').trigger('click')
+    expect(commentOnFile).toHaveBeenCalledOnce()
     wrapper.unmount()
   })
 })

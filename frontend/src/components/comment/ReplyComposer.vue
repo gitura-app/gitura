@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import { crossfade } from '@/components/motion/motion'
+import { ShortcutHint } from '@/components/layout'
 
 const props = defineProps<{
   threadRootId: number
@@ -82,9 +83,7 @@ function handleKeydown(event: KeyboardEvent): void {
           <p v-if="inlineError" :key="inlineError" class="[grid-area:1/1] max-w-full text-xs text-destructive truncate wow-shake">
             {{ inlineError }}
           </p>
-          <span v-else class="[grid-area:1/1] text-xs text-muted-foreground">
-            Ctrl+Enter to submit
-          </span>
+          <ShortcutHint v-else class="[grid-area:1/1]" keys="Ctrl+Enter">to submit</ShortcutHint>
         </Transition>
       </span>
 

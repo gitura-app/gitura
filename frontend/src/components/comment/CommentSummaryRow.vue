@@ -8,6 +8,7 @@ import { useRuns } from '@/composables/useRuns'
 import { useAvatarFallback } from '@/composables/useAvatarFallback'
 import { collapseX, collapsibleX, scaleIn } from '@/components/motion/motion'
 import DrawnCheck from './DrawnCheck.vue'
+import { ROW_PAD, rowTone } from '@/lib/listRow'
 
 const props = defineProps<{
   thread: model.CommentThreadDTO
@@ -38,7 +39,7 @@ const excerpt = computed(() => {
 
 const runIcons = {
   running: { icon: Loader2, class: 'text-muted-foreground animate-spin' },
-  success: { icon: CheckCircle2, class: 'text-green-500' },
+  success: { icon: CheckCircle2, class: 'text-success' },
   error: { icon: XCircle, class: 'text-destructive' },
   cancelled: { icon: MinusCircle, class: 'text-muted-foreground' },
 }
@@ -76,8 +77,8 @@ function handleKeydown(event: KeyboardEvent): void {
     role="option"
     :aria-selected="selected"
     :data-root-id="thread.root_id"
-    class="relative block w-full text-left px-3 py-2.5 border-b border-border focus:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-pointer"
-    :class="[selected ? 'bg-accent text-accent-foreground' : 'hover:bg-muted/50', cascade && 'wow-rise', resolvedNow && 'resolved-in']"
+    class="relative block w-full text-left border-b border-border focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer"
+    :class="[ROW_PAD, rowTone(selected), cascade && 'wow-rise', resolvedNow && 'resolved-in']"
     :style="{ '--i': index }"
     @click="emit('select', index)"
     @keydown="handleKeydown"
@@ -128,7 +129,7 @@ function handleKeydown(event: KeyboardEvent): void {
           <Transition v-bind="collapseX('-ml-2!')">
             <span v-if="thread.resolved" class="shrink-0" :class="collapsibleX">
               <span class="flex min-w-0">
-                <Badge variant="outline" class="text-xs text-muted-foreground border-muted-foreground/40"><DrawnCheck /> Resolved</Badge>
+                <Badge variant="outline" class="text-muted-foreground border-muted-foreground/40"><DrawnCheck /> Resolved</Badge>
               </span>
             </span>
           </Transition>

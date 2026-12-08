@@ -69,9 +69,9 @@ function toggleResolved(): void {
       <Reveal axis="x" :open="thread.comments.length > 1" class="shrink-0 text-muted-foreground" :class="{ '-ml-2': thread.comments.length < 2 }">
         {{ Math.max(thread.comments.length - 1, 1) }} repl{{ thread.comments.length > 2 ? 'ies' : 'y' }}
       </Reveal>
-      <Badge v-if="thread.outdated" variant="secondary" class="shrink-0 text-[0.625rem]">Outdated</Badge>
+      <Badge v-if="thread.outdated" variant="secondary" class="shrink-0" size="sm">Outdated</Badge>
       <Reveal axis="x" :open="thread.resolved" class="shrink-0" :class="{ '-ml-2': !thread.resolved }">
-        <Badge variant="secondary" class="gap-1 text-[0.625rem]">
+        <Badge variant="secondary" class="gap-1" size="sm">
           <CheckCircle2 class="h-3 w-3" /> Resolved
         </Badge>
       </Reveal>

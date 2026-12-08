@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import type * as model from '@/bindings/gitura/internal/model'
 import { Button } from '@/components/ui/button'
+import { PageState } from '@/components/layout'
 import CommentSummaryRow from './CommentSummaryRow.vue'
 import DrawnCheck from './DrawnCheck.vue'
 
@@ -92,18 +93,14 @@ function reviewLabel(thread: model.CommentThreadDTO): string {
     @animationstart.once="cascadeStarted"
     @before-leave="beforeLeave"
   >
-    <div
-      v-if="visibleThreads.length === 0"
-      key="empty"
-      class="h-full w-full flex flex-col items-center justify-center gap-2 p-4 text-center text-sm text-muted-foreground"
-    >
+    <PageState v-if="visibleThreads.length === 0" key="empty" class="h-full w-full">
       <template v-if="!showResolved && total > 0">
         <span class="relative grid size-12 place-items-center rounded-full text-wow-2 wow-pop wow-ring"><DrawnCheck ring class="size-10" /></span>
         All {{ total }} threads are resolved.
-        <Button variant="outline" size="sm" class="h-7 text-xs" @click="emit('show-all')">Show all threads</Button>
+        <Button variant="outline" size="xs" @click="emit('show-all')">Show all threads</Button>
       </template>
       <template v-else>No comments to show.</template>
-    </div>
+    </PageState>
 
     <!-- Handlers are passed by reference: an inline arrow would be new on every render and re-render every row. -->
     <CommentSummaryRow

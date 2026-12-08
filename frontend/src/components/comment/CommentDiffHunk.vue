@@ -56,8 +56,8 @@ const lines = computed<DiffLine[]>(() => {
   return rows
 })
 
-const REMOVED_MARK = 'bg-[#fdb8c0] dark:bg-red-500/45 text-inherit'
-const ADDED_MARK = 'bg-[#acf2bd] dark:bg-green-500/40 text-inherit'
+const REMOVED_MARK = 'bg-diff-del-bg/30 text-inherit'
+const ADDED_MARK = 'bg-diff-add-bg/30 text-inherit'
 
 const visibleLines = computed(() => {
   if (props.tail === undefined) return lines.value
@@ -79,14 +79,14 @@ const visibleLines = computed(() => {
           : line.kind === 'remove' ? 'bg-[#ffeef0] dark:bg-[#78191b]'
           : '',
           markedLine !== undefined && line.contentIndex === markedLine
-            ? 'border-l-2 border-yellow-400'
+            ? 'border-l-2 border-warning'
             : 'border-l-2 border-transparent',
         ]"
       ><span
           :class="[
             'select-none',
-            line.kind === 'add'    ? 'text-green-600 dark:text-green-400'
-            : line.kind === 'remove' ? 'text-red-500 dark:text-red-400'
+            line.kind === 'add'    ? 'text-diff-add'
+            : line.kind === 'remove' ? 'text-diff-del'
             : 'text-muted-foreground',
           ]"
         >{{ line.prefix }}</span><!-- --><span v-html="line.highlighted" /></span></template></span></pre>

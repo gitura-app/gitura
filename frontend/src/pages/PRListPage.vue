@@ -1,437 +1,385 @@
 <template>
-  <div class="h-full overflow-y-auto flex gap-6 items-start p-6">
-    <!-- ── Filter sidebar ───────────────────────────────────────────────── -->
-    <!-- The last group (Clear all) stays out of the cascade: a rise starts below its place, which would make the sidebar scrollable. -->
-    <aside
-      data-vim-pane
-      class="w-64 shrink-0 space-y-6 sticky top-0 self-start max-h-screen overflow-y-auto overflow-x-hidden"
-      :class="arriving && '*:not-last:wow-rise'"
-      aria-label="PR filters"
-    >
-      <!-- Involvement types -->
-      <section class="[--i:1]">
-        <h3 class="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-          Involvement
-        </h3>
-        <div class="space-y-2">
-          <label class="flex items-center gap-2 cursor-pointer select-none">
-            <Checkbox
-              :model-value="filters.includeAuthor.value"
-              :disabled="filters.isOnlyActiveInvolvement('author')"
-              aria-label="Include PRs I authored"
-              @update:model-value="filters.toggleAuthor()"
-            />
-            <span class="text-sm">Author</span>
-            <CountUp :value="involved.author" class="ml-auto text-xs text-muted-foreground" />
-          </label>
-          <label class="flex items-center gap-2 cursor-pointer select-none">
-            <Checkbox
-              :model-value="filters.includeAssignee.value"
-              :disabled="filters.isOnlyActiveInvolvement('assignee')"
-              aria-label="Include PRs assigned to me"
-              @update:model-value="filters.toggleAssignee()"
-            />
-            <span class="text-sm">Assignee</span>
-            <CountUp :value="involved.assignee" class="ml-auto text-xs text-muted-foreground" />
-          </label>
-          <label class="flex items-center gap-2 cursor-pointer select-none">
-            <Checkbox
-              :model-value="filters.includeReviewer.value"
-              :disabled="filters.isOnlyActiveInvolvement('reviewer')"
-              aria-label="Include PRs where I am a requested reviewer"
-              @update:model-value="filters.toggleReviewer()"
-            />
-            <span class="text-sm">Reviewer</span>
-            <CountUp :value="involved.reviewer" class="ml-auto text-xs text-muted-foreground" />
-          </label>
-        </div>
-      </section>
-
-      <Separator class="[--i:2]" />
-
-      <!-- Repository filter (searchable from loaded results) -->
-      <section class="[--i:3]">
-        <h3 class="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-          Repository
-          <button
-            class="ml-1 text-xs text-muted-foreground hover:text-foreground transition-[color,opacity,visibility]"
-            :class="filters.repo.value ? 'duration-fast' : 'invisible opacity-0 duration-faster'"
-            aria-label="Clear repository filter"
-            @click="filters.clearRepo()"
-          >
-            ✕
-          </button>
-        </h3>
-        <div class="relative">
-          <Input
-            v-model="repoSearch"
-            placeholder="Search repos…"
-            aria-label="Filter by repository"
-            class="h-8 text-sm"
-            @focus="repoDropdownOpen = true"
-            @blur="onRepoBlur"
-          />
-          <Transition
-            enter-active-class="animate-in fade-in-0 zoom-in-95 animation-duration-fast ease-out"
-            leave-active-class="animate-out fade-out-0 zoom-out-95 animation-duration-faster ease-out"
-          >
-            <ul
-              v-if="repoDropdownOpen && filteredRepoOptions.length > 0"
-              class="absolute z-10 mt-1 w-full origin-top rounded-md border border-border bg-popover shadow-md max-h-48 overflow-auto text-sm"
-              role="listbox"
-              aria-label="Repository options"
-            >
-              <li
-                v-for="opt in filteredRepoOptions"
-                :key="opt"
-                class="cursor-pointer px-3 py-1.5 hover:bg-accent"
-                role="option"
-                :aria-selected="filters.repo.value === opt"
-                @mousedown.prevent="selectRepo(opt)"
-              >
-                {{ opt }}
-              </li>
-            </ul>
-          </Transition>
-        </div>
-      </section>
-
-      <!-- Organisation filter (searchable from loaded results) -->
-      <section class="[--i:4]">
-        <h3 class="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-          Organisation
-          <button
-            class="ml-1 text-xs text-muted-foreground hover:text-foreground transition-[color,opacity,visibility]"
-            :class="filters.org.value ? 'duration-fast' : 'invisible opacity-0 duration-faster'"
-            aria-label="Clear organisation filter"
-            @click="filters.clearOrg()"
-          >
-            ✕
-          </button>
-        </h3>
-        <div class="relative">
-          <Input
-            v-model="orgSearch"
-            placeholder="Search orgs…"
-            aria-label="Filter by organisation"
-            class="h-8 text-sm"
-            @focus="orgDropdownOpen = true"
-            @blur="onOrgBlur"
-          />
-          <Transition
-            enter-active-class="animate-in fade-in-0 zoom-in-95 animation-duration-fast ease-out"
-            leave-active-class="animate-out fade-out-0 zoom-out-95 animation-duration-faster ease-out"
-          >
-            <ul
-              v-if="orgDropdownOpen && filteredOrgOptions.length > 0"
-              class="absolute z-10 mt-1 w-full origin-top rounded-md border border-border bg-popover shadow-md max-h-48 overflow-auto text-sm"
-              role="listbox"
-              aria-label="Organisation options"
-            >
-              <li
-                v-for="opt in filteredOrgOptions"
-                :key="opt"
-                class="cursor-pointer px-3 py-1.5 hover:bg-accent"
-                role="option"
-                :aria-selected="filters.org.value === opt"
-                @mousedown.prevent="selectOrg(opt)"
-              >
-                {{ opt }}
-              </li>
-            </ul>
-          </Transition>
-        </div>
-      </section>
-
-      <!-- Author filter -->
-      <section class="[--i:5]">
-        <h3 class="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-          PR Author
-          <button
-            class="ml-1 text-xs text-muted-foreground hover:text-foreground transition-[color,opacity,visibility]"
-            :class="filters.author.value ? 'duration-fast' : 'invisible opacity-0 duration-faster'"
-            aria-label="Clear author filter"
-            @click="filters.clearAuthor()"
-          >
-            ✕
-          </button>
-        </h3>
-        <Input
-          v-model="filters.author.value"
-          placeholder="github-login"
-          aria-label="Filter by PR author"
-          class="h-8 text-sm"
-          @input="rowMotionOnce('cut')"
-        />
-      </section>
-
-      <!-- Updated after filter -->
-      <section class="[--i:6]">
-        <h3 class="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
-          Updated after
-          <button
-            class="ml-1 text-xs text-muted-foreground hover:text-foreground transition-[color,opacity,visibility]"
-            :class="filters.updatedAfter.value ? 'duration-fast' : 'invisible opacity-0 duration-faster'"
-            aria-label="Clear date filter"
-            @click="filters.clearUpdatedAfter()"
-          >
-            ✕
-          </button>
-        </h3>
-        <Input
-          v-model="filters.updatedAfter.value"
-          type="date"
-          aria-label="Filter by updated date"
-          class="h-8 text-sm"
-          @input="rowMotionOnce('cut')"
-        />
-      </section>
-
-      <Separator class="[--i:7]" />
-
-      <!-- Include drafts toggle -->
-      <section class="flex items-center justify-between [--i:8]">
-        <span class="text-sm">Include drafts</span>
-        <Switch
-          :model-value="filters.includeDrafts.value"
-          aria-label="Include draft pull requests"
-          @update:model-value="filters.toggleDrafts()"
-        />
-      </section>
-
-      <!-- Clear all -->
-      <div
-        class="transition-[opacity,translate,visibility]"
-        :class="filters.hasActiveFilters.value ? 'duration-base' : 'invisible opacity-0 -translate-y-1 duration-fast'"
+  <div class="flex h-full min-h-0">
+    <TitleActions>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        class="group/refresh text-muted-foreground hover:text-foreground"
+        :disabled="refreshBlocked"
+        aria-label="Refresh pull request list"
+        title="Refresh pull requests"
+        @click="refresh()"
       >
+        <RefreshCw :class="[refreshIcon, 'size-3.5', spinning && 'animate-spin']" @animationiteration="onSpinTurn" />
+      </Button>
+      <SegmentedSwitch v-model="tree" :options="LAYOUTS" class="ml-1" aria-label="PR list layout" />
+    </TitleActions>
+
+    <!-- ── Filter sidebar ───────────────────────────────────────────────── -->
+    <SidePane aria-label="PR filters">
+      <template #header>
+        <span class="font-medium">Filters</span>
         <Button
           variant="ghost"
-          size="sm"
-          class="w-full text-muted-foreground"
+          size="xs"
+          class="ml-auto text-muted-foreground transition-[opacity,visibility]"
+          :class="filters.hasActiveFilters.value ? 'duration-base' : 'invisible opacity-0 duration-fast'"
           @click="filters.clearAllFilters()"
         >
-          Clear all filters
+          Clear all
         </Button>
+      </template>
+      <div class="min-h-0 flex-1 space-y-6 overflow-y-auto overflow-x-hidden p-4" :class="arriving && '*:wow-rise'">
+        <!-- Involvement types -->
+        <section class="[--i:1]">
+          <SectionHeading class="mb-3">
+            Involvement
+          </SectionHeading>
+          <div class="space-y-2">
+            <label class="flex items-center gap-2 cursor-pointer select-none">
+              <Checkbox
+                :model-value="filters.includeAuthor.value"
+                :disabled="filters.isOnlyActiveInvolvement('author')"
+                aria-label="Include PRs I authored"
+                @update:model-value="filters.toggleAuthor()"
+              />
+              <span class="text-sm">Author</span>
+              <CountUp :value="involved.author" class="ml-auto text-xs text-muted-foreground" />
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer select-none">
+              <Checkbox
+                :model-value="filters.includeAssignee.value"
+                :disabled="filters.isOnlyActiveInvolvement('assignee')"
+                aria-label="Include PRs assigned to me"
+                @update:model-value="filters.toggleAssignee()"
+              />
+              <span class="text-sm">Assignee</span>
+              <CountUp :value="involved.assignee" class="ml-auto text-xs text-muted-foreground" />
+            </label>
+            <label class="flex items-center gap-2 cursor-pointer select-none">
+              <Checkbox
+                :model-value="filters.includeReviewer.value"
+                :disabled="filters.isOnlyActiveInvolvement('reviewer')"
+                aria-label="Include PRs where I am a requested reviewer"
+                @update:model-value="filters.toggleReviewer()"
+              />
+              <span class="text-sm">Reviewer</span>
+              <CountUp :value="involved.reviewer" class="ml-auto text-xs text-muted-foreground" />
+            </label>
+          </div>
+        </section>
+
+        <Separator class="[--i:2]" />
+
+        <!-- Repository filter (searchable from loaded results) -->
+        <section class="[--i:3]">
+          <SectionHeading class="mb-3">
+            Repository
+            <button
+              class="ml-1 text-xs text-muted-foreground hover:text-foreground transition-[color,opacity,visibility]"
+              :class="filters.repo.value ? 'duration-fast' : 'invisible opacity-0 duration-faster'"
+              aria-label="Clear repository filter"
+              @click="filters.clearRepo()"
+            >
+              ✕
+            </button>
+          </SectionHeading>
+          <div class="relative">
+            <Input
+              v-model="repoSearch"
+              placeholder="Search repos…"
+              aria-label="Filter by repository"
+              class="h-8 text-sm"
+              @focus="repoDropdownOpen = true"
+              @blur="onRepoBlur"
+            />
+            <Transition
+              enter-active-class="animate-in fade-in-0 zoom-in-95 animation-duration-fast ease-out"
+              leave-active-class="animate-out fade-out-0 zoom-out-95 animation-duration-faster ease-out"
+            >
+              <ul
+                v-if="repoDropdownOpen && filteredRepoOptions.length > 0"
+                class="absolute z-10 mt-1 w-full origin-top rounded-md border border-border bg-popover shadow-md max-h-48 overflow-auto text-sm"
+                role="listbox"
+                aria-label="Repository options"
+              >
+                <li
+                  v-for="opt in filteredRepoOptions"
+                  :key="opt"
+                  class="cursor-pointer px-3 py-1.5 hover:bg-accent"
+                  role="option"
+                  :aria-selected="filters.repo.value === opt"
+                  @mousedown.prevent="selectRepo(opt)"
+                >
+                  {{ opt }}
+                </li>
+              </ul>
+            </Transition>
+          </div>
+        </section>
+
+        <!-- Organisation filter (searchable from loaded results) -->
+        <section class="[--i:4]">
+          <SectionHeading class="mb-3">
+            Organisation
+            <button
+              class="ml-1 text-xs text-muted-foreground hover:text-foreground transition-[color,opacity,visibility]"
+              :class="filters.org.value ? 'duration-fast' : 'invisible opacity-0 duration-faster'"
+              aria-label="Clear organisation filter"
+              @click="filters.clearOrg()"
+            >
+              ✕
+            </button>
+          </SectionHeading>
+          <div class="relative">
+            <Input
+              v-model="orgSearch"
+              placeholder="Search orgs…"
+              aria-label="Filter by organisation"
+              class="h-8 text-sm"
+              @focus="orgDropdownOpen = true"
+              @blur="onOrgBlur"
+            />
+            <Transition
+              enter-active-class="animate-in fade-in-0 zoom-in-95 animation-duration-fast ease-out"
+              leave-active-class="animate-out fade-out-0 zoom-out-95 animation-duration-faster ease-out"
+            >
+              <ul
+                v-if="orgDropdownOpen && filteredOrgOptions.length > 0"
+                class="absolute z-10 mt-1 w-full origin-top rounded-md border border-border bg-popover shadow-md max-h-48 overflow-auto text-sm"
+                role="listbox"
+                aria-label="Organisation options"
+              >
+                <li
+                  v-for="opt in filteredOrgOptions"
+                  :key="opt"
+                  class="cursor-pointer px-3 py-1.5 hover:bg-accent"
+                  role="option"
+                  :aria-selected="filters.org.value === opt"
+                  @mousedown.prevent="selectOrg(opt)"
+                >
+                  {{ opt }}
+                </li>
+              </ul>
+            </Transition>
+          </div>
+        </section>
+
+        <!-- Author filter -->
+        <section class="[--i:5]">
+          <SectionHeading class="mb-3">
+            PR Author
+            <button
+              class="ml-1 text-xs text-muted-foreground hover:text-foreground transition-[color,opacity,visibility]"
+              :class="filters.author.value ? 'duration-fast' : 'invisible opacity-0 duration-faster'"
+              aria-label="Clear author filter"
+              @click="filters.clearAuthor()"
+            >
+              ✕
+            </button>
+          </SectionHeading>
+          <Input
+            v-model="filters.author.value"
+            placeholder="github-login"
+            aria-label="Filter by PR author"
+            class="h-8 text-sm"
+            @input="rowMotionOnce('cut')"
+          />
+        </section>
+
+        <!-- Updated after filter -->
+        <section class="[--i:6]">
+          <SectionHeading class="mb-3">
+            Updated after
+            <button
+              class="ml-1 text-xs text-muted-foreground hover:text-foreground transition-[color,opacity,visibility]"
+              :class="filters.updatedAfter.value ? 'duration-fast' : 'invisible opacity-0 duration-faster'"
+              aria-label="Clear date filter"
+              @click="filters.clearUpdatedAfter()"
+            >
+              ✕
+            </button>
+          </SectionHeading>
+          <Input
+            v-model="filters.updatedAfter.value"
+            type="date"
+            aria-label="Filter by updated date"
+            class="h-8 text-sm"
+            @input="rowMotionOnce('cut')"
+          />
+        </section>
+
+        <Separator class="[--i:7]" />
+
+        <!-- Include drafts toggle -->
+        <section class="flex items-center justify-between [--i:8]">
+          <span class="text-sm">Include drafts</span>
+          <Switch
+            :model-value="filters.includeDrafts.value"
+            aria-label="Include draft pull requests"
+            @update:model-value="filters.toggleDrafts()"
+          />
+        </section>
       </div>
-    </aside>
+    </SidePane>
 
     <!-- ── PR list ──────────────────────────────────────────────────────── -->
-    <main data-vim-pane class="flex-1 min-w-0" aria-label="Pull request list">
-      <!-- Toolbar: count + refresh -->
-      <div class="flex items-center justify-between mb-4">
-        <p class="text-sm text-muted-foreground" aria-live="polite">
+    <main data-vim-pane class="flex min-w-0 flex-1 flex-col" aria-label="Pull request list">
+      <PageToolbar>
+        <p class="text-muted-foreground" aria-live="polite">
           <Transition enter-active-class="animate-in fade-in-0 animation-duration-base">
             <span v-if="rawResult">
               <!-- The rolling digits are for the eye; a screen reader gets the final count once. -->
               <span class="sr-only">{{ visibleItems.length }} {{ countNoun }}</span>
               <span aria-hidden="true">
-                <CountUp :value="visibleItems.length" class="text-base font-semibold text-foreground" />
+                <CountUp :value="visibleItems.length" class="font-semibold text-foreground" />
                 {{ countNoun }}
               </span>
-              <span v-if="rawResult.incomplete_results" class="ml-1 text-yellow-500">(incomplete)</span>
+              <span v-if="rawResult.incomplete_results" class="ml-1 text-warning">(incomplete)</span>
             </span>
           </Transition>
         </p>
-        <div class="flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            class="group/refresh"
-            :disabled="refreshBlocked"
-            aria-label="Refresh pull request list"
-            @click="refresh()"
-          >
-            <RefreshCw :class="[refreshIcon, spinning && 'animate-spin']" @animationiteration="onSpinTurn" />
-          </Button>
-          <!-- Equal columns, so the thumb can slide between them with a transform alone. -->
-          <div class="relative ml-2 grid h-8 shrink-0 grid-cols-2 whitespace-nowrap rounded-md bg-muted p-0.5 text-xs" role="group" aria-label="PR list layout">
-            <span
-              aria-hidden="true"
-              class="absolute inset-y-0.5 left-0.5 w-[calc(50%-0.125rem)] rounded bg-background shadow-sm transition-[translate] duration-fast ease-in-out"
-              :class="tree && 'translate-x-full'"
-            />
-            <button
-              v-for="on in [false, true]"
-              :key="String(on)"
-              class="relative rounded px-2 py-0.5 transition-colors duration-fast"
-              :class="tree === on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'"
-              :aria-pressed="tree === on"
-              @click="tree !== on && (tree = on)"
-            >{{ on ? 'Tree' : 'List' }}</button>
-          </div>
-        </div>
-      </div>
+      </PageToolbar>
 
-      <!-- Error state: opens and closes by height so the content below glides -->
-      <Transition
-        enter-active-class="transition-[grid-template-rows,opacity] duration-slow"
-        enter-from-class="grid-rows-[0fr]! opacity-0"
-        leave-active-class="transition-[grid-template-rows,opacity] duration-base"
-        leave-to-class="grid-rows-[0fr]! opacity-0"
-      >
-        <div v-if="errorMsg" class="grid grid-rows-[1fr]" :class="shake && 'wow-shake'" role="alert" @animationend.self="shake = false">
-          <div class="min-h-0 overflow-hidden">
-            <div class="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 p-5">
-              <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                <div class="space-y-1">
-                  <p class="text-sm font-semibold text-destructive">Could not load pull requests</p>
-                  <div class="grid *:col-start-1 *:row-start-1">
-                    <Transition
-                      enter-active-class="animate-in fade-in-0 animation-duration-base"
-                      leave-active-class="animate-out fade-out-0 animation-duration-fast"
-                    >
-                      <p
-                        :key="errorText"
-                        class="text-sm"
-                        :class="rateLimitReset ? 'text-yellow-700 dark:text-yellow-300' : 'text-muted-foreground'"
-                      >
-                        {{ errorText }}
-                      </p>
-                    </Transition>
-                  </div>
-                </div>
-                <Button
-                  size="lg"
-                  class="group/refresh"
-                  :disabled="refreshBlocked"
-                  @click="refresh()"
-                >
-                  <RefreshCw :class="[refreshIcon, 'mr-2', spinning && 'animate-spin']" @animationiteration="onSpinTurn" />
-                  {{ waitSeconds ? `Retry in ${waitLabel}` : 'Refresh pull requests' }}
-                </Button>
-              </div>
+      <div ref="scroller" class="flex min-h-0 flex-1 flex-col overflow-y-auto" @scroll.passive="listScroll = ($event.target as HTMLElement).scrollTop">
+        <!-- Without a list the error fills the pane; over a list it opens by height so the rows glide. -->
+        <Transition v-bind="collapse">
+          <div v-if="errorMsg" :class="[collapsible, rawResult ? 'border-b border-border' : 'flex-1']">
+            <div class="flex min-h-0">
+              <PageState
+                title="Could not load pull requests"
+                :error="errorText"
+                :busy="loading"
+                :wait="waitSeconds ? waitLabel : undefined"
+                @retry="refresh()"
+              />
             </div>
           </div>
-        </div>
-      </Transition>
+        </Transition>
 
-      <div class="group/list relative" @pointermove.passive="trackPointer" @pointerleave="forgetPointer">
-        <!-- A refresh keeps the current content, dimmed once the wait is real -->
-        <div class="transition-opacity" :class="loading && rawResult && 'opacity-60 delay-200'">
-          <Transition
-            :css="rowMotion !== 'cut'"
-            enter-active-class="animate-in fade-in-0 zoom-in-95 animation-duration-slower ease-spring"
-            leave-active-class="absolute inset-x-0 top-0 animate-none! transition-opacity duration-fast delay-0!"
-            leave-to-class="opacity-0!"
-            @before-leave="freezeOpacity"
-          >
-            <!-- Skeleton: first load only, and only once the wait is real -->
-            <div
-              v-if="!rawResult && loading"
-              key="skeleton"
-              class="rounded-lg border border-border bg-card divide-y divide-border animate-in fade-in-0 animation-duration-base delay-200 fill-mode-backwards"
-              aria-label="Loading pull requests"
+        <div class="group/list relative flex flex-col" :class="rawResult && 'flex-1'" @pointermove.passive="trackPointer" @pointerleave="forgetPointer">
+          <!-- A refresh keeps the current content, dimmed once the wait is real -->
+          <div class="flex flex-1 flex-col transition-opacity" :class="loading && rawResult && 'opacity-60 delay-200'">
+            <Transition
+              :css="rowMotion !== 'cut'"
+              enter-active-class="animate-in fade-in-0 zoom-in-95 animation-duration-slower ease-spring"
+              leave-active-class="absolute inset-x-0 top-0 animate-none! transition-opacity duration-fast delay-0!"
+              leave-to-class="opacity-0!"
+              @before-leave="freezeOpacity"
             >
-              <div v-for="n in 6" :key="n" class="flex items-start gap-3 px-4 py-3" :style="{ '--i': n }">
-                <Skeleton :class="[wave, 'h-4 w-4 mt-0.5 shrink-0 rounded-full']" />
-                <div class="flex-1">
-                  <Skeleton :class="[wave, 'h-4 w-3/4 my-0.5']" />
-                  <Skeleton :class="[wave, 'h-3 w-1/2 mt-2 mb-0.5']" />
-                </div>
-              </div>
-            </div>
-
-            <!-- Empty: no PRs at all, or none matching the active filters -->
-            <div
-              v-else-if="rawResult && visibleItems.length === 0"
-              :key="filters.hasActiveFilters.value ? 'no-match' : 'empty'"
-              class="relative flex flex-col items-center justify-center gap-3 overflow-hidden rounded-lg py-20 text-center"
-            >
-              <div class="relative" :class="arriving && 'wow-focus-in'">
-                <div class="pr-float grid size-20 place-items-center rounded-full border border-border bg-card/70 shadow-lg shadow-wow-1/20">
-                  <component :is="filters.hasActiveFilters.value ? Filter : GitPullRequest" class="size-9 text-wow-1" />
-                </div>
-              </div>
-              <template v-if="filters.hasActiveFilters.value">
-                <p class="relative text-sm text-muted-foreground">No pull requests match the current filters.</p>
-                <Button variant="ghost" size="sm" class="relative" @click="filters.clearAllFilters()">
-                  Clear filters
-                </Button>
-              </template>
-              <template v-else>
-                <p class="relative text-sm text-muted-foreground">No open pull requests found.</p>
-                <Button
-                  size="lg"
-                  variant="outline"
-                  class="group/refresh relative"
-                  :disabled="refreshBlocked"
-                  @click="refresh()"
-                >
-                  <RefreshCw :class="[refreshIcon, 'mr-2', spinning && 'animate-spin']" @animationiteration="onSpinTurn" />
-                  Refresh pull requests
-                </Button>
-              </template>
-            </div>
-
-            <!-- PR rows -->
-            <TransitionGroup
-              v-else-if="visibleItems.length > 0"
-              key="rows"
-              ref="rowsEl"
-              tag="ul"
-              v-bind="rowMotionProps"
-              class="relative rounded-lg border border-border bg-card divide-y divide-border overflow-hidden transition-[height] ease-in-out"
-              role="list"
-              @transitionend.self="rowsHeightDone"
-              @animationend.self="rowsFadeDone"
-            >
-              <li
-                v-for="({ pr, depth, parent }, i) in rows"
-                :key="pr.html_url"
-                :data-pr-key="prKey(pr)"
-                class="group/row relative hover:z-10"
-                :class="[arriving && i < 15 && 'wow-rise', changedRows.has(pr.html_url) && 'z-10 wow-ring']"
-                :style="{ '--i': i }"
-                @animationend.self="$event.animationName === 'wow-ring' && changedRows.delete(pr.html_url)"
+              <!-- Skeleton: first load only, and only once the wait is real -->
+              <div
+                v-if="!rawResult && loading && !errorMsg"
+                key="skeleton"
+                class="divide-y divide-border border-b border-border animate-in fade-in-0 animation-duration-base delay-200 fill-mode-backwards"
+                aria-label="Loading pull requests"
               >
-                <span
-                  aria-hidden="true"
-                  class="pointer-events-none absolute inset-x-1 inset-y-0.5 rounded-md bg-wow-1/5 opacity-0 shadow-lg shadow-wow-1/25 ring-1 ring-wow-1/40 scale-[0.97] transition-[opacity,scale] duration-fast group-hover/row:scale-100 group-hover/row:opacity-100 group-hover/row:duration-slower group-hover/row:ease-spring group-active/row:scale-[0.98]"
-                />
-                <button
-                  data-vim-item
-                  class="relative w-full text-left flex items-start gap-3 py-3 pr-4 pl-[calc(1rem+var(--indent)*1.75rem)] transition-[scale,translate,padding] duration-fast hover:translate-x-[calc(var(--px,0)*1rem)] hover:scale-[1.012] hover:duration-slower hover:ease-spring active:scale-[0.985] active:duration-faster focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer"
-                  :style="{ '--indent': Math.min(Math.max(depth - 1, 0), 5) }"
-                  @click="openPR(pr)"
-                >
-                  <CornerDownRight v-if="depth" class="h-4 w-4 mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <component
-                    :is="pr.is_draft ? GitPullRequestDraft : GitPullRequest"
-                    class="h-4 w-4 mt-0.5 shrink-0 transition-[scale,rotate] duration-fast group-hover/row:scale-125 group-hover/row:-rotate-12 group-hover/row:duration-slower group-hover/row:ease-spring"
-                    :class="pr.is_draft ? 'text-muted-foreground' : 'text-emerald-600 dark:text-emerald-400'"
-                    aria-hidden="true"
-                  />
-                  <div class="flex-1 min-w-0">
-                    <div class="flex items-center gap-2 min-w-0">
-                      <span data-pr-title class="text-sm font-medium truncate" :title="pr.title">{{ pr.title }}</span>
-                      <span v-if="parent" class="sr-only">, stacked on #{{ parent.number }}</span>
-                      <Badge v-if="pr.is_draft" variant="secondary" class="shrink-0 text-xs">
-                        Draft
-                      </Badge>
-                    </div>
-                    <div class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground min-w-0">
-                      <span class="truncate max-w-full" :title="`${pr.owner}/${pr.repo} #${pr.number}`">{{ pr.owner }}/{{ pr.repo }} #{{ pr.number }}</span>
-                      <span aria-hidden="true">·</span>
-                      <span class="truncate max-w-full">{{ pr.author_login }}</span>
-                      <span aria-hidden="true">·</span>
-                      <time :datetime="pr.updated_at" :title="new Date(pr.updated_at).toLocaleString()">
-                        updated {{ formatAge(pr.updated_at) }}
-                      </time>
-                    </div>
+                <div v-for="n in 6" :key="n" class="flex items-start gap-3 px-4 py-3" :style="{ '--i': n }">
+                  <Skeleton :class="[wave, 'h-4 w-4 mt-0.5 shrink-0 rounded-full']" />
+                  <div class="flex-1">
+                    <Skeleton :class="[wave, 'h-4 w-3/4 my-0.5']" />
+                    <Skeleton :class="[wave, 'h-3 w-1/2 mt-2 mb-0.5']" />
                   </div>
-                </button>
-              </li>
-            </TransitionGroup>
-          </Transition>
+                </div>
+              </div>
+
+              <!-- Empty: no PRs at all, or none matching the active filters -->
+              <PageState
+                v-else-if="rawResult && visibleItems.length === 0"
+                :key="filters.hasActiveFilters.value ? 'no-match' : 'empty'"
+                :icon="filters.hasActiveFilters.value ? Filter : GitPullRequest"
+              >
+                <template v-if="filters.hasActiveFilters.value">
+                  <p>No pull requests match the current filters.</p>
+                  <Button variant="ghost" size="sm" @click="filters.clearAllFilters()">
+                    Clear filters
+                  </Button>
+                </template>
+                <template v-else>
+                  <p>No open pull requests found.</p>
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    class="group/refresh"
+                    :disabled="refreshBlocked"
+                    @click="refresh()"
+                  >
+                    <RefreshCw :class="[refreshIcon, 'mr-2', spinning && 'animate-spin']" @animationiteration="onSpinTurn" />
+                    Refresh pull requests
+                  </Button>
+                </template>
+              </PageState>
+
+              <!-- PR rows -->
+              <TransitionGroup
+                v-else-if="visibleItems.length > 0"
+                key="rows"
+                ref="rowsEl"
+                tag="ul"
+                v-bind="rowMotionProps"
+                class="relative divide-y divide-border overflow-hidden border-b border-border transition-[height] ease-in-out"
+                role="list"
+                @transitionend.self="rowsHeightDone"
+                @animationend.self="rowsFadeDone"
+              >
+                <li
+                  v-for="({ pr, depth, parent }, i) in rows"
+                  :key="pr.html_url"
+                  :data-pr-key="prKey(pr)"
+                  class="group/row relative hover:z-10"
+                  :class="[arriving && i < 15 && 'wow-rise', changedRows.has(pr.html_url) && 'z-10 wow-ring']"
+                  :style="{ '--i': i }"
+                  @animationend.self="$event.animationName === 'wow-ring' && changedRows.delete(pr.html_url)"
+                >
+                  <span
+                    aria-hidden="true"
+                    class="pointer-events-none absolute inset-x-1 inset-y-0.5 rounded-md bg-wow-1/5 opacity-0 shadow-lg shadow-wow-1/25 ring-1 ring-wow-1/40 scale-[0.97] transition-[opacity,scale] duration-fast group-hover/row:scale-100 group-hover/row:opacity-100 group-hover/row:duration-slower group-hover/row:ease-spring group-active/row:scale-[0.98]"
+                  />
+                  <button
+                    data-vim-item
+                    class="relative w-full text-left flex items-start gap-3 py-2.5 pr-3 pl-[calc(0.75rem+var(--indent)*1.75rem)] transition-[scale,translate,padding] duration-fast hover:translate-x-[calc(var(--px,0)*1rem)] hover:scale-[1.012] hover:duration-slower hover:ease-spring active:scale-[0.985] active:duration-faster focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer"
+                    :style="{ '--indent': Math.min(Math.max(depth - 1, 0), 5) }"
+                    @click="openPR(pr)"
+                  >
+                    <CornerDownRight v-if="depth" class="h-4 w-4 mt-0.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <component
+                      :is="pr.is_draft ? GitPullRequestDraft : GitPullRequest"
+                      class="h-4 w-4 mt-0.5 shrink-0 transition-[scale,rotate] duration-fast group-hover/row:scale-125 group-hover/row:-rotate-12 group-hover/row:duration-slower group-hover/row:ease-spring"
+                      :class="pr.is_draft ? 'text-muted-foreground' : 'text-success'"
+                      aria-hidden="true"
+                    />
+                    <div class="flex-1 min-w-0">
+                      <div class="flex items-center gap-2 min-w-0">
+                        <span data-pr-title class="text-sm font-medium truncate" :title="pr.title">{{ pr.title }}</span>
+                        <span v-if="parent" class="sr-only">, stacked on #{{ parent.number }}</span>
+                        <Badge v-if="pr.is_draft" variant="secondary" class="shrink-0">
+                          Draft
+                        </Badge>
+                      </div>
+                      <div class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground min-w-0">
+                        <span class="truncate max-w-full" :title="`${pr.owner}/${pr.repo} #${pr.number}`">{{ pr.owner }}/{{ pr.repo }} #{{ pr.number }}</span>
+                        <span aria-hidden="true">·</span>
+                        <span class="truncate max-w-full">{{ pr.author_login }}</span>
+                        <span aria-hidden="true">·</span>
+                        <time :datetime="pr.updated_at" :title="new Date(pr.updated_at).toLocaleString()">
+                          updated {{ formatAge(pr.updated_at) }}
+                        </time>
+                      </div>
+                    </div>
+                  </button>
+                </li>
+              </TransitionGroup>
+            </Transition>
+          </div>
+          <!-- One sweep per turn, again for as long as the reload is still running. -->
+          <div
+            v-if="sheen"
+            :key="sheen"
+            aria-hidden="true"
+            class="pointer-events-none absolute inset-0 z-20 wow-sheen"
+            @animationend="sheen = loading ? sheen + 1 : 0"
+          />
         </div>
-        <!-- One sweep per turn, again for as long as the reload is still running. -->
-        <div
-          v-if="sheen"
-          :key="sheen"
-          aria-hidden="true"
-          class="pointer-events-none absolute inset-0 z-20 rounded-lg wow-sheen"
-          @animationend="sheen = loading ? sheen + 1 : 0"
-        />
       </div>
     </main>
   </div>
@@ -451,6 +399,8 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
 import CountUp from '@/components/motion/CountUp.vue'
+import { PageState, PageToolbar, SectionHeading, SegmentedSwitch, SidePane, TitleActions } from '@/components/layout'
+import { collapse, collapsible } from '@/components/motion/motion'
 import { reducedMotion } from '@/components/motion/wow'
 import { usePRFilters } from '@/composables/usePRFilters'
 import { toggleRef } from '@/composables/useToggles'
@@ -470,6 +420,7 @@ const emit = defineEmits<{
 }>()
 
 const tree = toggleRef('pr_list_tree')
+const LAYOUTS = [{ value: false, label: 'List' }, { value: true, label: 'Tree' }]
 
 // ── State ─────────────────────────────────────────────────────────────────────
 
@@ -518,7 +469,6 @@ const arriving = ref(false)
 const { start: endArrival } = useTimeoutFn(() => { arriving.value = false }, 1400, { immediate: false })
 /** Counts the sweeps of the current reload; 0 when none is running. */
 const sheen = ref(0)
-const shake = ref(false)
 let attached = true
 
 // Not v-pointer on the list: a custom property set there is inherited, so every pointer move would restyle every row
@@ -547,7 +497,7 @@ function refresh(): void {
   void fetchPRs(false, true)
 }
 
-const refreshIcon = 'h-4 w-4 transition-[rotate,scale] duration-slower ease-spring group-hover/refresh:rotate-180 group-active/refresh:scale-75'
+const refreshIcon = 'transition-[rotate,scale] duration-slower ease-spring group-hover/refresh:rotate-180 group-active/refresh:scale-75'
 /** The skeleton's accent sweep runs down the rows as a wave. */
 const wave = '[animation-delay:calc(var(--i)*120ms)]'
 
@@ -805,7 +755,6 @@ async function fetchPRs(background = false, entrance = false): Promise<void> {
   } finally {
     if (thisId === filters.requestId.value) {
       loading.value = false
-      shake.value = !!errorMsg.value && !reducedMotion()
     }
   }
 }
@@ -857,10 +806,15 @@ onMounted(() => {
   void fetchPRs()
 })
 
+// The list scrolls inside the page, which App's scroll restore doesn't reach, and a detached page loses its position.
+const scroller = ref<HTMLElement | null>(null)
+let listScroll = 0
+
 // KeepAlive also fires onActivated on first mount, which onMounted already covers.
 let activatedOnce = false
 onActivated(() => {
   now.value = Date.now()
+  if (scroller.value) scroller.value.scrollTop = listScroll
   if (activatedOnce && !waitSeconds.value && Date.now() - fetchedAt >= listFreshMs) void fetchPRs(true)
   activatedOnce = true
   attached = true
@@ -869,18 +823,7 @@ onActivated(() => {
 onDeactivated(() => {
   attached = false
   arriving.value = false
-  shake.value = false
   sheen.value = 0
   changedRows.value = new Set()
 })
 </script>
-
-<style scoped>
-.pr-float {
-  animation: pr-float 5s ease-in-out infinite alternate;
-}
-@keyframes pr-float {
-  from { translate: 0 0.25rem; rotate: -5deg; }
-  to { translate: 0 -0.5rem; rotate: 5deg; }
-}
-</style>

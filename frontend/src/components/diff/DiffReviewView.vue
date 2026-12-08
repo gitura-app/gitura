@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { errorMessage } from '@/lib/utils'
 import { onMounted, computed, markRaw, nextTick, provide, reactive, ref, watch, watchEffect } from 'vue'
-import { ChevronLeft, ChevronRight, Copy, ListTree, FileCheck2, GitFork, History, Info, Send, SlidersHorizontal, Trash2 } from '@lucide/vue'
+import { ChevronLeft, ChevronRight, Copy, ListTree, FileCheck2, GitFork, History, Info, MessageSquarePlus, Send, SlidersHorizontal, Trash2 } from '@lucide/vue'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import Reveal from '@/components/motion/Reveal.vue'
 import { PageState, PageToolbar } from '@/components/layout'
-import { loaderShown, SWAP, TEXT_SWAP } from '@/components/motion/motion'
-import { confetti, reducedMotion, vPointer } from '@/components/motion/wow'
+import { loaderShown, SWAP } from '@/components/motion/motion'
+import { confetti, reducedMotion } from '@/components/motion/wow'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import {
@@ -212,6 +212,32 @@ const renderedHead = computed(() => {
 // Review threads are on the loaded PR's own files by path; a submodule file sharing their path has none.
 const threadsForFile = computed(() => props.threads.filter((t) => shownFile.value && !shownRepo.value && t.path === shownFile.value.filename))
 const currentFilePosition = computed(() => currentFileIndex.value + 1)
+const filePositionLabel = computed(() => (currentFilePosition.value > 0 ? `File ${currentFilePosition.value} of ${files.value.length}` : 'Select a file'))
+const changeKeysHint = computed(() => `${keyLabel(bindings.value.prevChange)} ${keyLabel(bindings.value.nextChange)} step through changes`)
+const shownDir = computed(() => shownFile.value?.filename.split('/').slice(0, -1).join('/') ?? '')
+const shownBase = computed(() => shownFile.value?.filename.split('/').pop() ?? '')
+const shownSending = computed(() => !!shownFile.value && !!props.unsentComments.get(fileKey(shownFile.value))?.sending)
+
+function statusLabel(status: string): string {
+  switch (status) {
+    case 'added': return 'Added'
+    case 'removed': return 'Deleted'
+    case 'renamed': return 'Renamed'
+    case 'copied': return 'Copied'
+    case 'submodule': return 'Submodule'
+    default: return 'Modified'
+  }
+}
+
+function statusVariant(status: string): 'default' | 'secondary' | 'destructive' | 'outline' {
+  switch (status) {
+    case 'added': return 'default'
+    case 'removed': return 'destructive'
+    case 'renamed':
+    case 'copied': return 'secondary'
+    default: return 'outline'
+  }
+}
 const draftKey = (c: model.DraftCommentDTO) => keyOf(c.submodule ?? '', c.path, !!c.pointer)
 const draftsForFile = computed(() => {
   const key = shownFile.value && fileKey(shownFile.value)
@@ -431,7 +457,7 @@ async function postComment(comment: model.DraftCommentDTO, mode: 'draft' | 'imme
   } catch (err) {
     const message = errorMessage(err)
     const moved = message.includes('conflict:') && !!comment.head_sha && comment.head_sha !== props.headSha
-    toast.error(moved ? 'The code changed since this comment was placed. Your text is kept: place the comment again on the current diff.' : message)
+    toast.error(moved ? 'The code changed since this comment was placed. Your text is kept: place the comment again on the current diff.' : 'Could not post the comment: ' + message)
     return false
   }
 }
@@ -468,7 +494,7 @@ async function handleSubmitReview(event: MouseEvent): Promise<void> {
     const left = new Set((pendingReview.value?.comments ?? []).map(draftIdentity))
     const posted = synced ? drafts.filter((d) => !left.has(draftIdentity(d))) : []
     if (posted.length) emit('sent', token, posted)
-    toast.error(errorMessage(err), pendingCount.value < before ?{ description: 'Some comments were already posted and are no longer pending.' } : {})
+    toast.error('Could not submit the review: ' + errorMessage(err), pendingCount.value < before ? { description: 'Some comments were already posted and are no longer pending.' } : {})
     submitLoading.value = false
   }
 }
@@ -516,7 +542,7 @@ async function sendLocalReview(event: MouseEvent): Promise<void> {
     sendOff(from)
     emit('ran')
   } catch (err) {
-    toast.error(errorMessage(err))
+    toast.error('Could not run the command: ' + errorMessage(err))
     submitLoading.value = false
   }
 }
@@ -530,7 +556,7 @@ async function handleDiscardReview(): Promise<void> {
     discardDialogOpen.value = false
     toast('Review discarded')
   } catch (err) {
-    toast.error(errorMessage(err))
+    toast.error('Could not discard the review: ' + errorMessage(err))
     discardLoading.value = false
   }
 }
@@ -638,35 +664,78 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
   >
     <!-- ── Top toolbar ────────────────────────────────────────────────────── -->
     <Teleport defer :to="toolbarTarget || 'body'" :disabled="!toolbarTarget || !active">
-      <PageToolbar :class="toolbarTarget && active && 'min-h-0 min-w-0 flex-1 shrink border-0 p-0'">
-        <div class="flex min-w-0 items-center">
+      <!-- A container, so at narrow widths the path gives way and secondary controls drop their labels. -->
+      <PageToolbar class="@container" :class="toolbarTarget && active && 'min-h-0 min-w-0 flex-1 shrink border-0 p-0'">
+        <div class="flex min-w-0 flex-1 items-center gap-1">
           <Button
             variant="ghost"
-            size="icon"
-            class="h-7 w-7"
+            size="icon-xs"
             :class="fileListOpen ? 'text-foreground' : 'text-muted-foreground'"
             :aria-pressed="fileListOpen"
             aria-label="File list"
             title="File list"
             @click="fileListOpen = !fileListOpen"
           ><ListTree class="size-4" /></Button>
-          <Button variant="ghost" size="icon" class="h-7 w-7" :disabled="!canGoPrev" aria-label="Previous file" :title="`Previous file (${keyLabel(bindings.prevFile)})`" @click="prevFile">
+          <Button variant="ghost" size="icon-xs" :disabled="!canGoPrev" aria-label="Previous file" :title="`Previous file (${keyLabel(bindings.prevFile)})`" @click="prevFile">
             <ChevronLeft class="h-4 w-4" />
           </Button>
-          <span class="truncate px-1 text-xs text-muted-foreground tabular-nums" :title="`${keyLabel(bindings.prevChange)} ${keyLabel(bindings.nextChange)} step through changes`">
-            {{ currentFilePosition > 0 ? `File ${currentFilePosition} of ${files.length}` : 'Select a file' }}
-          </span>
-          <Button variant="ghost" size="icon" class="h-7 w-7" :disabled="!canGoNext" aria-label="Next file" :title="`Next file (${keyLabel(bindings.nextFile)})`" @click="nextFile">
+          <template v-if="shownFile">
+            <Badge :variant="statusVariant(shownFile.status)" size="sm" class="ml-1">
+              {{ statusLabel(shownFile.status) }}
+            </Badge>
+            <!-- The directory truncates from its start, so the base name and the end of its folder stay. Re-keyed so the sheen plays for each file. -->
+            <span
+              :key="fileKey(shownFile)"
+              class="relative flex min-w-0 font-mono text-xs font-medium wow-sheen"
+              :title="`${shownFile.filename}\n${filePositionLabel} · ${changeKeysHint}`"
+            >
+              <span v-if="shownDir" class="min-w-0 truncate text-left text-muted-foreground [direction:rtl]"><bdi>{{ shownDir }}/</bdi></span>
+              <span class="max-w-full shrink-0 truncate">{{ shownBase }}</span>
+              <span class="sr-only">, {{ filePositionLabel }}</span>
+            </span>
+          </template>
+          <span v-else class="truncate px-1 text-xs text-muted-foreground tabular-nums" :title="changeKeysHint">{{ filePositionLabel }}</span>
+          <Button variant="ghost" size="icon-xs" :disabled="!canGoNext" aria-label="Next file" :title="`Next file (${keyLabel(bindings.nextFile)})`" @click="nextFile">
             <ChevronRight class="h-4 w-4" />
           </Button>
+          <template v-if="shownFile">
+            <span v-if="!shownFile.is_binary && shownFile.changes > 0" class="flex shrink-0 gap-2 px-1 tabular-nums">
+              <span class="text-diff-add">+{{ shownFile.additions }}</span>
+              <span class="text-diff-del">-{{ shownFile.deletions }}</span>
+            </span>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              class="text-muted-foreground"
+              title="Comment on this file"
+              aria-label="Comment on this file"
+              :disabled="shownSending"
+              @click="fileView?.commentOnFile()"
+            >
+              <MessageSquarePlus />
+            </Button>
+            <label
+              class="flex shrink-0 cursor-pointer select-none items-center gap-1.5 border-l border-border pl-2 text-muted-foreground"
+              :title="`${shownFile.viewed ? 'Mark as not viewed' : 'Mark as viewed and go to the next file'} (${keyLabel(bindings.toggleViewed)})`"
+            >
+              <span class="relative flex rounded-sm" :class="{ 'wow-ring': justViewed.has(fileKey(shownFile)) }">
+                <Checkbox
+                  id="viewed-toggle"
+                  :model-value="shownFile.viewed"
+                  :disabled="viewedSaving.has(fileKey(shownFile))"
+                  @update:model-value="(v) => shownFile && toggleViewed(shownFile, v === true)"
+                />
+              </span>
+              <span class="@max-3xl:sr-only" :title="viewedLocalTitle">{{ viewedLocalTitle ? 'Viewed (gitura only)' : 'Viewed' }}</span>
+            </label>
+          </template>
         </div>
-        <span class="flex-1" />
 
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
-            <Button variant="ghost" size="sm" class="h-7 shrink-0 gap-1.5 px-2 text-xs text-muted-foreground" title="Diff view options">
+            <Button variant="ghost" size="xs" class="text-muted-foreground" title="Diff view options">
               <SlidersHorizontal class="h-3.5 w-3.5" />
-              View
+              <span class="@max-3xl:sr-only">View</span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" class="w-44">
@@ -688,23 +757,22 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
         </DropdownMenu>
 
         <Reveal axis="x" :open="pendingCount > 0" class="shrink-0" :class="{ '-ml-2': !pendingCount }">
-          <Badge variant="secondary" class="gap-1 text-xs tabular-nums">
+          <Badge variant="secondary" size="sm" class="tabular-nums">
             {{ pendingCount }} pending
           </Badge>
         </Reveal>
         <!-- The filled variant has no border; a clear one keeps the width the outline variant has. -->
         <Button
           :variant="pendingCount > 0 ? 'default' : 'outline'"
-          size="sm"
-          class="h-7 gap-1.5"
+          size="xs"
           :class="{ 'border border-transparent': pendingCount > 0 }"
           :disabled="local && pendingCount === 0"
           @click="local ? openLocalPanel() : openSubmitPanel()"
         >
           <Send class="h-3.5 w-3.5" />
-          <template v-if="local">Send comments</template>
+          <span v-if="local" class="@max-3xl:sr-only">Send comments</span>
           <!-- Both labels share one cell, so the button keeps its width when they swap. -->
-          <span v-else class="grid text-center">
+          <span v-else class="grid text-center @max-3xl:sr-only">
             <span
               v-for="(label, pending) in ['Review changes', 'Finish review']"
               :key="label"
@@ -717,7 +785,7 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
           <!-- The ring is inset because the reveal clips at the button's edge. -->
           <Button
             variant="ghost"
-            size="icon"
+            size="icon-xs"
             class="text-destructive hover:text-destructive focus-visible:ring-inset"
             aria-label="Discard pending review"
             title="Discard pending review"
@@ -733,15 +801,7 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
       <Transition v-bind="SWAP">
         <!-- ── Error (files load) ─────────────────────────────────────────────── -->
         <!-- Only when there is nothing to show: a failed refresh keeps the files already loaded. -->
-        <PageState v-if="filesError && !files.length">
-          <!-- Stays up while the retry runs, and dims once the wait is real. A different message cross-fades in the same cell. -->
-          <div class="grid w-full transition-opacity" :class="{ 'opacity-50 delay-200': filesLoading }">
-            <Transition v-bind="TEXT_SWAP">
-              <p :key="filesError" class="text-sm text-destructive text-center [grid-area:1/1]">{{ filesError }}</p>
-            </Transition>
-          </div>
-          <Button variant="outline" size="sm" @click="loadFiles">Retry</Button>
-        </PageState>
+        <PageState v-if="filesError && !files.length" :error="filesError" :busy="filesLoading" @retry="loadFiles" />
 
         <!-- ── Main split ─────────────────────────────────────────────────────── -->
         <div v-else class="flex flex-1 min-h-0 overflow-hidden">
@@ -773,40 +833,15 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
           <div class="relative flex-1 flex flex-col min-h-0 overflow-hidden">
             <Transition v-bind="fileSwap" @before-leave="(el) => el.setAttribute('inert', '')">
               <!-- Diff error -->
-              <div
-                v-if="diffError"
-                class="flex-1 flex flex-col items-center justify-center gap-3 p-6"
-              >
-                <div class="grid w-full">
-                  <Transition v-bind="TEXT_SWAP">
-                    <p :key="diffError" class="text-sm text-destructive text-center [grid-area:1/1]">{{ diffError }}</p>
-                  </Transition>
-                </div>
-                <Button
-                  v-if="currentFileKey"
-                  variant="outline"
-                  size="sm"
-                  @click="selectFile(currentFileKey)"
-                >
-                  Retry
-                </Button>
-              </div>
+              <PageState v-if="diffError" :error="diffError" :busy="diffLoading" @retry="currentFileKey && selectFile(currentFileKey)" />
 
               <!-- No file selected; blank while the first load runs, so the hint is not painted before the data -->
-              <div
-                v-else-if="!shownFile"
-                v-pointer
-                class="relative flex flex-1 items-center justify-center overflow-hidden text-sm text-muted-foreground"
-              >
+              <div v-else-if="!shownFile" class="flex flex-1">
                 <template v-if="!filesLoading && !diffLoading">
-                  <template v-if="files.length">Select a file to view its diff</template>
-                  <template v-else>
-                    <div class="wow-tilt wow-focus-in relative flex max-w-sm flex-col items-center gap-2 rounded-xl border border-border bg-card/80 px-10 py-8 text-center shadow-lg">
-                      <FileCheck2 class="mb-1 size-8 text-wow-2 wow-pop [--i:4]" aria-hidden="true" />
-                      <p class="text-base font-semibold text-foreground">{{ local ? 'Nothing to review' : 'No changed files' }}</p>
-                      <p>{{ local ? 'This scope has no changes. Edit a file or pick another scope.' : 'This pull request does not change any files.' }}</p>
-                    </div>
-                  </template>
+                  <PageState v-if="files.length">Select a file to view its diff</PageState>
+                  <PageState v-else :icon="FileCheck2" :title="local ? 'Nothing to review' : 'No changed files'">
+                    <p>{{ local ? 'This scope has no changes. Edit a file or pick another scope.' : 'This pull request does not change any files.' }}</p>
+                  </PageState>
                 </template>
               </div>
 
@@ -837,45 +872,26 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
                 @ran="emit('ran')"
               >
                 <template v-if="notices?.backwards || notices?.diverged || notices?.routing" #notices>
-                  <div class="flex shrink-0 flex-col gap-1 border-b border-border bg-muted/40 px-4 py-1.5 text-xs text-muted-foreground">
-                    <p v-if="notices.backwards" class="flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
-                      <History class="h-3.5 w-3.5 shrink-0" />{{ BACKWARDS_NOTICE }}
-                    </p>
-                    <p v-if="notices.diverged" class="flex items-center gap-1.5 text-amber-700 dark:text-amber-300">
-                      <GitFork class="h-3.5 w-3.5 shrink-0" />{{ DIVERGED_NOTICE }}
-                    </p>
-                    <p v-if="notices.routing" class="flex items-center gap-1.5">
-                      <Info class="h-3.5 w-3.5 shrink-0" />
-                      <span>{{ notices.routing.text }}
-                        <a v-if="notices.routing.pr" :href="notices.routing.url" class="text-foreground underline underline-offset-2">{{ notices.routing.pr }}</a>{{ notices.routing.after }}</span>
-                    </p>
-                  </div>
-                </template>
-                <template #header-actions>
-                  <label
-                    class="flex shrink-0 cursor-pointer select-none items-center gap-1.5 border-l border-border pl-3 text-xs text-muted-foreground"
-                    :title="`${shownFile.viewed ? 'Mark as not viewed' : 'Mark as viewed and go to the next file'} (${keyLabel(bindings.toggleViewed)})`"
-                  >
-                    <span class="relative flex rounded-sm" :class="{ 'wow-ring': justViewed.has(fileKey(shownFile)) }">
-                      <Checkbox
-                        id="viewed-toggle"
-                        :model-value="shownFile.viewed"
-                        :disabled="viewedSaving.has(fileKey(shownFile))"
-                        @update:model-value="(v) => shownFile && toggleViewed(shownFile, v === true)"
-                      />
-                    </span>
-                    <span :title="viewedLocalTitle">{{ viewedLocalTitle ? 'Viewed (gitura only)' : 'Viewed' }}</span>
-                  </label>
+                  <p v-if="notices.backwards" class="flex items-center gap-1.5 text-warning">
+                    <History class="h-3.5 w-3.5 shrink-0" />{{ BACKWARDS_NOTICE }}
+                  </p>
+                  <p v-if="notices.diverged" class="flex items-center gap-1.5 text-warning">
+                    <GitFork class="h-3.5 w-3.5 shrink-0" />{{ DIVERGED_NOTICE }}
+                  </p>
+                  <p v-if="notices.routing" class="flex items-center gap-1.5">
+                    <Info class="h-3.5 w-3.5 shrink-0" />
+                    <span>{{ notices.routing.text }}
+                      <a v-if="notices.routing.pr" :href="notices.routing.url" class="text-foreground underline underline-offset-2">{{ notices.routing.pr }}</a>{{ notices.routing.after }}</span>
+                  </p>
                 </template>
               </DiffFileView>
             </Transition>
             <div v-if="wipe" :key="wipe" aria-hidden="true" class="diff-wipe pointer-events-none absolute inset-0 z-20 bg-background" @animationend="wipe = 0" />
-            <div
-              class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-background text-sm text-muted-foreground transition-[opacity,visibility]"
+            <PageState
+              loading="Loading diff…"
+              class="pointer-events-none absolute inset-0 z-10 bg-background transition-[opacity,visibility]"
               :class="loaderShown(diffLoading)"
-            >
-              Loading diff…
-            </div>
+            />
           </div>
         </div>
       </Transition>
@@ -912,7 +928,7 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
               <span class="truncate font-mono text-muted-foreground">
                 {{ c.path }}<template v-if="c.line">:{{ c.start_line ? `${c.start_line}–` : '' }}{{ c.line }}</template>
                 <template v-if="c.submodule"> · submodule {{ c.submodule }}</template>
-                <span v-if="!changedKeys.has(draftKey(c))" class="text-amber-700 dark:text-amber-300">· file no longer changed</span>
+                <span v-if="!changedKeys.has(draftKey(c))" class="text-warning">· file no longer changed</span>
               </span>
               <span class="whitespace-pre-wrap break-words">{{ c.body }}</span>
             </li>
@@ -967,7 +983,7 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
           <p v-if="submoduleDraftsLoading" class="text-xs text-muted-foreground">Checking the comments on submodule files…</p>
           <div v-else-if="submoduleDraftsError" role="alert" class="flex items-center gap-2 text-xs text-destructive">
             <span class="min-w-0 flex-1">Couldn't check where the comments on submodule files go: {{ submoduleDraftsError }}</span>
-            <Button variant="outline" size="sm" class="h-7 shrink-0" @click="loadSubmoduleDrafts(true)">Retry</Button>
+            <Button variant="outline" size="xs" class="shrink-0" @click="loadSubmoduleDrafts(true)">Retry</Button>
           </div>
 
           <div v-if="dialog.comments.length" class="flex min-w-0 flex-col gap-1">
@@ -985,7 +1001,7 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
                   {{ c.path }}<template v-if="c.line">:{{ c.start_line ? `${c.start_line}–` : '' }}{{ c.line }}</template>
                   <template v-if="c.pointer"> (submodule pointer)</template>
                   <template v-if="c.submodule"> · submodule {{ c.submodule }}</template>
-                  <span v-if="!changedKeys.has(draftKey(c))" class="text-amber-700 dark:text-amber-300">· file no longer in this PR</span>
+                  <span v-if="!changedKeys.has(draftKey(c))" class="text-warning">· file no longer in this PR</span>
                 </span>
                 <span class="whitespace-pre-wrap break-words">{{ c.body }}</span>
               </li>

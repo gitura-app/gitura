@@ -117,7 +117,7 @@ const undecided = computed(() => props.review.stops.filter((s) => !s.verdict).le
           <div v-if="lookupErrors.has(lookupKey(c.pr, c.verdict))" :class="collapsible">
             <p class="flex min-h-0 items-center gap-2 text-xs text-destructive">
               Could not check what GitHub would receive: {{ lookupErrors.get(lookupKey(c.pr, c.verdict)) }}
-              <Button variant="outline" size="sm" class="h-6 px-2 text-xs" @click="ask(c.pr, c.verdict)">Retry</Button>
+              <Button variant="outline" size="xs" @click="ask(c.pr, c.verdict)">Retry</Button>
             </p>
           </div>
         </Transition>

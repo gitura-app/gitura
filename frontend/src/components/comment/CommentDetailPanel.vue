@@ -11,6 +11,7 @@ import DrawnCheck from './DrawnCheck.vue'
 import SplitRunButton from '@/components/run/SplitRunButton.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { PageState } from '@/components/layout'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { CheckCircle, Circle, FileCode, History } from '@lucide/vue'
 import SwapBox from '@/components/motion/SwapBox.vue'
@@ -131,10 +132,10 @@ defineExpose({ jumpComment })</script>
   <div class="grid min-h-0 flex-1 grid-cols-1 grid-rows-1 overflow-hidden">
     <!-- A deck of cards: the open thread drops back and the next one comes forward, from below or from above. -->
     <Transition :css="!swap.cut" :name="swap.back ? 'deck-back' : 'deck'">
-      <div
+      <PageState
         v-if="!thread"
         :key="allResolved ? 'done' : 'none'"
-        class="relative overflow-hidden [grid-area:1/1] flex flex-col items-center justify-center gap-3 text-muted-foreground text-sm p-6"
+        class="relative overflow-hidden [grid-area:1/1]"
       >
         <template v-if="allResolved">
           <span class="relative grid size-24 place-items-center rounded-full text-wow-2 wow-pop wow-ring"><DrawnCheck ring class="size-20" /></span>
@@ -142,7 +143,7 @@ defineExpose({ jumpComment })</script>
           <p class="relative wow-rise [--i:6]">Nothing on this pull request is waiting for an answer.</p>
         </template>
         <template v-else>Select a comment to begin.</template>
-      </div>
+      </PageState>
 
       <!-- Keyed so each thread comes in on its own and starts at the top. -->
       <ScrollArea v-else ref="scroller" :key="thread.root_id" class="[grid-area:1/1] min-h-0">
@@ -150,7 +151,7 @@ defineExpose({ jumpComment })</script>
           <!-- Fixed height: the badge is taller than the path and must not push the thread down. -->
           <div class="flex h-6 items-center gap-2 text-xs text-muted-foreground">
             <span class="font-mono truncate">{{ thread.path }}<span v-if="thread.line">:{{ thread.line }}</span></span>
-            <Badge v-if="thread.outdated" variant="outline" class="shrink-0 text-xs">Outdated</Badge>
+            <Badge v-if="thread.outdated" variant="outline" class="shrink-0">Outdated</Badge>
             <!-- The explicit duration lets the ring finish: left to itself the enter ends with the shorter pop. -->
             <Transition
               enter-active-class="wow-pop wow-ring"
@@ -159,14 +160,14 @@ defineExpose({ jumpComment })</script>
               :duration="{ enter: 700, leave: 80 }"
             >
               <span v-if="thread.resolved" class="relative inline-flex shrink-0 rounded-full">
-                <Badge variant="secondary" class="text-xs opacity-70"><DrawnCheck /> Resolved</Badge>
+                <Badge variant="secondary" class="opacity-70"><DrawnCheck /> Resolved</Badge>
               </span>
             </Transition>
             <Button
               v-if="canShowCurrent"
               variant="ghost"
-              size="sm"
-              class="ml-auto h-6 shrink-0 gap-1.5 px-2 text-xs"
+              size="2xs"
+              class="ml-auto shrink-0 gap-1.5 px-2"
               :aria-pressed="showCurrent"
               @click="showCurrent = !showCurrent"
             >
@@ -195,7 +196,7 @@ defineExpose({ jumpComment })</script>
               </span>
               <span class="text-sm font-medium">{{ rootComment.author_login }}</span>
               <span class="text-xs text-muted-foreground">{{ formatTimestamp(rootComment.created_at) }}</span>
-              <Badge v-if="rootComment.is_suggestion" variant="outline" class="text-xs">
+              <Badge v-if="rootComment.is_suggestion" variant="outline">
                 Suggestion
               </Badge>
               </template>
@@ -303,7 +304,7 @@ defineExpose({ jumpComment })</script>
                     <Transition v-bind="crossfade">
                       <span :key="String(thread.resolved)" class="flex items-center gap-2 [grid-area:1/1]">
                         <Circle v-if="thread.resolved" class="h-4 w-4" />
-                        <CheckCircle v-else class="h-4 w-4 text-green-600 dark:text-green-400" />
+                        <CheckCircle v-else class="h-4 w-4 text-success" />
                         {{ thread.resolved ? 'Unresolve' : 'Resolve' }}
                       </span>
                     </Transition>

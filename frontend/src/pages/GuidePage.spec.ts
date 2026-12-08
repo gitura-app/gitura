@@ -57,4 +57,14 @@ describe('GuidePage', () => {
       expect(shown()).toBe('a')
     }
   })
+
+  it('keeps the review actions in the bar on the overview, a stop and the summary', async () => {
+    for (const step of [-1, 0, 2]) {
+      const { w } = await at(step)
+      const actions = w.find('[aria-label="Guided review actions"]')
+      expect(actions.exists()).toBe(true)
+      expect(actions.element.closest('#guide-diff-toolbar')).toBeNull()
+      w.unmount()
+    }
+  })
 })

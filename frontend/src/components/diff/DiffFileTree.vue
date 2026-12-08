@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from '@/components/ui/context-menu'
 import type * as model from '@/bindings/gitura/internal/model'
 import { fileKey, treeKey, type FileTreeNode } from '@/lib/fileTree'
+import { ROW_PAD_COMPACT, rowTone } from '@/lib/listRow'
 import GlideList from '@/components/motion/GlideList.vue'
 import Reveal from '@/components/motion/Reveal.vue'
 
@@ -58,7 +59,7 @@ let settled = false
 onMounted(() => { settled = true })
 
 // Highlights are instant in and eased out. The ring is inset because a closing folder clips its rows.
-const ROW = 'flex items-center rounded-md pr-2 transition-colors duration-faster hover:bg-accent hover:duration-0'
+const ROW = `flex items-center rounded-md pr-2 ${ROW_PAD_COMPACT} transition-colors duration-faster hover:duration-0`
 </script>
 
 <template>
@@ -73,8 +74,8 @@ const ROW = 'flex items-center rounded-md pr-2 transition-colors duration-faster
               :aria-expanded="!collapsed.has(node.key)"
               :tabindex="tabStop === treeKey(node) ? 0 : -1"
               :title="node.path"
-              class="cursor-pointer select-none gap-1 py-1 text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[state=open]:bg-accent"
-              :class="[ROW, { 'wow-rise': cascade?.has(treeKey(node)) }]"
+              class="cursor-pointer select-none gap-1 text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring data-[state=open]:bg-accent"
+              :class="[ROW, rowTone(), { 'wow-rise': cascade?.has(treeKey(node)) }]"
               :style="{ paddingLeft: `${depth * 12 + 4}px`, '--i': cascade?.get(treeKey(node)) }"
               @click="emit('toggle', node.key)"
               @keydown="onKey($event, () => emit('toggle', node.key))"
@@ -126,15 +127,15 @@ const ROW = 'flex items-center rounded-md pr-2 transition-colors duration-faster
     >
       <!-- The look sits here so the row has no transition of its own; line height, not padding, so it can close to nothing. -->
       <div
-        class="relative min-h-0 gap-2 leading-7 hover:text-accent-foreground group-focus-visible/row:ring-2 group-focus-visible/row:ring-inset group-focus-visible/row:ring-ring group-data-[selected=true]/row:bg-accent group-data-[selected=true]/row:text-accent-foreground group-data-[selected=true]/row:duration-0"
-        :class="[ROW, { 'wow-rise': cascade?.has(treeKey(node)), 'wow-sheen': justViewed?.has(treeKey(node)) }]"
+        class="relative min-h-0 gap-2 hover:text-accent-foreground group-focus-visible/row:ring-2 group-focus-visible/row:ring-inset group-focus-visible/row:ring-ring group-data-[selected=true]/row:duration-0"
+        :class="[ROW, rowTone(treeKey(node) === selectedKey), { 'wow-rise': cascade?.has(treeKey(node)), 'wow-sheen': justViewed?.has(treeKey(node)) }]"
         :style="{ paddingLeft: `${depth * 12 + 8}px`, '--i': cascade?.get(treeKey(node)) }"
       >
         <FolderGit2 v-if="node.file.status === 'submodule'" class="h-4 w-4 shrink-0 text-primary" aria-label="Submodule pointer" />
         <Badge
           v-else
           :variant="statusOf(node.file.status).variant"
-          class="shrink-0 w-4 h-4 p-0 flex items-center justify-center text-[0.625rem] font-bold"
+          class="shrink-0 w-4 h-4 p-0 flex items-center justify-center font-bold text-[0.625rem]"
           :aria-label="statusOf(node.file.status).name"
         >
           {{ statusOf(node.file.status).label }}
@@ -159,8 +160,8 @@ const ROW = 'flex items-center rounded-md pr-2 transition-colors duration-faster
         </Reveal>
 
         <span v-if="!node.file.is_binary && !node.file.lines_unknown && node.file.status !== 'submodule'" class="shrink-0 flex gap-1 text-[0.625rem]">
-          <span v-if="node.file.additions > 0" class="text-green-600 dark:text-green-400">+{{ node.file.additions }}</span>
-          <span v-if="node.file.deletions > 0" class="text-red-500 dark:text-red-400">-{{ node.file.deletions }}</span>
+          <span v-if="node.file.additions > 0" class="text-diff-add">+{{ node.file.additions }}</span>
+          <span v-if="node.file.deletions > 0" class="text-diff-del">-{{ node.file.deletions }}</span>
         </span>
         <span v-else-if="node.file.is_binary" class="text-[0.625rem] text-muted-foreground shrink-0">bin</span>
       </div>

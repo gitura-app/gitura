@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { cn, errorMessage } from '@/lib/utils'
+import { rowTone } from '@/lib/listRow'
 import { computed, reactive, ref, onMounted, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import {
@@ -17,6 +18,7 @@ import {
 } from '@/bindings/gitura/internal/app/app'
 import type * as model from '@/bindings/gitura/internal/model'
 import { Button } from '@/components/ui/button'
+import { PageState, PageToolbar, SidePane } from '@/components/layout'
 import { Input } from '@/components/ui/input'
 import { DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -348,22 +350,25 @@ const headerActions = computed(() => [
 
 <template>
   <Tabs v-model="section" orientation="vertical" class="h-full min-h-0 w-full flex-row gap-0">
-    <TabsList data-vim-pane class="isolate h-full w-48 shrink-0 flex-col items-stretch justify-start gap-0.5 overflow-hidden rounded-none border-r border-border bg-muted/30 p-2 *:data-[slot=tabs-indicator]:bg-accent *:data-[slot=tabs-indicator]:shadow-none">
-      <TabsTrigger
-        v-for="(s, i) in SECTIONS"
-        :key="s.value"
-        :value="s.value"
-        class="wow-rise h-8 flex-none justify-start gap-2 px-2 font-normal text-muted-foreground transition-none hover:bg-accent/60 hover:text-foreground data-[state=active]:text-foreground"
-        :style="{ '--i': i }"
-      >
-        <component :is="s.icon" aria-hidden="true" />
-        {{ s.label }}
-      </TabsTrigger>
-    </TabsList>
+    <SidePane as="nav" aria-label="Settings sections" :style="{ width: '12rem' }">
+      <TabsList class="isolate h-full w-full flex-col items-stretch justify-start gap-0.5 overflow-hidden rounded-none bg-transparent p-2 *:data-[slot=tabs-indicator]:bg-accent *:data-[slot=tabs-indicator]:shadow-none">
+        <TabsTrigger
+          v-for="(s, i) in SECTIONS"
+          :key="s.value"
+          :value="s.value"
+          :class="cn('wow-rise h-8 flex-none justify-start gap-2 px-2 font-normal text-muted-foreground transition-none hover:text-foreground data-[state=active]:text-foreground', rowTone())"
+          :style="{ '--i': i }"
+        >
+          <component :is="s.icon" aria-hidden="true" />
+          {{ s.label }}
+        </TabsTrigger>
+      </TabsList>
+    </SidePane>
 
     <div class="flex min-w-0 flex-1 flex-col">
-      <header class="flex h-12 shrink-0 items-center gap-2 border-b border-border pl-5 pr-12 text-sm">
-        <DialogTitle class="text-sm font-normal text-muted-foreground">Settings</DialogTitle>
+      <!-- pr-12 leaves room for the dialog's close button. -->
+      <PageToolbar class="pr-12">
+        <DialogTitle class="text-xs font-normal text-muted-foreground">Settings</DialogTitle>
         <span class="text-muted-foreground" aria-hidden="true">/</span>
         <span class="grid font-medium">
           <Transition v-bind="fade">
@@ -375,16 +380,16 @@ const headerActions = computed(() => [
             v-for="a in headerActions"
             :key="a.section"
             variant="ghost"
-            size="sm"
-            class="h-7 text-xs transition-[opacity,visibility]"
+            size="xs"
+            class="transition-[opacity,visibility]"
             :class="(section !== a.section || a.hidden) && 'invisible opacity-0'"
             @click="a.run"
           >
-            <component :is="a.icon" class="h-3.5 w-3.5" aria-hidden="true" />
+            <component :is="a.icon" class="size-3.5" aria-hidden="true" />
             {{ a.label }}
           </Button>
         </span>
-      </header>
+      </PageToolbar>
 
       <div class="relative min-h-0 flex-1 overflow-hidden">
       <Transition v-bind="turn">
@@ -488,10 +493,7 @@ const headerActions = computed(() => [
               </li>
               <li v-else-if="commenters?.length === 0" key="empty" class="grid">
                 <div class="min-h-0 overflow-hidden">
-                  <div class="flex flex-col items-center gap-2 py-6 text-muted-foreground">
-                    <UserX class="h-8 w-8 opacity-40" aria-hidden="true" />
-                    <p class="text-sm">No ignored commenters.</p>
-                  </div>
+                  <PageState :icon="UserX">No ignored commenters.</PageState>
                 </div>
               </li>
               <li v-for="(item, i) in loadError ? [] : commenters ?? []" :key="`item:${item.login}`" class="grid">
@@ -500,12 +502,12 @@ const headerActions = computed(() => [
                     <span class="flex-1 font-mono text-sm">{{ item.login }}</span>
                     <Button
                       variant="ghost"
-                      size="icon"
-                      class="h-6 w-6 text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
+                      size="icon-2xs"
+                      class="text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
                       :aria-label="`Remove ${item.login} from ignored commenters`"
                       @click="handleRemove(item.login)"
                     >
-                      <Trash2 class="h-3.5 w-3.5" aria-hidden="true" />
+                      <Trash2 class="size-3.5" aria-hidden="true" />
                     </Button>
                   </div>
                 </div>
@@ -545,37 +547,34 @@ const headerActions = computed(() => [
               </li>
               <li v-else-if="commands?.length === 0" key="empty" class="grid">
                 <div class="min-h-0 overflow-hidden">
-                  <div class="flex flex-col items-center gap-2 py-6 text-muted-foreground">
-                    <Terminal class="h-8 w-8 opacity-30" aria-hidden="true" />
-                    <p class="text-sm">No commands configured.</p>
-                  </div>
+                  <PageState :icon="Terminal">No commands configured.</PageState>
                 </div>
               </li>
               <li v-for="(cmd, i) in loadCmdError ? [] : commands ?? []" :key="`item:${cmd.name}`" class="grid">
                 <div class="min-h-0 overflow-hidden">
-                  <div :class="[row, 'group wow-rise py-2.5 transition-colors', editingCmd?.name === cmd.name && 'bg-accent/40']" :style="{ '--i': rowDelay(i) }">
+                  <div :class="[row, 'group wow-rise py-2.5 transition-colors', editingCmd?.name === cmd.name && rowTone(true)]" :style="{ '--i': rowDelay(i) }">
                     <div class="min-w-0 flex-1">
                       <p class="text-sm font-medium">{{ cmd.name }}</p>
                       <p class="truncate font-mono text-xs text-muted-foreground">{{ cmd.command }}</p>
                     </div>
                     <Button
                       variant="ghost"
-                      size="icon"
-                      class="h-6 w-6 shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
+                      size="icon-2xs"
+                      class="shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
                       :aria-label="`Edit command ${cmd.name}`"
                       title="Edit"
                       @click="openComposer(cmd)"
                     >
-                      <Pencil class="h-3.5 w-3.5" aria-hidden="true" />
+                      <Pencil class="size-3.5" aria-hidden="true" />
                     </Button>
                     <Button
                       variant="ghost"
-                      size="icon"
-                      class="h-6 w-6 shrink-0 text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
+                      size="icon-2xs"
+                      class="shrink-0 text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
                       :aria-label="`Remove command ${cmd.name}`"
                       @click="handleRemoveCommand(cmd.name)"
                     >
-                      <Trash2 class="h-3.5 w-3.5" aria-hidden="true" />
+                      <Trash2 class="size-3.5" aria-hidden="true" />
                     </Button>
                   </div>
                 </div>
@@ -621,7 +620,7 @@ const headerActions = computed(() => [
             <div>
               <button
                 type="button"
-                :class="cn(row, 'w-full py-2 text-left text-sm transition-colors hover:bg-accent/40', !perKindOpen && 'rounded-b-lg')"
+                :class="cn(row, 'w-full py-2 text-left text-sm transition-colors', rowTone(), !perKindOpen && 'rounded-b-lg')"
                 :aria-expanded="perKindOpen"
                 aria-controls="per-target-defaults"
                 @click="perKindOpen = !perKindOpen"
@@ -631,7 +630,7 @@ const headerActions = computed(() => [
                   <span class="text-xs text-muted-foreground">Pick a different command for some run buttons</span>
                 </span>
                 <span v-if="overrideCount" class="text-xs text-muted-foreground">{{ overrideCount }} set</span>
-                <ChevronDown class="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-fast" :class="perKindOpen && 'rotate-180'" aria-hidden="true" />
+                <ChevronDown class="size-4 shrink-0 text-muted-foreground transition-transform duration-fast" :class="perKindOpen && 'rotate-180'" aria-hidden="true" />
               </button>
               <Reveal id="per-target-defaults" :open="perKindOpen" axis="y">
                 <div class="divide-y divide-border border-t border-border">
@@ -652,10 +651,7 @@ const headerActions = computed(() => [
             <TransitionGroup tag="ul" v-bind="rows" class="divide-y divide-border" aria-label="Project folders list">
               <li v-if="projectDirs?.length === 0" key="empty" class="grid">
                 <div class="min-h-0 overflow-hidden">
-                  <div class="flex flex-col items-center gap-2 py-6 text-muted-foreground">
-                    <FolderGit2 class="h-8 w-8 opacity-40" aria-hidden="true" />
-                    <p class="text-sm">No project folders.</p>
-                  </div>
+                  <PageState :icon="FolderGit2">No project folders.</PageState>
                 </div>
               </li>
               <li v-for="(dir, i) in projectDirs ?? []" :key="`dir:${dir}`" class="grid">
@@ -664,12 +660,12 @@ const headerActions = computed(() => [
                     <span class="min-w-0 flex-1 truncate font-mono text-sm">{{ dir }}</span>
                     <Button
                       variant="ghost"
-                      size="icon"
-                      class="h-6 w-6 text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
+                      size="icon-2xs"
+                      class="text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
                       :aria-label="`Remove ${dir} from project folders`"
                       @click="saveProjectDirs((projectDirs ?? []).filter((d) => d !== dir))"
                     >
-                      <Trash2 class="h-3.5 w-3.5" aria-hidden="true" />
+                      <Trash2 class="size-3.5" aria-hidden="true" />
                     </Button>
                   </div>
                 </div>
@@ -696,8 +692,8 @@ const headerActions = computed(() => [
               </div>
               <Button
                 variant="outline"
-                size="sm"
-                class="relative grid h-7 min-w-24 justify-items-center font-mono text-xs"
+                size="xs"
+                class="relative grid min-w-24 justify-items-center font-mono"
                 :class="recording === action.id && 'wow-glow'"
                 :aria-label="`Change shortcut for ${action.label}`"
                 @click="startRecording(action.id)"
