@@ -122,7 +122,7 @@ describe('GrillPage', () => {
     expect(buttonNamed('Working…')?.attributes('disabled')).toBeDefined()
     working.unmount()
     const alone = await open(session({ listen_until: '' }))
-    expect(alone.text()).toContain('No agent is listening.')
+    expect(alone.find('[title^="No agent is listening."]').exists()).toBe(true)
     alone.unmount()
   })
 

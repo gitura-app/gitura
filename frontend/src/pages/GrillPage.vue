@@ -172,7 +172,7 @@ onUnmounted(off)
               <RotateCcw class="size-3.5" aria-hidden="true" /> <BusyLabel :busy="redrawing">{{ visual.version ? 'Redraw' : 'Draw' }}</BusyLabel>
             </Button>
           </template>
-          <span v-if="nobodyListens" class="text-amber-600 dark:text-amber-400">No agent is listening. Sends wait until one resumes.</span>
+          <span v-if="nobodyListens" role="img" class="size-2 shrink-0 rounded-full bg-amber-500 animate-in fade-in-0" title="No agent is listening. Sends wait until one resumes." aria-label="No agent is listening. Sends wait until one resumes." />
           <label v-if="!finished" class="flex items-center gap-1.5 text-muted-foreground" title="The agent runs drawing and research in a subagent, which keeps the interview’s context small.">
             <Checkbox :model-value="grill.use_subagent" @update:model-value="(v) => setSubagent(v === true)" /> Use subagent
           </label>
