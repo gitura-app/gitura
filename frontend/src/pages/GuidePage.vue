@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { ChevronDown, ChevronLeft, ChevronRight, Ellipsis, FolderOpen, PanelLeft, RefreshCw, Save, Trash2 } from '@lucide/vue'
+import { ChevronDown, ChevronLeft, ChevronRight, Ellipsis, FolderOpen, PanelLeft, Save, Trash2 } from '@lucide/vue'
 import { useEventListener, useLocalStorage } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import { Browser, Events } from '@wailsio/runtime'
@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
+import { PageState, PageToolbar, SidePane } from '@/components/layout'
 import { SWAP } from '@/components/motion/motion'
 import PaneResizer from '@/components/shell/PaneResizer.vue'
 import GuideMessageList from '@/components/guide/GuideMessageList.vue'
@@ -476,9 +477,9 @@ onUnmounted(() => {
 
 <template>
   <div class="flex h-full flex-col">
-    <div class="flex h-10 shrink-0 items-center gap-1 border-b border-border pr-2 text-xs">
+    <PageToolbar class="gap-1 pl-0">
       <!-- As wide as the notes panel, so the Files controls after it line up with the file list. -->
-      <div class="flex min-w-0 shrink-0 items-center gap-1 pl-2" :style="stop && panelOpen ? { width: `${panelWidth}px` } : undefined">
+      <div class="flex min-w-0 shrink-0 items-center gap-1 pl-3" :style="stop && panelOpen ? { width: `${panelWidth}px` } : undefined">
         <Button
           variant="ghost"
           size="icon"
@@ -529,16 +530,13 @@ onUnmounted(() => {
           <DropdownMenuItem class="gap-2 text-destructive" @select="remove"><Trash2 class="size-4" />Delete review</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-    </div>
+    </PageToolbar>
 
-    <div v-if="loadError" class="flex flex-1 flex-col items-center justify-center gap-3 p-6">
-      <p class="text-sm text-destructive">{{ loadError }}</p>
-      <Button variant="outline" size="sm" @click="load"><RefreshCw class="size-4" />Retry</Button>
-    </div>
+    <PageState v-if="loadError" :error="loadError" @retry="load" />
 
     <div v-else-if="review" class="flex min-h-0 flex-1">
       <template v-if="stop && panelOpen">
-        <aside data-vim-pane class="shrink-0 overflow-hidden border-r border-border" :style="{ width: `${panelWidth}px` }">
+        <SidePane class="overflow-hidden" :style="{ width: `${panelWidth}px` }">
           <GuideStopPanel
             :key="stop.id"
             :stop="stop"
@@ -556,7 +554,7 @@ onUnmounted(() => {
             @open-pr="activePR && Browser.OpenURL(`https://github.com/${activePR.owner}/${activePR.repo}/pull/${activePR.number}`)"
             @pick-folder="pickFolder"
           />
-        </aside>
+        </SidePane>
         <PaneResizer v-model="panelWidth" label="Resize stop notes" :min="panelMin" :max="panelMax" />
       </template>
 
@@ -593,10 +591,10 @@ onUnmounted(() => {
             @draft-added="noteDraft"
             @draft-edited="(from, to) => moveDraft(kept.inline, from, to)"
           />
-          <div v-else-if="active?.local" class="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-sm text-muted-foreground">
+          <PageState v-else-if="active?.local" class="text-sm text-muted-foreground">
             <p>No checkout of {{ active.local.repo || active.local.path }} was found on this machine.</p>
             <Button variant="outline" size="sm" class="gap-1.5" @click="pickFolder"><FolderOpen class="size-4" />Choose folder</Button>
-          </div>
+          </PageState>
         </div>
 
         <Transition v-bind="SWAP">

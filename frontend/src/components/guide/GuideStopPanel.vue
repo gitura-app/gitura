@@ -3,6 +3,7 @@ import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { ExternalLink, FileCode, FolderOpen, Pencil, Send, X } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { Composer } from '@/components/layout'
 import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import { collapse, collapsible } from '@/components/motion/motion'
@@ -69,7 +70,7 @@ const composer = useTemplateRef('composer')
 async function editNote(): Promise<void> {
   draft.value = comment.value
   await nextTick()
-  composer.value?.querySelector('textarea')?.focus()
+  composer.value?.$el.querySelector('textarea')?.focus()
 }
 
 const sending = ref(false)
@@ -103,7 +104,7 @@ const target = computed(() => props.stop.pr || props.localPath || props.stop.loc
 
 <template>
   <div class="flex h-full flex-col text-sm animate-in fade-in-0">
-    <div ref="scroller" class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4" @transitionend="pinBottom">
+    <div ref="scroller" class="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pt-4" @transitionend="pinBottom">
       <header class="space-y-1.5">
         <div class="flex items-center gap-2">
           <GuideVerdictIcon :verdict="stop.verdict" />
@@ -159,59 +160,60 @@ const target = computed(() => props.stop.pr || props.localPath || props.stop.loc
           </section>
         </div>
       </Transition>
-    </div>
 
-    <footer ref="composer" class="shrink-0 space-y-2 border-t border-border p-3">
-      <Transition v-bind="collapse">
-        <div v-if="stop.verdict || comment" :class="collapsible">
-          <div class="min-h-0">
-            <div class="flex items-start gap-1.5 rounded-md bg-muted px-2 py-1.5 text-xs">
-              <p class="line-clamp-3 min-w-0 flex-1 leading-4" :title="comment">
-                <GuideVerdictIcon :verdict="stop.verdict" class="mr-1 align-[-3px]" /><span class="mr-1.5 font-medium">{{ chosen ? VERDICT_LABELS[chosen] : 'No verdict' }}</span><span class="text-muted-foreground">{{ comment }}</span>
-              </p>
-              <template v-if="comment">
-                <Button v-if="!draft.trim()" variant="ghost" size="icon" class="-my-1 size-6 text-muted-foreground" aria-label="Edit note" title="Edit note" @click="editNote">
-                  <Pencil class="size-3.5" />
-                </Button>
-                <Button variant="ghost" size="icon" class="-my-1 size-6 text-muted-foreground" aria-label="Clear note" title="Clear note" @click="emit('comment', stop.id, '', nextRevision())">
-                  <X class="size-3.5" />
-                </Button>
-              </template>
+      <Composer ref="composer" class="-mx-4 px-4">
+        <Transition v-bind="collapse">
+          <div v-if="stop.verdict || comment" :class="collapsible">
+            <div class="min-h-0">
+              <div class="flex items-start gap-1.5 rounded-md bg-muted px-2 py-1.5 text-xs">
+                <p class="line-clamp-3 min-w-0 flex-1 leading-4" :title="comment">
+                  <GuideVerdictIcon :verdict="stop.verdict" class="mr-1 align-[-3px]" /><span class="mr-1.5 font-medium">{{ chosen ? VERDICT_LABELS[chosen] : 'No verdict' }}</span><span class="text-muted-foreground">{{ comment }}</span>
+                </p>
+                <template v-if="comment">
+                  <Button v-if="!draft.trim()" variant="ghost" size="icon" class="-my-1 size-6 text-muted-foreground" aria-label="Edit note" title="Edit note" @click="editNote">
+                    <Pencil class="size-3.5" />
+                  </Button>
+                  <Button variant="ghost" size="icon" class="-my-1 size-6 text-muted-foreground" aria-label="Clear note" title="Clear note" @click="emit('comment', stop.id, '', nextRevision())">
+                    <X class="size-3.5" />
+                  </Button>
+                </template>
+              </div>
             </div>
           </div>
-        </div>
-      </Transition>
-      <Textarea
-        v-model="draft"
-        rows="2"
-        class="max-h-48"
-        :placeholder="agent ? 'Ask the agent, or note your verdict… (Ctrl+Enter to ask)' : 'Note for your verdict…'"
-        :aria-label="agent ? 'Message to the agent' : 'Note for your verdict'"
-        @keydown.ctrl.enter.prevent="send"
-      />
-      <div class="flex items-center gap-1">
-        <Button v-if="agent" size="sm" class="h-7 gap-1.5 text-xs" :disabled="!draft.trim() || sending" title="Ask the agent (Ctrl+Enter)" @click="send">
-          <Send class="size-3.5" /><BusyLabel :busy="sending">Ask</BusyLabel>
-        </Button>
-        <span class="flex-1" />
-        <div class="flex gap-1" role="group" aria-label="Verdict">
-          <Button
-            v-for="v in VERDICTS"
-            :key="v"
-            variant="outline"
-            size="icon"
-            class="size-7"
-            :class="stop.verdict === v && 'border-primary bg-primary/10'"
-            :aria-label="VERDICT_LABELS[v]"
-            :aria-pressed="stop.verdict === v"
-            :disabled="!!verdictsBlocked && v !== 'skip'"
-            :title="verdictTitle(v)"
-            @click="decide(v)"
-          >
-            <GuideVerdictIcon :verdict="v" />
+        </Transition>
+        <Textarea
+          v-model="draft"
+          rows="2"
+          class="max-h-48"
+          :placeholder="agent ? 'Ask the agent, or note your verdict… (Ctrl+Enter to ask)' : 'Note for your verdict…'"
+          :aria-label="agent ? 'Message to the agent' : 'Note for your verdict'"
+          @keydown.ctrl.enter.prevent="send"
+        />
+        <template #start>
+          <Button v-if="agent" size="sm" :disabled="!draft.trim() || sending" title="Ask the agent (Ctrl+Enter)" @click="send">
+            <Send class="size-4" aria-hidden="true" /><BusyLabel :busy="sending">Ask</BusyLabel>
           </Button>
-        </div>
-      </div>
-    </footer>
+        </template>
+        <template #end>
+          <div class="flex gap-2" role="group" aria-label="Verdict">
+            <Button
+              v-for="v in VERDICTS"
+              :key="v"
+              variant="outline"
+              size="icon"
+              class="size-8"
+              :class="stop.verdict === v && 'border-primary bg-primary/10'"
+              :aria-label="VERDICT_LABELS[v]"
+              :aria-pressed="stop.verdict === v"
+              :disabled="!!verdictsBlocked && v !== 'skip'"
+              :title="verdictTitle(v)"
+              @click="decide(v)"
+            >
+              <GuideVerdictIcon :verdict="v" />
+            </Button>
+          </div>
+        </template>
+      </Composer>
+    </div>
   </div>
 </template>

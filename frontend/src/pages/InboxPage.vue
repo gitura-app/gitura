@@ -5,6 +5,7 @@ import { toast } from 'vue-sonner'
 import { Events } from '@wailsio/runtime'
 import { Switch } from '@/components/ui/switch'
 import GlideList from '@/components/motion/GlideList.vue'
+import { PageState, SidePane } from '@/components/layout'
 import RunPanel from '@/components/run/RunPanel.vue'
 import InboxItemView from '@/components/inbox/InboxItemView.vue'
 import InboxSourceChip from '@/components/inbox/InboxSourceChip.vue'
@@ -109,12 +110,12 @@ onUnmounted(off)
 
 <template>
   <div class="grid h-full grid-cols-[20rem_minmax(0,1fr)]">
-    <aside data-vim-pane class="flex min-h-0 flex-col border-r border-border" aria-label="Inbox items">
-      <div class="flex h-9 shrink-0 items-center justify-between gap-2 px-3 text-xs text-muted-foreground">
+    <SidePane aria-label="Inbox items">
+      <template #header>
         <InboxSourceChip v-if="source" :source="source" :hue="sourceHue(source)" active clearable @pick="filter(undefined)" />
-        <span v-else class="tabular-nums">{{ openCount }} open</span>
-        <label class="flex shrink-0 items-center gap-2">Show done <Switch v-model="showDone" /></label>
-      </div>
+        <span v-else class="tabular-nums text-muted-foreground">{{ openCount }} open</span>
+        <label class="ml-auto flex shrink-0 items-center gap-2 text-muted-foreground">Show done <Switch v-model="showDone" /></label>
+      </template>
       <div class="min-h-0 flex-1 overflow-y-auto">
         <GlideList v-slot="{ item: i }" :items="rows" :item-key="(i) => i.id">
           <!-- minmax(0,1fr): a long title truncates instead of widening the row past the list. -->
@@ -164,7 +165,7 @@ onUnmounted(off)
           {{ source ? `Nothing open from ${source}.` : 'Nothing waits on you.' }}
         </p>
       </div>
-    </aside>
+    </SidePane>
 
     <div class="flex min-h-0 min-w-0 flex-col">
       <InboxItemView
@@ -178,7 +179,7 @@ onUnmounted(off)
         @dismiss="dismissSelected"
         @filter="filter"
       />
-      <div v-else-if="items && !items.length" class="grid flex-1 place-items-center p-6 animate-in fade-in-0 animation-duration-base">
+      <PageState v-else-if="items && !items.length">
         <div class="max-w-md space-y-2 text-sm text-muted-foreground">
           <Inbox class="size-5" aria-hidden="true" />
           <p class="font-medium text-foreground">No decisions waiting.</p>
@@ -189,7 +190,7 @@ onUnmounted(off)
             <code class="rounded bg-muted px-1 font-mono text-xs">gitura inbox post</code>.
           </p>
         </div>
-      </div>
+      </PageState>
       <div v-else class="flex-1" />
       <RunPanel :open="runPanelOpen" @close="runPanelOpen = false" />
     </div>

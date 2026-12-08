@@ -78,6 +78,14 @@ Vim keys (`composables/useVimKeys.ts`): mark each new page region `data-vim-pane
 so Ctrl+H / Ctrl+L can reach it, and mark the focusable rows of a list that has
 no arrow-key handling of its own `data-vim-item` so `j` / `k` step through them.
 
+Layout: build pages from `components/layout/` so screens stay uniform. Page actions go
+in the title strip through `TitleActions`, never in a bar of their own. Under it a page
+or pane gets at most one `PageToolbar` (40px, controls `h-7` and `text-xs`). A list pane
+on the left is a `SidePane`; a page that lists things of one kind is an `IndexPage`, with
+an `EmptyNote` while empty; a centred error, empty or message fill is a `PageState`. A box
+where the user writes to an agent is a `Composer`, the last child of its scrolling pane's content (no bottom
+padding on the scroller, or it floats short of the edge).
+
 Motion: durations and easing come from the tokens in `frontend/src/style.css`
 (`duration-faster|fast|base|slow|slower`; `ease-out` is the default). Time
 `animate-in` / `animate-out` with `animation-duration-*`, since a bare

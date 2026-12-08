@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import DiffReviewView from '@/components/diff/DiffReviewView.vue'
 import RunPanel from '@/components/run/RunPanel.vue'
+import { TitleActions } from '@/components/layout'
 import { reducedMotion, vPointer } from '@/components/motion/wow'
 import type { UnsentComments } from '@/lib/diffLayout'
 import { StartLocalReview, StopLocalReview } from '@/bindings/gitura/internal/app/app'
@@ -166,9 +167,9 @@ onUnmounted(() => {
 
 <template>
   <div class="flex flex-col h-full">
-    <Teleport v-if="shown !== false" defer to="#title-strip-actions">
+    <TitleActions v-if="shown !== false">
       <Select v-model="base">
-        <SelectTrigger class="h-7 w-40 text-xs" aria-label="Changes to review" style="--wails-draggable: no-drag">
+        <SelectTrigger class="h-7 w-40 text-xs" aria-label="Changes to review">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -182,7 +183,6 @@ onUnmounted(() => {
         class="h-7 w-7 text-muted-foreground hover:text-foreground"
         aria-label="Refresh local changes"
         title="Refresh local changes"
-        style="--wails-draggable: no-drag"
         @click="reload()"
       >
         <RefreshCw :class="['h-3.5 w-3.5', refreshing && 'animate-spin delay-200']" />
@@ -195,12 +195,11 @@ onUnmounted(() => {
         :aria-expanded="runPanelOpen"
         aria-label="Run history"
         title="Run history"
-        style="--wails-draggable: no-drag"
         @click="runPanelOpen = !runPanelOpen"
       >
         <Terminal class="h-3.5 w-3.5" />
       </Button>
-    </Teleport>
+    </TitleActions>
 
     <div class="relative flex min-h-0 flex-1 flex-col">
       <Transition enter-active-class="animate-in fade-in-0" leave-active-class="absolute inset-0 animate-out fade-out-0 animation-duration-fast">

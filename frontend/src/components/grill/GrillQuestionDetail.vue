@@ -15,9 +15,8 @@ import { act, onEnter, pending } from './act'
 
 const props = defineProps<{ grill: model.GrillSession; question: model.GrillQuestion; busy: boolean }>()
 
-// Good ratings stay gray so the mixed and poor ones are what the eye finds.
 const RATING_CLASS: Record<string, string> = {
-  good: 'text-muted-foreground',
+  good: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
   mixed: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
   poor: 'bg-red-500/15 text-red-700 dark:text-red-300',
 }

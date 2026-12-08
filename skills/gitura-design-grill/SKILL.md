@@ -100,7 +100,7 @@ Interview the user relentlessly about every aspect of the topic until you share 
 
 - **Frontier.** Ask a question only once its prerequisites are answered. Each round is the frontier: up to three questions when they are independent of each other, one when they are not. `round` is 1 for the first round, then one more per round. `deps` lists the ids it depends on; they must already exist or come in the same call.
 - **Shape.** `id` like `q7` (case-sensitive, unique). `title` is the question, short. `body` is 2 to 3 sentences of context: what hangs on the answer, and anything you found in the code. Write prose; inline markdown at most.
-- **Options.** Two to four, `key` `A`, `B`, `C`…, each with `text` and a one-sentence `detail` on what picking it means. A question with no sensible options has none, and `rec.text` holds your answer.
+- **Options.** Four when the design has four real alternatives, which it usually does: look for the middle ground, the do-nothing and the bolder variant before settling for fewer. Two or three only when no fourth would be a real choice; never pad with a strawman. `key` `A`, `B`, `C`…, each with `text` and a one-sentence `detail` on what picking it means. A question with no sensible options has none, and `rec.text` holds your answer.
 - **Recommendation.** One per question: `rec.option` (single choice), `rec.options` (multi) or `rec.text` (no options), with `why`, one paragraph naming the trade-off.
 - **Level** and `level_reason`, both required: how much of the user's attention the question deserves, from **stakes** (how costly a wrong pick is: hard to reverse, far-reaching) and **closeness** (how near the call is):
   - `skim`: low stakes, whatever the closeness (`low stakes`).
