@@ -3,6 +3,7 @@ import { computed, reactive } from 'vue'
 import { Bot, Columns2, Loader2, MessageCircleQuestion } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { Composer } from '@/components/layout'
 import GuideMessageList from '@/components/guide/GuideMessageList.vue'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import GlideList from '@/components/motion/GlideList.vue'
@@ -50,7 +51,7 @@ const { busy: comparing, start: explore } = pending(() => act(() => ExploreGrill
 </script>
 
 <template>
-  <section class="border-t border-border pt-4" aria-label="Discussion">
+  <section class="border-t border-border pt-4" :class="!finished && 'mb-0'" aria-label="Discussion">
     <!-- Keyed on the question, so a switch swaps the feed at once and only what arrives on this question glides in. -->
     <div :key="q.id">
       <Transition v-bind="ROW_GLIDE">
@@ -98,26 +99,31 @@ const { busy: comparing, start: explore } = pending(() => act(() => ExploreGrill
         </div>
       </Transition>
     </div>
-
-    <div v-if="!finished" class="space-y-2">
-      <label :for="`ask-${q.id}`" class="block space-y-0.5">
-        <span class="block text-sm font-medium">Ask the agent about this question</span>
-        <span class="block text-xs text-muted-foreground">Ask now for an answer right away, or add it to your next send.</span>
-      </label>
-      <Textarea :id="`ask-${q.id}`" v-model="drafts[q.id]" placeholder="e.g. What breaks if we pick B?" rows="2" @keydown.enter.exact="onEnter($event, addToSend)" />
-      <div class="flex flex-wrap items-center gap-2">
-        <Button v-if="canExplore" size="sm" variant="outline" :disabled="busy" @click="explore">
-          <Columns2 class="size-4" aria-hidden="true" /> <BusyLabel :busy="comparing">Compare pros and cons</BusyLabel>
-        </Button>
-        <span v-else-if="q.exploring" class="flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
-          <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> Comparing options…
-        </span>
-        <span class="flex-1" />
-        <Button size="sm" variant="ghost" :disabled="!draft" @click="addToSend"><BusyLabel :busy="adding">Add to next send</BusyLabel></Button>
-        <Button size="sm" variant="secondary" :disabled="!draft || busy" @click="askNow">
-          <MessageCircleQuestion class="size-4" aria-hidden="true" /> <BusyLabel :busy="asking">Ask now</BusyLabel>
-        </Button>
-      </div>
-    </div>
   </section>
+
+  <!-- A sibling of the discussion, so it can float over the whole question while scrolled up. -->
+  <Composer v-if="!finished" class="-mx-8 px-8">
+    <Textarea
+      :id="`ask-${q.id}`"
+      v-model="drafts[q.id]"
+      placeholder="e.g. What breaks if we pick B?"
+      aria-label="Ask the agent about this question"
+      rows="2"
+      @keydown.enter.exact="onEnter($event, addToSend)"
+    />
+    <template #start>
+      <Button v-if="canExplore" size="sm" variant="outline" :disabled="busy" @click="explore">
+        <Columns2 class="size-4" aria-hidden="true" /> <BusyLabel :busy="comparing">Compare pros and cons</BusyLabel>
+      </Button>
+      <span v-else-if="q.exploring" class="flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
+        <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> Comparing options…
+      </span>
+    </template>
+    <template #end>
+      <Button size="sm" variant="ghost" :disabled="!draft" @click="addToSend"><BusyLabel :busy="adding">Add to next send</BusyLabel></Button>
+      <Button size="sm" variant="secondary" :disabled="!draft || busy" @click="askNow">
+        <MessageCircleQuestion class="size-4" aria-hidden="true" /> <BusyLabel :busy="asking">Ask now</BusyLabel>
+      </Button>
+    </template>
+  </Composer>
 </template>

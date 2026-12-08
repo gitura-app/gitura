@@ -152,7 +152,8 @@ describe('InboxPage', () => {
     await w.get('[role="switch"]').trigger('click')
     await w.findAll('[data-vim-item]').find((b) => b.text() === 'Old question')?.trigger('click')
     await flushPromises()
-    expect(w.get('footer').text()).toContain('This item is done.')
+    expect(w.get('article').text()).toContain('This item is done.')
+    expect(w.find('footer').exists()).toBe(false)
   })
 
   it('explains how to post when the inbox is empty', async () => {

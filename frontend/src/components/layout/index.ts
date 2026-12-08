@@ -1,3 +1,4 @@
+export { default as Composer } from './Composer.vue'
 export { default as EmptyNote } from './EmptyNote.vue'
 export { default as IndexPage } from './IndexPage.vue'
 export { default as PageState } from './PageState.vue'

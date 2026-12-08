@@ -3,6 +3,7 @@ import { computed, reactive } from 'vue'
 import { CircleCheck, ExternalLink } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { Composer } from '@/components/layout'
 import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import type * as model from '@/bindings/gitura/internal/model'
@@ -11,7 +12,7 @@ import InboxSourceChip from './InboxSourceChip.vue'
 import InboxHistory from './InboxHistory.vue'
 import InboxReplyCommand from './InboxReplyCommand.vue'
 
-/** One inbox item in the reading pane: its body in full, links, history, and the response composer pinned to its foot. */
+/** One inbox item in the reading pane: its body in full, links, history, and the response composer at its end. */
 const props = defineProps<{
   item: model.InboxItem
   /** The response or dismissal being sent: "" for a reply, an action id, or "dismiss". */
@@ -83,57 +84,56 @@ function onKeydown(e: KeyboardEvent): void {
           </section>
           <InboxReplyCommand :item="item" />
         </div>
+        <div v-if="item.status === 'done'" class="mt-6 flex items-center gap-2 text-sm text-muted-foreground animate-in fade-in-0 animation-duration-base">
+          <CircleCheck class="size-4" aria-hidden="true" />
+          This item is done.
+        </div>
+        <Composer v-else class="-mx-6 mt-6 px-6">
+          <p
+            v-if="failure"
+            role="alert"
+            class="rounded-md bg-destructive/10 px-2 py-1.5 text-xs text-destructive animate-in fade-in-0 slide-in-from-bottom-1 animation-duration-base"
+          >The reply command failed, so the agent didn’t get your response. Its error is in the history.</p>
+          <p v-else-if="waiting" role="status" class="text-xs text-muted-foreground">Running the reply command…</p>
+          <p v-else-if="item.status === 'actioned'" class="text-xs text-muted-foreground">Sent to the agent. You can still send another response.</p>
+          <Textarea
+            v-if="item.allow_reply"
+            v-model="draft"
+            rows="2"
+            class="max-h-60"
+            placeholder="e.g. Send it, but drop the last paragraph"
+            aria-label="Reply to the agent"
+            :disabled="busy"
+            @keydown="onKeydown"
+          />
+          <template #start>
+            <Button size="sm" variant="ghost" class="text-muted-foreground" :disabled="busy" @click="emit('dismiss')">
+              <BusyLabel :busy="sending === 'dismiss'">Dismiss</BusyLabel>
+            </Button>
+          </template>
+          <template #end>
+            <div class="flex flex-wrap justify-end gap-2">
+              <Button
+                v-for="a in item.actions"
+                :key="a.id"
+                size="sm"
+                :variant="variant(a.style)"
+                :title="a.message || undefined"
+                :disabled="busy"
+                @click="respond(a.id)"
+              ><BusyLabel :busy="sending === a.id">{{ a.label }}</BusyLabel></Button>
+              <Button
+                v-if="item.allow_reply"
+                size="sm"
+                variant="secondary"
+                :disabled="busy || !draft.trim()"
+                title="Send your reply (Ctrl+Enter)"
+                @click="respond('')"
+              ><BusyLabel :busy="sending === ''">Reply</BusyLabel></Button>
+            </div>
+          </template>
+        </Composer>
       </div>
     </div>
-
-    <footer class="border-t border-border bg-muted/30">
-      <div v-if="item.status === 'done'" class="mx-auto flex max-w-3xl items-center gap-2 px-6 py-3 text-sm text-muted-foreground animate-in fade-in-0 animation-duration-base">
-        <CircleCheck class="size-4" aria-hidden="true" />
-        This item is done.
-      </div>
-      <div v-else class="mx-auto max-w-3xl space-y-2 px-6 py-3">
-        <p
-          v-if="failure"
-          role="alert"
-          class="rounded-md bg-destructive/10 px-2 py-1.5 text-xs text-destructive animate-in fade-in-0 slide-in-from-bottom-1 animation-duration-base"
-        >The reply command failed, so the agent didn’t get your response. Its error is in the history.</p>
-        <p v-else-if="waiting" role="status" class="text-xs text-muted-foreground">Running the reply command…</p>
-        <p v-else-if="item.status === 'actioned'" class="text-xs text-muted-foreground">Sent to the agent. You can still send another response.</p>
-        <Textarea
-          v-if="item.allow_reply"
-          v-model="draft"
-          rows="2"
-          class="max-h-60"
-          placeholder="e.g. Send it, but drop the last paragraph"
-          aria-label="Reply to the agent"
-          :disabled="busy"
-          @keydown="onKeydown"
-        />
-        <div class="flex items-start gap-2">
-          <Button size="sm" variant="ghost" class="text-muted-foreground" :disabled="busy" @click="emit('dismiss')">
-            <BusyLabel :busy="sending === 'dismiss'">Dismiss</BusyLabel>
-          </Button>
-          <div class="ml-auto flex flex-wrap justify-end gap-2">
-            <Button
-              v-for="a in item.actions"
-              :key="a.id"
-              size="sm"
-              :variant="variant(a.style)"
-              :title="a.message || undefined"
-              :disabled="busy"
-              @click="respond(a.id)"
-            ><BusyLabel :busy="sending === a.id">{{ a.label }}</BusyLabel></Button>
-            <Button
-              v-if="item.allow_reply"
-              size="sm"
-              variant="secondary"
-              :disabled="busy || !draft.trim()"
-              title="Send your reply (Ctrl+Enter)"
-              @click="respond('')"
-            ><BusyLabel :busy="sending === ''">Reply</BusyLabel></Button>
-          </div>
-        </div>
-      </div>
-    </footer>
   </article>
 </template>
