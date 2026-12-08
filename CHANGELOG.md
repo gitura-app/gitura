@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.21.0](https://github.com/gitura-app/gitura/compare/v1.20.0...v1.21.0) (2026-12-08)
+
+
+### Features
+
+* **frontend:** one composer for writing to an agent ([5ec8457](https://github.com/gitura-app/gitura/commit/5ec8457253ad8637f75dfc48ad9521acddc32128))
+
+
+### Bug Fixes
+
+* **frontend:** drop a background page's title strip actions; show rate-limit waits in amber ([f424303](https://github.com/gitura-app/gitura/commit/f424303d53d2803f404dd718156143037acefa93))
+* **frontend:** every page on the shared layout parts, colour tokens and size variants ([#153](https://github.com/gitura-app/gitura/issues/153)) ([6e8360c](https://github.com/gitura-app/gitura/commit/6e8360c9213bbe5a37f46c1d9604b4a828388697))
+* **frontend:** honour dialog widths, keep destructive menu items red, name failed actions in toasts ([f16828a](https://github.com/gitura-app/gitura/commit/f16828aafc3258992794d1096b2b270e976adc09))
+* **frontend:** one layout for page bars, panes and agent composers ([#151](https://github.com/gitura-app/gitura/issues/151)) ([49c81bc](https://github.com/gitura-app/gitura/commit/49c81bcdc15f0ac815a9d037711a0b8da893a2cf))
+* **grill:** colour good ratings green ([05802d1](https://github.com/gitura-app/gitura/commit/05802d1b0ecdf82b51fac1986b8ad8ebd52288d3))
+* **grill:** confirm the design doc in the title strip ([e349643](https://github.com/gitura-app/gitura/commit/e34964374a104d18f785040b523a310bff72ead8))
+* **grill:** keep the grill page to one bar under the title strip ([d212f87](https://github.com/gitura-app/gitura/commit/d212f87a67ee79b9745bea51b0f7ae0255353ea9))
+* **grill:** show that no agent is listening as a dot ([6762b1f](https://github.com/gitura-app/gitura/commit/6762b1fa4f289abf1755e7446b2e4fee077f2500))
+* **inbox:** stack the history and reply command line ([68a7f06](https://github.com/gitura-app/gitura/commit/68a7f06b358136d46b3eff8e7a171eb63dcd4b19))
+
 ## [1.20.0](https://github.com/gitura-app/gitura/compare/v1.19.0...v1.20.0) (2026-12-07)
 
 
