@@ -137,7 +137,7 @@ describe('DiffReviewView submit dialog', () => {
     }))
     // Read after the reload: the submodule drafts all went, so there is nothing left to look up.
     expect(api.SubmoduleDrafts).toHaveBeenCalledTimes(1)
-    expect(toastError).toHaveBeenCalledWith('github: 422', { description: expect.stringContaining('already posted') })
+    expect(toastError).toHaveBeenCalledWith('Could not submit the review: github: 422', { description: expect.stringContaining('already posted') })
     expect(document.body.textContent).toContain('1 pending comment')
     expect(document.body.textContent).not.toContain('Comments on submodule files')
     wrapper.unmount()

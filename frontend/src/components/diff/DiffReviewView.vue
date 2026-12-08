@@ -431,7 +431,7 @@ async function postComment(comment: model.DraftCommentDTO, mode: 'draft' | 'imme
   } catch (err) {
     const message = errorMessage(err)
     const moved = message.includes('conflict:') && !!comment.head_sha && comment.head_sha !== props.headSha
-    toast.error(moved ? 'The code changed since this comment was placed. Your text is kept: place the comment again on the current diff.' : message)
+    toast.error(moved ? 'The code changed since this comment was placed. Your text is kept: place the comment again on the current diff.' : 'Could not post the comment: ' + message)
     return false
   }
 }
@@ -468,7 +468,7 @@ async function handleSubmitReview(event: MouseEvent): Promise<void> {
     const left = new Set((pendingReview.value?.comments ?? []).map(draftIdentity))
     const posted = synced ? drafts.filter((d) => !left.has(draftIdentity(d))) : []
     if (posted.length) emit('sent', token, posted)
-    toast.error(errorMessage(err), pendingCount.value < before ?{ description: 'Some comments were already posted and are no longer pending.' } : {})
+    toast.error('Could not submit the review: ' + errorMessage(err), pendingCount.value < before ? { description: 'Some comments were already posted and are no longer pending.' } : {})
     submitLoading.value = false
   }
 }
@@ -516,7 +516,7 @@ async function sendLocalReview(event: MouseEvent): Promise<void> {
     sendOff(from)
     emit('ran')
   } catch (err) {
-    toast.error(errorMessage(err))
+    toast.error('Could not run the command: ' + errorMessage(err))
     submitLoading.value = false
   }
 }
@@ -530,7 +530,7 @@ async function handleDiscardReview(): Promise<void> {
     discardDialogOpen.value = false
     toast('Review discarded')
   } catch (err) {
-    toast.error(errorMessage(err))
+    toast.error('Could not discard the review: ' + errorMessage(err))
     discardLoading.value = false
   }
 }

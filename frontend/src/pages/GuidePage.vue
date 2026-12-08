@@ -225,7 +225,7 @@ async function discardAndGo(): Promise<void> {
     guardOpen.value = false
     then()
   } catch (err) {
-    toast.error(errorMessage(err))
+    toast.error('Could not discard the review: ' + errorMessage(err))
   } finally {
     discarding.value = false
   }
@@ -527,7 +527,7 @@ onUnmounted(() => {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem class="gap-2" @select="saveOpen = true"><Save class="size-4" />Save tour…</DropdownMenuItem>
-          <DropdownMenuItem class="gap-2 text-destructive" @select="remove"><Trash2 class="size-4" />Delete review</DropdownMenuItem>
+          <DropdownMenuItem variant="destructive" @select="remove"><Trash2 />Delete review</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </PageToolbar>

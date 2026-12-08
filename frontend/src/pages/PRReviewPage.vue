@@ -400,7 +400,7 @@ watch(
                 <DropdownMenuItem :disabled="!prSummary || prSummary.is_draft" @select="askAction('squash')">{{ prActionLabels.squash }}</DropdownMenuItem>
                 <DropdownMenuItem :disabled="!prSummary || prSummary.is_draft" @select="askAction('rebase')">{{ prActionLabels.rebase }}</DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem class="text-destructive" :disabled="!prSummary" @select="askAction('close')">{{ prActionLabels.close }}</DropdownMenuItem>
+                <DropdownMenuItem variant="destructive" :disabled="!prSummary" @select="askAction('close')">{{ prActionLabels.close }}</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </span>
