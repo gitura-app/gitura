@@ -25,7 +25,6 @@ const props = defineProps<{
 
 const hideViewed = defineModel<boolean>('hideViewed', { default: false })
 const hideTests = defineModel<boolean>('hideTests', { default: false })
-const autoViewTests = defineModel<boolean>('autoViewTests', { default: false })
 const showThreads = defineModel<boolean>('showThreads', { default: true })
 const wrapLines = defineModel<boolean>('wrapLines', { default: false })
 const hideWhitespace = defineModel<boolean>('hideWhitespace', { default: false })
@@ -60,9 +59,6 @@ const filtering = computed(() => hideViewed.value || hideTests.value)
       <DropdownMenuCheckboxItem v-model="hideTests" @select.prevent>
         <span class="flex-1">Hide test files</span>
         <span class="text-xs text-muted-foreground tabular-nums">{{ testCount }}</span>
-      </DropdownMenuCheckboxItem>
-      <DropdownMenuCheckboxItem v-model="autoViewTests" :disabled="!hideTests" @select.prevent>
-        Mark hidden tests as viewed
       </DropdownMenuCheckboxItem>
       <DropdownMenuSeparator />
       <DropdownMenuLabel class="text-xs font-normal text-muted-foreground">Diff</DropdownMenuLabel>

@@ -36,7 +36,6 @@ const props = defineProps<{
 
 const hideViewed = defineModel<boolean>('hideViewed', { default: false })
 const hideTests = defineModel<boolean>('hideTests', { default: false })
-const autoViewTests = defineModel<boolean>('autoViewTests', { default: false })
 
 const emit = defineEmits<{
   (e: 'select', key: string): void

@@ -694,7 +694,6 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
           <DiffDisplayMenu
             v-model:hide-viewed="hideViewed"
             v-model:hide-tests="hideTests"
-            v-model:auto-view-tests="autoViewTests"
             v-model:wrap-lines="wrapLines"
             v-model:hide-whitespace="hideWhitespace"
             :show-threads="showThreads"
@@ -826,7 +825,6 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
                 :headerless="!toolbarTarget"
                 v-model:hide-viewed="hideViewed"
                 v-model:hide-tests="hideTests"
-                v-model:auto-view-tests="autoViewTests"
                 :files="files"
                 :visible-files="visibleFiles"
                 :viewed-error="viewedError"
