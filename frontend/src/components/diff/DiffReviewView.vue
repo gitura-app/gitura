@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { errorMessage } from '@/lib/utils'
 import { onMounted, computed, markRaw, nextTick, provide, reactive, ref, watch, watchEffect } from 'vue'
-import { ChevronLeft, ChevronRight, Copy, ListTree, FileCheck2, GitFork, History, Info, MessageSquarePlus, Send, SlidersHorizontal, Trash2 } from '@lucide/vue'
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { ChevronLeft, ChevronRight, Copy, ListTree, FileCheck2, GitFork, History, Info, MessageSquarePlus, Send, Trash2 } from '@lucide/vue'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -20,6 +19,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import DiffFileSidebar from './DiffFileSidebar.vue'
+import DiffFileListHeader from './DiffFileListHeader.vue'
+import DiffDisplayMenu from './DiffDisplayMenu.vue'
 import DiffFileView from './DiffFileView.vue'
 import ReviewSubmittedNote from './ReviewSubmittedNote.vue'
 import VerdictPicker, { type Verdict } from './VerdictPicker.vue'
@@ -254,6 +255,8 @@ const unresolvedCounts = computed(() => {
 const { width: sidebarWidth, min: sidebarMin, max: sidebarMax } = usePaneWidth('gitura.diffSidebarWidth', 256, 180, 0.4, 640)
 // A guided stop already points at its files, so there the list starts hidden and keeps its own setting.
 const fileListOpen = props.toolbarTarget ? useLocalStorage('gitura.guideFileList', false) : useLocalStorage('gitura.diffFileList', true)
+// A guided review's bar doesn't line up with the file list, so there the count and filter stay in the list.
+const listHeaderInToolbar = computed(() => fileListOpen.value && !props.toolbarTarget && !(filesError.value && !files.value.length))
 const wrapLines = toggleRef('wrap_lines')
 const hideWhitespace = toggleRef('hide_whitespace')
 const shownDiff = computed(() =>
@@ -666,7 +669,12 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
     <Teleport defer :to="toolbarTarget || 'body'" :disabled="!toolbarTarget || !active">
       <!-- A container, so at narrow widths the path gives way and secondary controls drop their labels. -->
       <PageToolbar class="@container" :class="toolbarTarget && active && 'min-h-0 min-w-0 flex-1 shrink border-0 p-0'">
-        <div class="flex min-w-0 flex-1 items-center gap-1">
+        <!-- Open, it spans the file list's width, so the file's controls line up with its diff. -->
+        <div
+          class="flex shrink-0 items-center gap-2"
+          :class="listHeaderInToolbar && 'relative -ml-3 self-stretch border-r border-border px-3'"
+          :style="listHeaderInToolbar ? { width: `${sidebarWidth}px` } : undefined"
+        >
           <Button
             variant="ghost"
             size="icon-xs"
@@ -676,8 +684,33 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
             title="File list"
             @click="fileListOpen = !fileListOpen"
           ><ListTree class="size-4" /></Button>
+          <DiffFileListHeader
+            v-if="listHeaderInToolbar"
+            :files="files"
+            :viewed-error="viewedError"
+            :loading="filesLoading && !files.length"
+            @retry-viewed="loadViewed"
+          />
+          <DiffDisplayMenu
+            v-model:hide-viewed="hideViewed"
+            v-model:hide-tests="hideTests"
+            v-model:auto-view-tests="autoViewTests"
+            v-model:wrap-lines="wrapLines"
+            v-model:hide-whitespace="hideWhitespace"
+            :show-threads="showThreads"
+            :files="files"
+            :visible-files="visibleFiles"
+            :local="local"
+            @update:show-threads="(v: boolean) => emit('update:showThreads', v)"
+          />
+        </div>
+        <!-- The step buttons lead, so they stay put while the path's length changes from file to file. -->
+        <div class="flex min-w-0 flex-1 items-center gap-1">
           <Button variant="ghost" size="icon-xs" :disabled="!canGoPrev" aria-label="Previous file" :title="`Previous file (${keyLabel(bindings.prevFile)})`" @click="prevFile">
             <ChevronLeft class="h-4 w-4" />
+          </Button>
+          <Button variant="ghost" size="icon-xs" :disabled="!canGoNext" aria-label="Next file" :title="`Next file (${keyLabel(bindings.nextFile)})`" @click="nextFile">
+            <ChevronRight class="h-4 w-4" />
           </Button>
           <template v-if="shownFile">
             <Badge :variant="statusVariant(shownFile.status)" size="sm" class="ml-1">
@@ -695,72 +728,66 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
             </span>
           </template>
           <span v-else class="truncate px-1 text-xs text-muted-foreground tabular-nums" :title="changeKeysHint">{{ filePositionLabel }}</span>
-          <Button variant="ghost" size="icon-xs" :disabled="!canGoNext" aria-label="Next file" :title="`Next file (${keyLabel(bindings.nextFile)})`" @click="nextFile">
-            <ChevronRight class="h-4 w-4" />
-          </Button>
-          <template v-if="shownFile">
-            <span v-if="!shownFile.is_binary && shownFile.changes > 0" class="flex shrink-0 gap-2 px-1 tabular-nums">
-              <span class="text-diff-add">+{{ shownFile.additions }}</span>
-              <span class="text-diff-del">-{{ shownFile.deletions }}</span>
-            </span>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              class="text-muted-foreground"
-              title="Comment on this file"
-              aria-label="Comment on this file"
-              :disabled="shownSending"
-              @click="fileView?.commentOnFile()"
-            >
-              <MessageSquarePlus />
-            </Button>
-            <label
-              class="flex shrink-0 cursor-pointer select-none items-center gap-1.5 border-l border-border pl-2 text-muted-foreground"
-              :title="`${shownFile.viewed ? 'Mark as not viewed' : 'Mark as viewed and go to the next file'} (${keyLabel(bindings.toggleViewed)})`"
-            >
-              <span class="relative flex rounded-sm" :class="{ 'wow-ring': justViewed.has(fileKey(shownFile)) }">
-                <Checkbox
-                  id="viewed-toggle"
-                  :model-value="shownFile.viewed"
-                  :disabled="viewedSaving.has(fileKey(shownFile))"
-                  @update:model-value="(v) => shownFile && toggleViewed(shownFile, v === true)"
-                />
-              </span>
-              <span class="@max-3xl:sr-only" :title="viewedLocalTitle">{{ viewedLocalTitle ? 'Viewed (gitura only)' : 'Viewed' }}</span>
-            </label>
-          </template>
         </div>
 
-        <DropdownMenu>
-          <DropdownMenuTrigger as-child>
-            <Button variant="ghost" size="xs" class="text-muted-foreground" title="Diff view options">
-              <SlidersHorizontal class="h-3.5 w-3.5" />
-              <span class="@max-3xl:sr-only">View</span>
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" class="w-44">
-            <DropdownMenuCheckboxItem
-              v-if="!local"
-              :model-value="showThreads"
-              @update:model-value="(v: boolean) => emit('update:showThreads', v)"
-              @select.prevent
-            >
-              Show comments
-            </DropdownMenuCheckboxItem>
-            <DropdownMenuCheckboxItem v-model="wrapLines" @select.prevent>
-              Wrap lines
-            </DropdownMenuCheckboxItem>
-            <DropdownMenuCheckboxItem v-model="hideWhitespace" @select.prevent>
-              Hide whitespace
-            </DropdownMenuCheckboxItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-
+        <!-- Left of the file actions, so revealing them moves nothing to their right. -->
         <Reveal axis="x" :open="pendingCount > 0" class="shrink-0" :class="{ '-ml-2': !pendingCount }">
           <Badge variant="secondary" size="sm" class="tabular-nums">
             {{ pendingCount }} pending
           </Badge>
         </Reveal>
+        <Reveal axis="x" :open="canDiscard" class="shrink-0" :class="{ '-ml-2': !canDiscard }">
+          <!-- The ring is inset because the reveal clips at the button's edge. -->
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            class="text-destructive hover:text-destructive focus-visible:ring-inset"
+            aria-label="Discard pending review"
+            title="Discard pending review"
+            @click="openDiscardDialog"
+          >
+            <Trash2 class="h-4 w-4" />
+          </Button>
+        </Reveal>
+        <template v-if="shownFile">
+          <span v-if="!shownFile.is_binary && shownFile.changes > 0" class="flex shrink-0 gap-2 px-1 tabular-nums">
+            <span class="text-diff-add">+{{ shownFile.additions }}</span>
+            <span class="text-diff-del">-{{ shownFile.deletions }}</span>
+          </span>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            class="text-muted-foreground"
+            title="Comment on this file"
+            aria-label="Comment on this file"
+            :disabled="shownSending"
+            @click="fileView?.commentOnFile()"
+          >
+            <MessageSquarePlus />
+          </Button>
+          <label
+            class="flex shrink-0 cursor-pointer select-none items-center gap-1.5 border-l border-border pl-2 text-muted-foreground"
+            :title="`${shownFile.viewed ? 'Mark as not viewed' : 'Mark as viewed and go to the next file'} (${keyLabel(bindings.toggleViewed)})`"
+          >
+            <span class="relative flex rounded-sm" :class="{ 'wow-ring': justViewed.has(fileKey(shownFile)) }">
+              <Checkbox
+                id="viewed-toggle"
+                :model-value="shownFile.viewed"
+                :disabled="viewedSaving.has(fileKey(shownFile))"
+                @update:model-value="(v) => shownFile && toggleViewed(shownFile, v === true)"
+              />
+            </span>
+            <span class="@max-3xl:sr-only" :title="viewedLocalTitle">Viewed<span v-if="viewedLocalTitle" class="sr-only"> (gitura only)</span></span>
+            <!-- Always takes its room, so the checkbox doesn't move on files whose mark stays in gitura. -->
+            <span
+              aria-hidden="true"
+              class="size-1.5 shrink-0 rounded-full bg-muted-foreground"
+              :class="{ invisible: !viewedLocalTitle }"
+              :title="viewedLocalTitle"
+            />
+          </label>
+        </template>
+
         <!-- The filled variant has no border; a clear one keeps the width the outline variant has. -->
         <Button
           :variant="pendingCount > 0 ? 'default' : 'outline'"
@@ -781,19 +808,6 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
             >{{ label }}</span>
           </span>
         </Button>
-        <Reveal axis="x" :open="canDiscard" class="shrink-0" :class="{ '-ml-2': !canDiscard }">
-          <!-- The ring is inset because the reveal clips at the button's edge. -->
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            class="text-destructive hover:text-destructive focus-visible:ring-inset"
-            aria-label="Discard pending review"
-            title="Discard pending review"
-            @click="openDiscardDialog"
-          >
-            <Trash2 class="h-4 w-4" />
-          </Button>
-        </Reveal>
       </PageToolbar>
     </Teleport>
 
@@ -809,6 +823,7 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
             <div class="shrink-0 overflow-hidden" :style="{ width: `${sidebarWidth}px` }">
               <DiffFileSidebar
                 data-vim-pane
+                :headerless="!toolbarTarget"
                 v-model:hide-viewed="hideViewed"
                 v-model:hide-tests="hideTests"
                 v-model:auto-view-tests="autoViewTests"
