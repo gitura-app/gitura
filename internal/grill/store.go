@@ -14,9 +14,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"gitura/internal/db"
-	"gitura/internal/guide"
-	"gitura/internal/model"
+	"app/internal/db"
+	"app/internal/guide"
+	"app/internal/model"
 )
 
 // Event kinds in a grill's log.

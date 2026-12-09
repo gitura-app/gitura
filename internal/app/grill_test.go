@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"gitura/internal/grill"
-	"gitura/internal/model"
+	"app/internal/grill"
+	"app/internal/model"
 )
 
 func TestGrillDoc_WrittenDoc_ReturnsMarkdown(t *testing.T) {

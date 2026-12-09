@@ -13,8 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"gitura/internal/model"
-	"gitura/internal/unidiff"
+	"app/internal/model"
+	"app/internal/unidiff"
 )
 
 const (

@@ -13,14 +13,14 @@ import (
 	"github.com/google/go-github/v93/github"
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"gitura/internal/db"
-	"gitura/internal/ghapi"
-	"gitura/internal/grill"
-	"gitura/internal/guide"
-	"gitura/internal/inbox"
-	"gitura/internal/logger"
-	"gitura/internal/model"
-	"gitura/internal/settings"
+	"app/internal/db"
+	"app/internal/ghapi"
+	"app/internal/grill"
+	"app/internal/guide"
+	"app/internal/inbox"
+	"app/internal/logger"
+	"app/internal/model"
+	"app/internal/settings"
 )
 
 // MainWindow names the app's only window.

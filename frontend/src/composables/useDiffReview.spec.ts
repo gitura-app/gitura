@@ -1,14 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { CancellablePromise } from '@wailsio/runtime'
-import * as model from '@/bindings/gitura/internal/model'
-import * as App from '@/bindings/gitura/internal/app/app'
+import * as model from '@/bindings/app/internal/model'
+import * as App from '@/bindings/app/internal/app/app'
 import { fileKey } from '@/lib/fileTree'
 import { flushPromises } from '@vue/test-utils'
 
 const SetFileViewed = vi.fn()
 const AddDraftComment = vi.fn()
 const DeleteDraftComment = vi.fn()
-vi.mock('@/bindings/gitura/internal/app/app', () => ({
+vi.mock('@/bindings/app/internal/app/app', () => ({
   SetFileViewed: (...a: unknown[]) => SetFileViewed(...a),
   AddDraftComment: (...a: unknown[]) => AddDraftComment(...a),
   DeleteDraftComment: (...a: unknown[]) => DeleteDraftComment(...a),

@@ -21,7 +21,7 @@ function pr(owner: string, repo: string, number: number) {
 }
 
 const listOpenPRs = vi.hoisted(() => vi.fn())
-vi.mock('@/bindings/gitura/internal/app/app', () => ({ ListOpenPRs: listOpenPRs, SetToggles: () => Promise.resolve() }))
+vi.mock('@/bindings/app/internal/app/app', () => ({ ListOpenPRs: listOpenPRs, SetToggles: () => Promise.resolve() }))
 
 enableAutoUnmount(afterEach)
 

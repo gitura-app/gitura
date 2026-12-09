@@ -13,10 +13,10 @@ import (
 
 	"github.com/google/go-github/v93/github"
 
-	"gitura/internal/db"
-	"gitura/internal/ghapi"
-	"gitura/internal/logger"
-	"gitura/internal/model"
+	"app/internal/db"
+	"app/internal/ghapi"
+	"app/internal/logger"
+	"app/internal/model"
 )
 
 // prSubmodule is one submodule pointer the loaded PR moves.

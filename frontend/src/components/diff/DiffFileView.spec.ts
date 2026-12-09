@@ -4,7 +4,7 @@ import { reactive } from 'vue'
 import type { UnsentComments } from '@/lib/diffLayout'
 import DiffFileView from './DiffFileView.vue'
 import { fileKey } from '@/lib/fileTree'
-import * as model from '@/bindings/gitura/internal/model'
+import * as model from '@/bindings/app/internal/model'
 
 const ctx = (n: number) => ({ type: 'context', old_no: n, new_no: n, content: `line ${n}` })
 const file = model.PRFileDTO.createFrom({ filename: 'a.ts', status: 'modified', additions: 0, deletions: 0, changes: 0, is_binary: false })

@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"gitura/internal/db"
+	"app/internal/db"
 )
 
 func TestSetPRLocalPath_InvalidIdentity_ReturnsValidationError(t *testing.T) {

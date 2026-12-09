@@ -12,9 +12,9 @@ import (
 
 	"github.com/google/go-github/v93/github"
 
-	"gitura/internal/ghapi"
-	"gitura/internal/logger"
-	"gitura/internal/model"
+	"app/internal/ghapi"
+	"app/internal/logger"
+	"app/internal/model"
 )
 
 // pendingReviewState returns the current in-memory pending review state.

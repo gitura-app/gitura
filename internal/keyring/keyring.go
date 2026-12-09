@@ -5,7 +5,7 @@ package keyring
 import (
 	"github.com/zalando/go-keyring"
 
-	"gitura/internal/logger"
+	"app/internal/logger"
 )
 
 const (

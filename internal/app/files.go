@@ -7,8 +7,8 @@ import (
 
 	"github.com/google/go-github/v93/github"
 
-	"gitura/internal/ghapi"
-	"gitura/internal/model"
+	"app/internal/ghapi"
+	"app/internal/model"
 )
 
 // GetPRFiles returns the list of files changed in the currently loaded PR.

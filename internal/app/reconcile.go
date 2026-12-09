@@ -11,9 +11,9 @@ import (
 
 	"github.com/google/go-github/v93/github"
 
-	"gitura/internal/ghapi"
-	"gitura/internal/logger"
-	"gitura/internal/model"
+	"app/internal/ghapi"
+	"app/internal/logger"
+	"app/internal/model"
 )
 
 // clockSkew is how much earlier than the failed attempt, by our clock, GitHub may date what it created.

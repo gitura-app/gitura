@@ -10,7 +10,7 @@ import (
 	"io"
 	"text/tabwriter"
 
-	"gitura/internal/model"
+	"app/internal/model"
 )
 
 const cliUsage = `Usage: gitura inbox post                       < item.json   (prints the item's id)

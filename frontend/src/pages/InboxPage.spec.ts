@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import type * as model from '@/bindings/gitura/internal/model'
+import type * as model from '@/bindings/app/internal/model'
 import InboxPage from './InboxPage.vue'
 
 const api = vi.hoisted(() => ({
@@ -11,7 +11,7 @@ const api = vi.hoisted(() => ({
 }))
 const events = vi.hoisted(() => ({ handlers: new Map<string, (e: { data: unknown }) => void>() }))
 
-vi.mock('@/bindings/gitura/internal/app/app', () => ({ ...api, CancelRun: vi.fn() }))
+vi.mock('@/bindings/app/internal/app/app', () => ({ ...api, CancelRun: vi.fn() }))
 vi.mock('@wailsio/runtime', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   Events: {

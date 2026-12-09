@@ -1,5 +1,5 @@
 import { ref, computed, readonly, watch } from 'vue'
-import type * as model from '@/bindings/gitura/internal/model'
+import type * as model from '@/bindings/app/internal/model'
 import { useToggles } from '@/composables/useToggles'
 
 // ── Module-level singleton state ─────────────────────────────────────────────

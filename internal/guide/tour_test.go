@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"gitura/internal/model"
+	"app/internal/model"
 )
 
 func TestParsePRRef_Forms_ParsesOwnerRepoNumber(t *testing.T) {

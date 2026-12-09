@@ -5,9 +5,9 @@ import (
 	"slices"
 	"strings"
 
-	"gitura/internal/logger"
-	"gitura/internal/model"
-	"gitura/internal/settings"
+	"app/internal/logger"
+	"app/internal/model"
+	"app/internal/settings"
 )
 
 // GetIgnoredCommenters returns the current list of ignored-commenter entries.

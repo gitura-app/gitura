@@ -1,5 +1,5 @@
 import { shallowRef } from 'vue'
-import type * as model from '@/bindings/gitura/internal/model'
+import type * as model from '@/bindings/app/internal/model'
 
 /** The open PRs involving the user, as last loaded by the PR list. */
 export const myOpenPRs = shallowRef<model.PRListItem[]>([])

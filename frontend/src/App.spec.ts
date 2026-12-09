@@ -9,7 +9,7 @@ const quit = vi.fn()
 const takeLaunch = vi.fn((): Promise<unknown> => Promise.resolve(null))
 const onEvent = vi.hoisted(() => vi.fn())
 
-vi.mock('@/bindings/gitura/internal/app/app', () => ({
+vi.mock('@/bindings/app/internal/app/app', () => ({
   GetAuthState: () => Promise.resolve({ is_authenticated: true, login: 'me', avatar_url: '' }),
   ListOpenPRs: (...args: unknown[]) => listOpenPRs(...args),
   IsFocused: () => isFocused(),

@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 	gokeyring "github.com/zalando/go-keyring"
 
-	"gitura/internal/keyring"
+	"app/internal/keyring"
 )
 
 // fakeKeyring is an in-memory Store for testing.

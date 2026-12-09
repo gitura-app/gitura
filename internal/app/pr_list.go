@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"time"
 
-	"gitura/internal/ghapi"
-	"gitura/internal/logger"
-	"gitura/internal/model"
+	"app/internal/ghapi"
+	"app/internal/logger"
+	"app/internal/model"
 )
 
 // branchRefsTimeout bounds the branch lookup so a slow GraphQL answer cannot hold up the list.

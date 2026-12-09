@@ -15,8 +15,8 @@ import {
   SetDefaultCommand,
   GetProjectDirs,
   SetProjectDirs,
-} from '@/bindings/gitura/internal/app/app'
-import type * as model from '@/bindings/gitura/internal/model'
+} from '@/bindings/app/internal/app/app'
+import type * as model from '@/bindings/app/internal/model'
 import { Button } from '@/components/ui/button'
 import { PageState, PageToolbar, SidePane } from '@/components/layout'
 import { Input } from '@/components/ui/input'

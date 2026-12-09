@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
-import { GetKeybindings, SetKeybindings } from '@/bindings/gitura/internal/app/app'
+import { GetKeybindings, SetKeybindings } from '@/bindings/app/internal/app/app'
 import { DEFAULT_KEYBINDINGS, bindKey, keyLabel, setBinding, useKeybindings } from './useKeybindings'
 
-vi.mock('@/bindings/gitura/internal/app/app', () => ({
+vi.mock('@/bindings/app/internal/app/app', () => ({
   GetKeybindings: vi.fn(async () => ({ nextFile: 'n', vimDown: 'v', bogus: 'x' })),
   SetKeybindings: vi.fn(async () => {}),
 }))

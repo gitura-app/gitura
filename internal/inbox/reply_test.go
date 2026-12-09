@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"gitura/internal/model"
-	"gitura/internal/runner"
+	"app/internal/model"
+	"app/internal/runner"
 )
 
 // deliver does what the app does for a response with a reply command: run it with the message on stdin and

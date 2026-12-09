@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"gitura/internal/db"
-	"gitura/internal/logger"
+	"app/internal/db"
+	"app/internal/logger"
 )
 
 // Tables is how FollowTables reads where a store's tables stand.

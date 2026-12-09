@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
-import type * as model from '@/bindings/gitura/internal/model'
+import type * as model from '@/bindings/app/internal/model'
 import GuidePage from './GuidePage.vue'
 
-vi.mock('@/bindings/gitura/internal/app/app', () => ({
+vi.mock('@/bindings/app/internal/app/app', () => ({
   GetGuide: vi.fn(async () => ({
     id: 'g',
     title: 'Tour',

@@ -17,7 +17,7 @@ import (
 
 	"github.com/google/go-github/v93/github"
 
-	"gitura/internal/logger"
+	"app/internal/logger"
 )
 
 var avatarHTTPClient = &http.Client{

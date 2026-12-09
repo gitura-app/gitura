@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import type * as model from '@/bindings/gitura/internal/model'
+import type * as model from '@/bindings/app/internal/model'
 import GuideSummary from './GuideSummary.vue'
 
 const lookup = vi.fn((pr: string, verdict: string) => Promise.resolve(pr === 'acme/mine#1' || pr === 'acme/flaky#1' ? 'COMMENT' : verdict))
-vi.mock('@/bindings/gitura/internal/app/app', () => ({
+vi.mock('@/bindings/app/internal/app/app', () => ({
   GuideEffectiveVerdict: (pr: string, verdict: string) => lookup(pr, verdict),
 }))
 

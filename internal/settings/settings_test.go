@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"gitura/internal/model"
+	"app/internal/model"
 )
 
 // TestConfigDir_Default_ReturnsNonEmptyPath verifies ConfigDir returns a non-empty OS path.

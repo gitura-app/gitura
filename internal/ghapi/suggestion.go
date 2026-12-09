@@ -9,7 +9,7 @@ import (
 
 	"github.com/google/go-github/v93/github"
 
-	"gitura/internal/model"
+	"app/internal/model"
 )
 
 // CommitSuggestion applies the suggestion block in comment to the file at filePath

@@ -8,7 +8,7 @@ import { Create as $Create } from "@wailsio/runtime";
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as model$0 from "../../../../../gitura/internal/model/models.js";
+import * as model$0 from "../../../../../app/internal/model/models.js";
 
 function configure() {
     Object.freeze(Object.assign($Create.Events, {

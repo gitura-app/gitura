@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import type * as model from '@/bindings/gitura/internal/model'
+import type * as model from '@/bindings/app/internal/model'
 import { fileKey, flattenFileTree, keyOf } from './fileTree'
 import { BACKWARDS_NOTICE, DIVERGED_NOTICE, groupedTree, groupSubmodules, noticeText, prLabel, submoduleNotices, submoduleRouting, submodulesLast } from './submodules'
 

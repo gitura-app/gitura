@@ -7,8 +7,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"gitura/internal/guide"
-	"gitura/internal/model"
+	"app/internal/guide"
+	"app/internal/model"
 )
 
 const instructions = `Inbox: post a decision you need from the user, for when you can't ask them in the session, e.g. a

@@ -1,6 +1,6 @@
 import { computed, readonly, ref, type WritableComputedRef } from 'vue'
 import { toast } from 'vue-sonner'
-import { GetToggles, SetToggles } from '@/bindings/gitura/internal/app/app'
+import { GetToggles, SetToggles } from '@/bindings/app/internal/app/app'
 import { errorMessage } from '@/lib/utils'
 
 export const TOGGLE_SECTIONS = {

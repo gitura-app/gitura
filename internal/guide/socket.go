@@ -14,7 +14,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"gitura/internal/logger"
+	"app/internal/logger"
 )
 
 const drainTimeout = 5 * time.Second

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Bot, CircleAlert, CircleCheck, CircleDot, MessageSquareReply, RefreshCw, X } from '@lucide/vue'
 import type { Component } from 'vue'
-import type * as model from '@/bindings/gitura/internal/model'
+import type * as model from '@/bindings/app/internal/model'
 import { age, eventLabel } from '@/lib/inbox'
 
 /** An item's log, oldest first. */

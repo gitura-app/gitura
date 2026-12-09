@@ -13,7 +13,7 @@ import (
 
 	"github.com/google/go-github/v93/github"
 
-	"gitura/internal/model"
+	"app/internal/model"
 )
 
 // repoFromURL extracts the owner and repository name from a GitHub API

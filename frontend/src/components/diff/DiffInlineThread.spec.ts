@@ -8,7 +8,7 @@ vi.mock('@/lib/markdown', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/lib/markdown')>()
   return { ...real, renderGitHubMarkdown: vi.fn(real.renderGitHubMarkdown) }
 })
-import * as model from '@/bindings/gitura/internal/model'
+import * as model from '@/bindings/app/internal/model'
 
 const thread = model.CommentThreadDTO.createFrom({
   root_id: 1,

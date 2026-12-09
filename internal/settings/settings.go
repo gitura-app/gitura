@@ -13,7 +13,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
-	"gitura/internal/model"
+	"app/internal/model"
 )
 
 const (

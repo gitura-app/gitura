@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"gitura/internal/ghapi"
-	"gitura/internal/logger"
-	"gitura/internal/model"
+	"app/internal/ghapi"
+	"app/internal/logger"
+	"app/internal/model"
 )
 
 // LoadPR fetches PR metadata and all review threads, caches them in memory,

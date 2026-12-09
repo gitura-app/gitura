@@ -17,13 +17,13 @@ import (
 	"github.com/google/go-github/v93/github"
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"gitura/internal/ghapi"
-	"gitura/internal/gitlocal"
-	"gitura/internal/grill"
-	"gitura/internal/guide"
-	"gitura/internal/inbox"
-	"gitura/internal/logger"
-	"gitura/internal/model"
+	"app/internal/ghapi"
+	"app/internal/gitlocal"
+	"app/internal/grill"
+	"app/internal/guide"
+	"app/internal/inbox"
+	"app/internal/logger"
+	"app/internal/model"
 )
 
 // startGuides opens the guided review, design grill and inbox stores and, on the window that serves agents, the MCP socket.

@@ -1,4 +1,4 @@
-import type * as model from '@/bindings/gitura/internal/model'
+import type * as model from '@/bindings/app/internal/model'
 
 // No reds: red means danger on the action buttons next to these.
 const HUES = ['bg-sky-500', 'bg-amber-500', 'bg-violet-500', 'bg-emerald-500', 'bg-orange-500', 'bg-cyan-500', 'bg-lime-500', 'bg-indigo-400']

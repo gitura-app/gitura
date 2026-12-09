@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type * as model from '@/bindings/gitura/internal/model'
+import type * as model from '@/bindings/app/internal/model'
 import { Button } from '@/components/ui/button'
 import { PageState } from '@/components/layout'
 import CommentSummaryRow from './CommentSummaryRow.vue'

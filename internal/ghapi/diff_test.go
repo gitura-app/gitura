@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"gitura/internal/model"
+	"app/internal/model"
 )
 
 // TestParseCommitFileDiff_SingleHunk verifies that a single-hunk patch is parsed

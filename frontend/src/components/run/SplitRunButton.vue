@@ -18,8 +18,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuLabel,
 } from '@/components/ui/dropdown-menu'
-import { RunCommands } from '@/bindings/gitura/internal/app/app'
-import type * as model from '@/bindings/gitura/internal/model'
+import { RunCommands } from '@/bindings/app/internal/app/app'
+import type * as model from '@/bindings/app/internal/model'
 import { defaultCommandFor, type RunKind } from '@/composables/useCommands'
 
 const props = defineProps<{

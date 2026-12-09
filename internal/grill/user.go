@@ -10,8 +10,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"gitura/internal/db"
-	"gitura/internal/model"
+	"app/internal/db"
+	"app/internal/model"
 )
 
 // Action types. Answers, notes, defers and visual feedback are staged and sent together; the others are

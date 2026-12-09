@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const backend = vi.hoisted(() => ({ GetToggles: vi.fn(), SetToggles: vi.fn() }))
-vi.mock('@/bindings/gitura/internal/app/app', () => backend)
+vi.mock('@/bindings/app/internal/app/app', () => backend)
 vi.mock('vue-sonner', () => ({ toast: { error: vi.fn() } }))
 
 async function load() {

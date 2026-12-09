@@ -1,5 +1,5 @@
 <script lang="ts">
-import type * as model from '@/bindings/gitura/internal/model'
+import type * as model from '@/bindings/app/internal/model'
 import { isVerdict, type Verdict } from './VerdictPicker.vue'
 
 export interface SubmoduleChoice {

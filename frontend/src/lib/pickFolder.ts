@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import { OpenFolderPicker } from '@/bindings/gitura/internal/app/app'
+import { OpenFolderPicker } from '@/bindings/app/internal/app/app'
 import { serverMode } from './serverMode'
 
 /** The open folder prompt that FolderPathDialog shows in server mode, where no native picker exists. */

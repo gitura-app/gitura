@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { GrillAction, GrillQuestion, GrillRecommendation, GrillSession } from '@/bindings/gitura/internal/model'
+import { GrillAction, GrillQuestion, GrillRecommendation, GrillSession } from '@/bindings/app/internal/model'
 import { answerLabel, busy, level, listening, mainAction, pickAnswer, picked, preview, replying, rounds, shownAnswer, sortQuestions, unsettled } from './grill'
 
 const question = (q: Partial<GrillQuestion>) =>

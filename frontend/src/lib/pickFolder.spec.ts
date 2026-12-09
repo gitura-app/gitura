@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { picker, server } = vi.hoisted(() => ({ picker: vi.fn(async () => '/picked'), server: { on: false } }))
-vi.mock('@/bindings/gitura/internal/app/app', () => ({ OpenFolderPicker: picker }))
+vi.mock('@/bindings/app/internal/app/app', () => ({ OpenFolderPicker: picker }))
 vi.mock('./serverMode', () => ({ serverMode: () => server.on }))
 
 import { folderPrompt, pickFolder } from './pickFolder'

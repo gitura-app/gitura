@@ -1,4 +1,4 @@
-import type * as model from '@/bindings/gitura/internal/model'
+import type * as model from '@/bindings/app/internal/model'
 import { buildFileTree, isPointer, repoOf, type FileTreeNode } from './fileTree'
 
 type File = model.PRFileDTO

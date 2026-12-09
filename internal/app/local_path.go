@@ -10,10 +10,10 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"gitura/internal/db"
-	"gitura/internal/gitlocal"
-	"gitura/internal/logger"
-	"gitura/internal/settings"
+	"app/internal/db"
+	"app/internal/gitlocal"
+	"app/internal/logger"
+	"app/internal/settings"
 )
 
 // validatePRIdentity checks whether owner/repo/number can uniquely identify a PR.

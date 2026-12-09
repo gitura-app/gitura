@@ -16,8 +16,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { GetCommandVariables } from '@/bindings/gitura/internal/app/app'
-import type * as model from '@/bindings/gitura/internal/model'
+import { GetCommandVariables } from '@/bindings/app/internal/app/app'
+import type * as model from '@/bindings/app/internal/model'
 
 const props = defineProps<{
   /** The command being edited; null composes a new one. */

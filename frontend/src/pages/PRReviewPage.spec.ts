@@ -7,7 +7,7 @@ import RunPanel from '@/components/run/RunPanel.vue'
 import { useReviewTabs } from '@/composables/useReviewTabs'
 
 const api = vi.hoisted(() => ({ GetPRLocalPath: vi.fn(async (): Promise<string> => '') }))
-vi.mock('@/bindings/gitura/internal/app/app', () => ({
+vi.mock('@/bindings/app/internal/app/app', () => ({
   ...api,
   LoadPR: vi.fn(async () => ({ title: 'Example', state: 'open' })),
   GetCommentThreads: vi.fn(async () => []),

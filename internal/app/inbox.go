@@ -7,10 +7,10 @@ import (
 
 	"github.com/google/uuid"
 
-	"gitura/internal/inbox"
-	"gitura/internal/logger"
-	"gitura/internal/model"
-	"gitura/internal/runner"
+	"app/internal/inbox"
+	"app/internal/logger"
+	"app/internal/model"
+	"app/internal/runner"
 )
 
 // inboxStore returns the inbox store, or a "db:" error when the state database is unavailable.

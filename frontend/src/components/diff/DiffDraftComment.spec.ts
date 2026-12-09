@@ -3,7 +3,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { ref, toRaw } from 'vue'
 
 const run = vi.fn()
-vi.mock('@/bindings/gitura/internal/app/app', () => ({
+vi.mock('@/bindings/app/internal/app/app', () => ({
   RunCommands: (...a: unknown[]) => run(...a),
   SetToggles: vi.fn(async () => {}),
 }))
@@ -11,7 +11,7 @@ vi.mock('@/bindings/gitura/internal/app/app', () => ({
 import DiffDraftComment, { type DraftActions } from './DiffDraftComment.vue'
 import { commands } from '@/composables/useCommands'
 import { setToggle } from '@/composables/useToggles'
-import type * as model from '@/bindings/gitura/internal/model'
+import type * as model from '@/bindings/app/internal/model'
 
 const draft = { body: 'Rename this', path: 'a.go', line: 3, side: 'RIGHT' } as model.DraftCommentDTO
 

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	"gitura/internal/model"
+	"app/internal/model"
 )
 
 const branchRefsQuery = `

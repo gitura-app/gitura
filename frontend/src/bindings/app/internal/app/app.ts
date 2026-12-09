@@ -24,7 +24,7 @@ import * as $models from "./models.js";
  * Error prefixes: "validation:" — missing name or command; "settings:" — save failure.
  */
 export function AddCommand(cmd: model$0.CommandDTO): $CancellablePromise<model$0.CommandDTO[]> {
-    return $Call.ByID(673840638, cmd).then(($result: any) => {
+    return $Call.ByID(1059598005, cmd).then(($result: any) => {
         return $$createType1($result);
     });
 }
@@ -38,7 +38,7 @@ export function AddCommand(cmd: model$0.CommandDTO): $CancellablePromise<model$0
  * "validation:" — Submodule is not a submodule the loaded change has that file in.
  */
 export function AddDraftComment(comment: model$0.DraftCommentDTO): $CancellablePromise<model$0.PendingReviewDTO> {
-    return $Call.ByID(2102670509, comment).then(($result: any) => {
+    return $Call.ByID(246170808, comment).then(($result: any) => {
         return $$createType2($result);
     });
 }
@@ -49,7 +49,7 @@ export function AddDraftComment(comment: model$0.DraftCommentDTO): $CancellableP
  * Error prefixes: "validation:" — empty login; "settings:" — save failure.
  */
 export function AddIgnoredCommenter(login: string): $CancellablePromise<void> {
-    return $Call.ByID(4108987797, login);
+    return $Call.ByID(3549173488, login);
 }
 
 /**
@@ -58,7 +58,7 @@ export function AddIgnoredCommenter(login: string): $CancellablePromise<void> {
  * Error prefixes: "db:", "notfound:", "validation:".
  */
 export function AskGrill(id: string, questionID: string, text: string): $CancellablePromise<void> {
-    return $Call.ByID(2394877917, id, questionID, text);
+    return $Call.ByID(2418105554, id, questionID, text);
 }
 
 /**
@@ -68,7 +68,7 @@ export function AskGrill(id: string, questionID: string, text: string): $Cancell
  * Error prefix: "not_found:" — unknown or already-finished run ID.
  */
 export function CancelRun(runID: string): $CancellablePromise<void> {
-    return $Call.ByID(2000018285, runID);
+    return $Call.ByID(4011162996, runID);
 }
 
 /**
@@ -76,7 +76,7 @@ export function CancelRun(runID: string): $CancellablePromise<void> {
  * Error prefix: "auth:" — no client; "notfound:" — no PR loaded; "github:" — API error.
  */
 export function ClosePR(): $CancellablePromise<void> {
-    return $Call.ByID(3730080640);
+    return $Call.ByID(178742857);
 }
 
 /**
@@ -92,7 +92,7 @@ export function ClosePR(): $CancellablePromise<void> {
  * "github:" — other API errors.
  */
 export function CommitSuggestion(commentID: number, commitMessage: string): $CancellablePromise<model$0.SuggestionCommitResult> {
-    return $Call.ByID(1956412247, commentID, commitMessage).then(($result: any) => {
+    return $Call.ByID(2601700496, commentID, commitMessage).then(($result: any) => {
         return $$createType3($result);
     });
 }
@@ -103,7 +103,7 @@ export function CommitSuggestion(commentID: number, commitMessage: string): $Can
  * Error prefix: "db:".
  */
 export function CountOpenInboxItems(): $CancellablePromise<number> {
-    return $Call.ByID(411820581);
+    return $Call.ByID(2606241576);
 }
 
 /**
@@ -112,7 +112,7 @@ export function CountOpenInboxItems(): $CancellablePromise<number> {
  * Error prefixes: "validation:" — unknown kind; "github:" — API error.
  */
 export function DeleteComment(kind: string, id: number): $CancellablePromise<void> {
-    return $Call.ByID(1970178830, kind, id);
+    return $Call.ByID(3080110383, kind, id);
 }
 
 /**
@@ -122,7 +122,7 @@ export function DeleteComment(kind: string, id: number): $CancellablePromise<voi
  * "github:" — API error.
  */
 export function DeleteDraftComment(index: number, expected: string): $CancellablePromise<model$0.PendingReviewDTO> {
-    return $Call.ByID(1202499449, index, expected).then(($result: any) => {
+    return $Call.ByID(760995730, index, expected).then(($result: any) => {
         return $$createType2($result);
     });
 }
@@ -133,7 +133,7 @@ export function DeleteDraftComment(index: number, expected: string): $Cancellabl
  * Error prefix: "db:".
  */
 export function DeleteGrill(id: string): $CancellablePromise<void> {
-    return $Call.ByID(3238923519, id);
+    return $Call.ByID(2184164314, id);
 }
 
 /**
@@ -142,7 +142,7 @@ export function DeleteGrill(id: string): $CancellablePromise<void> {
  * Error prefix: "db:".
  */
 export function DeleteGuide(id: string): $CancellablePromise<void> {
-    return $Call.ByID(2360009787, id);
+    return $Call.ByID(3391642914, id);
 }
 
 /**
@@ -151,7 +151,7 @@ export function DeleteGuide(id: string): $CancellablePromise<void> {
  * Error prefixes: "db:", "notfound:", "validation:".
  */
 export function DiscardGrillQuestion(id: string, questionID: string): $CancellablePromise<void> {
-    return $Call.ByID(4090113684, id, questionID);
+    return $Call.ByID(67750999, id, questionID);
 }
 
 /**
@@ -160,7 +160,7 @@ export function DiscardGrillQuestion(id: string, questionID: string): $Cancellab
  * Error prefix: "auth:" — no client; "github:" — API error, the drafts are kept.
  */
 export function DiscardPendingReview(): $CancellablePromise<void> {
-    return $Call.ByID(2517925839);
+    return $Call.ByID(4044797220);
 }
 
 /**
@@ -169,7 +169,7 @@ export function DiscardPendingReview(): $CancellablePromise<void> {
  * Error prefixes: "db:", "notfound:".
  */
 export function DismissInboxItem(id: string): $CancellablePromise<void> {
-    return $Call.ByID(2544907325, id);
+    return $Call.ByID(215386186, id);
 }
 
 /**
@@ -178,7 +178,7 @@ export function DismissInboxItem(id: string): $CancellablePromise<void> {
  * Error prefixes: "db:", "notfound:", "validation:".
  */
 export function ExploreGrill(id: string, questionID: string): $CancellablePromise<void> {
-    return $Call.ByID(429508143, id, questionID);
+    return $Call.ByID(4077073392, id, questionID);
 }
 
 /**
@@ -188,7 +188,7 @@ export function ExploreGrill(id: string, questionID: string): $CancellablePromis
  * Error prefixes: "db:", "notfound:".
  */
 export function ExportGuide(id: string, withResults: boolean): $CancellablePromise<model$0.GuideTourFile> {
-    return $Call.ByID(1920122336, id, withResults).then(($result: any) => {
+    return $Call.ByID(2275674801, id, withResults).then(($result: any) => {
         return $$createType4($result);
     });
 }
@@ -199,7 +199,7 @@ export function ExportGuide(id: string, withResults: boolean): $CancellablePromi
  * Error prefixes: "db:", "notfound:".
  */
 export function FinishGuide(id: string): $CancellablePromise<model$0.GuideReview> {
-    return $Call.ByID(3969088187, id).then(($result: any) => {
+    return $Call.ByID(3588820922, id).then(($result: any) => {
         return $$createType5($result);
     });
 }
@@ -211,7 +211,7 @@ export function FinishGuide(id: string): $CancellablePromise<model$0.GuideReview
  * Error prefix: "settings:" — load failure.
  */
 export function GetAppearance(): $CancellablePromise<model$0.AppearanceDTO> {
-    return $Call.ByID(3126925700).then(($result: any) => {
+    return $Call.ByID(2985593205).then(($result: any) => {
         return $$createType6($result);
     });
 }
@@ -221,7 +221,7 @@ export function GetAppearance(): $CancellablePromise<model$0.AppearanceDTO> {
  * If the in-memory client is set, it uses that. Otherwise it loads from keyring.
  */
 export function GetAuthState(): $CancellablePromise<model$0.AuthState> {
-    return $Call.ByID(3159851409).then(($result: any) => {
+    return $Call.ByID(470588218).then(($result: any) => {
         return $$createType7($result);
     });
 }
@@ -230,7 +230,7 @@ export function GetAuthState(): $CancellablePromise<model$0.AuthState> {
  * GetCommandVariables lists the PR and comment placeholders a command can use.
  */
 export function GetCommandVariables(): $CancellablePromise<model$0.CommandVariableDTO[]> {
-    return $Call.ByID(1316219544).then(($result: any) => {
+    return $Call.ByID(2943909381).then(($result: any) => {
         return $$createType9($result);
     });
 }
@@ -240,7 +240,7 @@ export function GetCommandVariables(): $CancellablePromise<model$0.CommandVariab
  * Error prefix: "settings:" — load failure.
  */
 export function GetCommands(): $CancellablePromise<model$0.CommandDTO[]> {
-    return $Call.ByID(1378186556).then(($result: any) => {
+    return $Call.ByID(548984541).then(($result: any) => {
         return $$createType1($result);
     });
 }
@@ -251,7 +251,7 @@ export function GetCommands(): $CancellablePromise<model$0.CommandDTO[]> {
  * Returns "notfound:" error if no PR has been loaded yet.
  */
 export function GetCommentThreads(includeResolved: boolean): $CancellablePromise<model$0.CommentThreadDTO[]> {
-    return $Call.ByID(3296099568, includeResolved).then(($result: any) => {
+    return $Call.ByID(3075561889, includeResolved).then(($result: any) => {
         return $$createType11($result);
     });
 }
@@ -263,7 +263,7 @@ export function GetCommentThreads(includeResolved: boolean): $CancellablePromise
  * Error prefix: "settings:" — load failure.
  */
 export function GetDefaultCommands(): $CancellablePromise<{ [_ in string]?: string }> {
-    return $Call.ByID(4154647745).then(($result: any) => {
+    return $Call.ByID(1797870262).then(($result: any) => {
         return $$createType12($result);
     });
 }
@@ -274,7 +274,7 @@ export function GetDefaultCommands(): $CancellablePromise<{ [_ in string]?: stri
  * Error prefix: "notfound:" if no PR is loaded or the file is not at the head commit.
  */
 export function GetFileAtHead(submodule: string, path: string): $CancellablePromise<string> {
-    return $Call.ByID(526019203, submodule, path);
+    return $Call.ByID(2086739342, submodule, path);
 }
 
 /**
@@ -284,7 +284,7 @@ export function GetFileAtHead(submodule: string, path: string): $CancellableProm
  * Error prefix: "notfound:" if no PR is loaded or the file is not in the diff.
  */
 export function GetFileDiff(submodule: string, path: string, pointer: boolean): $CancellablePromise<model$0.ParsedDiffDTO> {
-    return $Call.ByID(1861487559, submodule, path, pointer).then(($result: any) => {
+    return $Call.ByID(968952462, submodule, path, pointer).then(($result: any) => {
         return $$createType13($result);
     });
 }
@@ -295,7 +295,7 @@ export function GetFileDiff(submodule: string, path: string, pointer: boolean): 
  * Error prefixes: "db:", "notfound:".
  */
 export function GetGrill(id: string): $CancellablePromise<model$0.GrillSession> {
-    return $Call.ByID(1431998974, id).then(($result: any) => {
+    return $Call.ByID(3958366469, id).then(($result: any) => {
         return $$createType14($result);
     });
 }
@@ -306,7 +306,7 @@ export function GetGrill(id: string): $CancellablePromise<model$0.GrillSession> 
  * Error prefixes: "db:", "notfound:".
  */
 export function GetGuide(id: string): $CancellablePromise<model$0.GuideReview> {
-    return $Call.ByID(886651470, id).then(($result: any) => {
+    return $Call.ByID(2709311165, id).then(($result: any) => {
         return $$createType5($result);
     });
 }
@@ -317,7 +317,7 @@ export function GetGuide(id: string): $CancellablePromise<model$0.GuideReview> {
  * Error prefix: none — returns empty slice on load failure.
  */
 export function GetIgnoredCommenters(): $CancellablePromise<model$0.IgnoredCommenterDTO[]> {
-    return $Call.ByID(3422132091).then(($result: any) => {
+    return $Call.ByID(4019358384).then(($result: any) => {
         return $$createType16($result);
     });
 }
@@ -328,7 +328,7 @@ export function GetIgnoredCommenters(): $CancellablePromise<model$0.IgnoredComme
  * Error prefixes: "db:", "notfound:".
  */
 export function GetInboxItem(id: string): $CancellablePromise<model$0.InboxItem> {
-    return $Call.ByID(1480924837, id).then(($result: any) => {
+    return $Call.ByID(4240540142, id).then(($result: any) => {
         return $$createType17($result);
     });
 }
@@ -339,7 +339,7 @@ export function GetInboxItem(id: string): $CancellablePromise<model$0.InboxItem>
  * Error prefix: "settings:" — load failure.
  */
 export function GetKeybindings(): $CancellablePromise<{ [_ in string]?: string }> {
-    return $Call.ByID(120108699).then(($result: any) => {
+    return $Call.ByID(2398769112).then(($result: any) => {
         return $$createType12($result);
     });
 }
@@ -350,7 +350,7 @@ export function GetKeybindings(): $CancellablePromise<{ [_ in string]?: string }
  * Error prefix: "notfound:" if no PR has been loaded.
  */
 export function GetPRFiles(): $CancellablePromise<model$0.PRFileDTO[]> {
-    return $Call.ByID(1940290671).then(($result: any) => {
+    return $Call.ByID(185216504).then(($result: any) => {
         return $$createType19($result);
     });
 }
@@ -362,7 +362,7 @@ export function GetPRFiles(): $CancellablePromise<model$0.PRFileDTO[]> {
  * Error prefix: "validation:" — invalid owner/repo/number.
  */
 export function GetPRLocalPath(owner: string, repo: string, $number: number): $CancellablePromise<string> {
-    return $Call.ByID(3602399356, owner, repo, $number);
+    return $Call.ByID(2799056935, owner, repo, $number);
 }
 
 /**
@@ -371,7 +371,7 @@ export function GetPRLocalPath(owner: string, repo: string, $number: number): $C
  * resolved are excluded. Empty reviews with no linked threads are always hidden.
  */
 export function GetPROverview(includeResolvedReviews: boolean): $CancellablePromise<model$0.PROverviewDTO> {
-    return $Call.ByID(3875917651, includeResolvedReviews).then(($result: any) => {
+    return $Call.ByID(3979955730, includeResolvedReviews).then(($result: any) => {
         return $$createType20($result);
     });
 }
@@ -382,7 +382,7 @@ export function GetPROverview(includeResolvedReviews: boolean): $CancellableProm
  * Error prefixes: "auth:" — no client; "notfound:" — no PR loaded; "github:" — API error.
  */
 export function GetPRTimeline(): $CancellablePromise<model$0.PRTimelineDTO> {
-    return $Call.ByID(1841068179).then(($result: any) => {
+    return $Call.ByID(3534270622).then(($result: any) => {
         return $$createType21($result);
     });
 }
@@ -393,7 +393,7 @@ export function GetPRTimeline(): $CancellablePromise<model$0.PRTimelineDTO> {
  * Error prefix: "settings:" — load failure.
  */
 export function GetProjectDirs(): $CancellablePromise<string[]> {
-    return $Call.ByID(3672678943).then(($result: any) => {
+    return $Call.ByID(3136529536).then(($result: any) => {
         return $$createType22($result);
     });
 }
@@ -404,7 +404,7 @@ export function GetProjectDirs(): $CancellablePromise<string[]> {
  * Error prefix: "settings:" — load failure.
  */
 export function GetToggles(): $CancellablePromise<{ [_ in string]?: boolean }> {
-    return $Call.ByID(3104845607).then(($result: any) => {
+    return $Call.ByID(2243985120).then(($result: any) => {
         return $$createType23($result);
     });
 }
@@ -415,7 +415,7 @@ export function GetToggles(): $CancellablePromise<{ [_ in string]?: boolean }> {
  * It is separate from GetPRFiles so the file list still loads when this lookup fails.
  */
 export function GetViewedFiles(): $CancellablePromise<model$0.ViewedFilesDTO> {
-    return $Call.ByID(3160718169).then(($result: any) => {
+    return $Call.ByID(3442823250).then(($result: any) => {
         return $$createType24($result);
     });
 }
@@ -426,7 +426,7 @@ export function GetViewedFiles(): $CancellablePromise<model$0.ViewedFilesDTO> {
  * Error prefixes: "db:", "notfound:", "io:", "validation:".
  */
 export function GrillDoc(id: string): $CancellablePromise<string> {
-    return $Call.ByID(2945028956, id);
+    return $Call.ByID(2791096851, id);
 }
 
 /**
@@ -437,7 +437,7 @@ export function GrillDoc(id: string): $CancellablePromise<string> {
  * Error prefixes: "validation:", "auth:", "notfound:", "github:".
  */
 export function GuideEffectiveVerdict(pr: string, verdict: string): $CancellablePromise<string> {
-    return $Call.ByID(3130176164, pr, verdict);
+    return $Call.ByID(3186303165, pr, verdict);
 }
 
 /**
@@ -447,7 +447,7 @@ export function GuideEffectiveVerdict(pr: string, verdict: string): $Cancellable
  * Error prefixes: "db:", "validation:".
  */
 export function ImportGuide(content: string): $CancellablePromise<string> {
-    return $Call.ByID(3361118997, content);
+    return $Call.ByID(1516721308, content);
 }
 
 /**
@@ -456,14 +456,14 @@ export function ImportGuide(content: string): $CancellablePromise<string> {
  * Error prefixes: "db:", "validation:", "io:".
  */
 export function ImportGuideFile(): $CancellablePromise<string> {
-    return $Call.ByID(3418755571);
+    return $Call.ByID(2205745962);
 }
 
 /**
  * IsFocused reports whether this window was opened with --focus, so it shows only the launched review.
  */
 export function IsFocused(): $CancellablePromise<boolean> {
-    return $Call.ByID(2595795827);
+    return $Call.ByID(4258279690);
 }
 
 /**
@@ -472,7 +472,7 @@ export function IsFocused(): $CancellablePromise<boolean> {
  * Error prefix: "db:".
  */
 export function ListGrills(): $CancellablePromise<model$0.GrillSummary[]> {
-    return $Call.ByID(2944493783).then(($result: any) => {
+    return $Call.ByID(2210068496).then(($result: any) => {
         return $$createType26($result);
     });
 }
@@ -483,7 +483,7 @@ export function ListGrills(): $CancellablePromise<model$0.GrillSummary[]> {
  * Error prefix: "db:".
  */
 export function ListGuides(): $CancellablePromise<model$0.GuideReviewSummary[]> {
-    return $Call.ByID(870643175).then(($result: any) => {
+    return $Call.ByID(279310764).then(($result: any) => {
         return $$createType28($result);
     });
 }
@@ -494,7 +494,7 @@ export function ListGuides(): $CancellablePromise<model$0.GuideReviewSummary[]> 
  * Error prefix: "db:".
  */
 export function ListInboxItems(): $CancellablePromise<model$0.InboxItem[]> {
-    return $Call.ByID(2488808706).then(($result: any) => {
+    return $Call.ByID(2345023433).then(($result: any) => {
         return $$createType29($result);
     });
 }
@@ -508,7 +508,7 @@ export function ListInboxItems(): $CancellablePromise<model$0.InboxItem[]> {
  * All errors are surfaced via the returned PRListResult.Error field.
  */
 export function ListOpenPRs(filters: model$0.PRListFilters): $CancellablePromise<model$0.PRListResult> {
-    return $Call.ByID(1328633817, filters).then(($result: any) => {
+    return $Call.ByID(956022524, filters).then(($result: any) => {
         return $$createType30($result);
     });
 }
@@ -519,7 +519,7 @@ export function ListOpenPRs(filters: model$0.PRListFilters): $CancellablePromise
  * Error prefix: "fonts:" — the platform font listing failed.
  */
 export function ListSystemFonts(): $CancellablePromise<string[]> {
-    return $Call.ByID(1934710823).then(($result: any) => {
+    return $Call.ByID(766905058).then(($result: any) => {
         return $$createType22($result);
     });
 }
@@ -536,7 +536,7 @@ export function ListSystemFonts(): $CancellablePromise<string[]> {
  * "conflict:" — a later LoadPR started before this one finished, so this one changed nothing.
  */
 export function LoadPR(owner: string, repo: string, $number: number): $CancellablePromise<model$0.PullRequestSummary> {
-    return $Call.ByID(19891564, owner, repo, $number).then(($result: any) => {
+    return $Call.ByID(352535331, owner, repo, $number).then(($result: any) => {
         return $$createType31($result);
     });
 }
@@ -545,7 +545,7 @@ export function LoadPR(owner: string, repo: string, $number: number): $Cancellab
  * Logout removes the stored token and clears in-memory auth state.
  */
 export function Logout(): $CancellablePromise<void> {
-    return $Call.ByID(28846596);
+    return $Call.ByID(1111994131);
 }
 
 /**
@@ -553,7 +553,7 @@ export function Logout(): $CancellablePromise<void> {
  * Error prefix: "auth:" — no client; "notfound:" — no PR loaded; "github:" — API error.
  */
 export function MergePR(method: string): $CancellablePromise<void> {
-    return $Call.ByID(4217731132, method);
+    return $Call.ByID(308276861, method);
 }
 
 /**
@@ -561,7 +561,7 @@ export function MergePR(method: string): $CancellablePromise<void> {
  * selected directory path, or an empty string if the user cancels.
  */
 export function OpenFolderPicker(title: string, defaultDir: string): $CancellablePromise<string> {
-    return $Call.ByID(1391561384, title, defaultDir);
+    return $Call.ByID(3119992947, title, defaultDir);
 }
 
 /**
@@ -570,7 +570,7 @@ export function OpenFolderPicker(title: string, defaultDir: string): $Cancellabl
  * Error prefixes: "db:", "notfound:", "io:".
  */
 export function OpenGrillDoc(id: string): $CancellablePromise<void> {
-    return $Call.ByID(16925284, id);
+    return $Call.ByID(2816924655, id);
 }
 
 /**
@@ -579,7 +579,7 @@ export function OpenGrillDoc(id: string): $CancellablePromise<void> {
  * and emits the "auth:device-flow-complete" event to the frontend.
  */
 export function PollDeviceFlow(): $CancellablePromise<model$0.PollResult> {
-    return $Call.ByID(536289881).then(($result: any) => {
+    return $Call.ByID(1591170278).then(($result: any) => {
         return $$createType32($result);
     });
 }
@@ -590,7 +590,7 @@ export function PollDeviceFlow(): $CancellablePromise<model$0.PollResult> {
  * Error prefixes: "db:", "notfound:", "validation:".
  */
 export function PostGuideMessage(id: string, stopID: string, body: string): $CancellablePromise<model$0.GuideMessage> {
-    return $Call.ByID(518108859, id, stopID, body).then(($result: any) => {
+    return $Call.ByID(1700552876, id, stopID, body).then(($result: any) => {
         return $$createType33($result);
     });
 }
@@ -604,7 +604,7 @@ export function PostGuideMessage(id: string, stopID: string, body: string): $Can
  * or the submodule PR changed since it was loaded; "validation:" — Submodule is not a submodule the loaded PR has that file in; "github:" — API error.
  */
 export function PostImmediateComment(comment: model$0.DraftCommentDTO): $CancellablePromise<model$0.ReviewCommentDTO> {
-    return $Call.ByID(2936724426, comment).then(($result: any) => {
+    return $Call.ByID(3483636541, comment).then(($result: any) => {
         return $$createType34($result);
     });
 }
@@ -617,7 +617,7 @@ export function PostImmediateComment(comment: model$0.DraftCommentDTO): $Cancell
  * Error prefixes: "auth:", "db:", "notfound:", "validation:", "github:".
  */
 export function PublishGuideReview(id: string, choice: model$0.GuidePublishChoice): $CancellablePromise<string> {
-    return $Call.ByID(1167801127, id, choice);
+    return $Call.ByID(1397092540, id, choice);
 }
 
 /**
@@ -626,7 +626,7 @@ export function PublishGuideReview(id: string, choice: model$0.GuidePublishChoic
  * Error prefixes: "auth:" — no client; "notfound:" — no PR loaded; "github:" — API error.
  */
 export function ReloadReviewActivity(): $CancellablePromise<model$0.CommentThreadDTO[]> {
-    return $Call.ByID(840291334).then(($result: any) => {
+    return $Call.ByID(2890379365).then(($result: any) => {
         return $$createType11($result);
     });
 }
@@ -637,7 +637,7 @@ export function ReloadReviewActivity(): $CancellablePromise<model$0.CommentThrea
  * Error prefix: "settings:" — save failure.
  */
 export function RemoveCommand(name: string): $CancellablePromise<model$0.CommandDTO[]> {
-    return $Call.ByID(3608004063, name).then(($result: any) => {
+    return $Call.ByID(2576361634, name).then(($result: any) => {
         return $$createType1($result);
     });
 }
@@ -648,7 +648,7 @@ export function RemoveCommand(name: string): $CancellablePromise<model$0.Command
  * Error prefix: "settings:" — save failure.
  */
 export function RemoveIgnoredCommenter(login: string): $CancellablePromise<void> {
-    return $Call.ByID(1382874146, login);
+    return $Call.ByID(3566229657, login);
 }
 
 /**
@@ -658,7 +658,7 @@ export function RemoveIgnoredCommenter(login: string): $CancellablePromise<void>
  * Error prefixes: "validation:" — empty body; "notfound:thread" — unknown thread; "github:" — API error.
  */
 export function ReplyToComment(threadRootID: number, body: string): $CancellablePromise<model$0.ReviewCommentDTO> {
-    return $Call.ByID(891857116, threadRootID, body).then(($result: any) => {
+    return $Call.ByID(513532183, threadRootID, body).then(($result: any) => {
         return $$createType34($result);
     });
 }
@@ -669,7 +669,7 @@ export function ReplyToComment(threadRootID: number, body: string): $Cancellable
  * Error prefixes: "db:", "notfound:".
  */
 export function ReportGuideInlineComments(id: string, stopID: string, comments: model$0.GuideInlineComment[]): $CancellablePromise<void> {
-    return $Call.ByID(3367879783, id, stopID, comments);
+    return $Call.ByID(3288843162, id, stopID, comments);
 }
 
 /**
@@ -681,7 +681,7 @@ export function ReportGuideInlineComments(id: string, stopID: string, comments: 
  * Error prefixes: "db:", "notfound:", "validation:".
  */
 export function ResolveGuideLocal(id: string, stopID: string): $CancellablePromise<string> {
-    return $Call.ByID(3565014017, id, stopID);
+    return $Call.ByID(3453651780, id, stopID);
 }
 
 /**
@@ -690,7 +690,7 @@ export function ResolveGuideLocal(id: string, stopID: string): $CancellablePromi
  * Error prefixes: "notfound:thread" — unknown thread; "github:" — API error.
  */
 export function ResolveThread(threadRootID: number): $CancellablePromise<void> {
-    return $Call.ByID(3599820062, threadRootID);
+    return $Call.ByID(3246165571, threadRootID);
 }
 
 /**
@@ -701,7 +701,7 @@ export function ResolveThread(threadRootID: number): $CancellablePromise<void> {
  * Error prefixes: "db:", "notfound:", "validation:".
  */
 export function RespondInboxItem(id: string, actionID: string, text: string): $CancellablePromise<model$0.InboxItem> {
-    return $Call.ByID(981077626, id, actionID, text).then(($result: any) => {
+    return $Call.ByID(2031178269, id, actionID, text).then(($result: any) => {
         return $$createType17($result);
     });
 }
@@ -720,7 +720,7 @@ export function RespondInboxItem(id: string, actionID: string, text: string): $C
  * Error prefix: "validation:" — empty command names; "settings:" — load failure.
  */
 export function RunCommands(commandNames: string[], input: string, runCtx: model$0.RunContext): $CancellablePromise<model$0.RunResult[]> {
-    return $Call.ByID(779693889, commandNames, input, runCtx).then(($result: any) => {
+    return $Call.ByID(2993299056, commandNames, input, runCtx).then(($result: any) => {
         return $$createType36($result);
     });
 }
@@ -732,7 +732,7 @@ export function RunCommands(commandNames: string[], input: string, runCtx: model
  * Error prefixes: "db:", "notfound:", "io:".
  */
 export function SaveGuideFile(id: string, withResults: boolean): $CancellablePromise<string> {
-    return $Call.ByID(2805138131, id, withResults);
+    return $Call.ByID(3278279150, id, withResults);
 }
 
 /**
@@ -740,7 +740,7 @@ export function SaveGuideFile(id: string, withResults: boolean): $CancellablePro
  * and returns the 20 most recently updated matches. Errors are reported in PRListResult.Error.
  */
 export function SearchPRs(text: string): $CancellablePromise<model$0.PRListResult> {
-    return $Call.ByID(3656722189, text).then(($result: any) => {
+    return $Call.ByID(3654348032, text).then(($result: any) => {
         return $$createType30($result);
     });
 }
@@ -752,7 +752,7 @@ export function SearchPRs(text: string): $CancellablePromise<model$0.PRListResul
  * Error prefixes: "db:", "notfound:", "validation:".
  */
 export function SendGrill(id: string, finish: boolean): $CancellablePromise<void> {
-    return $Call.ByID(818638196, id, finish);
+    return $Call.ByID(4240739293, id, finish);
 }
 
 /**
@@ -760,7 +760,7 @@ export function SendGrill(id: string, finish: boolean): $CancellablePromise<void
  * native dialogs fail there and links must open in the browser rather than on the server.
  */
 export function ServerMode(): $CancellablePromise<boolean> {
-    return $Call.ByID(1482097194);
+    return $Call.ByID(2245273169);
 }
 
 /**
@@ -769,7 +769,7 @@ export function ServerMode(): $CancellablePromise<boolean> {
  * Error prefix: "settings:" — load or save failure.
  */
 export function SetAppearance(appearance: model$0.AppearanceDTO): $CancellablePromise<void> {
-    return $Call.ByID(256395632, appearance);
+    return $Call.ByID(1022794377, appearance);
 }
 
 /**
@@ -779,7 +779,7 @@ export function SetAppearance(appearance: model$0.AppearanceDTO): $CancellablePr
  * Error prefix: "validation:" — empty kind or unknown command name; "settings:" — load or save failure.
  */
 export function SetDefaultCommand(kind: string, name: string): $CancellablePromise<void> {
-    return $Call.ByID(404353796, kind, name);
+    return $Call.ByID(1334960501, kind, name);
 }
 
 /**
@@ -790,7 +790,7 @@ export function SetDefaultCommand(kind: string, name: string): $CancellablePromi
  * Error prefix: "notfound:" — no such file in the loaded change.
  */
 export function SetFileViewed(submodule: string, path: string, pointer: boolean, viewed: boolean): $CancellablePromise<boolean> {
-    return $Call.ByID(2709386364, submodule, path, pointer, viewed);
+    return $Call.ByID(672042329, submodule, path, pointer, viewed);
 }
 
 /**
@@ -799,7 +799,7 @@ export function SetFileViewed(submodule: string, path: string, pointer: boolean,
  * Error prefixes: "db:", "notfound:".
  */
 export function SetGrillSubagent(id: string, on: boolean): $CancellablePromise<void> {
-    return $Call.ByID(1713431825, id, on);
+    return $Call.ByID(2667683530, id, on);
 }
 
 /**
@@ -809,7 +809,7 @@ export function SetGrillSubagent(id: string, on: boolean): $CancellablePromise<v
  * Error prefixes: "db:", "notfound:", "validation:".
  */
 export function SetGuideComment(id: string, stopID: string, comment: string): $CancellablePromise<void> {
-    return $Call.ByID(2746088807, id, stopID, comment);
+    return $Call.ByID(957726674, id, stopID, comment);
 }
 
 /**
@@ -820,7 +820,7 @@ export function SetGuideComment(id: string, stopID: string, comment: string): $C
  * Error prefixes: "db:", "notfound:", "validation:".
  */
 export function SetGuideVerdict(id: string, stopID: string, verdict: string, comment: string, headSHA: string): $CancellablePromise<void> {
-    return $Call.ByID(2909268915, id, stopID, verdict, comment, headSHA);
+    return $Call.ByID(599220122, id, stopID, verdict, comment, headSHA);
 }
 
 /**
@@ -829,7 +829,7 @@ export function SetGuideVerdict(id: string, stopID: string, verdict: string, com
  * Error prefix: "settings:" — load or save failure.
  */
 export function SetKeybindings(bindings: { [_ in string]?: string }): $CancellablePromise<void> {
-    return $Call.ByID(523746959, bindings);
+    return $Call.ByID(339559604, bindings);
 }
 
 /**
@@ -839,7 +839,7 @@ export function SetKeybindings(bindings: { [_ in string]?: string }): $Cancellab
  * Error prefix: "validation:" — invalid owner/repo/number; "db:" — database write failure.
  */
 export function SetPRLocalPath(owner: string, repo: string, $number: number, localPath: string): $CancellablePromise<void> {
-    return $Call.ByID(893051256, owner, repo, $number, localPath);
+    return $Call.ByID(3559400091, owner, repo, $number, localPath);
 }
 
 /**
@@ -848,7 +848,7 @@ export function SetPRLocalPath(owner: string, repo: string, $number: number, loc
  * Error prefix: "settings:" — load or save failure.
  */
 export function SetProjectDirs(dirs: string[]): $CancellablePromise<void> {
-    return $Call.ByID(3858692107, dirs);
+    return $Call.ByID(77282772, dirs);
 }
 
 /**
@@ -857,7 +857,7 @@ export function SetProjectDirs(dirs: string[]): $CancellablePromise<void> {
  * Error prefix: "settings:" — load or save failure.
  */
 export function SetToggles(toggles: { [_ in string]?: boolean }): $CancellablePromise<void> {
-    return $Call.ByID(2256061859, toggles);
+    return $Call.ByID(844471220, toggles);
 }
 
 /**
@@ -867,7 +867,7 @@ export function SetToggles(toggles: { [_ in string]?: boolean }): $CancellablePr
  * Error prefixes: "db:", "notfound:", "validation:".
  */
 export function StageGrillAction(id: string, action: model$0.GrillAction): $CancellablePromise<void> {
-    return $Call.ByID(3761124154, id, action);
+    return $Call.ByID(2309170917, id, action);
 }
 
 /**
@@ -875,7 +875,7 @@ export function StageGrillAction(id: string, action: model$0.GrillAction): $Canc
  * Stores device_code in memory; returns display data to the frontend.
  */
 export function StartDeviceFlow(): $CancellablePromise<model$0.DeviceFlowInfo> {
-    return $Call.ByID(539006732).then(($result: any) => {
+    return $Call.ByID(249920157).then(($result: any) => {
         return $$createType37($result);
     });
 }
@@ -889,7 +889,7 @@ export function StartDeviceFlow(): $CancellablePromise<model$0.DeviceFlowInfo> {
  * Error prefixes: "validation:" — unknown base; "git:" — not a repository or git failed.
  */
 export function StartLocalReview(path: string, base: string): $CancellablePromise<number> {
-    return $Call.ByID(601340373, path, base);
+    return $Call.ByID(1699417806, path, base);
 }
 
 /**
@@ -897,7 +897,7 @@ export function StartLocalReview(path: string, base: string): $CancellablePromis
  * replaced it: a page closing late must not stop the one that followed it. Its drafts are dropped on the next load.
  */
 export function StopLocalReview(session: number): $CancellablePromise<void> {
-    return $Call.ByID(2289608085, session);
+    return $Call.ByID(3330801508, session);
 }
 
 /**
@@ -914,7 +914,7 @@ export function StopLocalReview(session: number): $CancellablePromise<void> {
  * loaded, or a choice differs from that of an earlier attempt that may have reached GitHub; "github:" — API error.
  */
 export function SubmitReview(req: model$0.ReviewSubmitRequest): $CancellablePromise<model$0.ReviewSubmitResult> {
-    return $Call.ByID(174168682, req).then(($result: any) => {
+    return $Call.ByID(1299698633, req).then(($result: any) => {
         return $$createType38($result);
     });
 }
@@ -927,7 +927,7 @@ export function SubmitReview(req: model$0.ReviewSubmitRequest): $CancellableProm
  * Error prefix: "auth:" — no client; "notfound:" — no PR loaded; "github:" — API error.
  */
 export function SubmoduleDrafts(retry: boolean): $CancellablePromise<model$0.SubmoduleDraftsDTO[]> {
-    return $Call.ByID(3600644128, retry).then(($result: any) => {
+    return $Call.ByID(3757881453, retry).then(($result: any) => {
         return $$createType40($result);
     });
 }
@@ -942,7 +942,7 @@ export function SubmoduleDrafts(retry: boolean): $CancellablePromise<model$0.Sub
  * Error prefix: "auth:" — no client; "notfound:" — no PR loaded; "github:" — API error.
  */
 export function SyncPendingReview(): $CancellablePromise<model$0.PendingReviewDTO> {
-    return $Call.ByID(474774812).then(($result: any) => {
+    return $Call.ByID(2199583857).then(($result: any) => {
         return $$createType2($result);
     });
 }
@@ -952,7 +952,7 @@ export function SyncPendingReview(): $CancellablePromise<model$0.PendingReviewDT
  * emitted when one is queued.
  */
 export function TakeGrillOpen(): $CancellablePromise<string> {
-    return $Call.ByID(2351725527);
+    return $Call.ByID(2277395926);
 }
 
 /**
@@ -960,7 +960,7 @@ export function TakeGrillOpen(): $CancellablePromise<string> {
  * "guide:open" is emitted when one is queued.
  */
 export function TakeGuideOpen(): $CancellablePromise<string> {
-    return $Call.ByID(2670039715);
+    return $Call.ByID(2486401382);
 }
 
 /**
@@ -970,7 +970,7 @@ export function TakeGuideOpen(): $CancellablePromise<string> {
  * Error prefixes: "auth:", "validation:", "git:", "notfound:", "github:", "db:", "io:".
  */
 export function TakeLaunch(): $CancellablePromise<$models.Launch | null> {
-    return $Call.ByID(4182159370).then(($result: any) => {
+    return $Call.ByID(759847545).then(($result: any) => {
         return $$createType42($result);
     });
 }
@@ -981,7 +981,7 @@ export function TakeLaunch(): $CancellablePromise<$models.Launch | null> {
  * Error prefixes: "notfound:thread" — unknown thread; "github:" — API error.
  */
 export function UnresolveThread(threadRootID: number): $CancellablePromise<void> {
-    return $Call.ByID(2265327351, threadRootID);
+    return $Call.ByID(1307021686, threadRootID);
 }
 
 /**
@@ -990,7 +990,7 @@ export function UnresolveThread(threadRootID: number): $CancellablePromise<void>
  * Error prefixes: "db:", "notfound:", "validation:".
  */
 export function UnstageGrillAction(id: string, actionID: string): $CancellablePromise<void> {
-    return $Call.ByID(3314430153, id, actionID);
+    return $Call.ByID(1105979058, id, actionID);
 }
 
 /**
@@ -1000,7 +1000,7 @@ export function UnstageGrillAction(id: string, actionID: string): $CancellablePr
  * Error prefixes: "conflict:" — the body changed on GitHub; "github:" — API error.
  */
 export function UpdateBodyIfUnchanged(kind: string, id: number, expected: string, next: string): $CancellablePromise<string> {
-    return $Call.ByID(4144639817, kind, id, expected, next);
+    return $Call.ByID(850483956, kind, id, expected, next);
 }
 
 /**
@@ -1010,7 +1010,7 @@ export function UpdateBodyIfUnchanged(kind: string, id: number, expected: string
  * command; "not_found:" — unknown name; "settings:" — load or save failure.
  */
 export function UpdateCommand(name: string, cmd: model$0.CommandDTO): $CancellablePromise<model$0.CommandDTO[]> {
-    return $Call.ByID(806249264, name, cmd).then(($result: any) => {
+    return $Call.ByID(824115813, name, cmd).then(($result: any) => {
         return $$createType1($result);
     });
 }
@@ -1021,7 +1021,7 @@ export function UpdateCommand(name: string, cmd: model$0.CommandDTO): $Cancellab
  * have reached GitHub.
  */
 export function UpdateDraftComment(index: number, expected: string, body: string): $CancellablePromise<model$0.PendingReviewDTO> {
-    return $Call.ByID(769416035, index, expected, body).then(($result: any) => {
+    return $Call.ByID(777645352, index, expected, body).then(($result: any) => {
         return $$createType2($result);
     });
 }
@@ -1032,7 +1032,7 @@ export function UpdateDraftComment(index: number, expected: string, body: string
  * Error prefixes: "db:", "notfound:", "validation:".
  */
 export function VisualizeGrill(id: string): $CancellablePromise<void> {
-    return $Call.ByID(2821021372, id);
+    return $Call.ByID(1989071955, id);
 }
 
 /**
@@ -1040,7 +1040,7 @@ export function VisualizeGrill(id: string): $CancellablePromise<void> {
  * in order, from "minimize", "maximize" and "close"; none in a server build, which has no window.
  */
 export function WindowButtons(): $CancellablePromise<string[]> {
-    return $Call.ByID(2303012303).then(($result: any) => {
+    return $Call.ByID(2692578790).then(($result: any) => {
         return $$createType22($result);
     });
 }

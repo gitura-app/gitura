@@ -1,4 +1,4 @@
-module gitura
+module app
 
 go 1.27.0
 

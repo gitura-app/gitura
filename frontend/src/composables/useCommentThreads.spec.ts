@@ -3,7 +3,7 @@ import { nextTick } from 'vue'
 
 const GetCommentThreads = vi.fn()
 const LoadPR = vi.fn().mockResolvedValue({ number: 1 })
-vi.mock('@/bindings/gitura/internal/app/app', () => ({
+vi.mock('@/bindings/app/internal/app/app', () => ({
   LoadPR: (...a: unknown[]) => LoadPR(...a),
   GetCommentThreads: (...a: unknown[]) => GetCommentThreads(...a),
 }))

@@ -6,11 +6,11 @@ import (
 	"slices"
 	"strings"
 
-	"gitura/internal/fonts"
-	"gitura/internal/logger"
-	"gitura/internal/model"
-	"gitura/internal/runner"
-	"gitura/internal/settings"
+	"app/internal/fonts"
+	"app/internal/logger"
+	"app/internal/model"
+	"app/internal/runner"
+	"app/internal/settings"
 )
 
 // GetCommands returns the current list of configured commands.

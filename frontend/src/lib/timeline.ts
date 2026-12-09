@@ -1,4 +1,4 @@
-import type * as model from '@/bindings/gitura/internal/model'
+import type * as model from '@/bindings/app/internal/model'
 
 export type TimelineEntry =
   | { kind: 'commit'; at: string; commit: model.CommitDTO }

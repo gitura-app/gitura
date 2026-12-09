@@ -13,8 +13,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"gitura/internal/db"
-	"gitura/internal/model"
+	"app/internal/db"
+	"app/internal/model"
 )
 
 // Event kinds in a review's log.

@@ -11,10 +11,10 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"gitura/internal/ghapi"
-	"gitura/internal/gitlocal"
-	"gitura/internal/logger"
-	"gitura/internal/model"
+	"app/internal/ghapi"
+	"app/internal/gitlocal"
+	"app/internal/logger"
+	"app/internal/model"
 )
 
 type launchTarget struct {

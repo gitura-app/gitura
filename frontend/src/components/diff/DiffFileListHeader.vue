@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Button } from '@/components/ui/button'
-import type * as model from '@/bindings/gitura/internal/model'
+import type * as model from '@/bindings/app/internal/model'
 import CountUp from '@/components/motion/CountUp.vue'
 import { TEXT_SWAP } from '@/components/motion/motion'
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type * as model from '@/bindings/gitura/internal/model'
+import type * as model from '@/bindings/app/internal/model'
 import { age, awaitingCommand, eventLabel, lastCommandError, shellQuote, snippet, sourceHue } from './inbox'
 
 const event = (over: Partial<model.InboxEvent>): model.InboxEvent => ({ seq: 1, item_id: 'i', kind: 'posted', created_at: '', ...over }) as model.InboxEvent

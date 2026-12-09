@@ -3,11 +3,11 @@ package app
 import (
 	"fmt"
 
-	"gitura/internal/auth"
-	"gitura/internal/ghapi"
-	"gitura/internal/keyring"
-	"gitura/internal/logger"
-	"gitura/internal/model"
+	"app/internal/auth"
+	"app/internal/ghapi"
+	"app/internal/keyring"
+	"app/internal/logger"
+	"app/internal/model"
 )
 
 // StartDeviceFlow initiates GitHub OAuth device flow.

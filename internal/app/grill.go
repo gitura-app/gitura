@@ -8,8 +8,8 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"gitura/internal/grill"
-	"gitura/internal/model"
+	"app/internal/grill"
+	"app/internal/model"
 )
 
 // openGrill brings the window forward and asks the frontend to show design grill id.

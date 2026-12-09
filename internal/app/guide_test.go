@@ -16,8 +16,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"gitura/internal/guide"
-	"gitura/internal/model"
+	"app/internal/guide"
+	"app/internal/model"
 )
 
 func newTestAppWithGuides(t *testing.T) *App {

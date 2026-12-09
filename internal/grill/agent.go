@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"gitura/internal/db"
-	"gitura/internal/model"
+	"app/internal/db"
+	"app/internal/model"
 )
 
 // Reply is the agent's message in a question's discussion, or the visual's when QuestionID is "".

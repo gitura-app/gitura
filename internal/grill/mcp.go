@@ -11,8 +11,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"gitura/internal/guide"
-	"gitura/internal/model"
+	"app/internal/guide"
+	"app/internal/model"
 )
 
 const instructions = `Design grills: gitura shows the user a design interview. You ask questions with lettered options,

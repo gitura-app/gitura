@@ -9,11 +9,11 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"gitura/internal/db"
-	"gitura/internal/grill"
-	"gitura/internal/guide"
-	"gitura/internal/inbox"
-	"gitura/internal/logger"
+	"app/internal/db"
+	"app/internal/grill"
+	"app/internal/guide"
+	"app/internal/inbox"
+	"app/internal/logger"
 )
 
 // ServeLocalMCP serves the agents' MCP server on in and out straight over the state database, for when no app

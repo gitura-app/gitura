@@ -10,8 +10,8 @@
 import { ref, readonly, computed } from 'vue'
 import type { ComputedRef } from 'vue'
 import { Events } from '@wailsio/runtime'
-import { CancelRun } from '@/bindings/gitura/internal/app/app'
-import type * as model from '@/bindings/gitura/internal/model'
+import { CancelRun } from '@/bindings/app/internal/app/app'
+import type * as model from '@/bindings/app/internal/model'
 
 export type Run = model.RunResult
 

@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { Minus, Square, X } from '@lucide/vue'
 import { Application, Window } from '@wailsio/runtime'
-import { WindowButtons } from '@/bindings/gitura/internal/app/app'
+import { WindowButtons } from '@/bindings/app/internal/app/app'
 
 defineProps<{ vertical?: boolean }>()
 

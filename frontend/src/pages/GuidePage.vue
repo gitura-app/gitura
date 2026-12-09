@@ -39,8 +39,8 @@ import {
   SaveGuideFile,
   SetGuideComment,
   SetGuideVerdict,
-} from '@/bindings/gitura/internal/app/app'
-import type * as model from '@/bindings/gitura/internal/model'
+} from '@/bindings/app/internal/app/app'
+import type * as model from '@/bindings/app/internal/model'
 import { chordOf, keyLabel, useKeybindings } from '@/composables/useKeybindings'
 import { usePaneWidth } from '@/composables/usePaneWidth'
 import { currentChoice, draftIdentity, draftsFor, forgetGuide, groupStops, moveDraft, parsePRRef, postedThisSession, readOrder, saveChain, sentByStop, targetKey, withPosted, type StopVerdict, type UnsavedComment } from '@/lib/guide'

@@ -11,8 +11,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"gitura/internal/db"
-	"gitura/internal/model"
+	"app/internal/db"
+	"app/internal/model"
 )
 
 // Post states in guide_post.

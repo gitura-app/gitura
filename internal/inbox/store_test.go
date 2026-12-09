@@ -11,8 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"gitura/internal/db"
-	"gitura/internal/model"
+	"app/internal/db"
+	"app/internal/model"
 )
 
 // newTestStore returns a store over a fresh database whose clock moves one second per stamp, so

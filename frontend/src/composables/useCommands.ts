@@ -1,6 +1,6 @@
 import { ref } from 'vue'
-import { GetCommands, GetDefaultCommands } from '@/bindings/gitura/internal/app/app'
-import type * as model from '@/bindings/gitura/internal/model'
+import { GetCommands, GetDefaultCommands } from '@/bindings/app/internal/app/app'
+import type * as model from '@/bindings/app/internal/model'
 
 /** What a run button sends; each kind can have its own default command. */
 export const RUN_KINDS = [

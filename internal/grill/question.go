@@ -10,7 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"gitura/internal/model"
+	"app/internal/model"
 )
 
 const (

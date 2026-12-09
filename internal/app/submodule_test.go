@@ -22,10 +22,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"gitura/internal/db"
-	"gitura/internal/ghapi"
-	"gitura/internal/model"
-	"gitura/internal/unidiff"
+	"app/internal/db"
+	"app/internal/ghapi"
+	"app/internal/model"
+	"app/internal/unidiff"
 )
 
 const subPatch = "@@ -1,3 +1,4 @@\n a\n+b\n c\n d"

@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import { GetKeybindings, SetKeybindings } from '@/bindings/gitura/internal/app/app'
+import { GetKeybindings, SetKeybindings } from '@/bindings/app/internal/app/app'
 import { errorMessage } from '@/lib/utils'
 import { keyLabel } from '@/lib/keyLabel'
 

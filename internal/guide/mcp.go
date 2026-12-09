@@ -13,7 +13,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"gitura/internal/model"
+	"app/internal/model"
 )
 
 const instructions = `gitura shows the user a guided review: an ordered set of stops, each on a GitHub PR or a local

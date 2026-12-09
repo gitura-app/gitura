@@ -9,8 +9,8 @@ import (
 	"net/url"
 	"strings"
 
-	"gitura/internal/logger"
-	"gitura/internal/model"
+	"app/internal/logger"
+	"app/internal/model"
 )
 
 const (

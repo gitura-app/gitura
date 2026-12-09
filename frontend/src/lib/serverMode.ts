@@ -1,4 +1,4 @@
-import { ServerMode } from '@/bindings/gitura/internal/app/app'
+import { ServerMode } from '@/bindings/app/internal/app/app'
 
 let server = false
 

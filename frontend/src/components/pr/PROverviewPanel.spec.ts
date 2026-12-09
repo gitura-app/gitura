@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import PROverviewPanel from './PROverviewPanel.vue'
-import * as model from '@/bindings/gitura/internal/model'
+import * as model from '@/bindings/app/internal/model'
 
 const setText = vi.hoisted(() => vi.fn(() => Promise.resolve()))
 vi.mock('@wailsio/runtime', async (importOriginal) => ({ ...(await importOriginal<object>()), Clipboard: { SetText: setText } }))

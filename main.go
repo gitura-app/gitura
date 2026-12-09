@@ -14,10 +14,10 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"gitura/internal/app"
-	"gitura/internal/db"
-	"gitura/internal/guide"
-	"gitura/internal/inbox"
+	"app/internal/app"
+	"app/internal/db"
+	"app/internal/guide"
+	"app/internal/inbox"
 )
 
 // githubClientID is gitura's GitHub OAuth app. Client IDs are public, so every build can sign in;

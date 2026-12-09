@@ -6,8 +6,8 @@ import (
 
 	"github.com/google/go-github/v93/github"
 
-	"gitura/internal/model"
-	"gitura/internal/unidiff"
+	"app/internal/model"
+	"app/internal/unidiff"
 )
 
 // FetchPRFilesRaw fetches the complete list of raw CommitFile objects for a

@@ -1,8 +1,8 @@
 import { computed, reactive, readonly, ref, watchEffect } from 'vue'
 import { useColorMode } from '@vueuse/core'
 import { toast } from 'vue-sonner'
-import { GetAppearance, ListSystemFonts, SetAppearance } from '@/bindings/gitura/internal/app/app'
-import type * as model from '@/bindings/gitura/internal/model'
+import { GetAppearance, ListSystemFonts, SetAppearance } from '@/bindings/app/internal/app/app'
+import type * as model from '@/bindings/app/internal/model'
 import { errorMessage } from '@/lib/utils'
 import { reducedMotion, viewTransition } from '@/components/motion/wow'
 
