@@ -55,6 +55,8 @@ type Store struct {
 	wake chan struct{}
 	// OnChange, when set, is called after every change to an item, outside any lock; "" is items being added.
 	OnChange func(itemID string)
+	// Limits caps the items not done and the size of an item's body.
+	Limits guide.Limits
 }
 
 // NewStore returns the inbox store of the user with ID user.
@@ -78,6 +80,9 @@ func (s *Store) events() *model.Builder[models.InboxEvent] {
 // opens it again. It returns the item and the seq of the event it logged.
 func (s *Store) Post(ctx context.Context, p imodel.InboxPost) (imodel.InboxItem, int64, error) {
 	p, err := normalize(p)
+	if err == nil {
+		err = s.Limits.CheckBytes("body_md", len(p.BodyMD))
+	}
 	if err != nil {
 		return imodel.InboxItem{}, 0, err
 	}
@@ -125,6 +130,13 @@ func (s *Store) upsert(ctx context.Context, p imodel.InboxPost) (string, int64, 
 		if !db.IsNotFound(err) {
 			return "", 0, false, err
 		}
+	}
+	open, err := s.items().WhereNe("status", StatusDone).Count(ctx)
+	if err != nil {
+		return "", 0, false, err
+	}
+	if err := s.Limits.CheckOpen(open, "inbox items that aren't done", "Close or dismiss some first."); err != nil {
+		return "", 0, false, err
 	}
 	it := models.InboxItem{
 		UserID: s.user, Key: p.Key, Source: p.Source, Title: p.Title, Summary: p.Summary, BodyMD: p.BodyMD,

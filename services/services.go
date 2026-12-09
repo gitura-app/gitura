@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/config"
 
 	"app/internal/app"
+	"app/internal/guide"
 	"app/internal/live"
 	"app/models"
 )
@@ -20,21 +21,60 @@ type Services struct {
 	Workspaces Workspaces
 	// Live delivers events to the server build's event streams; nil on the desktop, whose window gets Wails events.
 	Live *live.Hub
+	// Guards are the open sign-up limits; zero on the desktop, which has none.
+	Guards Guards
+}
+
+// Guards are the server build's limits for open sign-up; a zero field is no limit.
+type Guards struct {
+	// PerMinute is each user's requests a minute on the /ui routes.
+	PerMinute int
+	// StrictPerMinute is each user's requests a minute that write or call GitHub, counted on top of PerMinute.
+	StrictPerMinute int
+	// SignInPerMinute is each IP address's requests a minute to the GitHub sign-in routes.
+	SignInPerMinute int
+	// MaxUsers is how many users may use the app; GitHub users past it are put on the waitlist.
+	MaxUsers int
+	// IdleDays is how long an account may go unused before it is deleted.
+	IdleDays int
+	// Quotas cap what each user stores.
+	Quotas app.Quotas
+}
+
+// readGuards reads the open sign-up limits from env.
+func readGuards(env *config.Env) Guards {
+	return Guards{
+		PerMinute:       env.Int("GITURA_RATE_PER_MINUTE", 300),
+		StrictPerMinute: env.Int("GITURA_STRICT_RATE_PER_MINUTE", 60),
+		SignInPerMinute: env.Int("GITURA_SIGNIN_RATE_PER_MINUTE", 10),
+		MaxUsers:        env.Int("GITURA_MAX_USERS", 0),
+		IdleDays:        env.Int("GITURA_IDLE_DAYS", 180),
+		Quotas: app.Quotas{
+			Inbox:  guide.Limits{Open: env.Int("GITURA_MAX_OPEN_INBOX_ITEMS", 200), Bytes: env.Int("GITURA_MAX_INBOX_BODY_BYTES", 64<<10)},
+			Guides: guide.Limits{Open: env.Int("GITURA_MAX_OPEN_GUIDES", 50), Bytes: env.Int("GITURA_MAX_TOUR_BYTES", 256<<10)},
+			Grills: guide.Limits{Open: env.Int("GITURA_MAX_OPEN_GRILLS", 20), Bytes: env.Int("GITURA_MAX_VISUAL_BYTES", 1<<20)},
+		},
+	}
 }
 
 // Workspaces finds the App serving a user.
 type Workspaces interface {
 	For(user *models.User) *app.App
+	// Forget drops the App of the user with ID user, whose account is gone.
+	Forget(user int64)
 }
 
 // New builds the server build's services: one App per signed-in user, whose events go to that user's streams.
 func New(env *config.Env, la *laravel.App) Services {
 	hub := live.NewHub()
+	guards := readGuards(env)
 	return Services{
-		Live: hub,
+		Live:   hub,
+		Guards: guards,
 		Workspaces: &perUser{
 			ctx:      la.Context(context.Background()),
 			clientID: env.String("GITHUB_CLIENT_ID", ""),
+			quotas:   guards.Quotas,
 			hub:      hub,
 			apps:     map[int64]*app.App{},
 		},
@@ -58,11 +98,15 @@ type one struct{ app *app.App }
 // For returns the window's App, whoever the user.
 func (o one) For(*models.User) *app.App { return o.app }
 
+// Forget does nothing: the window's App lives as long as the window.
+func (one) Forget(int64) {}
+
 // perUser keeps one App per user, created on the user's first request.
 // ponytail: Apps live until the process ends; evict idle ones if memory per user matters.
 type perUser struct {
 	ctx      context.Context
 	clientID string
+	quotas   app.Quotas
 	hub      *live.Hub
 
 	mu   sync.Mutex
@@ -77,9 +121,16 @@ func (p *perUser) For(user *models.User) *app.App {
 		return a
 	}
 	id := user.ID
-	a := app.ForUser(p.ctx, p.clientID, user, func(name string, data any) {
+	a := app.ForUser(p.ctx, p.clientID, user, p.quotas, func(name string, data any) {
 		p.hub.Publish(id, live.Event{Name: name, Data: data})
 	})
 	p.apps[id] = a
 	return a
+}
+
+// Forget drops user's App.
+func (p *perUser) Forget(user int64) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	delete(p.apps, user)
 }

@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"app/handlers/account"
 	"app/handlers/events"
 	"app/handlers/inbox"
 	"app/handlers/me"
@@ -32,7 +33,7 @@ func Web(spa fs.FS) func(*routing.Router, *config.Config) {
 			return web.JSON(Build{Server: spa != nil})
 		})
 		Auth(route)
-		route.Prefix(UIPrefix).Middleware(auth.Authenticate{}).Group(func(route *routing.Router) {
+		route.Prefix(UIPrefix).Middleware(auth.Authenticate{}, account.Throttle{}, account.SeenAt{}).Group(func(route *routing.Router) {
 			route.Get("/me", me.Show)
 			route.Get("/events", events.Stream).Timeout(0)
 
@@ -45,6 +46,7 @@ func Web(spa fs.FS) func(*routing.Router, *config.Config) {
 			grillRoutes(route, spa == nil)
 			PR(route)
 			Preferences(route)
+			Account(route, spa != nil)
 		})
 		route.Middleware(auth.Authenticate{}).Group(PRAssets)
 

@@ -246,6 +246,24 @@ The key that decrypts it (`APP_KEY`) lives in the OS native keychain, never besi
 
 The Laravel server build (`gitura serve`) signs each user in through a GitHub App instead: set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` to the app's OAuth credentials, with `/auth/github/callback` as its callback URL. Its user tokens expire after 8 hours and refresh on their own. Each user's preferences live in the database; the desktop keeps them in `settings.toml`.
 
+Open sign-up has limits, each set by an environment variable (0 turns a limit off). The desktop has none of them.
+
+| Variable | Default | Limit |
+| --- | --- | --- |
+| `GITURA_RATE_PER_MINUTE` | 300 | Requests a minute per user to the app's JSON routes |
+| `GITURA_STRICT_RATE_PER_MINUTE` | 60 | Requests a minute per user that write or load pull requests from GitHub, counted on top |
+| `GITURA_SIGNIN_RATE_PER_MINUTE` | 10 | GitHub sign-in requests a minute per IP address |
+| `GITURA_MAX_OPEN_INBOX_ITEMS` | 200 | Inbox items per user that aren't done |
+| `GITURA_MAX_OPEN_GUIDES` | 50 | Guided reviews per user that aren't finished |
+| `GITURA_MAX_OPEN_GRILLS` | 20 | Design grills per user that aren't finished |
+| `GITURA_MAX_INBOX_BODY_BYTES` | 65536 | Size of an inbox item's body |
+| `GITURA_MAX_TOUR_BYTES` | 262144 | Size of a guided review's tour, or of the stops an agent adds at once |
+| `GITURA_MAX_VISUAL_BYTES` | 1048576 | Size of a grill's visual HTML |
+| `GITURA_MAX_USERS` | 0 | Users who can sign in; new GitHub users past it join a waitlist |
+| `GITURA_IDLE_DAYS` | 180 | Days unused before an account and all its data are deleted |
+
+Rate limits count in the cache store (`CACHE_STORE`, memory by default, so one process). `gitura users:admit N` lets in the N users who have waited longest. `gitura users:prune-idle` deletes idle accounts; the scheduler runs it daily, so run `gitura schedule:run` from cron every minute. Users delete their own account in **Settings → Account**, which also revokes the app's GitHub grant.
+
 ## Development
 
 ### Prerequisites

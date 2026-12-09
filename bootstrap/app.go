@@ -3,7 +3,11 @@
 package bootstrap
 
 import (
+	"errors"
+	"fmt"
 	"io/fs"
+	"math"
+	"net/http"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
@@ -12,8 +16,10 @@ import (
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/middleware"
+	"go.laravel.com/rate"
 	"go.laravel.com/web"
 
+	"app/commands"
 	"app/database/migrations"
 	"app/internal/app"
 	"app/models"
@@ -36,7 +42,25 @@ func Options(spa fs.FS) laravel.Options {
 		Drivers:    []db.Driver{sqlite.Driver, postgres.Driver},
 		Migrations: migrations.All,
 		Services:   laravel.BuildServices(services.New),
+		Commands:   commands.All,
+		Schedule:   commands.Schedule,
+		Errors:     web.Errors{Render: renderError},
 	}
+}
+
+// renderError words a rate limit's 429 for the frontend, which shows the message as it is.
+func renderError(r *web.Request, err error) *web.Response {
+	tooMany, ok := errors.AsType[*rate.TooManyAttemptsError](err)
+	if !ok || !r.ExpectsJSON() {
+		return nil
+	}
+	wait := "1 second"
+	if seconds := int(math.Ceil(tooMany.RetryAfter.Seconds())); seconds > 1 {
+		wait = fmt.Sprintf("%d seconds", seconds)
+	}
+	return web.JSON(map[string]string{
+		"message": "You're sending requests too fast. Try again in " + wait + ".",
+	}).WithStatus(http.StatusTooManyRequests)
 }
 
 // Desktop configures the application the desktop window serves in-process, from vars alone, for window's

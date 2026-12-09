@@ -18,12 +18,15 @@ import type * as model from '@/bindings/app/internal/model'
 import { Button } from '@/components/ui/button'
 import { PageState, PageToolbar, SidePane } from '@/components/layout'
 import { Input } from '@/components/ui/input'
-import { DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import BusyLabel from '@/components/motion/BusyLabel.vue'
+import { DeleteAccount } from '@/api/account'
+import { serverBuild } from '@/lib/serverMode'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import Reveal from '@/components/motion/Reveal.vue'
 import { Switch } from '@/components/ui/switch'
 import CommandComposer from '@/components/run/CommandComposer.vue'
-import { Trash2, UserX, Terminal, Plus, Pencil, ChevronDown, Palette, Keyboard, RotateCcw, GitMerge, FileDiff, List, FolderGit2 } from '@lucide/vue'
+import { Trash2, UserX, Terminal, Plus, Pencil, ChevronDown, Palette, Keyboard, RotateCcw, GitMerge, FileDiff, List, FolderGit2, CircleUser } from '@lucide/vue'
 import { TOGGLES, TOGGLE_SECTIONS, setToggle, toggleLock, useToggles, type ToggleId } from '@/composables/useToggles'
 import {
   useAppearance,
@@ -49,8 +52,10 @@ const SECTIONS = [
   { value: 'projects', label: 'Project folders', icon: FolderGit2 },
   { value: 'keybindings', label: 'Keybindings', icon: Keyboard },
 ] as const
+// Only the server build has accounts; the desktop's user is whoever runs it.
+const sections = serverBuild() ? [...SECTIONS, { value: 'account', label: 'Account', icon: CircleUser } as const] : SECTIONS
 const section = ref<string>('appearance')
-const sectionIndex = (value: string): number => SECTIONS.findIndex((s) => s.value === value)
+const sectionIndex = (value: string): number => sections.findIndex((s) => s.value === value)
 // A section further down the nav comes up from below and one further up comes down from above.
 const down = ref(true)
 watch(section, (to, from) => {
@@ -337,6 +342,21 @@ async function handleRemoveCommand(name: string) {
   }
 }
 
+const deleteOpen = ref(false)
+const deleting = ref(false)
+
+async function deleteAccount() {
+  deleting.value = true
+  try {
+    await DeleteAccount()
+    // The session is gone, so a fresh load opens the sign-in page.
+    window.location.assign('/')
+  } catch (e) {
+    deleting.value = false
+    toast.error(errorMessage(e))
+  }
+}
+
 // Each section's create/reset action sits in the header; hidden ones stay mounted so they crossfade in one cell.
 const headerActions = computed(() => [
   { section: 'commenters', label: 'Add commenter', icon: Plus, run: () => (composingCommenter.value = true), hidden: composingCommenter.value },
@@ -351,7 +371,7 @@ const headerActions = computed(() => [
     <SidePane as="nav" aria-label="Settings sections" :style="{ width: '12rem' }">
       <TabsList class="isolate h-full w-full flex-col items-stretch justify-start gap-0.5 overflow-hidden rounded-none bg-transparent p-2 *:data-[slot=tabs-indicator]:bg-accent *:data-[slot=tabs-indicator]:shadow-none">
         <TabsTrigger
-          v-for="(s, i) in SECTIONS"
+          v-for="(s, i) in sections"
           :key="s.value"
           :value="s.value"
           :class="cn('wow-rise h-8 flex-none justify-start gap-2 px-2 font-normal text-muted-foreground transition-none hover:text-foreground data-[state=active]:text-foreground', rowTone())"
@@ -370,7 +390,7 @@ const headerActions = computed(() => [
         <span class="text-muted-foreground" aria-hidden="true">/</span>
         <span class="grid font-medium">
           <Transition v-bind="fade">
-            <span :key="section" class="col-start-1 row-start-1 justify-self-start">{{ SECTIONS.find((s) => s.value === section)?.label }}</span>
+            <span :key="section" class="col-start-1 row-start-1 justify-self-start">{{ sections.find((s) => s.value === section)?.label }}</span>
           </Transition>
         </span>
         <span class="ml-auto grid justify-items-end *:col-start-1 *:row-start-1">
@@ -673,6 +693,33 @@ const headerActions = computed(() => [
           <Transition v-bind="alarm">
             <p v-if="projectError" class="text-xs text-destructive" role="alert">{{ projectError }}</p>
           </Transition>
+        </TabsContent>
+
+        <TabsContent v-if="serverBuild()" value="account">
+          <div :class="card">
+            <div :class="[row, 'wow-rise']">
+              <div class="min-w-0 flex-1">
+                <p class="text-sm font-medium">Delete my account</p>
+                <p class="text-xs text-muted-foreground">Deletes everything gitura keeps for you and revokes its access to your GitHub account.</p>
+              </div>
+              <Button variant="destructive" size="sm" @click="deleteOpen = true">Delete account</Button>
+            </div>
+          </div>
+          <Dialog v-model:open="deleteOpen">
+            <DialogContent class="max-w-sm">
+              <DialogHeader>
+                <DialogTitle>Delete your account?</DialogTitle>
+                <DialogDescription>
+                  This deletes your inbox, guided reviews, design grills, pull request review state and preferences. gitura
+                  also revokes its access to your GitHub account and signs you out. You can't undo this.
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter>
+                <Button variant="ghost" :disabled="deleting" @click="deleteOpen = false">Cancel</Button>
+                <Button variant="destructive" :disabled="deleting" @click="deleteAccount"><BusyLabel :busy="deleting">Delete my account</BusyLabel></Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
         </TabsContent>
 
         <TabsContent value="keybindings" class="space-y-3">

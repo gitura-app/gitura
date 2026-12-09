@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/auth"
 	"go.laravel.com/auth/social"
 	"go.laravel.com/crypt"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
@@ -32,8 +33,10 @@ type User struct {
 	Preferences   *db.JSON[Preferences] `json:"-"`
 	RememberToken *string               `json:"-"`
 	LastSeenAt    *time.Time            `json:"last_seen_at"`
-	CreatedAt     time.Time             `json:"created_at"`
-	UpdatedAt     time.Time             `json:"updated_at"`
+	// WaitlistedAt is when the user joined the waitlist, or nil once they may use the app.
+	WaitlistedAt *time.Time `json:"waitlisted_at"`
+	CreatedAt    time.Time  `json:"created_at"`
+	UpdatedAt    time.Time  `json:"updated_at"`
 }
 
 // AuthIdentifier returns the user's ID for the session.
@@ -86,22 +89,51 @@ type Preferences struct {
 }
 
 // SignInGitHub finds the user of a GitHub profile by GitHub ID, never by email, creating it on first sign-in, and
-// stores the profile's details and token.
-func SignInGitHub(ctx context.Context, profile *social.Profile) (*User, error) {
+// stores the profile's details and token. A new user who finds maxUsers active users (0 is no cap) joins the
+// waitlist; a waitlisted user's token is not stored, since they can't use the app yet.
+func SignInGitHub(ctx context.Context, profile *social.Profile, maxUsers int) (*User, error) {
 	id, err := strconv.ParseInt(profile.ID, 10, 64)
 	if err != nil {
 		return nil, fmt.Errorf("auth: GitHub user ID %q: %w", profile.ID, err)
 	}
-	u, _, err := model.UpdateOrCreate[User](ctx, db.Values{"github_id": id}, db.Values{
-		"login":        profile.Nickname,
-		"name":         profile.Name,
-		"avatar_url":   profile.Avatar,
-		"github_token": profile.Token,
+	var u User
+	err = db.Transaction(ctx, func(ctx context.Context) error {
+		values := db.Values{"login": profile.Nickname, "name": profile.Name, "avatar_url": profile.Avatar}
+		known, err := model.Query[User]().WhereEq("github_id", id).First(ctx)
+		switch {
+		case err == nil && known.Waitlisted():
+		case err == nil:
+			values["github_token"], values["last_seen_at"] = profile.Token, date.Now(ctx)
+		case !db.IsNotFound(err):
+			return err
+		default:
+			if err := admitOrWaitlist(ctx, values, profile.Token, maxUsers); err != nil {
+				return err
+			}
+		}
+		u, _, err = model.UpdateOrCreate[User](ctx, db.Values{"github_id": id}, values)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	return &u, nil
+}
+
+// admitOrWaitlist sets a new user's values: their token when there is room for them, else the waitlist.
+func admitOrWaitlist(ctx context.Context, values db.Values, token social.Token, maxUsers int) error {
+	if maxUsers > 0 {
+		active, err := model.Query[User]().WhereEq("local", false).WhereNull("waitlisted_at").Count(ctx)
+		if err != nil {
+			return err
+		}
+		if active >= maxUsers {
+			values["waitlisted_at"] = date.Now(ctx)
+			return nil
+		}
+	}
+	values["github_token"], values["last_seen_at"] = token, date.Now(ctx)
+	return nil
 }
 
 // SaveGitHubToken stores user's GitHub token, or clears it when token is nil.

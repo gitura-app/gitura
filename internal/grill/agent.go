@@ -292,7 +292,7 @@ func (s *Store) SetVisual(ctx context.Context, id, kind, html, note string) erro
 	if strings.TrimSpace(html) == "" {
 		return errors.New("validation: the visual's HTML is empty")
 	}
-	if err := errors.Join(checkLen("html", html, maxVisual), checkLen("note", note, maxTitle)); err != nil {
+	if err := errors.Join(checkLen("html", html, maxVisual), s.Limits.CheckBytes("html", len(html)), checkLen("note", note, maxTitle)); err != nil {
 		return err
 	}
 	return s.editVisual(ctx, id, func(m *models.GrillVisualMeta) error {

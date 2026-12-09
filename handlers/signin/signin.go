@@ -21,7 +21,11 @@ func Redirect(r *web.Request) *web.Response {
 	return social.Redirect(r, social.GitHub)
 }
 
-// Callback signs in the user GitHub sent back, creating their account on first sign-in, and opens the app.
+// WaitlistURL is the page that tells a GitHub user they're on the waitlist; keep in step with AuthPage.vue.
+const WaitlistURL = "/?waitlisted"
+
+// Callback signs in the user GitHub sent back, creating their account on first sign-in, and opens the app; a
+// user on the waitlist is told so instead.
 func Callback(r *web.Request) *web.Response {
 	profile, err := social.User(r, social.GitHub)
 	if errors.Is(err, social.ErrDenied) {
@@ -30,9 +34,12 @@ func Callback(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	user, err := models.SignInGitHub(r, profile)
+	user, err := models.SignInGitHub(r, profile, services.From(r).Guards.MaxUsers)
 	if err != nil {
 		return web.Fail(err)
+	}
+	if user.Waitlisted() {
+		return web.Redirect(WaitlistURL)
 	}
 	if err := auth.Login(r, user, true); err != nil {
 		return web.Fail(err)

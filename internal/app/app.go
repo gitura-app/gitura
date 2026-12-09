@@ -328,10 +328,15 @@ func mainWindow() (application.Window, bool) {
 	return wails.Window.GetByName(MainWindow)
 }
 
+// Quotas cap what one server user stores; the desktop has none.
+type Quotas struct {
+	Inbox, Guides, Grills guide.Limits
+}
+
 // ForUser returns an App serving user's data in the server build; ctx carries the Laravel application and lasts
-// as long as the App, and emit delivers its events to the user's event streams. It is a function, not a method,
-// so Wails doesn't bind it.
-func ForUser(ctx context.Context, clientID string, user *models.User, emit func(name string, data any)) *App {
+// as long as the App, quotas cap what the user stores, and emit delivers its events to the user's event streams.
+// It is a function, not a method, so Wails doesn't bind it.
+func ForUser(ctx context.Context, clientID string, user *models.User, quotas Quotas, emit func(name string, data any)) *App {
 	a := New(clientID)
 	a.ctx = ctx
 	a.Emit = emit
@@ -339,6 +344,7 @@ func ForUser(ctx context.Context, clientID string, user *models.User, emit func(
 	a.openInbox(user.ID)
 	a.openGuides(user.ID)
 	a.openGrills(user.ID)
+	a.inbox.Limits, a.guides.Limits, a.grills.Limits = quotas.Inbox, quotas.Guides, quotas.Grills
 	if user.GitHubToken != nil {
 		if err := a.useToken(user.GitHubToken.Value); err != nil {
 			logger.L.Warn("auth: GitHub client unavailable", "user", user.ID, "err", err)

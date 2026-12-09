@@ -54,6 +54,8 @@ type Store struct {
 	watchers map[string]chan struct{}
 	// OnChange, when set, is called after every change to a grill, outside any lock; "" is the list changing.
 	OnChange func(sessionID string)
+	// Limits caps the grills not finished and the size of a visual's HTML.
+	Limits guide.Limits
 }
 
 // NewStore returns the design grill store of the user with ID user.
@@ -117,6 +119,13 @@ func (s *Store) Create(ctx context.Context, in Start) (imodel.GrillSession, erro
 		Staged: db.JSON[[]imodel.GrillAction]{V: []imodel.GrillAction{}}, CreatedAt: now, UpdatedAt: now, TouchedAt: now,
 	}
 	err = s.tx(ctx, "", func(ctx context.Context) (string, error) {
+		open, err := s.sessions().WhereNe("status", "finished").Count(ctx)
+		if err != nil {
+			return "", err
+		}
+		if err := s.Limits.CheckOpen(open, "design grills that aren't finished", "Finish or delete some first."); err != nil {
+			return "", err
+		}
 		if err := model.Create(ctx, &g); err != nil {
 			return "", err
 		}

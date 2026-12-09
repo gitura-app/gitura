@@ -56,6 +56,8 @@ type Store struct {
 	watchers map[string]chan struct{}
 	// OnChange, when set, is called after every change to a review, outside any lock.
 	OnChange func(reviewID string)
+	// Limits caps the reviews not finished and the size of a tour, or of the stops an agent adds at once.
+	Limits Limits
 }
 
 // NewStore returns the guided review store of the user with ID user.
@@ -83,9 +85,15 @@ func (s *Store) events() *model.Builder[models.GuideEvent] {
 // from a tour.json file, whose local paths someone else may have chosen. Verdicts, comments and messages a
 // saved tour carries are kept, except from an agent: those are the user's to give.
 func (s *Store) Create(ctx context.Context, t imodel.GuideTour, agent, imported bool) (imodel.GuideReview, error) {
+	if err := s.checkSize("the tour", t); err != nil {
+		return imodel.GuideReview{}, err
+	}
 	id := uuid.NewString()
 	now := s.stamp()
 	err := s.tx(ctx, id, true, func(ctx context.Context) error {
+		if err := s.checkRoom(ctx); err != nil {
+			return err
+		}
 		r := models.GuideReview{
 			ID: id, UserID: s.user, Title: t.Title, IntroMD: t.IntroMD, OutroMD: t.OutroMD, Status: "open",
 			Agent: agent, Imported: imported, CreatedAt: now, UpdatedAt: now,
@@ -137,40 +145,69 @@ func (s *Store) insertStops(ctx context.Context, id string, stops []imodel.Guide
 // AddStops inserts an agent's stops after the stop afterID, or at the end when afterID is "". Their
 // verdicts and comments are dropped, and a finished review takes no more stops.
 func (s *Store) AddStops(ctx context.Context, id string, stops []imodel.GuideStop, afterID string) (imodel.GuideReview, error) {
+	if err := s.checkSize("this batch of stops", stops); err != nil {
+		return imodel.GuideReview{}, err
+	}
 	err := s.tx(ctx, id, false, func(ctx context.Context) error {
-		if err := s.checkOpen(ctx, id); err != nil {
-			return err
-		}
-		rows, err := s.stopRows(ctx, id)
-		if err != nil {
-			return err
-		}
-		taken, at, err := insertionPoint(rows, afterID)
-		if err != nil {
-			return err
-		}
-		if stops, err = NormalizeStops(stops, taken); err != nil {
-			return err
-		}
-		for i, r := range rows[at:] {
-			if _, err := s.stopsOf(id).WhereEq("stop_id", r.StopID).Update(ctx, db.Values{"position": at + len(stops) + i}); err != nil {
-				return err
-			}
-		}
-		if err := s.insertStops(ctx, id, stops, at, false); err != nil {
-			return err
-		}
-		ids := make([]string, len(stops))
-		for i, st := range stops {
-			ids[i] = st.ID
-		}
-		_, err = s.appendEvent(ctx, id, "", KindStopsAdded, map[string]any{"stop_ids": ids, "after": afterID}, s.stamp())
-		return err
+		return s.insertAfter(ctx, id, stops, afterID)
 	})
 	if err != nil {
 		return imodel.GuideReview{}, err
 	}
 	return s.Get(ctx, id)
+}
+
+// insertAfter inserts stops into open review id after the stop afterID, moving the stops behind them along.
+func (s *Store) insertAfter(ctx context.Context, id string, stops []imodel.GuideStop, afterID string) error {
+	if err := s.checkOpen(ctx, id); err != nil {
+		return err
+	}
+	rows, err := s.stopRows(ctx, id)
+	if err != nil {
+		return err
+	}
+	taken, at, err := insertionPoint(rows, afterID)
+	if err != nil {
+		return err
+	}
+	if stops, err = NormalizeStops(stops, taken); err != nil {
+		return err
+	}
+	for i, r := range rows[at:] {
+		if _, err := s.stopsOf(id).WhereEq("stop_id", r.StopID).Update(ctx, db.Values{"position": at + len(stops) + i}); err != nil {
+			return err
+		}
+	}
+	if err := s.insertStops(ctx, id, stops, at, false); err != nil {
+		return err
+	}
+	ids := make([]string, len(stops))
+	for i, st := range stops {
+		ids[i] = st.ID
+	}
+	_, err = s.appendEvent(ctx, id, "", KindStopsAdded, map[string]any{"stop_ids": ids, "after": afterID}, s.stamp())
+	return err
+}
+
+// checkRoom refuses a new review when the user has as many open ones as the limit allows.
+func (s *Store) checkRoom(ctx context.Context) error {
+	open, err := s.reviews().WhereNe("status", "finished").Count(ctx)
+	if err != nil {
+		return err
+	}
+	return s.Limits.CheckOpen(open, "guided reviews that aren't finished", "Finish or delete some first.")
+}
+
+// checkSize refuses v, name, when its JSON is larger than the limit.
+func (s *Store) checkSize(name string, v any) error {
+	if s.Limits.Bytes == 0 {
+		return nil
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	return s.Limits.CheckBytes(name, len(b))
 }
 
 // checkOpen refuses changes to review id once it is finished.
