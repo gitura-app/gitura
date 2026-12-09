@@ -77,7 +77,7 @@ func (p *perUser) For(user *models.User) *app.App {
 		return a
 	}
 	id := user.ID
-	a := app.ForUser(p.ctx, p.clientID, id, func(name string, data any) {
+	a := app.ForUser(p.ctx, p.clientID, user, func(name string, data any) {
 		p.hub.Publish(id, live.Event{Name: name, Data: data})
 	})
 	p.apps[id] = a

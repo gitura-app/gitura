@@ -4,8 +4,8 @@ import { mount, flushPromises } from '@vue/test-utils'
 const run = vi.fn(async (_names: string[], input: string) => [{ input }])
 vi.mock('@/bindings/app/internal/app/app', () => ({
   RunCommands: (...a: [string[], string]) => run(...a),
-  SetToggles: vi.fn(async () => {}),
 }))
+vi.mock('@/api/preferences', () => ({ SetToggles: vi.fn(async () => {}) }))
 
 import InlineCommentForm from './InlineCommentForm.vue'
 import { commands } from '@/composables/useCommands'

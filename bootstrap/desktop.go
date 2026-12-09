@@ -13,11 +13,14 @@ import (
 
 	"app/internal/app"
 	"app/internal/keyring"
+	"app/internal/logger"
+	"app/models"
 )
 
 // NewDesktop builds the application on the database in the user's cache directory, and migrates it; window is
 // the App whose frontend it serves, nil for the window-less commands. Its APP_KEY lives in the system keyring,
-// never beside the data it decrypts.
+// never beside the data it decrypts. A GitHub token an older version kept in the keyring moves into the local
+// user's encrypted column.
 func NewDesktop(ctx context.Context, window *app.App) (*laravel.App, error) {
 	cacheDir, err := os.UserCacheDir()
 	if err != nil {
@@ -48,6 +51,10 @@ func NewDesktop(ctx context.Context, window *app.App) (*laravel.App, error) {
 	if err := a.Call(ctx, console.New(nil, io.Discard, io.Discard), "migrate", "--force"); err != nil {
 		_ = a.Close()
 		return nil, fmt.Errorf("desktop: migrate: %w", err)
+	}
+	if err := models.MoveKeyringToken(a.Context(ctx), keyring.System); err != nil {
+		// The keyring still holds the token, so the next start tries again.
+		logger.L.Warn("desktop: move the GitHub token out of the keyring", "err", err)
 	}
 	return a, nil
 }

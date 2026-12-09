@@ -18,7 +18,8 @@ vi.mock('@/api/guide', () => ({
   })),
   SetGuideVerdict: vi.fn(async () => {}),
 }))
-vi.mock('@/bindings/app/internal/app/app', () => ({ GetKeybindings: vi.fn(async () => ({})) }))
+vi.mock('@/api/preferences', () => ({ GetKeybindings: vi.fn(async () => ({})) }))
+vi.mock('@/bindings/app/internal/app/app', () => ({ ResolveGuideLocal: vi.fn(), SaveGuideFile: vi.fn() }))
 vi.mock('@wailsio/runtime', () => ({ Events: { On: () => () => {} }, Browser: { OpenURL: vi.fn() } }))
 
 const GuideStopPanel = defineComponent({ props: { stop: Object }, emits: ['decide'], setup: () => () => null })

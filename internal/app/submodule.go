@@ -621,7 +621,7 @@ func (a *App) migrateSubViewed(s *prSubmodule) {
 			a.dropStaleSubViewed(s, id)
 			continue
 		}
-		if err := ghapi.SetFileViewed(a.ctx, ghapi.NewHTTPClient(a.authToken), s.pr.GetNodeID(), s.rel(path), true); err != nil {
+		if err := ghapi.SetFileViewed(a.ctx, a.gitHubHTTP(), s.pr.GetNodeID(), s.rel(path), true); err != nil {
 			logger.L.Warn("could not move a viewed mark to the submodule PR", "path", path, "err", err)
 			continue
 		}
@@ -663,7 +663,7 @@ func (a *App) fetchViewedOf(s *prSubmodule) {
 	if s.pr == nil {
 		return
 	}
-	marks, err := ghapi.FetchViewedFiles(a.ctx, ghapi.NewHTTPClient(a.authToken), s.Owner, s.Repo, s.pr.GetNumber())
+	marks, err := ghapi.FetchViewedFiles(a.ctx, a.gitHubHTTP(), s.Owner, s.Repo, s.pr.GetNumber())
 	if err != nil {
 		logger.L.Warn("submodule viewed marks unavailable", "path", s.path, "err", err)
 		s.viewedUnknown = true
@@ -688,7 +688,7 @@ func (a *App) setSubmoduleFileViewed(s *prSubmodule, f *github.CommitFile, viewe
 	if s.prFileLike(f) == nil {
 		return rerouted, a.setAppViewed(s, f, viewed)
 	}
-	if err := ghapi.SetFileViewed(a.ctx, ghapi.NewHTTPClient(a.authToken), s.pr.GetNodeID(), s.rel(path), viewed); err != nil {
+	if err := ghapi.SetFileViewed(a.ctx, a.gitHubHTTP(), s.pr.GetNodeID(), s.rel(path), viewed); err != nil {
 		return false, err
 	}
 	if a.viewedFiles != nil {

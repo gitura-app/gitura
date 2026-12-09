@@ -1,5 +1,5 @@
-// Package keyring provides token persistence via the OS native keychain.
-// It uses the service key "com.gitura.app" for all keyring operations.
+// Package keyring keeps the desktop's APP_KEY in the OS native keychain, and reads the GitHub token older
+// versions kept there. It uses the service key "com.gitura.app" for all keyring operations.
 package keyring
 
 import (
@@ -7,12 +7,11 @@ import (
 	"fmt"
 
 	"github.com/zalando/go-keyring"
-
-	"app/internal/logger"
 )
 
 const (
 	service = "com.gitura.app"
+	// account held the GitHub token before it moved to the local user's encrypted column.
 	account = "github-token"
 	// appKeyAccount holds the desktop's APP_KEY, which decrypts the tokens in its database.
 	appKeyAccount = "app-key"
@@ -45,29 +44,12 @@ func (osKeyring) Delete(svc, acct string) error {
 	return keyring.Delete(svc, acct)
 }
 
-// defaultKeyring is the production keyring used when no override is supplied.
-var defaultKeyring Store = osKeyring{}
-
-// SaveToken persists the GitHub access token to the OS keychain.
-func SaveToken(token string) error {
-	return SaveTokenWith(defaultKeyring, token)
-}
-
-// LoadToken retrieves the stored GitHub access token from the OS keychain.
-// Returns an error if no token is stored.
-func LoadToken() (string, error) {
-	return LoadTokenWith(defaultKeyring)
-}
-
-// DeleteToken removes the stored GitHub access token from the OS keychain.
-// Returns an error only if the delete fails; a missing token is not an error.
-func DeleteToken() error {
-	return DeleteTokenWith(defaultKeyring)
-}
+// System is the OS keychain.
+var System Store = osKeyring{}
 
 // AppKey returns the desktop's APP_KEY, storing generate's result on first use.
 func AppKey(generate func() string) (string, error) {
-	return AppKeyWith(defaultKeyring, generate)
+	return AppKeyWith(System, generate)
 }
 
 // AppKeyWith is AppKey with the supplied Store.
@@ -86,43 +68,23 @@ func AppKeyWith(k Store, generate func() string) (string, error) {
 	return key, nil
 }
 
-// SaveTokenWith persists the token using the supplied Store.
-func SaveTokenWith(k Store, token string) error {
-	logger.L.Debug("keyring: saving token")
-	err := k.Set(service, account, token)
-	if err != nil {
-		logger.L.Error("keyring: save failed", "err", err)
-	} else {
-		logger.L.Debug("keyring: token saved")
-	}
-	return err
-}
-
-// LoadTokenWith retrieves the token using the supplied Store.
-func LoadTokenWith(k Store) (string, error) {
-	logger.L.Debug("keyring: loading token")
+// LegacyToken returns the GitHub token an older desktop version kept in k, or "" when there is none.
+func LegacyToken(k Store) (string, error) {
 	token, err := k.Get(service, account)
-	if err != nil {
-		logger.L.Debug("keyring: load failed", "err", err)
-	} else {
-		logger.L.Debug("keyring: token loaded", "empty", token == "")
+	if errors.Is(err, keyring.ErrNotFound) {
+		return "", nil
 	}
-	return token, err
+	if err != nil {
+		return "", fmt.Errorf("keyring: read the GitHub token: %w", err)
+	}
+	return token, nil
 }
 
-// DeleteTokenWith removes the token using the supplied Store.
-// A missing token is treated as a no-op (not an error).
-func DeleteTokenWith(k Store) error {
-	logger.L.Debug("keyring: deleting token")
+// DeleteLegacyToken removes the token LegacyToken reads; a missing token is not an error.
+func DeleteLegacyToken(k Store) error {
 	err := k.Delete(service, account)
-	if err == keyring.ErrNotFound {
-		logger.L.Debug("keyring: token not found (no-op)")
-		return nil
+	if err != nil && !errors.Is(err, keyring.ErrNotFound) {
+		return fmt.Errorf("keyring: delete the GitHub token: %w", err)
 	}
-	if err != nil {
-		logger.L.Error("keyring: delete failed", "err", err)
-	} else {
-		logger.L.Debug("keyring: token deleted")
-	}
-	return err
+	return nil
 }

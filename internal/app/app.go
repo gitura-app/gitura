@@ -14,14 +14,15 @@ import (
 	"github.com/google/go-github/v93/github"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	laravel "go.laravel.com"
+	"golang.org/x/oauth2"
 
-	"app/internal/ghapi"
 	"app/internal/grill"
 	"app/internal/guide"
 	"app/internal/inbox"
 	"app/internal/logger"
 	"app/internal/model"
 	"app/internal/settings"
+	"app/models"
 )
 
 // UIPrefix starts the frontend's JSON routes, which the Laravel application answers; keep in step with
@@ -62,6 +63,11 @@ type App struct {
 
 	// Authenticated GitHub client; nil until auth is complete.
 	ghClient *github.Client
+	// tokens is ghClient's token source, and tokenScope keeps its cached responses apart; see useToken.
+	tokens     oauth2.TokenSource
+	tokenScope string
+	// prefs keeps the server user's preferences; nil on the desktop, which keeps them in settings.toml.
+	prefs prefStore
 
 	// Cached PR data populated by LoadPR.
 	prOwner       string
@@ -173,7 +179,6 @@ type App struct {
 
 	// Device-flow state, held in memory only during the OAuth flow.
 	deviceCode string
-	authToken  string
 	// login is the authenticated user's login, "" until viewerLogin or GetAuthState reads it.
 	login string
 }
@@ -285,19 +290,6 @@ func (a *App) updateConfig(fn func(*settings.Config) error) (settings.Config, er
 	return cfg, nil
 }
 
-// initGHClient sets up the authenticated GitHub client from a token.
-func (a *App) initGHClient(token string) error {
-	client, err := ghapi.NewClient(token)
-	if err != nil {
-		return fmt.Errorf("github: %w", err)
-	}
-	a.authToken = token
-	a.ghClient = client
-	a.login = ""
-	logger.L.Debug("github client initialised")
-	return nil
-}
-
 // viewerLogin returns the authenticated user's login, fetched once per client.
 func (a *App) viewerLogin() (string, error) {
 	if a.login == "" {
@@ -339,12 +331,18 @@ func mainWindow() (application.Window, bool) {
 // ForUser returns an App serving user's data in the server build; ctx carries the Laravel application and lasts
 // as long as the App, and emit delivers its events to the user's event streams. It is a function, not a method,
 // so Wails doesn't bind it.
-func ForUser(ctx context.Context, clientID string, user int64, emit func(name string, data any)) *App {
+func ForUser(ctx context.Context, clientID string, user *models.User, emit func(name string, data any)) *App {
 	a := New(clientID)
 	a.ctx = ctx
 	a.Emit = emit
-	a.openInbox(user)
-	a.openGuides(user)
-	a.openGrills(user)
+	a.prefs = userPrefs{ctx: ctx, user: user.ID}
+	a.openInbox(user.ID)
+	a.openGuides(user.ID)
+	a.openGrills(user.ID)
+	if user.GitHubToken != nil {
+		if err := a.useToken(user.GitHubToken.Value); err != nil {
+			logger.L.Warn("auth: GitHub client unavailable", "user", user.ID, "err", err)
+		}
+	}
 	return a
 }

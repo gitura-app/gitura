@@ -25,9 +25,6 @@ func (a *App) LoadPR(owner, repo string, number int) (model.PullRequestSummary, 
 	if a.ghClient == nil {
 		return model.PullRequestSummary{}, fmt.Errorf("auth: not authenticated")
 	}
-	if err := a.loadConfig(); err != nil {
-		logger.L.Warn("LoadPR: failed to load ignored commenters", "err", err)
-	}
 
 	pr, err := ghapi.FetchPR(a.ctx, a.ghClient, owner, repo, number)
 	if err != nil {
@@ -35,7 +32,7 @@ func (a *App) LoadPR(owner, repo string, number int) (model.PullRequestSummary, 
 		return model.PullRequestSummary{}, err
 	}
 
-	httpClient := ghapi.NewHTTPClient(a.authToken)
+	httpClient := a.gitHubHTTP()
 	threads, err := ghapi.FetchReviewThreads(
 		a.ctx, httpClient, owner, repo, number,
 		func(loaded, total int) {
@@ -47,12 +44,7 @@ func (a *App) LoadPR(owner, repo string, number int) (model.PullRequestSummary, 
 		return model.PullRequestSummary{}, err
 	}
 
-	// Build ignored-login set for O(1) lookup.
-	ignored := a.conf().IgnoredCommenters
-	ignoredSet := make(map[string]struct{}, len(ignored))
-	for _, ic := range ignored {
-		ignoredSet[ic.Login] = struct{}{}
-	}
+	ignoredSet := a.ignoredLogins()
 
 	filtered := filterIgnoredThreads(threads, ignoredSet)
 	comments, err := ghapi.FetchIssueComments(a.ctx, a.ghClient, owner, repo, number)

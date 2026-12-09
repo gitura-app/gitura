@@ -15,7 +15,7 @@ vi.mock('@/api/pr', () => ({
   GetPRFiles: vi.fn(),
   GetViewedFiles: vi.fn(),
 }))
-vi.mock('@/bindings/app/internal/app/app', () => ({
+vi.mock('@/api/preferences', () => ({
   GetToggles: vi.fn().mockResolvedValue({}),
   SetToggles: vi.fn().mockResolvedValue(undefined),
 }))

@@ -169,7 +169,7 @@ A localhost-bound server answers 403 to any Host other than localhost or an IP a
 origins = ["https://gitura.example.ts.net"]
 ```
 
-The GitHub token still lives in the system keyring, so a headless server needs a Secret Service: run it under `dbus-run-session` with `gnome-keyring-daemon --unlock --components=secrets`, as [`press/demo-server.sh`](press/demo-server.sh) does.
+The key that decrypts the stored GitHub token lives in the system keyring, so a headless server needs a Secret Service: run it under `dbus-run-session` with `gnome-keyring-daemon --unlock --components=secrets`, as [`press/demo-server.sh`](press/demo-server.sh) does.
 
 In the browser, a path field (for folders on the server), file upload and download, and an in-app design doc stand in for the native file and folder pickers; links open in your browser, and the window buttons are hidden. Every path (local reviews, project folders, an inbox reply command's working directory) is on the server, and reply commands run there.
 
@@ -240,9 +240,11 @@ Sign-in uses GitHub Device Flow:
 1. Click **Sign in with GitHub** — a user code is displayed in the app
 2. Visit the verification URL (opened automatically in your browser)
 3. Enter the code and authorize the app
-4. The app polls GitHub and stores the token in your OS keychain on success
+4. The app polls GitHub and, on success, stores the token encrypted in its database
 
-The token lives in the OS native keychain — never on disk, never in logs.
+The key that decrypts it (`APP_KEY`) lives in the OS native keychain, never beside the database. A token an older version kept in the keychain moves into the database on first start.
+
+The Laravel server build (`gitura serve`) signs each user in through a GitHub App instead: set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` to the app's OAuth credentials, with `/auth/github/callback` as its callback URL. Its user tokens expire after 8 hours and refresh on their own. Each user's preferences live in the database; the desktop keeps them in `settings.toml`.
 
 ## Development
 
@@ -292,7 +294,7 @@ cd frontend && bun run typecheck && bun run test && bun run build
 │   ├── guide/              # Guided reviews: tour.json format, store, MCP server and `gitura mcp` bridge
 │   ├── inbox/              # Inbox: item validation, store, MCP tools and the `gitura inbox` command
 │   ├── gitlocal/           # Local git working-tree diffs
-│   ├── keyring/            # OS keychain token storage (go-keyring)
+│   ├── keyring/            # OS keychain: the desktop's APP_KEY (go-keyring)
 │   ├── logger/             # Structured slog logger (GITURA_LOG_LEVEL)
 │   ├── model/              # Shared DTO types (Go ↔ Vue boundary)
 │   ├── runner/             # CLI command execution for review comments

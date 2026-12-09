@@ -31,6 +31,7 @@ func Web(spa fs.FS) func(*routing.Router, *config.Config) {
 		route.Get(UIPrefix+"/build", func(*web.Request) *web.Response {
 			return web.JSON(Build{Server: spa != nil})
 		})
+		Auth(route)
 		route.Prefix(UIPrefix).Middleware(auth.Authenticate{}).Group(func(route *routing.Router) {
 			route.Get("/me", me.Show)
 			route.Get("/events", events.Stream).Timeout(0)
@@ -43,6 +44,7 @@ func Web(spa fs.FS) func(*routing.Router, *config.Config) {
 			guides(route)
 			grillRoutes(route, spa == nil)
 			PR(route)
+			Preferences(route)
 		})
 		route.Middleware(auth.Authenticate{}).Group(PRAssets)
 

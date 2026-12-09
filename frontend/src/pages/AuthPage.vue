@@ -10,7 +10,10 @@
           <Card class="relative" :class="shaking && 'wow-shake'" @animationend.self="shaking = false">
             <CardHeader class="wow-rise" :style="{ '--i': 2 }">
               <CardTitle>Sign in with GitHub</CardTitle>
-              <CardDescription>
+              <CardDescription v-if="server">
+                You sign in through the gitura GitHub App, which reaches only the repositories you install it on.
+              </CardDescription>
+              <CardDescription v-else>
                 Authenticate via GitHub OAuth Device Flow — no password required.
               </CardDescription>
             </CardHeader>
@@ -27,8 +30,12 @@
                 </div>
               </Transition>
 
+              <Button v-if="server" as="a" :href="GITHUB_SIGN_IN_URL" class="w-full wow-sheen">
+                Sign in with GitHub
+              </Button>
+
               <Transition v-bind="step">
-                <div v-if="!deviceFlowInfo" class="grid">
+                <div v-if="!server && !deviceFlowInfo" class="grid">
                   <div class="min-h-0 space-y-4 overflow-hidden">
                     <p class="text-sm text-muted-foreground">
                       Click the button below to generate a one-time code. You will be
@@ -119,11 +126,13 @@ import {
 import { Button } from '@/components/ui/button'
 import ThemeToggle from '@/components/shell/ThemeToggle.vue'
 import { openExternal } from '@/lib/openExternal'
-import { useAuth } from '@/composables/useAuth'
+import { GITHUB_SIGN_IN_URL, useAuth } from '@/composables/useAuth'
+import { serverBuild } from '@/lib/serverMode'
 import { confetti, vPointer } from '@/components/motion/wow'
 
 const { authState, deviceFlowInfo, polling, error, startDeviceFlow, cancelDeviceFlow } = useAuth()
 const loading = ref(false)
+const server = serverBuild()
 const stage = useTemplateRef('stage')
 
 const shaking = ref(false)

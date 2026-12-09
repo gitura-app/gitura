@@ -134,7 +134,7 @@ On the desktop, user preferences and settings MUST be stored in a **TOML config 
   - macOS: `~/Library/Application Support/gitura/`
   - Windows: `%AppData%\gitura\`
 
-This file is human-readable and may be edited directly by the user. The server build keeps each user's preferences in the database instead.
+This file is human-readable and may be edited directly by the user. The server build keeps each user's preferences (ignored commenters, keybindings, appearance, toggles) in `users.preferences` instead; `internal/app/prefs.go` is the one seam between the two.
 
 ### 3. Non-User-Editable App State
 App-managed state not intended for direct user editing MUST be stored through **Laravel models and migrations** (`models/`, `database/migrations/`), portable across SQLite and Postgres: the schema builder for tables, raw SQL only where it can't reach, and only SQL both engines run. SQLite is the default; the server may point `DATABASE_URL` at Postgres. The desktop's database is `app.sqlite` under `os.UserCacheDir()/gitura/` (note: `os.UserStateDir` is not available in this Go build), which resolves to:

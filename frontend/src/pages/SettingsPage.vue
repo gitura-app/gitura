@@ -4,10 +4,8 @@ import { pickFolder } from '@/lib/pickFolder'
 import { rowTone } from '@/lib/listRow'
 import { computed, reactive, ref, onMounted, watch } from 'vue'
 import { toast } from 'vue-sonner'
+import { GetIgnoredCommenters, AddIgnoredCommenter, RemoveIgnoredCommenter } from '@/api/preferences'
 import {
-  GetIgnoredCommenters,
-  AddIgnoredCommenter,
-  RemoveIgnoredCommenter,
   GetCommands,
   AddCommand,
   UpdateCommand,

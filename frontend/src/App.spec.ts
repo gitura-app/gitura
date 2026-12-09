@@ -10,11 +10,13 @@ const takeLaunch = vi.fn((): Promise<unknown> => Promise.resolve(null))
 const onEvent = vi.hoisted(() => vi.fn())
 
 vi.mock('@/bindings/app/internal/app/app', () => ({
-  GetAuthState: () => Promise.resolve({ is_authenticated: true, login: 'me', avatar_url: '' }),
   IsFocused: () => isFocused(),
   TakeLaunch: () => takeLaunch(),
-  GetKeybindings: () => Promise.resolve({}),
 }))
+vi.mock('@/api/auth', () => ({
+  GetAuthState: () => Promise.resolve({ is_authenticated: true, login: 'me', avatar_url: '' }),
+}))
+vi.mock('@/api/preferences', () => ({ GetKeybindings: () => Promise.resolve({}) }))
 
 vi.mock('@/api/pr', () => ({ ListOpenPRs: (...args: unknown[]) => listOpenPRs(...args) }))
 

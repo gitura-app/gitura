@@ -1,0 +1,61 @@
+// Package signin signs users in to the server build with the GitHub App, and answers whether the user is signed
+// in to GitHub.
+package signin
+
+import (
+	"errors"
+
+	"go.laravel.com/auth"
+	"go.laravel.com/auth/social"
+	"go.laravel.com/web"
+
+	"app/handlers/ui"
+	"app/internal/app"
+	"app/internal/model"
+	"app/models"
+	"app/services"
+)
+
+// Redirect sends the user to GitHub to sign in.
+func Redirect(r *web.Request) *web.Response {
+	return social.Redirect(r, social.GitHub)
+}
+
+// Callback signs in the user GitHub sent back, creating their account on first sign-in, and opens the app.
+func Callback(r *web.Request) *web.Response {
+	profile, err := social.User(r, social.GitHub)
+	if errors.Is(err, social.ErrDenied) {
+		return web.Redirect("/")
+	}
+	if err != nil {
+		return web.Fail(err)
+	}
+	user, err := models.SignInGitHub(r, profile)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if err := auth.Login(r, user, true); err != nil {
+		return web.Fail(err)
+	}
+	if err := app.UseGitHubToken(services.From(r).Workspaces.For(user), profile.Token); err != nil {
+		return web.Fail(err)
+	}
+	return web.Redirect("/")
+}
+
+// State answers whether the user is signed in to GitHub; a guest is not.
+func State(r *web.Request) *web.Response {
+	if r.User[models.User]() == nil {
+		return web.JSON(model.AuthState{})
+	}
+	return ui.Reply(ui.Workspace(r).GetAuthState())
+}
+
+// Logout signs the user out. The server build ends the session and keeps the GitHub token, which the user's
+// agents still use; the desktop forgets the token.
+func Logout(r *web.Request) *web.Response {
+	if r.User[models.User]().Local {
+		return ui.Done(ui.Workspace(r).Logout())
+	}
+	return ui.Done(auth.Logout(r))
+}

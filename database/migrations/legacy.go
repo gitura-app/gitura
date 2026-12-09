@@ -12,8 +12,6 @@ import (
 
 	"go.laravel.com/config"
 	"go.laravel.com/db"
-
-	"app/models"
 )
 
 // legacyLayout is how the pre-Laravel state database wrote its times.
@@ -41,11 +39,25 @@ func legacyRows(ctx context.Context, table, query string, row func(user int64, c
 		return fmt.Errorf("read %s: %w", path, err)
 	}
 	defer func() { _ = rows.Close() }()
-	u, err := models.LocalUser(ctx)
+	user, err := localUserID(ctx)
 	if err != nil {
 		return err
 	}
-	return eachRow(rows, func(cols []any) error { return row(u.ID, cols) })
+	return eachRow(rows, func(cols []any) error { return row(user, cols) })
+}
+
+// localUserID returns the local user's ID, creating the user first if need be. It reads no more of users than
+// this migration's time had, since the User model gains the columns of later migrations.
+func localUserID(ctx context.Context) (int64, error) {
+	id, err := db.SelectOne[int64](ctx, `SELECT id FROM users WHERE local = ? LIMIT 1`, true)
+	if !db.IsNotFound(err) {
+		return id, err
+	}
+	now := time.Now().UTC()
+	if _, err := db.Exec(ctx, `INSERT INTO users (local, created_at, updated_at) VALUES (?, ?, ?)`, true, now, now); err != nil {
+		return 0, err
+	}
+	return db.SelectOne[int64](ctx, `SELECT id FROM users WHERE local = ? LIMIT 1`, true)
 }
 
 // eachRow calls row with the columns of each of rows.

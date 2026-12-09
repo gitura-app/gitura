@@ -52,47 +52,34 @@ func (f *fakeKeyring) Delete(svc, acct string) error {
 	return nil
 }
 
-func TestSaveToken_StoreOK_Persists(t *testing.T) {
+func TestLegacyToken_Saved_ReturnsIt(t *testing.T) {
 	k := newFakeKeyring()
-	require.NoError(t, keyring.SaveTokenWith(k, "tok123"))
-	val, err := keyring.LoadTokenWith(k)
+	k.data["com.gitura.app:github-token"] = "tok123"
+	val, err := keyring.LegacyToken(k)
 	require.NoError(t, err)
 	assert.Equal(t, "tok123", val)
 }
 
-func TestSaveToken_StoreFails_ReturnsError(t *testing.T) {
-	k := &fakeKeyring{data: make(map[string]string), err: errors.New("disk full")}
-	err := keyring.SaveTokenWith(k, "tok")
+func TestLegacyToken_NoEntry_ReturnsEmpty(t *testing.T) {
+	val, err := keyring.LegacyToken(newFakeKeyring())
+	require.NoError(t, err)
+	assert.Empty(t, val)
+}
+
+func TestLegacyToken_StoreFails_ReturnsError(t *testing.T) {
+	_, err := keyring.LegacyToken(&fakeKeyring{data: map[string]string{}, err: errors.New("locked")})
 	require.Error(t, err)
 }
 
-func TestLoadToken_NoEntry_ReturnsErrNotFound(t *testing.T) {
-	k := newFakeKeyring()
-	_, err := keyring.LoadTokenWith(k)
-	require.Error(t, err)
-	assert.ErrorIs(t, err, gokeyring.ErrNotFound)
+func TestDeleteLegacyToken_NotFound_NoError(t *testing.T) {
+	require.NoError(t, keyring.DeleteLegacyToken(newFakeKeyring()))
 }
 
-func TestDeleteToken_Saved_RemovesToken(t *testing.T) {
+func TestDeleteLegacyToken_StoreFails_ReturnsError(t *testing.T) {
 	k := newFakeKeyring()
-	require.NoError(t, keyring.SaveTokenWith(k, "tok"))
-	require.NoError(t, keyring.DeleteTokenWith(k))
-	_, err := keyring.LoadTokenWith(k)
-	require.Error(t, err)
-}
-
-func TestDeleteToken_NotFound_NoError(t *testing.T) {
-	k := newFakeKeyring()
-	// delete on empty keyring should be a no-op
-	require.NoError(t, keyring.DeleteTokenWith(k))
-}
-
-func TestDeleteToken_StoreFails_ReturnsError(t *testing.T) {
-	k := newFakeKeyring()
-	require.NoError(t, keyring.SaveTokenWith(k, "tok"))
+	k.data["com.gitura.app:github-token"] = "tok"
 	k.err = errors.New("permission denied")
-	err := keyring.DeleteTokenWith(k)
-	require.Error(t, err)
+	require.Error(t, keyring.DeleteLegacyToken(k))
 }
 
 func TestAppKeyWith_FirstThenSecondCall_GeneratesOnce(t *testing.T) {

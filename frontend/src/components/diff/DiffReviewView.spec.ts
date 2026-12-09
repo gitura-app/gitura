@@ -16,7 +16,7 @@ const api = vi.hoisted(() => ({
 const toastError = vi.hoisted(() => vi.fn())
 
 vi.mock('@/api/pr', () => api)
-vi.mock('@/bindings/app/internal/app/app', () => ({
+vi.mock('@/api/preferences', () => ({
   GetToggles: () => Promise.resolve({}),
   GetKeybindings: () => Promise.resolve({}),
 }))

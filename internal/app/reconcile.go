@@ -437,7 +437,7 @@ func (a *App) leftPending(at orphanReview, sent *github.PullRequestReviewRequest
 		return 0, err
 	}
 	// GitHub's REST API omits line and side on pending comments; its review threads carry them.
-	drafts, err := ghapi.FetchPendingReviewDrafts(a.ctx, ghapi.NewHTTPClient(a.authToken), at.owner, at.repo, at.number, r.GetID())
+	drafts, err := ghapi.FetchPendingReviewDrafts(a.ctx, a.gitHubHTTP(), at.owner, at.repo, at.number, r.GetID())
 	if errors.Is(err, ghapi.ErrUnheldComments) {
 		return 0, nil
 	}

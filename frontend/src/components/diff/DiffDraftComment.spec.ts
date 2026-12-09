@@ -5,8 +5,8 @@ import { ref, toRaw } from 'vue'
 const run = vi.fn()
 vi.mock('@/bindings/app/internal/app/app', () => ({
   RunCommands: (...a: unknown[]) => run(...a),
-  SetToggles: vi.fn(async () => {}),
 }))
+vi.mock('@/api/preferences', () => ({ SetToggles: vi.fn(async () => {}) }))
 
 import DiffDraftComment, { type DraftActions } from './DiffDraftComment.vue'
 import { commands } from '@/composables/useCommands'

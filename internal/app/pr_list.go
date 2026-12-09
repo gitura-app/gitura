@@ -42,7 +42,7 @@ func (a *App) ListOpenPRs(filters model.PRListFilters) (model.PRListResult, erro
 		// Without branch refs the tree layout shows every PR at the top level; the list itself is still good.
 		ctx, cancel := context.WithTimeout(a.ctx, branchRefsTimeout)
 		defer cancel()
-		if err := ghapi.AddBranchRefs(ctx, ghapi.NewHTTPClient(a.authToken), result.Items); err != nil {
+		if err := ghapi.AddBranchRefs(ctx, a.gitHubHTTP(), result.Items); err != nil {
 			logger.L.Warn("AddBranchRefs failed", "err", err)
 		}
 	}

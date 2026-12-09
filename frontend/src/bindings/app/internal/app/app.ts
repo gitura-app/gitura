@@ -217,8 +217,9 @@ export function GetAppearance(): $CancellablePromise<model$0.AppearanceDTO> {
 }
 
 /**
- * GetAuthState returns the current authentication status.
- * If the in-memory client is set, it uses that. Otherwise it loads from keyring.
+ * GetAuthState returns the current authentication status, checking the user's stored token with GitHub.
+ * 
+ * Error prefix: "auth:" — the stored token could not be read.
  */
 export function GetAuthState(): $CancellablePromise<model$0.AuthState> {
     return $Call.ByID(470588218).then(($result: any) => {
@@ -313,8 +314,8 @@ export function GetGuide(id: string): $CancellablePromise<model$0.GuideReview> {
 
 /**
  * GetIgnoredCommenters returns the current list of ignored-commenter entries.
- * The list is lazily loaded from disk on the first call.
- * Error prefix: none — returns empty slice on load failure.
+ * 
+ * Error prefix: "settings:" — load failure.
  */
 export function GetIgnoredCommenters(): $CancellablePromise<model$0.IgnoredCommenterDTO[]> {
     return $Call.ByID(4019358384).then(($result: any) => {
@@ -542,7 +543,9 @@ export function LoadPR(owner: string, repo: string, $number: number): $Cancellab
 }
 
 /**
- * Logout removes the stored token and clears in-memory auth state.
+ * Logout deletes the user's stored GitHub token and clears in-memory auth state.
+ * 
+ * Error prefix: "auth:" — the token could not be deleted.
  */
 export function Logout(): $CancellablePromise<void> {
     return $Call.ByID(1111994131);
@@ -575,7 +578,7 @@ export function OpenGrillDoc(id: string): $CancellablePromise<void> {
 
 /**
  * PollDeviceFlow polls GitHub for token completion.
- * On success, saves the token to the keyring, initialises the GitHub client,
+ * On success, saves the token to the local user's row, initialises the GitHub client,
  * and emits the "auth:device-flow-complete" event to the frontend.
  */
 export function PollDeviceFlow(): $CancellablePromise<model$0.PollResult> {

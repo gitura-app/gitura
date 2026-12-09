@@ -3,11 +3,12 @@ package app
 import (
 	"fmt"
 
+	"go.laravel.com/auth/social"
+
 	"app/internal/auth"
-	"app/internal/ghapi"
-	"app/internal/keyring"
 	"app/internal/logger"
 	"app/internal/model"
+	"app/models"
 )
 
 // StartDeviceFlow initiates GitHub OAuth device flow.
@@ -30,7 +31,7 @@ func (a *App) StartDeviceFlow() (model.DeviceFlowInfo, error) {
 }
 
 // PollDeviceFlow polls GitHub for token completion.
-// On success, saves the token to the keyring, initialises the GitHub client,
+// On success, saves the token to the local user's row, initialises the GitHub client,
 // and emits the "auth:device-flow-complete" event to the frontend.
 func (a *App) PollDeviceFlow() (model.PollResult, error) {
 	if a.deviceCode == "" {
@@ -47,17 +48,11 @@ func (a *App) PollDeviceFlow() (model.PollResult, error) {
 	}
 
 	if result.Status == "complete" {
-		prefix := ""
-		if len(token) > 10 {
-			prefix = token[:10]
+		tok := social.Token{Access: token}
+		if err := models.SaveGitHubToken(a.ctx, a.user, &tok); err != nil {
+			logger.L.Warn("token save failed — token held in memory only", "err", err)
 		}
-		logger.L.Info("token received", "prefix", prefix+"...")
-		if saveErr := keyring.SaveToken(token); saveErr != nil {
-			logger.L.Warn("keyring save failed — token held in memory only", "err", saveErr)
-		} else {
-			logger.L.Info("token saved to keyring")
-		}
-		if err := a.initGHClient(token); err != nil {
+		if err := a.useToken(tok); err != nil {
 			return result, err
 		}
 		a.deviceCode = ""
@@ -74,57 +69,30 @@ func (a *App) PollDeviceFlow() (model.PollResult, error) {
 	return result, nil
 }
 
-// GetAuthState returns the current authentication status.
-// If the in-memory client is set, it uses that. Otherwise it loads from keyring.
+// GetAuthState returns the current authentication status, checking the user's stored token with GitHub.
+//
+// Error prefix: "auth:" — the stored token could not be read.
 func (a *App) GetAuthState() (model.AuthState, error) {
-	logger.L.Debug("GetAuthState called", "has_client", a.ghClient != nil)
-
-	// Fast path: in-memory client already set (e.g. just completed device flow).
-	if a.ghClient != nil {
-		logger.L.Debug("using in-memory github client")
-		ghUser, _, err := a.ghClient.Users.Get(a.ctx, "")
+	if a.ghClient == nil {
+		tok, err := models.GitHubToken(a.ctx, a.user)
 		if err != nil {
-			logger.L.Warn("in-memory client Users.Get failed — clearing client", "err", err)
-			a.ghClient = nil
-			a.authToken = ""
-		} else {
-			a.login = ghUser.GetLogin()
-			logger.L.Info("GetAuthState: authenticated via memory", "login", ghUser.GetLogin())
-			return model.AuthState{
-				IsAuthenticated: true,
-				Login:           ghUser.GetLogin(),
-				AvatarURL:       ghUser.GetAvatarURL(),
-			}, nil
+			return model.AuthState{}, fmt.Errorf("auth: read the GitHub token: %w", err)
+		}
+		if tok == nil {
+			return model.AuthState{}, nil
+		}
+		if err := a.useToken(*tok); err != nil {
+			return model.AuthState{}, err
 		}
 	}
-
-	logger.L.Debug("loading token from keyring")
-	token, err := keyring.LoadToken()
-	if err != nil || token == "" {
-		logger.L.Info("no token in keyring", "err", err)
-		return model.AuthState{IsAuthenticated: false}, nil
-	}
-
-	prefix := ""
-	if len(token) > 10 {
-		prefix = token[:10]
-	}
-	logger.L.Debug("keyring token prefix", "prefix", prefix+"...")
-
-	logger.L.Debug("verifying keyring token via GitHub API")
-	client, err := ghapi.NewClient(token)
+	ghUser, _, err := a.ghClient.Users.Get(a.ctx, "")
 	if err != nil {
-		return model.AuthState{IsAuthenticated: false}, fmt.Errorf("github: %w", err)
+		// Kept stored: GitHub may only be unreachable, so the next call tries the token again.
+		logger.L.Warn("GitHub token rejected", "err", err)
+		a.clearToken()
+		return model.AuthState{}, nil
 	}
-	ghUser, _, err := client.Users.Get(a.ctx, "")
-	if err != nil {
-		logger.L.Warn("keyring token invalid", "err", err)
-		return model.AuthState{IsAuthenticated: false}, nil
-	}
-
-	a.authToken, a.ghClient, a.login = token, client, ghUser.GetLogin()
-	logger.L.Debug("github client initialised")
-	logger.L.Info("GetAuthState: authenticated via keyring", "login", ghUser.GetLogin())
+	a.login = ghUser.GetLogin()
 	return model.AuthState{
 		IsAuthenticated: true,
 		Login:           ghUser.GetLogin(),
@@ -132,16 +100,14 @@ func (a *App) GetAuthState() (model.AuthState, error) {
 	}, nil
 }
 
-// Logout removes the stored token and clears in-memory auth state.
+// Logout deletes the user's stored GitHub token and clears in-memory auth state.
+//
+// Error prefix: "auth:" — the token could not be deleted.
 func (a *App) Logout() error {
-	logger.L.Info("Logout called")
-	if err := keyring.DeleteToken(); err != nil {
-		logger.L.Error("keyring delete failed", "err", err)
-		return fmt.Errorf("keyring: %w", err)
+	if err := models.SaveGitHubToken(a.ctx, a.user, nil); err != nil {
+		return fmt.Errorf("auth: delete the GitHub token: %w", err)
 	}
-	a.ghClient = nil
-	a.authToken = ""
-	a.login = ""
+	a.clearToken()
 	a.deviceCode = ""
 	logger.L.Info("logged out")
 	return nil
