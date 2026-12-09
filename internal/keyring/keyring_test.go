@@ -94,3 +94,18 @@ func TestDeleteToken_StoreFails_ReturnsError(t *testing.T) {
 	err := keyring.DeleteTokenWith(k)
 	require.Error(t, err)
 }
+
+func TestAppKeyWith_FirstThenSecondCall_GeneratesOnce(t *testing.T) {
+	k := newFakeKeyring()
+	calls := 0
+	generate := func() string { calls++; return "base64:key" }
+
+	first, err := keyring.AppKeyWith(k, generate)
+	require.NoError(t, err)
+	second, err := keyring.AppKeyWith(k, generate)
+	require.NoError(t, err)
+
+	assert.Equal(t, "base64:key", first)
+	assert.Equal(t, first, second)
+	assert.Equal(t, 1, calls)
+}

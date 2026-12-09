@@ -3,6 +3,9 @@
 package keyring
 
 import (
+	"errors"
+	"fmt"
+
 	"github.com/zalando/go-keyring"
 
 	"app/internal/logger"
@@ -11,6 +14,8 @@ import (
 const (
 	service = "com.gitura.app"
 	account = "github-token"
+	// appKeyAccount holds the desktop's APP_KEY, which decrypts the tokens in its database.
+	appKeyAccount = "app-key"
 )
 
 // Store is the interface used for OS keychain operations.
@@ -58,6 +63,27 @@ func LoadToken() (string, error) {
 // Returns an error only if the delete fails; a missing token is not an error.
 func DeleteToken() error {
 	return DeleteTokenWith(defaultKeyring)
+}
+
+// AppKey returns the desktop's APP_KEY, storing generate's result on first use.
+func AppKey(generate func() string) (string, error) {
+	return AppKeyWith(defaultKeyring, generate)
+}
+
+// AppKeyWith is AppKey with the supplied Store.
+func AppKeyWith(k Store, generate func() string) (string, error) {
+	key, err := k.Get(service, appKeyAccount)
+	if err == nil {
+		return key, nil
+	}
+	if !errors.Is(err, keyring.ErrNotFound) {
+		return "", fmt.Errorf("keyring: read the app key: %w", err)
+	}
+	key = generate()
+	if err := k.Set(service, appKeyAccount, key); err != nil {
+		return "", fmt.Errorf("keyring: save the app key: %w", err)
+	}
+	return key, nil
 }
 
 // SaveTokenWith persists the token using the supplied Store.

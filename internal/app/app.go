@@ -4,8 +4,10 @@ package app
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -22,6 +24,10 @@ import (
 	"app/internal/model"
 	"app/internal/settings"
 )
+
+// UIPrefix starts the frontend's JSON routes, which the Laravel application answers; keep in step with
+// routes.UIPrefix.
+const UIPrefix = "/ui"
 
 // MainWindow names the app's only window.
 const MainWindow = "main"
@@ -175,10 +181,21 @@ func New(clientID string) *App {
 	}
 }
 
-// Configure wires a's asset proxy and settings.toml's [server] origins into opts; it is a function,
-// not a method, so Wails doesn't bind it.
-func Configure(opts *application.Options, a *App) {
-	opts.Assets.Middleware = assetProxyMiddleware(a)
+// Configure wires a's asset proxy, the Laravel application web (which answers the frontend's JSON routes
+// under UIPrefix) and settings.toml's [server] origins into opts; it is a function, not a method, so Wails
+// doesn't bind it.
+func Configure(opts *application.Options, a *App, web http.Handler) {
+	proxy := assetProxyMiddleware(a)
+	opts.Assets.Middleware = func(next http.Handler) http.Handler {
+		assets := proxy(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, UIPrefix+"/") {
+				web.ServeHTTP(w, r)
+				return
+			}
+			assets.ServeHTTP(w, r)
+		})
+	}
 	cfg, err := settings.Load()
 	if err != nil {
 		logger.L.Warn("settings: [server] origins not applied", "err", err)

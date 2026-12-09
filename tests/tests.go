@@ -1,0 +1,37 @@
+// Package tests builds gitura's Laravel application for feature tests, each on a fresh in-memory SQLite database.
+package tests
+
+import (
+	"testing"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/laraveltest"
+
+	"app/bootstrap"
+)
+
+var testEnv = map[string]string{
+	"APP_ENV":           "testing",
+	"APP_DEBUG":         "true",
+	"APP_KEY":           "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+	"DATABASE_URL":      "sqlite::memory:",
+	"CACHE_STORE":       "memory",
+	"QUEUE_CONNECTION":  "sync",
+	"SESSION_DRIVER":    "memory",
+	"OTEL_SDK_DISABLED": "true",
+}
+
+// New builds the server build's application.
+func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
+	return build(t, bootstrap.Options(nil), with)
+}
+
+// NewDesktop builds the desktop window's application.
+func NewDesktop(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
+	return build(t, bootstrap.Desktop(testEnv), with)
+}
+
+func build(t testing.TB, options laravel.Options, with []laraveltest.Option) *laraveltest.Client {
+	with = append([]laraveltest.Option{laraveltest.Env(testEnv), laraveltest.RefreshDatabase}, with...)
+	return laraveltest.New(t, options, with...)
+}

@@ -48,3 +48,6 @@ press/videos/**/_v1/
 press/videos/**/__voice.js
 press/videos/demo/agent/mcp.json
 __pycache__/
+
+# Laravel runtime files (`gitura serve` / `migrate` in the repo)
+/storage/

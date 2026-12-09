@@ -6,14 +6,19 @@ import (
 	_ "embed"
 	"errors"
 	"flag"
+	"io/fs"
 	"log"
 	"os"
 	"os/signal"
+	"slices"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	laravel "go.laravel.com"
 
+	"app/bootstrap"
 	"app/internal/app"
 	"app/internal/db"
 	"app/internal/guide"
@@ -28,6 +33,10 @@ var githubClientID = "Ov23li230n2XsI07KBVy"
 var appIcon []byte
 
 func main() {
+	if laravelCommand(os.Args[1:]) {
+		laravel.Run(bootstrap.Options(spa()))
+		return
+	}
 	if runSubcommand(os.Args[1:]) {
 		return
 	}
@@ -47,7 +56,12 @@ func main() {
 		}
 		os.Exit(2)
 	}
-	app.Configure(&opts, a)
+	web, err := bootstrap.NewDesktop(context.Background())
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	app.Configure(&opts, a, web)
 
 	// Wails turns WebKitGTK's DMA-BUF renderer off on NVIDIA; the page then drops what that costs (main.ts).
 	url := "/"
@@ -73,9 +87,29 @@ func main() {
 		Linux:            application.LinuxWindow{Icon: appIcon, WebviewGpuPolicy: application.WebviewGpuPolicyAlways},
 	})
 
-	if err := wailsApp.Run(); err != nil {
+	runErr := wailsApp.Run()
+	if err := web.Close(); err != nil {
+		log.Print(err)
+	}
+	if runErr != nil {
+		log.Fatal(runErr)
+	}
+}
+
+// laravelCommand reports whether args name a Laravel console command, such as `gitura serve` (the server
+// build), `gitura migrate` or the `make:*` generators. Git refuses ":" in branch names, so a launch argument
+// never contains one.
+func laravelCommand(args []string) bool {
+	return len(args) > 0 && (strings.Contains(args[0], ":") || slices.Contains([]string{"serve", "migrate"}, args[0]))
+}
+
+// spa is the built frontend the server build serves.
+func spa() fs.FS {
+	dist, err := fs.Sub(assets, "frontend/dist")
+	if err != nil {
 		log.Fatal(err)
 	}
+	return dist
 }
 
 // runSubcommand runs the window-less subcommands and reports whether args named one.
