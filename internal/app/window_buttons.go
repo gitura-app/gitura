@@ -8,9 +8,18 @@ import (
 var allWindowButtons = []string{"minimize", "maximize", "close"}
 
 // WindowButtons lists the title strip's window buttons the window manager wants shown,
-// in order, from "minimize", "maximize" and "close".
+// in order, from "minimize", "maximize" and "close"; none in a server build, which has no window.
 func (a *App) WindowButtons() []string {
+	if serverMode {
+		return []string{}
+	}
 	return wmWindowButtons()
+}
+
+// ServerMode reports whether this is a server build (-tags server), whose UI runs in a browser tab:
+// native dialogs fail there and links must open in the browser rather than on the server.
+func (a *App) ServerMode() bool {
+	return serverMode
 }
 
 // windowButtons keeps the buttons named in a GTK decoration layout ("menu:minimize,maximize,close")
