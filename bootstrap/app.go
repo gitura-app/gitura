@@ -15,8 +15,10 @@ import (
 	"go.laravel.com/web"
 
 	"app/database/migrations"
+	"app/internal/app"
 	"app/models"
 	"app/routes"
+	"app/services"
 )
 
 // Options configures the server build and the console commands; spa is the built frontend, or nil.
@@ -33,15 +35,17 @@ func Options(spa fs.FS) laravel.Options {
 		},
 		Drivers:    []db.Driver{sqlite.Driver, postgres.Driver},
 		Migrations: migrations.All,
+		Services:   laravel.BuildServices(services.New),
 	}
 }
 
-// Desktop configures the application the desktop window serves in-process, from vars alone. The window is
-// the only client and holds no cookies, so it has no session or CSRF check, and every request is the local
-// user's.
-func Desktop(vars map[string]string) laravel.Options {
+// Desktop configures the application the desktop window serves in-process, from vars alone, for window's
+// frontend. The window is the only client and holds no cookies, so it has no session or CSRF check, and every
+// request is the local user's.
+func Desktop(vars map[string]string, window *app.App) laravel.Options {
 	o := Options(nil)
 	o.Env = config.NewEnv(vars)
+	o.Services = laravel.BuildServices(services.Desktop(window))
 	o.Middleware = func(m *laravel.Middleware, _ *config.Config) {
 		removeInputRewrites(m)
 		m.Remove(middleware.TrustHosts{})

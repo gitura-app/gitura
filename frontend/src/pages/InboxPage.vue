@@ -2,7 +2,6 @@
 import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { Check, Inbox } from '@lucide/vue'
 import { toast } from 'vue-sonner'
-import { Events } from '@wailsio/runtime'
 import { Switch } from '@/components/ui/switch'
 import GlideList from '@/components/motion/GlideList.vue'
 import { PageState, SidePane } from '@/components/layout'
@@ -10,8 +9,9 @@ import RunPanel from '@/components/run/RunPanel.vue'
 import InboxItemView from '@/components/inbox/InboxItemView.vue'
 import InboxSourceChip from '@/components/inbox/InboxSourceChip.vue'
 import InboxStatusDot from '@/components/inbox/InboxStatusDot.vue'
-import { DismissInboxItem, GetInboxItem, ListInboxItems, RespondInboxItem } from '@/bindings/app/internal/app/app'
-import type * as model from '@/bindings/app/internal/model'
+import { DismissInboxItem, GetInboxItem, ListInboxItems, RespondInboxItem } from '@/api/inbox'
+import type * as model from '@/types/model'
+import { onEvent } from '@/lib/events'
 import { age, snippet, sourceHue } from '@/lib/inbox'
 import { ROW_PAD, rowTone } from '@/lib/listRow'
 import { errorMessage } from '@/lib/utils'
@@ -101,7 +101,7 @@ function filter(s: string | undefined): void {
   source.value = source.value === s ? undefined : s
 }
 
-const off = Events.On('inbox:updated', ({ data }) => {
+const off = onEvent<model.InboxUpdate>('inbox:updated', (data) => {
   void load()
   if (!data.item_id || data.item_id === selectedId.value) void loadItem()
 })

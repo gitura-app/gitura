@@ -52,3 +52,7 @@ icons:
 # Run gitura in a browser tab at http://localhost:9311 for recording demos, signed in as the demo account.
 demo-server:
     GITHUB_CLIENT_ID={{ quote(client_id) }} ./press/demo-server.sh
+
+# Regenerate frontend/src/types/model.ts from internal/model after changing a type the JSON routes return.
+types:
+    go tool tygo generate

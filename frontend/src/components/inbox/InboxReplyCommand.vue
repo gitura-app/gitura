@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Terminal } from '@lucide/vue'
-import type * as model from '@/bindings/app/internal/model'
+import type * as model from '@/types/model'
 import { shellQuote } from '@/lib/inbox'
 
 /** What responding to an item runs, so it is never hidden: the program in a line, the whole command on opening. */

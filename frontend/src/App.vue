@@ -153,11 +153,13 @@ import SettingsPage from '@/pages/SettingsPage.vue'
 import { Toaster } from '@/components/ui/sonner'
 import { toast } from 'vue-sonner'
 import { PageState } from '@/components/layout'
-import { CountOpenInboxItems, ImportGuide, ImportGuideFile, IsFocused, ListGrills, TakeGrillOpen, TakeGuideOpen, TakeLaunch } from '@/bindings/app/internal/app/app'
+import { ImportGuide, ImportGuideFile, IsFocused, ListGrills, TakeGrillOpen, TakeGuideOpen, TakeLaunch } from '@/bindings/app/internal/app/app'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useAuth } from '@/composables/useAuth'
 import { buildAvatarProxyURL } from '@/lib/avatar'
 import type { PRRef } from '@/types/pr'
+import { CountOpenInboxItems } from '@/api/inbox'
+import { onEvent } from '@/lib/events'
 import { Application, Events } from '@wailsio/runtime'
 import { openExternal } from '@/lib/openExternal'
 import { pickFolder } from '@/lib/pickFolder'
@@ -291,7 +293,7 @@ async function countInbox() {
   }
 }
 watch(() => authState.value.is_authenticated, () => void countInbox())
-Events.On('inbox:updated', () => void countInbox())
+onEvent('inbox:updated', () => void countInbox())
 
 function openGrills() {
   if (focused.value !== false) return

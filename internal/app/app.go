@@ -14,6 +14,7 @@ import (
 
 	"github.com/google/go-github/v93/github"
 	"github.com/wailsapp/wails/v3/pkg/application"
+	laravel "go.laravel.com"
 
 	"app/internal/db"
 	"app/internal/ghapi"
@@ -50,7 +51,13 @@ func init() {
 
 // App is the main application struct exposed to Wails.
 type App struct {
+	// ctx carries the Laravel application web, whose database the stores use.
 	ctx context.Context
+	web *laravel.App
+	// user is the ID of the user whose data this App serves: the local user on the desktop.
+	user int64
+	// Emit, when set, delivers the frontend's events instead of Wails: the server build's event streams.
+	Emit func(name string, data any)
 
 	// clientID is the GitHub OAuth app client ID used for the device flow.
 	clientID string
@@ -184,7 +191,8 @@ func New(clientID string) *App {
 // Configure wires a's asset proxy, the Laravel application web (which answers the frontend's JSON routes
 // under UIPrefix) and settings.toml's [server] origins into opts; it is a function, not a method, so Wails
 // doesn't bind it.
-func Configure(opts *application.Options, a *App, web http.Handler) {
+func Configure(opts *application.Options, a *App, web *laravel.App) {
+	a.web = web
 	proxy := assetProxyMiddleware(a)
 	opts.Assets.Middleware = func(next http.Handler) http.Handler {
 		assets := proxy(next)
@@ -207,8 +215,11 @@ func Configure(opts *application.Options, a *App, web http.Handler) {
 // ServiceStartup is called by Wails when the application starts; Wails does not bind it.
 // The context is cancelled on shutdown.
 func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
-	a.ctx = ctx
+	a.ctx = a.web.Context(ctx)
 	logger.L.Info("app started", "client_id", a.clientID)
+	if err := a.startInbox(); err != nil {
+		logger.L.Warn("could not load the local user; the inbox is unavailable", "err", err)
+	}
 
 	// Open the SQLite state database.
 	// os.UserStateDir is not available in this build; use UserCacheDir instead.
@@ -221,7 +232,7 @@ func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) 
 			logger.L.Warn("could not open state DB; per-PR state will be unavailable", "err", err)
 		} else {
 			a.queries = db.New(sqlDB)
-			a.startGuides(ctx, sqlDB)
+			a.startGuides(a.ctx, sqlDB)
 		}
 	}
 
@@ -314,9 +325,18 @@ func (a *App) viewerLogin() (string, error) {
 	return a.login, nil
 }
 
-// emit sends a named Wails event to the frontend; data must match the type registered in init.
+// emit sends a named event to the frontend, through Emit when set, else as a Wails event; data must match the
+// type registered in init.
 func (a *App) emit(name string, data ...any) {
 	logger.L.Debug("emitting event", "event", name)
+	if a.Emit != nil {
+		var payload any
+		if len(data) > 0 {
+			payload = data[0]
+		}
+		a.Emit(name, payload)
+		return
+	}
 	if wails := application.Get(); wails != nil {
 		wails.Event.Emit(name, data...)
 	}
@@ -329,4 +349,15 @@ func mainWindow() (application.Window, bool) {
 		return nil, false
 	}
 	return wails.Window.GetByName(MainWindow)
+}
+
+// ForUser returns an App serving user's data in the server build; ctx carries the Laravel application and lasts
+// as long as the App, and emit delivers its events to the user's event streams. It is a function, not a method,
+// so Wails doesn't bind it.
+func ForUser(ctx context.Context, clientID string, user int64, emit func(name string, data any)) *App {
+	a := New(clientID)
+	a.ctx = ctx
+	a.Emit = emit
+	a.openInbox(user)
+	return a
 }

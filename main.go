@@ -20,9 +20,9 @@ import (
 
 	"app/bootstrap"
 	"app/internal/app"
-	"app/internal/db"
 	"app/internal/guide"
 	"app/internal/inbox"
+	"app/models"
 )
 
 // githubClientID is gitura's GitHub OAuth app. Client IDs are public, so every build can sign in;
@@ -56,7 +56,7 @@ func main() {
 		}
 		os.Exit(2)
 	}
-	web, err := bootstrap.NewDesktop(context.Background())
+	web, err := bootstrap.NewDesktop(context.Background(), a)
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -140,7 +140,12 @@ func runMCPBridge() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	return app.ServeLocalMCP(ctx, os.Stdin, os.Stdout, func(args ...string) error {
+	web, err := bootstrap.NewDesktop(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = web.Close() }()
+	return app.ServeLocalMCP(ctx, web, os.Stdin, os.Stdout, func(args ...string) error {
 		_, err := guide.StartApp(args...)
 		return err
 	})
@@ -148,16 +153,17 @@ func runMCPBridge() error {
 
 // runInbox runs `gitura inbox` against the state database directly; a running app picks the change up within a second.
 func runInbox(args []string) int {
-	cacheDir, err := os.UserCacheDir()
+	web, err := bootstrap.NewDesktop(context.Background(), nil)
 	if err != nil {
 		log.Print(err)
 		return 1
 	}
-	sqlDB, err := db.Open(cacheDir)
+	defer func() { _ = web.Close() }()
+	ctx := web.Context(context.Background())
+	u, err := models.LocalUser(ctx)
 	if err != nil {
 		log.Print(err)
 		return 1
 	}
-	defer func() { _ = sqlDB.Close() }()
-	return inbox.RunCLI(context.Background(), inbox.NewStore(sqlDB), args, os.Stdin, os.Stdout, os.Stderr)
+	return inbox.RunCLI(ctx, inbox.NewStore(u.ID), args, os.Stdin, os.Stdout, os.Stderr)
 }

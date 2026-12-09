@@ -11,12 +11,14 @@ import (
 	"go.laravel.com/console"
 	"go.laravel.com/crypt"
 
+	"app/internal/app"
 	"app/internal/keyring"
 )
 
-// NewDesktop builds the desktop window's application on the database in the user's cache directory, and
-// migrates it. Its APP_KEY lives in the system keyring, never beside the data it decrypts.
-func NewDesktop(ctx context.Context) (*laravel.App, error) {
+// NewDesktop builds the application on the database in the user's cache directory, and migrates it; window is
+// the App whose frontend it serves, nil for the window-less commands. Its APP_KEY lives in the system keyring,
+// never beside the data it decrypts.
+func NewDesktop(ctx context.Context, window *app.App) (*laravel.App, error) {
 	cacheDir, err := os.UserCacheDir()
 	if err != nil {
 		return nil, fmt.Errorf("desktop: resolve the cache dir: %w", err)
@@ -39,7 +41,7 @@ func NewDesktop(ctx context.Context) (*laravel.App, error) {
 		"SESSION_DRIVER":    "memory",
 		"LOG_LEVEL":         "warning",
 		"OTEL_SDK_DISABLED": "true",
-	}))
+	}, window))
 	if err != nil {
 		return nil, fmt.Errorf("desktop: %w", err)
 	}

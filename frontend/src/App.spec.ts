@@ -17,9 +17,10 @@ vi.mock('@/bindings/app/internal/app/app', () => ({
   TakeGuideOpen: () => Promise.resolve(''),
   TakeGrillOpen: () => Promise.resolve(''),
   ListGrills: () => Promise.resolve([]),
-  CountOpenInboxItems: () => Promise.resolve(0),
   GetKeybindings: () => Promise.resolve({}),
 }))
+
+vi.mock('@/api/inbox', () => ({ CountOpenInboxItems: () => Promise.resolve(0) }))
 
 vi.mock('@wailsio/runtime', () => ({
   Application: { Quit: () => quit() },

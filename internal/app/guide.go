@@ -24,6 +24,7 @@ import (
 	"app/internal/inbox"
 	"app/internal/logger"
 	"app/internal/model"
+	"app/models"
 )
 
 // startGuides opens the guided review, design grill and inbox stores and, on the window that serves agents, the MCP socket.
@@ -34,9 +35,6 @@ func (a *App) startGuides(ctx context.Context, sqlDB *sql.DB) {
 	a.grills = grill.NewStore(sqlDB)
 	a.grills.OnChange = func(id string) { a.emit("grill:updated", model.GrillUpdate{SessionID: id}) }
 	a.grills.Follow(ctx, time.Second)
-	a.inbox = inbox.NewStore(sqlDB)
-	a.inbox.OnChange = func(id string) { a.emit("inbox:updated", model.InboxUpdate{ItemID: id}) }
-	a.inbox.Follow(ctx, time.Second)
 	if !a.serveMCP {
 		return
 	}
@@ -52,6 +50,25 @@ func (a *App) startGuides(ctx context.Context, sqlDB *sql.DB) {
 	}
 	logger.L.Info("guide: serving MCP", "path", path)
 	go guide.Serve(ctx, ln, guide.NewMCPServer(a.guides, a.openGuide, grill.MCPTools(a.grills, a.openGrill), inbox.MCPTools(a.inbox)))
+}
+
+// startInbox opens the local user's inbox, following what `gitura inbox` and agents served while the window
+// was closed write. a.ctx must carry the Laravel application.
+func (a *App) startInbox() error {
+	u, err := models.LocalUser(a.ctx)
+	if err != nil {
+		return err
+	}
+	a.openInbox(u.ID)
+	a.inbox.Follow(a.ctx, time.Second)
+	return nil
+}
+
+// openInbox opens user's inbox as the one a serves.
+func (a *App) openInbox(user int64) {
+	a.user = user
+	a.inbox = inbox.NewStore(user)
+	a.inbox.OnChange = func(id string) { a.emit("inbox:updated", model.InboxUpdate{ItemID: id}) }
 }
 
 // openGuide brings the window forward and asks the frontend to show guided review id.

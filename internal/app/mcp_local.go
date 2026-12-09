@@ -8,19 +8,26 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	laravel "go.laravel.com"
 
 	"app/internal/db"
 	"app/internal/grill"
 	"app/internal/guide"
 	"app/internal/inbox"
 	"app/internal/logger"
+	"app/models"
 )
 
 // ServeLocalMCP serves the agents' MCP server on in and out straight over the state database, for when no app
 // is listening on the socket: posting to the inbox then never starts the app, while starting a guided review
 // or design grill launches it showing that one (launch gets the app's flags). The app follows what this writes
 // like another window's changes. It is a function, not a method, so Wails doesn't bind it.
-func ServeLocalMCP(ctx context.Context, in io.ReadCloser, out io.WriteCloser, launch func(args ...string) error) error {
+func ServeLocalMCP(ctx context.Context, web *laravel.App, in io.ReadCloser, out io.WriteCloser, launch func(args ...string) error) error {
+	ctx = web.Context(ctx)
+	u, err := models.LocalUser(ctx)
+	if err != nil {
+		return err
+	}
 	cacheDir, err := os.UserCacheDir()
 	if err != nil {
 		return fmt.Errorf("db: %w", err)
@@ -38,7 +45,7 @@ func ServeLocalMCP(ctx context.Context, in io.ReadCloser, out io.WriteCloser, la
 		}
 	}
 	// Following other processes' changes wakes a wait on what the user does in the app.
-	guides, grills, box := guide.NewStore(sqlDB), grill.NewStore(sqlDB), inbox.NewStore(sqlDB)
+	guides, grills, box := guide.NewStore(sqlDB), grill.NewStore(sqlDB), inbox.NewStore(u.ID)
 	guides.Follow(ctx, time.Second)
 	grills.Follow(ctx, time.Second)
 	box.Follow(ctx, time.Second)

@@ -28,7 +28,7 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 
 // NewDesktop builds the desktop window's application.
 func NewDesktop(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
-	return build(t, bootstrap.Desktop(testEnv), with)
+	return build(t, bootstrap.Desktop(testEnv, nil), with)
 }
 
 func build(t testing.TB, options laravel.Options, with []laraveltest.Option) *laraveltest.Client {

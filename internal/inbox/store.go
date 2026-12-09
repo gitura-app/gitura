@@ -1,11 +1,9 @@
-// Package inbox keeps the decisions agents and scripts ask the user for: the SQLite store with its event
-// log, the MCP tools, the `gitura inbox` command line, and running an item's reply command.
+// Package inbox keeps the decisions agents and scripts ask the user for: the store with its event log, the
+// MCP tools, the `gitura inbox` command line, and running an item's reply command.
 package inbox
 
 import (
 	"context"
-	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -13,11 +11,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
+	"go.laravel.com/db"
+	"go.laravel.com/model"
 
-	"app/internal/db"
 	"app/internal/guide"
-	"app/internal/model"
+	imodel "app/internal/model"
+	"app/models"
 )
 
 // Item statuses.
@@ -37,7 +36,7 @@ const (
 	KindDismissed = "dismissed"
 )
 
-// timeLayout has a fixed width so stored timestamps sort as text.
+// timeLayout has a fixed width so timestamps sort as text.
 const timeLayout = "2006-01-02T15:04:05.000Z"
 
 // maxErrorBytes caps the tail of a failed reply command's stderr kept in its event.
@@ -46,21 +45,11 @@ const maxErrorBytes = 2000
 // ErrNotFound is returned for an item that does not exist.
 var ErrNotFound = errors.New("notfound: no such inbox item")
 
-// eventData is what an inbox_event's data column holds.
-type eventData struct {
-	ActionID    string `json:"action_id,omitempty"`
-	ActionLabel string `json:"action_label,omitempty"`
-	Text        string `json:"text,omitempty"`
-	Message     string `json:"message,omitempty"`
-	ExitCode    int    `json:"exit_code,omitempty"`
-	Error       string `json:"error,omitempty"`
-}
-
-// Store keeps inbox items in the app's SQLite database and wakes waiters when the log grows.
+// Store keeps one user's inbox items and wakes waiters when their log grows. Its methods take a context
+// carrying the Laravel application (see laravel.App.Context).
 type Store struct {
-	sql *sql.DB
-	q   *db.Queries
-	now func() time.Time
+	user int64
+	now  func() time.Time
 
 	mu   sync.Mutex
 	wake chan struct{}
@@ -68,36 +57,40 @@ type Store struct {
 	OnChange func(itemID string)
 }
 
-// NewStore returns a Store over sqlDB, which must have the schema applied (see db.Open).
-func NewStore(sqlDB *sql.DB) *Store {
-	return &Store{sql: sqlDB, q: db.New(sqlDB), now: time.Now, wake: make(chan struct{})}
+// NewStore returns the inbox store of the user with ID user.
+func NewStore(user int64) *Store {
+	return &Store{user: user, now: time.Now, wake: make(chan struct{})}
 }
 
-func (s *Store) stamp() string {
-	return s.now().UTC().Format(timeLayout)
+func (s *Store) stamp() time.Time {
+	return s.now().UTC().Truncate(time.Millisecond)
+}
+
+func (s *Store) items() *model.Builder[models.InboxItem] {
+	return model.Query[models.InboxItem]().WhereEq("user_id", s.user)
+}
+
+func (s *Store) events() *model.Builder[models.InboxEvent] {
+	return model.Query[models.InboxEvent]().WhereEq("user_id", s.user)
 }
 
 // Post adds an item, or, when its key names an item that is not done, replaces that item's content and
 // opens it again. It returns the item and the seq of the event it logged.
-func (s *Store) Post(ctx context.Context, p model.InboxPost) (model.InboxItem, int64, error) {
+func (s *Store) Post(ctx context.Context, p imodel.InboxPost) (imodel.InboxItem, int64, error) {
 	p, err := normalize(p)
 	if err != nil {
-		return model.InboxItem{}, 0, err
-	}
-	links, actions, command, err := encodePost(p)
-	if err != nil {
-		return model.InboxItem{}, 0, err
+		return imodel.InboxItem{}, 0, err
 	}
 	var id string
 	var seq int64
 	created := false
-	err = s.tx(ctx, func(q *db.Queries) error {
+	err = db.Transaction(ctx, func(ctx context.Context) error {
 		var err error
-		id, seq, created, err = s.upsert(ctx, q, p, links, actions, command)
+		id, seq, created, err = s.upsert(ctx, p)
 		return err
 	})
 	if err != nil {
-		return model.InboxItem{}, 0, err
+		return imodel.InboxItem{}, 0, err
 	}
 	if created {
 		s.changed("")
@@ -109,61 +102,62 @@ func (s *Store) Post(ctx context.Context, p model.InboxPost) (model.InboxItem, i
 
 // upsert replaces the content of the item p's key names when it is not done, else inserts a new item, and logs
 // which it did. It returns the item's id, the event's seq and whether the item is new.
-func (s *Store) upsert(ctx context.Context, q *db.Queries, p model.InboxPost, links, actions, command string) (string, int64, bool, error) {
+func (s *Store) upsert(ctx context.Context, p imodel.InboxPost) (string, int64, bool, error) {
 	now := s.stamp()
-	live, err := q.GetLiveInboxItemByKey(ctx, p.Key)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return "", 0, false, err
+	content := db.Values{
+		"source": p.Source, "title": p.Title, "summary": p.Summary, "body_md": p.BodyMD,
+		"links": db.JSON[[]imodel.InboxLink]{V: p.Links}, "actions": db.JSON[[]imodel.InboxAction]{V: p.Actions},
+		"allow_reply": *p.AllowReply, "done_on_response": p.DoneOnResponse,
+		"status": StatusOpen, "created_at": now, "updated_at": now, "reply_command": nil,
 	}
-	if p.Key != "" && err == nil {
-		err = q.ReplaceInboxItem(ctx, db.ReplaceInboxItemParams{
-			Source: p.Source, Title: p.Title, Summary: p.Summary, BodyMd: p.BodyMD, Links: links, Actions: actions,
-			AllowReply: *p.AllowReply, ReplyCommand: command, DoneOnResponse: p.DoneOnResponse, CreatedAt: now, UpdatedAt: now, ID: live.ID,
-		})
-		if err != nil {
+	if c := replyCommand(p.ReplyCommand); c != nil {
+		content["reply_command"] = c
+	}
+	if p.Key != "" {
+		live, err := s.live(ctx, p.Key)
+		if err == nil {
+			if _, err := s.items().WhereEq("id", live.ID).Update(ctx, content); err != nil {
+				return "", 0, false, err
+			}
+			seq, err := s.appendEvent(ctx, live.ID, KindReposted, models.InboxDetail{}, now)
+			return live.ID, seq, false, err
+		}
+		if !db.IsNotFound(err) {
 			return "", 0, false, err
 		}
-		seq, err := appendEvent(ctx, q, live.ID, KindReposted, eventData{}, now)
-		return live.ID, seq, false, err
 	}
-	id := uuid.NewString()
-	err = q.InsertInboxItem(ctx, db.InsertInboxItemParams{
-		ID: id, Key: p.Key, Source: p.Source, Title: p.Title, Summary: p.Summary, BodyMd: p.BodyMD, Links: links, Actions: actions,
-		AllowReply: *p.AllowReply, ReplyCommand: command, DoneOnResponse: p.DoneOnResponse, CreatedAt: now, UpdatedAt: now,
-	})
-	if err != nil {
+	it := models.InboxItem{
+		UserID: s.user, Key: p.Key, Source: p.Source, Title: p.Title, Summary: p.Summary, BodyMD: p.BodyMD,
+		Links: db.JSON[[]imodel.InboxLink]{V: p.Links}, Actions: db.JSON[[]imodel.InboxAction]{V: p.Actions},
+		AllowReply: *p.AllowReply, ReplyCommand: replyCommand(p.ReplyCommand), DoneOnResponse: p.DoneOnResponse,
+		Status: StatusOpen, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := model.Create(ctx, &it); err != nil {
 		return "", 0, false, err
 	}
-	seq, err := appendEvent(ctx, q, id, KindPosted, eventData{}, now)
-	return id, seq, true, err
+	seq, err := s.appendEvent(ctx, it.ID, KindPosted, models.InboxDetail{}, now)
+	return it.ID, seq, true, err
 }
 
-func encodePost(p model.InboxPost) (links, actions, command string, err error) {
-	l, err := json.Marshal(p.Links)
-	if err != nil {
-		return "", "", "", err
+func replyCommand(c *imodel.InboxReplyCommand) *db.JSON[imodel.InboxReplyCommand] {
+	if c == nil {
+		return nil
 	}
-	a, err := json.Marshal(p.Actions)
-	if err != nil {
-		return "", "", "", err
-	}
-	if p.ReplyCommand != nil {
-		c, err := json.Marshal(p.ReplyCommand)
-		if err != nil {
-			return "", "", "", err
-		}
-		command = string(c)
-	}
-	return string(l), string(a), command, nil
+	return &db.JSON[imodel.InboxReplyCommand]{V: *c}
+}
+
+// live returns the item key names that is not done.
+func (s *Store) live(ctx context.Context, key string) (models.InboxItem, error) {
+	return s.items().WhereEq("key", key).WhereNe("status", StatusDone).First(ctx)
 }
 
 // Response is what the user sent on an item: the event logged and the message for the agent. Command is
 // the reply command to run with Message, nil when agents pull responses instead.
 type Response struct {
-	Item    model.InboxItem
+	Item    imodel.InboxItem
 	Seq     int64
 	Message string
-	Command *model.InboxReplyCommand
+	Command *imodel.InboxReplyCommand
 }
 
 // Respond logs the user's response to an item that is not done: an action, free text, or both. Without a
@@ -175,8 +169,8 @@ func (s *Store) Respond(ctx context.Context, id, actionID, text string) (Respons
 		return Response{}, err
 	}
 	var out Response
-	err := s.tx(ctx, func(q *db.Queries) error {
-		it, err := s.item(ctx, q, id)
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		it, err := s.item(ctx, id)
 		if err != nil {
 			return err
 		}
@@ -185,19 +179,19 @@ func (s *Store) Respond(ctx context.Context, id, actionID, text string) (Respons
 			return err
 		}
 		out.Message = Message(it, action, text)
-		d := eventData{Text: text, Message: out.Message}
+		d := models.InboxDetail{Text: text, Message: out.Message}
 		if action != nil {
 			d.ActionID, d.ActionLabel = action.ID, action.Label
 		}
 		now := s.stamp()
-		if out.Seq, err = appendEvent(ctx, q, id, KindResponse, d, now); err != nil {
+		if out.Seq, err = s.appendEvent(ctx, id, KindResponse, d, now); err != nil {
 			return err
 		}
 		out.Command = it.ReplyCommand
 		if it.ReplyCommand != nil {
-			return q.TouchInboxItem(ctx, db.TouchInboxItemParams{UpdatedAt: now, ID: id})
+			return s.touch(ctx, id, now)
 		}
-		return q.SetInboxItemStatus(ctx, db.SetInboxItemStatusParams{Status: reached(it), UpdatedAt: now, ID: id})
+		return s.setStatus(ctx, id, reached(it), now)
 	})
 	if err != nil {
 		return Response{}, err
@@ -207,7 +201,7 @@ func (s *Store) Respond(ctx context.Context, id, actionID, text string) (Respons
 	return out, err
 }
 
-func checkResponse(it model.InboxItem, actionID, text string) (*model.InboxAction, error) {
+func checkResponse(it imodel.InboxItem, actionID, text string) (*imodel.InboxAction, error) {
 	if it.Status == StatusDone {
 		return nil, errors.New("validation: this item is done")
 	}
@@ -220,7 +214,7 @@ func checkResponse(it model.InboxItem, actionID, text string) (*model.InboxActio
 		}
 		return nil, nil
 	}
-	i := slices.IndexFunc(it.Actions, func(a model.InboxAction) bool { return a.ID == actionID })
+	i := slices.IndexFunc(it.Actions, func(a imodel.InboxAction) bool { return a.ID == actionID })
 	if i < 0 {
 		return nil, fmt.Errorf("validation: the item has no action %q", actionID)
 	}
@@ -228,7 +222,7 @@ func checkResponse(it model.InboxItem, actionID, text string) (*model.InboxActio
 }
 
 // reached is the status an item moves to once a response reaches its agent.
-func reached(it model.InboxItem) string {
+func reached(it imodel.InboxItem) string {
 	if it.DoneOnResponse {
 		return StatusDone
 	}
@@ -237,25 +231,25 @@ func reached(it model.InboxItem) string {
 
 // RecordCommand logs how an item's reply command ended. Success moves the item to actioned, or done when
 // it was posted with done_on_response; a failure leaves it as it was, with the error in its log.
-func (s *Store) RecordCommand(ctx context.Context, id string, r model.RunResult) error {
-	d := eventData{ExitCode: r.ExitCode}
+func (s *Store) RecordCommand(ctx context.Context, id string, r imodel.RunResult) error {
+	d := models.InboxDetail{ExitCode: r.ExitCode}
 	failed := r.ExitCode != 0 || r.Cancelled
 	if failed {
 		d.Error = commandError(r)
 	}
-	err := s.tx(ctx, func(q *db.Queries) error {
-		it, err := s.item(ctx, q, id)
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		it, err := s.item(ctx, id)
 		if err != nil {
 			return err
 		}
 		now := s.stamp()
-		if _, err := appendEvent(ctx, q, id, KindCommand, d, now); err != nil {
+		if _, err := s.appendEvent(ctx, id, KindCommand, d, now); err != nil {
 			return err
 		}
 		if failed || it.Status == StatusDone {
-			return q.TouchInboxItem(ctx, db.TouchInboxItemParams{UpdatedAt: now, ID: id})
+			return s.touch(ctx, id, now)
 		}
-		return q.SetInboxItemStatus(ctx, db.SetInboxItemStatusParams{Status: reached(it), UpdatedAt: now, ID: id})
+		return s.setStatus(ctx, id, reached(it), now)
 	})
 	if err == nil {
 		s.changed(id)
@@ -264,7 +258,7 @@ func (s *Store) RecordCommand(ctx context.Context, id string, r model.RunResult)
 }
 
 // commandError is why a reply command failed, from the end of its stderr.
-func commandError(r model.RunResult) string {
+func commandError(r imodel.RunResult) string {
 	if r.Cancelled {
 		return "The command was stopped."
 	}
@@ -280,23 +274,22 @@ func commandError(r model.RunResult) string {
 
 // Close marks the item ref names, by id or by key, done with note in its log. An item already done is
 // returned as it is; a key names its item that is not done, else its latest one.
-func (s *Store) Close(ctx context.Context, ref, note string) (model.InboxItem, error) {
+func (s *Store) Close(ctx context.Context, ref, note string) (imodel.InboxItem, error) {
 	ref, note = strings.TrimSpace(ref), strings.TrimSpace(note)
 	if err := checkLen("note", note, maxMarkdown); err != nil {
-		return model.InboxItem{}, err
+		return imodel.InboxItem{}, err
 	}
 	var id string
-	err := s.tx(ctx, func(q *db.Queries) error {
-		r, err := lookup(ctx, q, ref)
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		r, err := s.lookup(ctx, ref)
+		id = r.ID
 		if err != nil || r.Status == StatusDone {
-			id = r.ID
 			return err
 		}
-		id = r.ID
-		return s.finish(ctx, q, id, KindClosed, note)
+		return s.finish(ctx, id, KindClosed, note)
 	})
 	if err != nil {
-		return model.InboxItem{}, err
+		return imodel.InboxItem{}, err
 	}
 	s.changed(id)
 	return s.Get(ctx, id)
@@ -305,12 +298,12 @@ func (s *Store) Close(ctx context.Context, ref, note string) (model.InboxItem, e
 // Dismiss marks an item done without running its reply command; agents waiting on the log see a dismissed event.
 // An item already done is left alone.
 func (s *Store) Dismiss(ctx context.Context, id string) error {
-	err := s.tx(ctx, func(q *db.Queries) error {
-		it, err := s.item(ctx, q, id)
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		it, err := s.item(ctx, id)
 		if err != nil || it.Status == StatusDone {
 			return err
 		}
-		return s.finish(ctx, q, id, KindDismissed, "")
+		return s.finish(ctx, id, KindDismissed, "")
 	})
 	if err == nil {
 		s.changed(id)
@@ -318,131 +311,139 @@ func (s *Store) Dismiss(ctx context.Context, id string) error {
 	return err
 }
 
-func (s *Store) finish(ctx context.Context, q *db.Queries, id, kind, note string) error {
+func (s *Store) finish(ctx context.Context, id, kind, note string) error {
 	now := s.stamp()
-	if _, err := appendEvent(ctx, q, id, kind, eventData{Text: note}, now); err != nil {
+	if _, err := s.appendEvent(ctx, id, kind, models.InboxDetail{Text: note}, now); err != nil {
 		return err
 	}
-	return q.SetInboxItemStatus(ctx, db.SetInboxItemStatusParams{Status: StatusDone, UpdatedAt: now, ID: id})
+	return s.setStatus(ctx, id, StatusDone, now)
+}
+
+func (s *Store) setStatus(ctx context.Context, id, status string, now time.Time) error {
+	_, err := s.items().WhereEq("id", id).Update(ctx, db.Values{"status": status, "updated_at": now})
+	return err
+}
+
+func (s *Store) touch(ctx context.Context, id string, now time.Time) error {
+	_, err := s.items().WhereEq("id", id).Update(ctx, db.Values{"updated_at": now})
+	return err
 }
 
 // lookup finds an item by id, else by key: the one that is not done, else the latest.
-func lookup(ctx context.Context, q *db.Queries, ref string) (db.InboxItem, error) {
+func (s *Store) lookup(ctx context.Context, ref string) (models.InboxItem, error) {
 	if ref == "" {
-		return db.InboxItem{}, errors.New("validation: give an item id or key")
+		return models.InboxItem{}, errors.New("validation: give an item id or key")
 	}
-	for _, get := range []func(context.Context, string) (db.InboxItem, error){q.GetInboxItem, q.GetLiveInboxItemByKey, q.GetLatestInboxItemByKey} {
-		r, err := get(ctx, ref)
-		if !errors.Is(err, sql.ErrNoRows) {
+	byKey := s.items().WhereEq("key", ref).WhereNe("key", "")
+	for _, q := range []*model.Builder[models.InboxItem]{
+		s.items().WhereEq("id", ref),
+		byKey.WhereNe("status", StatusDone),
+		byKey.OrderByDesc("updated_at"),
+	} {
+		r, err := q.First(ctx)
+		if !db.IsNotFound(err) {
 			return r, err
 		}
 	}
-	return db.InboxItem{}, fmt.Errorf("%w: %q", ErrNotFound, ref)
+	return models.InboxItem{}, fmt.Errorf("%w: %q", ErrNotFound, ref)
 }
 
 // Get returns an item with its log.
-func (s *Store) Get(ctx context.Context, id string) (model.InboxItem, error) {
-	it, err := s.item(ctx, s.q, id)
+func (s *Store) Get(ctx context.Context, id string) (imodel.InboxItem, error) {
+	it, err := s.item(ctx, id)
 	if err != nil {
 		return it, err
 	}
-	rows, err := s.q.ListInboxItemEvents(ctx, id)
+	rows, err := s.events().WhereEq("item_id", id).OrderBy("id").Get(ctx)
 	if err != nil {
-		return model.InboxItem{}, err
+		return imodel.InboxItem{}, err
 	}
 	for _, r := range rows {
-		e, err := decodeEvent(r.Seq, r.ItemID, r.Kind, r.Data, r.CreatedAt)
-		if err != nil {
-			return model.InboxItem{}, err
-		}
-		it.Events = append(it.Events, e)
+		it.Events = append(it.Events, toEvent(r))
 	}
 	return it, nil
 }
 
-func (s *Store) item(ctx context.Context, q *db.Queries, id string) (model.InboxItem, error) {
-	r, err := q.GetInboxItem(ctx, id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return model.InboxItem{}, ErrNotFound
+func (s *Store) item(ctx context.Context, id string) (imodel.InboxItem, error) {
+	r, err := s.items().WhereEq("id", id).First(ctx)
+	if db.IsNotFound(err) {
+		return imodel.InboxItem{}, ErrNotFound
 	}
 	if err != nil {
-		return model.InboxItem{}, err
+		return imodel.InboxItem{}, err
 	}
-	return decodeItem(r)
+	return toItem(r), nil
 }
 
-func decodeItem(r db.InboxItem) (model.InboxItem, error) {
-	it := model.InboxItem{
-		ID: r.ID, Key: r.Key, Source: r.Source, Title: r.Title, Summary: r.Summary, BodyMD: r.BodyMd, AllowReply: r.AllowReply,
-		DoneOnResponse: r.DoneOnResponse, Status: r.Status, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Events: []model.InboxEvent{},
+func toItem(r models.InboxItem) imodel.InboxItem {
+	it := imodel.InboxItem{
+		ID: r.ID, Key: r.Key, Source: r.Source, Title: r.Title, Summary: r.Summary, BodyMD: r.BodyMD,
+		Links: r.Links.V, Actions: r.Actions.V, AllowReply: r.AllowReply, DoneOnResponse: r.DoneOnResponse,
+		Status: r.Status, CreatedAt: r.CreatedAt.UTC().Format(timeLayout), UpdatedAt: r.UpdatedAt.UTC().Format(timeLayout),
+		Events: []imodel.InboxEvent{},
 	}
-	if err := errors.Join(json.Unmarshal([]byte(r.Links), &it.Links), json.Unmarshal([]byte(r.Actions), &it.Actions)); err != nil {
-		return model.InboxItem{}, fmt.Errorf("inbox: item %s: %w", r.ID, err)
+	if it.Links == nil {
+		it.Links = []imodel.InboxLink{}
 	}
-	if r.ReplyCommand != "" {
-		it.ReplyCommand = &model.InboxReplyCommand{}
-		if err := json.Unmarshal([]byte(r.ReplyCommand), it.ReplyCommand); err != nil {
-			return model.InboxItem{}, fmt.Errorf("inbox: item %s reply command: %w", r.ID, err)
-		}
+	if it.Actions == nil {
+		it.Actions = []imodel.InboxAction{}
 	}
-	return it, nil
+	if r.ReplyCommand != nil {
+		c := r.ReplyCommand.V
+		it.ReplyCommand = &c
+	}
+	return it
 }
 
-func decodeEvent(seq int64, itemID, kind, data, createdAt string) (model.InboxEvent, error) {
-	var d eventData
-	if err := json.Unmarshal([]byte(data), &d); err != nil {
-		return model.InboxEvent{}, fmt.Errorf("inbox: event %d: %w", seq, err)
+func toEvent(r models.InboxEvent) imodel.InboxEvent {
+	d := r.Data.V
+	return imodel.InboxEvent{
+		Seq: r.ID, ItemID: r.ItemID, Kind: r.Kind, ActionID: d.ActionID, ActionLabel: d.ActionLabel, Text: d.Text,
+		Message: d.Message, ExitCode: d.ExitCode, Error: d.Error, CreatedAt: r.CreatedAt.UTC().Format(timeLayout),
 	}
-	return model.InboxEvent{
-		Seq: seq, ItemID: itemID, Kind: kind, ActionID: d.ActionID, ActionLabel: d.ActionLabel, Text: d.Text, Message: d.Message,
-		ExitCode: d.ExitCode, Error: d.Error, CreatedAt: createdAt,
-	}, nil
 }
 
 // List returns the items, newest post first, without their logs; status and source filter them when set.
-func (s *Store) List(ctx context.Context, status, source string) ([]model.InboxItem, error) {
+func (s *Store) List(ctx context.Context, status, source string) ([]imodel.InboxItem, error) {
 	switch status {
 	case "", StatusOpen, StatusActioned, StatusDone:
 	default:
 		return nil, fmt.Errorf("validation: status %q must be open, actioned or done", status)
 	}
-	rows, err := s.q.ListInboxItems(ctx)
+	rows, err := s.items().
+		When(status != "", func(q *model.Builder[models.InboxItem]) *model.Builder[models.InboxItem] {
+			return q.WhereEq("status", status)
+		}).
+		When(source != "", func(q *model.Builder[models.InboxItem]) *model.Builder[models.InboxItem] {
+			return q.WhereEq("source", source)
+		}).
+		OrderByDesc("created_at").
+		Get(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := []model.InboxItem{}
-	for _, r := range rows {
-		if (status != "" && r.Status != status) || (source != "" && r.Source != source) {
-			continue
-		}
-		it, err := decodeItem(r)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, it)
+	out := make([]imodel.InboxItem, len(rows))
+	for i, r := range rows {
+		out[i] = toItem(r)
 	}
 	return out, nil
 }
 
 // CountOpen returns how many items wait on the user.
 func (s *Store) CountOpen(ctx context.Context) (int, error) {
-	n, err := s.q.CountOpenInboxItems(ctx)
+	n, err := s.items().WhereEq("status", StatusOpen).Count(ctx)
 	return int(n), err
 }
 
 // Events returns the log entries after seq, across items, oldest first.
-func (s *Store) Events(ctx context.Context, after int64) ([]model.InboxEvent, error) {
-	rows, err := s.q.ListInboxEventsAfter(ctx, after)
+func (s *Store) Events(ctx context.Context, after int64) ([]imodel.InboxEvent, error) {
+	rows, err := s.events().WhereGt("id", after).OrderBy("id").Get(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]model.InboxEvent, 0, len(rows))
-	for _, r := range rows {
-		e, err := decodeEvent(r.Seq, r.ItemID, r.Kind, r.Data, r.CreatedAt)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, e)
+	out := make([]imodel.InboxEvent, len(rows))
+	for i, r := range rows {
+		out[i] = toEvent(r)
 	}
 	return out, nil
 }
@@ -450,7 +451,7 @@ func (s *Store) Events(ctx context.Context, after int64) ([]model.InboxEvent, er
 // Wait returns the log entries after seq after that match (all when match is nil), waiting up to timeout for
 // one to arrive, and the last seq it read: entries up to it that didn't match needn't be read again. It returns
 // none when the timeout passes first.
-func (s *Store) Wait(ctx context.Context, after int64, timeout time.Duration, match func(model.InboxEvent) bool) ([]model.InboxEvent, int64, error) {
+func (s *Store) Wait(ctx context.Context, after int64, timeout time.Duration, match func(imodel.InboxEvent) bool) ([]imodel.InboxEvent, int64, error) {
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
 	for {
@@ -464,7 +465,7 @@ func (s *Store) Wait(ctx context.Context, after int64, timeout time.Duration, ma
 			after = events[len(events)-1].Seq
 		}
 		if match != nil {
-			events = slices.DeleteFunc(events, func(e model.InboxEvent) bool { return !match(e) })
+			events = slices.DeleteFunc(events, func(e imodel.InboxEvent) bool { return !match(e) })
 		}
 		if len(events) > 0 {
 			return events, after, nil
@@ -472,7 +473,7 @@ func (s *Store) Wait(ctx context.Context, after int64, timeout time.Duration, ma
 		select {
 		case <-woke:
 		case <-timer.C:
-			return []model.InboxEvent{}, after, nil
+			return []imodel.InboxEvent{}, after, nil
 		case <-ctx.Done():
 			return nil, after, ctx.Err()
 		}
@@ -500,39 +501,45 @@ func (s *Store) changed(id string) {
 func (s *Store) Follow(ctx context.Context, every time.Duration) {
 	guide.FollowTables(ctx, every, "inbox", guide.Tables{
 		Fingerprint: func(ctx context.Context) (string, string, error) {
-			fp, err := s.q.InboxItemFingerprint(ctx)
-			return fp.Ids, fp.Updated, err
+			ids, err := s.items().OrderBy("id").Pluck[string](ctx, "id")
+			if err != nil {
+				return "", "", err
+			}
+			latest, err := s.items().Max[*time.Time](ctx, "updated_at")
+			if err != nil || latest == nil {
+				return strings.Join(ids, ","), "", err
+			}
+			return strings.Join(ids, ","), latest.UTC().Format(timeLayout), nil
 		},
-		UpdatedAfter: s.q.ListInboxItemsUpdatedAfter,
+		UpdatedAfter: func(ctx context.Context, after string) ([]string, error) {
+			t, err := parseStamp(after)
+			if err != nil {
+				return nil, err
+			}
+			return s.items().WhereGt("updated_at", t).Pluck[string](ctx, "id")
+		},
 		ChangesAfter: func(ctx context.Context, seq int64) ([]guide.Change, error) {
-			rows, err := s.q.ListInboxChangesAfter(ctx, seq)
+			rows, err := s.events().WhereGt("id", seq).OrderBy("id").Get(ctx)
 			out := make([]guide.Change, len(rows))
 			for i, r := range rows {
-				out[i] = guide.Change{ID: r.ItemID, Seq: r.Seq}
+				out[i] = guide.Change{ID: r.ItemID, Seq: r.ID}
 			}
 			return out, err
 		},
 	}, s.changed)
 }
 
-// tx runs fn in one transaction; _txlock=immediate makes it take the write lock first, so a script and the app
-// posting the same key at once can't both insert it.
-func (s *Store) tx(ctx context.Context, fn func(*db.Queries) error) error {
-	tx, err := s.sql.BeginTx(ctx, nil)
-	if err != nil {
-		return err
+func parseStamp(s string) (time.Time, error) {
+	if s == "" {
+		return time.Time{}, nil
 	}
-	defer func() { _ = tx.Rollback() }()
-	if err := fn(s.q.WithTx(tx)); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return time.Parse(timeLayout, s)
 }
 
-func appendEvent(ctx context.Context, q *db.Queries, id, kind string, d eventData, now string) (int64, error) {
-	b, err := json.Marshal(d)
-	if err != nil {
+func (s *Store) appendEvent(ctx context.Context, id, kind string, d models.InboxDetail, now time.Time) (int64, error) {
+	e := models.InboxEvent{UserID: s.user, ItemID: id, Kind: kind, Data: db.JSON[models.InboxDetail]{V: d}, CreatedAt: now}
+	if err := model.Create(ctx, &e); err != nil {
 		return 0, err
 	}
-	return q.InsertInboxEvent(ctx, db.InsertInboxEventParams{ItemID: id, Kind: kind, Data: string(b), CreatedAt: now})
+	return e.ID, nil
 }

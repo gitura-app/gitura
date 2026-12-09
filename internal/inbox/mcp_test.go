@@ -1,7 +1,6 @@
 package inbox
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
 
@@ -9,16 +8,20 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"app/internal/db"
 	"app/internal/guide"
 	"app/internal/model"
 )
 
 func connect(t *testing.T, s *Store) *mcp.ClientSession {
 	t.Helper()
-	ctx := context.Background()
-	server := guide.NewMCPServer(guide.NewStore(s.sql), nil, MCPTools(s))
+	ctx := testCtx(t)
+	sqlDB, err := db.Open(t.TempDir())
+	require.NoError(t, err)
+	t.Cleanup(func() { assert.NoError(t, sqlDB.Close()) })
+	server := guide.NewMCPServer(guide.NewStore(sqlDB), nil, MCPTools(s))
 	st, ct := mcp.NewInMemoryTransports()
-	_, err := server.Connect(ctx, st, nil)
+	_, err = server.Connect(ctx, st, nil)
 	require.NoError(t, err)
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil).Connect(ctx, ct, nil)
 	require.NoError(t, err)
@@ -28,7 +31,7 @@ func connect(t *testing.T, s *Store) *mcp.ClientSession {
 
 func call[T any](t *testing.T, cs *mcp.ClientSession, name string, args any) T {
 	t.Helper()
-	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
+	res, err := cs.CallTool(testCtx(t), &mcp.CallToolParams{Name: name, Arguments: args})
 	require.NoError(t, err)
 	require.False(t, res.IsError, "%s: %v", name, res.Content)
 	var out T
@@ -40,7 +43,7 @@ func call[T any](t *testing.T, cs *mcp.ClientSession, name string, args any) T {
 
 func toolError(t *testing.T, cs *mcp.ClientSession, name string, args any) {
 	t.Helper()
-	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
+	res, err := cs.CallTool(testCtx(t), &mcp.CallToolParams{Name: name, Arguments: args})
 	require.NoError(t, err)
 	assert.True(t, res.IsError, "%s %v should fail", name, args)
 }
@@ -48,7 +51,7 @@ func toolError(t *testing.T, cs *mcp.ClientSession, name string, args any) {
 func TestMCPTools_InboxLoop_AgentPostsWaitsAndCloses(t *testing.T) {
 	s := newTestStore(t)
 	cs := connect(t, s)
-	ctx := context.Background()
+	ctx := testCtx(t)
 
 	posted := call[postOut](t, cs, "post_inbox_item", post("support:1", "Reply to #1"))
 	assert.NotEmpty(t, posted.ID)
@@ -140,7 +143,7 @@ func TestMCPTools_BadPost_ReturnsToolError(t *testing.T) {
 	toolError(t, cs, "post_inbox_item", model.InboxPost{Source: "S", Title: "T", Links: []model.InboxLink{{Label: "x", URL: "javascript:alert(1)"}}})
 	toolError(t, cs, "post_inbox_item", model.InboxPost{Source: "S", Title: "T", ReplyCommand: &model.InboxReplyCommand{Argv: []string{"cat"}, Cwd: "rel"}})
 	toolError(t, cs, "post_inbox_item", map[string]any{"source": "", "title": "T"})
-	items, err := s.List(context.Background(), "", "")
+	items, err := s.List(testCtx(t), "", "")
 	require.NoError(t, err)
 	assert.Empty(t, items)
 }
