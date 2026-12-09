@@ -3,7 +3,6 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ChevronDown, ChevronLeft, ChevronRight, Ellipsis, FolderOpen, PanelLeft, Save, Trash2 } from '@lucide/vue'
 import { useEventListener, useLocalStorage } from '@vueuse/core'
 import { toast } from 'vue-sonner'
-import { Events } from '@wailsio/runtime'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -27,6 +26,7 @@ import GuideSummary from '@/components/guide/GuideSummary.vue'
 import GuideVerdictIcon from '@/components/guide/GuideVerdictIcon.vue'
 import PRReviewPage from '@/pages/PRReviewPage.vue'
 import LocalReviewPage from '@/pages/LocalReviewPage.vue'
+import { ResolveGuideLocal, SaveGuideFile } from '@/bindings/app/internal/app/app'
 import {
   DeleteGuide,
   ExportGuide,
@@ -35,12 +35,11 @@ import {
   PostGuideMessage,
   PublishGuideReview,
   ReportGuideInlineComments,
-  ResolveGuideLocal,
-  SaveGuideFile,
   SetGuideComment,
   SetGuideVerdict,
-} from '@/bindings/app/internal/app/app'
-import type * as model from '@/bindings/app/internal/model'
+} from '@/api/guide'
+import type * as model from '@/types/model'
+import { onEvent } from '@/lib/events'
 import { chordOf, keyLabel, useKeybindings } from '@/composables/useKeybindings'
 import { usePaneWidth } from '@/composables/usePaneWidth'
 import { currentChoice, draftIdentity, draftsFor, forgetGuide, groupStops, moveDraft, parsePRRef, postedThisSession, readOrder, saveChain, sentByStop, targetKey, withPosted, type StopVerdict, type UnsavedComment } from '@/lib/guide'
@@ -469,7 +468,7 @@ async function remove(): Promise<void> {
 const panelOpen = useLocalStorage('gitura.guidePanel', true)
 const { width: panelWidth, min: panelMin, max: panelMax } = usePaneWidth('gitura.guidePanelWidth', 384, 280, 0.35, 640)
 
-const off = Events.On('guide:updated', ({ data }) => {
+const off = onEvent<model.GuideUpdate>('guide:updated', (data) => {
   if (data.review_id === props.guideId) void load()
 })
 // Once the first load succeeds, which may be a retry: the saved step only fits a stop list once there is one.

@@ -8,7 +8,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"app/internal/db"
 	"app/internal/guide"
 	"app/internal/model"
 )
@@ -16,12 +15,9 @@ import (
 func connect(t *testing.T, s *Store) *mcp.ClientSession {
 	t.Helper()
 	ctx := testCtx(t)
-	sqlDB, err := db.Open(t.TempDir())
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, sqlDB.Close()) })
-	server := guide.NewMCPServer(guide.NewStore(sqlDB), nil, MCPTools(s))
+	server := guide.NewMCPServer(guide.NewStore(s.user), nil, MCPTools(s))
 	st, ct := mcp.NewInMemoryTransports()
-	_, err = server.Connect(ctx, st, nil)
+	_, err := server.Connect(ctx, st, nil)
 	require.NoError(t, err)
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil).Connect(ctx, ct, nil)
 	require.NoError(t, err)

@@ -15,16 +15,20 @@ import (
 	"github.com/google/go-github/v93/github"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.laravel.com/db"
 
 	"app/internal/guide"
 	"app/internal/model"
+	"app/internal/testdb"
 )
 
 func newTestAppWithGuides(t *testing.T) *App {
 	t.Helper()
 	a, sqlDB := newTestAppWithStateDB(t, t.TempDir())
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	a.guides = guide.NewStore(sqlDB)
+	var user int64
+	a.ctx, user = testdb.Context(t)
+	a.guides = guide.NewStore(user)
 	return a
 }
 
@@ -384,14 +388,12 @@ func TestPostOnce_ForcedRetryRefused_KeepsTheFirstUnconfirmed(t *testing.T) {
 }
 
 func TestPostOnce_PostedButNotRecorded_NextPublishRecordsItWithoutPosting(t *testing.T) {
-	a, sqlDB := newTestAppWithStateDB(t, t.TempDir())
-	t.Cleanup(func() { _ = sqlDB.Close() })
-	a.guides = guide.NewStore(sqlDB)
+	a := newTestAppWithGuides(t)
 	var posts int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		posts++
 		// Another window takes the claim while GitHub takes the post, so recording it fails.
-		_, err := sqlDB.Exec(`UPDATE guide_post SET token = 'other'`)
+		_, err := db.Exec(a.ctx, `UPDATE guide_posts SET token = 'other'`)
 		assert.NoError(t, err)
 		_, _ = w.Write([]byte(`{"id": 7, "html_url": "https://github.com/o/r/pull/1#pullrequestreview-7"}`))
 	}))

@@ -8,4 +8,6 @@ var All = []db.Migration{
 	{Name: "2026_12_09_000000_create_users_table", Run: createUsersTable},
 	{Name: "2026_12_09_000001_create_inbox_tables", Run: createInboxTables},
 	{Name: "2026_12_09_000002_import_legacy_inbox", Run: importLegacyInbox},
+	{Name: "2026_12_10_000100_create_guide_tables", Run: createGuideTables},
+	{Name: "2026_12_10_000101_import_legacy_guides", Run: importLegacyGuides},
 }

@@ -153,7 +153,8 @@ import SettingsPage from '@/pages/SettingsPage.vue'
 import { Toaster } from '@/components/ui/sonner'
 import { toast } from 'vue-sonner'
 import { PageState } from '@/components/layout'
-import { ImportGuide, ImportGuideFile, IsFocused, ListGrills, TakeGrillOpen, TakeGuideOpen, TakeLaunch } from '@/bindings/app/internal/app/app'
+import { ImportGuideFile, IsFocused, ListGrills, TakeGrillOpen, TakeLaunch } from '@/bindings/app/internal/app/app'
+import { ImportGuide, TakeGuideOpen } from '@/api/guide'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useAuth } from '@/composables/useAuth'
 import { buildAvatarProxyURL } from '@/lib/avatar'
@@ -324,7 +325,7 @@ async function openAgentGuide() {
   else openGuide(id)
 }
 watch([() => authState.value.is_authenticated, focused], openAgentGuide)
-Events.On('guide:open', () => void openAgentGuide())
+onEvent('guide:open', () => void openAgentGuide())
 
 // An agent started a design grill. Work in progress is not swapped out from under the user: they get a toast instead.
 async function openAgentGrill() {

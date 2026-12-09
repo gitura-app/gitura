@@ -157,7 +157,7 @@ type App struct {
 	// serveMCP is set by ConfigureLaunch on the window later launches hand off to, which alone serves agents.
 	serveMCP bool
 
-	// guides stores guided reviews; nil when the state database could not be opened.
+	// guides stores guided reviews; nil when the local user could not be loaded.
 	guides *guide.Store
 	// guideOpen is the guided review to show next; see TakeGuideOpen.
 	guideOpen atomic.Pointer[string]
@@ -217,8 +217,8 @@ func Configure(opts *application.Options, a *App, web *laravel.App) {
 func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	a.ctx = a.web.Context(ctx)
 	logger.L.Info("app started", "client_id", a.clientID)
-	if err := a.startInbox(); err != nil {
-		logger.L.Warn("could not load the local user; the inbox is unavailable", "err", err)
+	if err := a.startLocal(); err != nil {
+		logger.L.Warn("could not load the local user; the inbox and guided reviews are unavailable", "err", err)
 	}
 
 	// Open the SQLite state database.
@@ -359,5 +359,6 @@ func ForUser(ctx context.Context, clientID string, user int64, emit func(name st
 	a.ctx = ctx
 	a.Emit = emit
 	a.openInbox(user)
+	a.openGuides(user)
 	return a
 }

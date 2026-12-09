@@ -1,5 +1,5 @@
 import { reactive } from 'vue'
-import type * as model from '@/bindings/app/internal/model'
+import type * as model from '@/types/model'
 
 export type StopVerdict = '' | 'approve' | 'comment' | 'request_changes' | 'skip'
 export type ReviewVerdict = 'APPROVE' | 'COMMENT' | 'REQUEST_CHANGES'

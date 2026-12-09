@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type * as model from '@/bindings/app/internal/model'
+import type * as model from '@/types/model'
 import { currentChoice, draftIdentity, draftsFor, forgetGuide, groupStops, isPublished, moveDraft, parsePRRef, postedThisSession, publishChoices, readOrder, saveChain, sentByStop, withPosted } from './guide'
 
 const stop = (s: Partial<model.GuideStop>): model.GuideStop => ({ id: s.title ?? 'x', title: 'x', ...s }) as model.GuideStop

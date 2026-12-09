@@ -13,12 +13,14 @@ import (
 
 	"app/internal/guide"
 	"app/internal/model"
+	"app/internal/testdb"
 )
 
 func connect(t *testing.T, s *Store, open func(string)) *mcp.ClientSession {
 	t.Helper()
 	ctx := context.Background()
-	server := guide.NewMCPServer(guide.NewStore(s.sql), nil, MCPTools(s, open))
+	_, user := testdb.Context(t)
+	server := guide.NewMCPServer(guide.NewStore(user), nil, MCPTools(s, open))
 	st, ct := mcp.NewInMemoryTransports()
 	_, err := server.Connect(ctx, st, nil)
 	require.NoError(t, err)

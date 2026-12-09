@@ -45,7 +45,7 @@ func ServeLocalMCP(ctx context.Context, web *laravel.App, in io.ReadCloser, out 
 		}
 	}
 	// Following other processes' changes wakes a wait on what the user does in the app.
-	guides, grills, box := guide.NewStore(sqlDB), grill.NewStore(sqlDB), inbox.NewStore(u.ID)
+	guides, grills, box := guide.NewStore(u.ID), grill.NewStore(sqlDB), inbox.NewStore(u.ID)
 	guides.Follow(ctx, time.Second)
 	grills.Follow(ctx, time.Second)
 	box.Follow(ctx, time.Second)

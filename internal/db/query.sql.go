@@ -29,15 +29,6 @@ func (q *Queries) DeleteGrillSession(ctx context.Context, id string) error {
 	return err
 }
 
-const deleteGuideReview = `-- name: DeleteGuideReview :exec
-DELETE FROM guide_review WHERE id = ?
-`
-
-func (q *Queries) DeleteGuideReview(ctx context.Context, id string) error {
-	_, err := q.db.ExecContext(ctx, deleteGuideReview, id)
-	return err
-}
-
 const deleteSubmoduleViewed = `-- name: DeleteSubmoduleViewed :exec
 DELETE FROM submodule_file_viewed
 WHERE owner = ? AND repo = ? AND number = ? AND submodule = ? AND path = ? AND pointer = ?
@@ -110,61 +101,6 @@ func (q *Queries) GetGrillSession(ctx context.Context, id string) (GrillSession,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.TouchedAt,
-	)
-	return i, err
-}
-
-const getGuidePost = `-- name: GetGuidePost :one
-SELECT token, state, attempts, url, updated_at
-FROM guide_post
-WHERE review_id = ? AND pr = ?
-`
-
-type GetGuidePostParams struct {
-	ReviewID string
-	PR       string
-}
-
-type GetGuidePostRow struct {
-	Token     string
-	State     string
-	Attempts  string
-	Url       string
-	UpdatedAt string
-}
-
-func (q *Queries) GetGuidePost(ctx context.Context, arg GetGuidePostParams) (GetGuidePostRow, error) {
-	row := q.db.QueryRowContext(ctx, getGuidePost, arg.ReviewID, arg.PR)
-	var i GetGuidePostRow
-	err := row.Scan(
-		&i.Token,
-		&i.State,
-		&i.Attempts,
-		&i.Url,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const getGuideReview = `-- name: GetGuideReview :one
-SELECT id, title, intro_md, outro_md, status, agent, imported, created_at, updated_at
-FROM guide_review
-WHERE id = ?
-`
-
-func (q *Queries) GetGuideReview(ctx context.Context, id string) (GuideReview, error) {
-	row := q.db.QueryRowContext(ctx, getGuideReview, id)
-	var i GuideReview
-	err := row.Scan(
-		&i.ID,
-		&i.Title,
-		&i.IntroMd,
-		&i.OutroMd,
-		&i.Status,
-		&i.Agent,
-		&i.Imported,
-		&i.CreatedAt,
-		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -309,24 +245,6 @@ func (q *Queries) GrillSessionFingerprint(ctx context.Context) (GrillSessionFing
 	return i, err
 }
 
-const guideReviewFingerprint = `-- name: GuideReviewFingerprint :one
-SELECT CAST(COALESCE((SELECT group_concat(id) FROM (SELECT id FROM guide_review ORDER BY id)), '') AS TEXT) AS ids,
-       CAST(COALESCE(MAX(updated_at), '') AS TEXT) AS updated
-FROM guide_review
-`
-
-type GuideReviewFingerprintRow struct {
-	Ids     string
-	Updated string
-}
-
-func (q *Queries) GuideReviewFingerprint(ctx context.Context) (GuideReviewFingerprintRow, error) {
-	row := q.db.QueryRowContext(ctx, guideReviewFingerprint)
-	var i GuideReviewFingerprintRow
-	err := row.Scan(&i.Ids, &i.Updated)
-	return i, err
-}
-
 const inboxItemFingerprint = `-- name: InboxItemFingerprint :one
 SELECT CAST(COALESCE((SELECT group_concat(id) FROM (SELECT id FROM inbox_item ORDER BY id)), '') AS TEXT) AS ids,
        CAST(COALESCE(MAX(updated_at), '') AS TEXT) AS updated
@@ -420,89 +338,6 @@ func (q *Queries) InsertGrillSession(ctx context.Context, arg InsertGrillSession
 		arg.Axes,
 		arg.CreatedAt,
 		arg.UpdatedAt,
-	)
-	return err
-}
-
-const insertGuideEvent = `-- name: InsertGuideEvent :one
-INSERT INTO guide_event (review_id, stop_id, kind, data, created_at)
-VALUES (?, ?, ?, ?, ?)
-RETURNING seq
-`
-
-type InsertGuideEventParams struct {
-	ReviewID  string
-	StopID    string
-	Kind      string
-	Data      string
-	CreatedAt string
-}
-
-func (q *Queries) InsertGuideEvent(ctx context.Context, arg InsertGuideEventParams) (int64, error) {
-	row := q.db.QueryRowContext(ctx, insertGuideEvent,
-		arg.ReviewID,
-		arg.StopID,
-		arg.Kind,
-		arg.Data,
-		arg.CreatedAt,
-	)
-	var seq int64
-	err := row.Scan(&seq)
-	return seq, err
-}
-
-const insertGuideReview = `-- name: InsertGuideReview :exec
-INSERT INTO guide_review (id, title, intro_md, outro_md, agent, imported, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-`
-
-type InsertGuideReviewParams struct {
-	ID        string
-	Title     string
-	IntroMd   string
-	OutroMd   string
-	Agent     bool
-	Imported  bool
-	CreatedAt string
-	UpdatedAt string
-}
-
-func (q *Queries) InsertGuideReview(ctx context.Context, arg InsertGuideReviewParams) error {
-	_, err := q.db.ExecContext(ctx, insertGuideReview,
-		arg.ID,
-		arg.Title,
-		arg.IntroMd,
-		arg.OutroMd,
-		arg.Agent,
-		arg.Imported,
-		arg.CreatedAt,
-		arg.UpdatedAt,
-	)
-	return err
-}
-
-const insertGuideStop = `-- name: InsertGuideStop :exec
-INSERT INTO guide_stop (review_id, id, position, spec, verdict, comment)
-VALUES (?, ?, ?, ?, ?, ?)
-`
-
-type InsertGuideStopParams struct {
-	ReviewID string
-	ID       string
-	Position int64
-	Spec     string
-	Verdict  string
-	Comment  string
-}
-
-func (q *Queries) InsertGuideStop(ctx context.Context, arg InsertGuideStopParams) error {
-	_, err := q.db.ExecContext(ctx, insertGuideStop,
-		arg.ReviewID,
-		arg.ID,
-		arg.Position,
-		arg.Spec,
-		arg.Verdict,
-		arg.Comment,
 	)
 	return err
 }
@@ -782,214 +617,6 @@ func (q *Queries) ListGrillSessionsTouchedAfter(ctx context.Context, touchedAt s
 	return items, nil
 }
 
-const listGuideChangesAfter = `-- name: ListGuideChangesAfter :many
-SELECT review_id, CAST(MAX(seq) AS INTEGER) AS seq
-FROM guide_event
-WHERE seq > ?
-GROUP BY review_id
-`
-
-type ListGuideChangesAfterRow struct {
-	ReviewID string
-	Seq      int64
-}
-
-func (q *Queries) ListGuideChangesAfter(ctx context.Context, seq int64) ([]ListGuideChangesAfterRow, error) {
-	rows, err := q.db.QueryContext(ctx, listGuideChangesAfter, seq)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListGuideChangesAfterRow
-	for rows.Next() {
-		var i ListGuideChangesAfterRow
-		if err := rows.Scan(&i.ReviewID, &i.Seq); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listGuideEvents = `-- name: ListGuideEvents :many
-SELECT seq, stop_id, kind, data, created_at
-FROM guide_event
-WHERE review_id = ? AND seq > ?
-ORDER BY seq
-`
-
-type ListGuideEventsParams struct {
-	ReviewID string
-	Seq      int64
-}
-
-type ListGuideEventsRow struct {
-	Seq       int64
-	StopID    string
-	Kind      string
-	Data      string
-	CreatedAt string
-}
-
-func (q *Queries) ListGuideEvents(ctx context.Context, arg ListGuideEventsParams) ([]ListGuideEventsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listGuideEvents, arg.ReviewID, arg.Seq)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListGuideEventsRow
-	for rows.Next() {
-		var i ListGuideEventsRow
-		if err := rows.Scan(
-			&i.Seq,
-			&i.StopID,
-			&i.Kind,
-			&i.Data,
-			&i.CreatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listGuideReviews = `-- name: ListGuideReviews :many
-SELECT r.id, r.title, r.status, r.agent, r.updated_at,
-       COUNT(s.id) AS stops,
-       COUNT(CASE WHEN s.verdict != '' THEN 1 END) AS decided
-FROM guide_review r
-LEFT JOIN guide_stop s ON s.review_id = r.id
-GROUP BY r.id
-ORDER BY r.updated_at DESC
-`
-
-type ListGuideReviewsRow struct {
-	ID        string
-	Title     string
-	Status    string
-	Agent     bool
-	UpdatedAt string
-	Stops     int64
-	Decided   int64
-}
-
-func (q *Queries) ListGuideReviews(ctx context.Context) ([]ListGuideReviewsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listGuideReviews)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListGuideReviewsRow
-	for rows.Next() {
-		var i ListGuideReviewsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Title,
-			&i.Status,
-			&i.Agent,
-			&i.UpdatedAt,
-			&i.Stops,
-			&i.Decided,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listGuideReviewsUpdatedAfter = `-- name: ListGuideReviewsUpdatedAfter :many
-SELECT id FROM guide_review WHERE updated_at > ?
-`
-
-func (q *Queries) ListGuideReviewsUpdatedAfter(ctx context.Context, updatedAt string) ([]string, error) {
-	rows, err := q.db.QueryContext(ctx, listGuideReviewsUpdatedAfter, updatedAt)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listGuideStops = `-- name: ListGuideStops :many
-SELECT id, position, spec, verdict, comment, reviewed_sha
-FROM guide_stop
-WHERE review_id = ?
-ORDER BY position
-`
-
-type ListGuideStopsRow struct {
-	ID          string
-	Position    int64
-	Spec        string
-	Verdict     string
-	Comment     string
-	ReviewedSha string
-}
-
-func (q *Queries) ListGuideStops(ctx context.Context, reviewID string) ([]ListGuideStopsRow, error) {
-	rows, err := q.db.QueryContext(ctx, listGuideStops, reviewID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListGuideStopsRow
-	for rows.Next() {
-		var i ListGuideStopsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Position,
-			&i.Spec,
-			&i.Verdict,
-			&i.Comment,
-			&i.ReviewedSha,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listInboxChangesAfter = `-- name: ListInboxChangesAfter :many
 SELECT item_id, CAST(MAX(seq) AS INTEGER) AS seq
 FROM inbox_event
@@ -1247,36 +874,6 @@ func (q *Queries) ReplaceInboxItem(ctx context.Context, arg ReplaceInboxItemPara
 	return err
 }
 
-const saveGuidePost = `-- name: SaveGuidePost :exec
-INSERT INTO guide_post (review_id, pr, token, state, attempts, url, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT (review_id, pr) DO UPDATE SET
-    token = excluded.token, state = excluded.state, attempts = excluded.attempts, url = excluded.url, updated_at = excluded.updated_at
-`
-
-type SaveGuidePostParams struct {
-	ReviewID  string
-	PR        string
-	Token     string
-	State     string
-	Attempts  string
-	Url       string
-	UpdatedAt string
-}
-
-func (q *Queries) SaveGuidePost(ctx context.Context, arg SaveGuidePostParams) error {
-	_, err := q.db.ExecContext(ctx, saveGuidePost,
-		arg.ReviewID,
-		arg.PR,
-		arg.Token,
-		arg.State,
-		arg.Attempts,
-		arg.Url,
-		arg.UpdatedAt,
-	)
-	return err
-}
-
 const setGrillListenUntil = `-- name: SetGrillListenUntil :exec
 UPDATE grill_session SET listen_until = ? WHERE id = ?
 `
@@ -1481,76 +1078,6 @@ func (q *Queries) SetGrillVisual(ctx context.Context, arg SetGrillVisualParams) 
 	return err
 }
 
-const setGuideReviewAgent = `-- name: SetGuideReviewAgent :exec
-UPDATE guide_review SET agent = 1, updated_at = ? WHERE id = ?
-`
-
-type SetGuideReviewAgentParams struct {
-	UpdatedAt string
-	ID        string
-}
-
-func (q *Queries) SetGuideReviewAgent(ctx context.Context, arg SetGuideReviewAgentParams) error {
-	_, err := q.db.ExecContext(ctx, setGuideReviewAgent, arg.UpdatedAt, arg.ID)
-	return err
-}
-
-const setGuideReviewStatus = `-- name: SetGuideReviewStatus :exec
-UPDATE guide_review SET status = ?, updated_at = ? WHERE id = ?
-`
-
-type SetGuideReviewStatusParams struct {
-	Status    string
-	UpdatedAt string
-	ID        string
-}
-
-func (q *Queries) SetGuideReviewStatus(ctx context.Context, arg SetGuideReviewStatusParams) error {
-	_, err := q.db.ExecContext(ctx, setGuideReviewStatus, arg.Status, arg.UpdatedAt, arg.ID)
-	return err
-}
-
-const setGuideStopPosition = `-- name: SetGuideStopPosition :exec
-UPDATE guide_stop SET position = ? WHERE review_id = ? AND id = ?
-`
-
-type SetGuideStopPositionParams struct {
-	Position int64
-	ReviewID string
-	ID       string
-}
-
-func (q *Queries) SetGuideStopPosition(ctx context.Context, arg SetGuideStopPositionParams) error {
-	_, err := q.db.ExecContext(ctx, setGuideStopPosition, arg.Position, arg.ReviewID, arg.ID)
-	return err
-}
-
-const setGuideStopVerdict = `-- name: SetGuideStopVerdict :execrows
-UPDATE guide_stop SET verdict = ?, comment = ?, reviewed_sha = ? WHERE review_id = ? AND id = ?
-`
-
-type SetGuideStopVerdictParams struct {
-	Verdict     string
-	Comment     string
-	ReviewedSha string
-	ReviewID    string
-	ID          string
-}
-
-func (q *Queries) SetGuideStopVerdict(ctx context.Context, arg SetGuideStopVerdictParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, setGuideStopVerdict,
-		arg.Verdict,
-		arg.Comment,
-		arg.ReviewedSha,
-		arg.ReviewID,
-		arg.ID,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
 const setInboxItemStatus = `-- name: SetInboxItemStatus :exec
 UPDATE inbox_item SET status = ?, updated_at = ? WHERE id = ?
 `
@@ -1577,20 +1104,6 @@ type TouchGrillSessionParams struct {
 
 func (q *Queries) TouchGrillSession(ctx context.Context, arg TouchGrillSessionParams) error {
 	_, err := q.db.ExecContext(ctx, touchGrillSession, arg.Stamp, arg.ID)
-	return err
-}
-
-const touchGuideReview = `-- name: TouchGuideReview :exec
-UPDATE guide_review SET updated_at = ? WHERE id = ?
-`
-
-type TouchGuideReviewParams struct {
-	UpdatedAt string
-	ID        string
-}
-
-func (q *Queries) TouchGuideReview(ctx context.Context, arg TouchGuideReviewParams) error {
-	_, err := q.db.ExecContext(ctx, touchGuideReview, arg.UpdatedAt, arg.ID)
 	return err
 }
 

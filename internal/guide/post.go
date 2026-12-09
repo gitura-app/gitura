@@ -2,20 +2,19 @@ package guide
 
 import (
 	"context"
-	"database/sql"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
+	"go.laravel.com/db"
+	"go.laravel.com/model"
 
-	"app/internal/db"
-	"app/internal/model"
+	imodel "app/internal/model"
+	"app/models"
 )
 
-// Post states in guide_post.
+// Post states in guide_posts.
 const (
 	postSending   = "sending"
 	postUncertain = "uncertain"
@@ -27,19 +26,11 @@ const (
 // quit or crashed mid-send, so another may take it over. A send must finish well within it.
 const PostClaimTTL = 2 * time.Minute
 
-// PostAttempt is one request sent to post a review on a PR, kept so a retry can look for it on GitHub
-// before sending another. Token is the claim it was sent under; Unknown marks one that got no answer to
-// go by, so it may have posted though no lookup finds it.
-type PostAttempt struct {
-	StartedAt time.Time `json:"started_at"`
-	Event     string    `json:"event"`
-	Body      string    `json:"body"`
-	CommitID  string    `json:"commit_id"`
-	Token     string    `json:"token,omitempty"`
-	Unknown   bool      `json:"unknown,omitempty"`
-}
+// PostAttempt is one request sent to post a review on a PR; see models.GuidePostAttempt.
+type PostAttempt = models.GuidePostAttempt
 
 type postRow struct {
+	row      int64
 	token    string
 	state    string
 	attempts []PostAttempt
@@ -54,7 +45,7 @@ type postRow struct {
 // with EndPost.
 func (s *Store) ClaimPost(ctx context.Context, id, pr string) (token string, prior []PostAttempt, unknown bool, err error) {
 	token = uuid.NewString()
-	err = s.updatePost(ctx, id, pr, func(_ *db.Queries, p *postRow) error {
+	err = s.updatePost(ctx, id, pr, func(_ context.Context, p *postRow) error {
 		switch {
 		case p.state == postPosted:
 			return fmt.Errorf("validation: this review already posted to %s: %s", pr, p.url)
@@ -77,15 +68,15 @@ func (s *Store) ClaimPost(ctx context.Context, id, pr string) (token string, pri
 // verdict (the summary's, before an author's approval becomes a comment) or a.CommitID no longer match the
 // review's stops: another window may have changed a verdict since the post was checked.
 func (s *Store) AddPostAttempt(ctx context.Context, id, pr, token, verdict string, a PostAttempt) error {
-	return s.updatePost(ctx, id, pr, func(q *db.Queries, p *postRow) error {
+	return s.updatePost(ctx, id, pr, func(ctx context.Context, p *postRow) error {
 		if err := p.owned(pr, token); err != nil {
 			return err
 		}
-		stops, err := stops(ctx, q, id)
+		stops, err := s.stops(ctx, id)
 		if err != nil {
 			return err
 		}
-		shas, err := reviewedSHAs(ctx, q, id)
+		shas, err := s.ReviewedSHAs(ctx, id)
 		if err != nil {
 			return err
 		}
@@ -103,7 +94,7 @@ var verdictRank = map[string]int{"approve": 1, "comment": 2, "request_changes": 
 // CheckPost refuses posting verdict (APPROVE, COMMENT or REQUEST_CHANGES) on PR ref at head unless it is
 // the strongest of approve < comment < request_changes among the stops on that PR, and every decided one
 // was given at head; head "" skips that second check, for when the head isn't known yet.
-func CheckPost(stops []model.GuideStop, shas map[string]string, ref, verdict, head string) error {
+func CheckPost(stops []imodel.GuideStop, shas map[string]string, ref, verdict, head string) error {
 	owner, repo, number, err := ParsePRRef(ref)
 	if err != nil {
 		return err
@@ -117,7 +108,7 @@ func CheckPost(stops []model.GuideStop, shas map[string]string, ref, verdict, he
 	return nil
 }
 
-func strongest(stops []model.GuideStop, owner, repo string, number int) string {
+func strongest(stops []imodel.GuideStop, owner, repo string, number int) string {
 	best := ""
 	for _, st := range stops {
 		if verdictRank[st.Verdict] > verdictRank[best] && onPR(st.PR, owner, repo, number) {
@@ -129,7 +120,7 @@ func strongest(stops []model.GuideStop, owner, repo string, number int) string {
 
 // staleStop returns the title of a decided stop on the PR whose verdict was given at another head, or "".
 // One given at no known head, like results a shared tour carried, counts too.
-func staleStop(stops []model.GuideStop, shas map[string]string, owner, repo string, number int, head string) string {
+func staleStop(stops []imodel.GuideStop, shas map[string]string, owner, repo string, number int, head string) string {
 	for _, st := range stops {
 		if st.Verdict != "" && st.Verdict != "skip" && onPR(st.PR, owner, repo, number) && shas[st.ID] != head {
 			return st.Title
@@ -148,7 +139,7 @@ func onPR(ref, owner, repo string, number int) bool {
 // first. unknown marks the attempts sent under it as ones that may have posted though no lookup finds
 // them; an earlier such attempt stays unknown until a post is confirmed.
 func (s *Store) EndPost(ctx context.Context, id, pr, token string, unknown bool) error {
-	return s.updatePost(ctx, id, pr, func(_ *db.Queries, p *postRow) error {
+	return s.updatePost(ctx, id, pr, func(_ context.Context, p *postRow) error {
 		if err := p.owned(pr, token); err != nil {
 			return err
 		}
@@ -168,7 +159,7 @@ func (s *Store) EndPost(ctx context.Context, id, pr, token string, unknown bool)
 // records a post GitHub confirmed whoever holds the claim now, unless it is recorded already.
 func (s *Store) CompletePost(ctx context.Context, id, pr, token, url string) error {
 	recorded := false
-	err := s.updatePost(ctx, id, pr, func(q *db.Queries, p *postRow) error {
+	err := s.updatePost(ctx, id, pr, func(ctx context.Context, p *postRow) error {
 		if token == "" && p.state == postPosted {
 			recorded = true
 			return nil
@@ -177,10 +168,10 @@ func (s *Store) CompletePost(ctx context.Context, id, pr, token, url string) err
 			return err
 		}
 		p.state, p.url = postPosted, url
-		if _, err := appendEvent(ctx, q, id, "", KindPublished, map[string]any{"urls": []string{url}}, s.stamp()); err != nil {
+		if _, err := s.appendEvent(ctx, id, "", KindPublished, map[string]any{"urls": []string{url}}, s.stamp()); err != nil {
 			return err
 		}
-		return q.TouchGuideReview(ctx, db.TouchGuideReviewParams{UpdatedAt: s.stamp(), ID: id})
+		return s.touch(ctx, id)
 	})
 	if err == nil && !recorded {
 		s.changed(id)
@@ -213,44 +204,49 @@ func (p *postRow) owned(pr, token string) error {
 }
 
 // updatePost applies fn to review id's post row for pr (compared lowercased) in one transaction.
-func (s *Store) updatePost(ctx context.Context, id, pr string, fn func(*db.Queries, *postRow) error) error {
-	tx, err := s.sql.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	q := s.q.WithTx(tx)
-	key := strings.ToLower(pr)
-	p, err := readPost(ctx, q, id, key)
-	if err != nil {
-		return err
-	}
-	if err := fn(q, &p); err != nil {
-		return err
-	}
-	attempts, err := json.Marshal(p.attempts)
-	if err != nil {
-		return err
-	}
-	if err := q.SaveGuidePost(ctx, db.SaveGuidePostParams{
-		ReviewID: id, PR: key, Token: p.token, State: p.state, Attempts: string(attempts), Url: p.url, UpdatedAt: s.stamp(),
-	}); err != nil {
-		return err
-	}
-	return tx.Commit()
+func (s *Store) updatePost(ctx context.Context, id, pr string, fn func(context.Context, *postRow) error) error {
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		if _, err := s.review(ctx, id); err != nil {
+			return err
+		}
+		key := strings.ToLower(pr)
+		p, err := s.readPost(ctx, id, key)
+		if err != nil {
+			return err
+		}
+		if err := fn(ctx, &p); err != nil {
+			return err
+		}
+		now := s.stamp()
+		attempts := db.JSON[[]PostAttempt]{V: p.attempts}
+		if p.row != 0 {
+			_, err := s.posts().WhereEq("id", p.row).Update(ctx, db.Values{
+				"token": p.token, "state": p.state, "attempts": attempts, "url": p.url, "updated_at": now,
+			})
+			return err
+		}
+		return model.Create(ctx, &models.GuidePost{
+			UserID: s.user, ReviewID: id, PR: key, Token: p.token, State: p.state, Attempts: attempts, URL: p.url,
+			CreatedAt: now, UpdatedAt: now,
+		})
+	})
 }
 
-func readPost(ctx context.Context, q *db.Queries, id, pr string) (postRow, error) {
-	r, err := q.GetGuidePost(ctx, db.GetGuidePostParams{ReviewID: id, PR: pr})
-	if errors.Is(err, sql.ErrNoRows) {
+func (s *Store) posts() *model.Builder[models.GuidePost] {
+	return model.Query[models.GuidePost]().WhereEq("user_id", s.user)
+}
+
+func (s *Store) readPost(ctx context.Context, id, pr string) (postRow, error) {
+	r, err := s.posts().WhereEq("review_id", id).WhereEq("pr", pr).First(ctx)
+	if db.IsNotFound(err) {
 		return postRow{attempts: []PostAttempt{}}, nil
 	}
 	if err != nil {
 		return postRow{}, err
 	}
-	p := postRow{token: r.Token, state: r.State, url: r.Url}
-	if err := json.Unmarshal([]byte(r.Attempts), &p.attempts); err != nil {
-		return postRow{}, err
+	p := postRow{row: r.ID, token: r.Token, state: r.State, attempts: r.Attempts.V, url: r.URL, updated: r.UpdatedAt}
+	if p.attempts == nil {
+		p.attempts = []PostAttempt{}
 	}
 	// Rows saved before attempts carried their own flag keep their unknown outcome.
 	if p.state == postUnknown && !p.unknown() {
@@ -258,6 +254,5 @@ func readPost(ctx context.Context, q *db.Queries, id, pr string) (postRow, error
 			p.attempts[i].Unknown = true
 		}
 	}
-	p.updated, err = time.Parse(timeLayout, r.UpdatedAt)
-	return p, err
+	return p, nil
 }

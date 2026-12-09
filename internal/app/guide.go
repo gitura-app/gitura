@@ -27,15 +27,12 @@ import (
 	"app/models"
 )
 
-// startGuides opens the guided review, design grill and inbox stores and, on the window that serves agents, the MCP socket.
+// startGuides opens the design grill store and, on the window that serves agents, the MCP socket.
 func (a *App) startGuides(ctx context.Context, sqlDB *sql.DB) {
-	a.guides = guide.NewStore(sqlDB)
-	a.guides.OnChange = func(id string) { a.emit("guide:updated", model.GuideUpdate{ReviewID: id}) }
-	a.guides.Follow(ctx, time.Second)
 	a.grills = grill.NewStore(sqlDB)
 	a.grills.OnChange = func(id string) { a.emit("grill:updated", model.GrillUpdate{SessionID: id}) }
 	a.grills.Follow(ctx, time.Second)
-	if !a.serveMCP {
+	if !a.serveMCP || a.guides == nil {
 		return
 	}
 	path, err := guide.SocketPath()
@@ -52,15 +49,17 @@ func (a *App) startGuides(ctx context.Context, sqlDB *sql.DB) {
 	go guide.Serve(ctx, ln, guide.NewMCPServer(a.guides, a.openGuide, grill.MCPTools(a.grills, a.openGrill), inbox.MCPTools(a.inbox)))
 }
 
-// startInbox opens the local user's inbox, following what `gitura inbox` and agents served while the window
-// was closed write. a.ctx must carry the Laravel application.
-func (a *App) startInbox() error {
+// startLocal opens the local user's inbox and guided reviews, following what `gitura inbox`, agents served
+// while the window was closed and other windows write. a.ctx must carry the Laravel application.
+func (a *App) startLocal() error {
 	u, err := models.LocalUser(a.ctx)
 	if err != nil {
 		return err
 	}
 	a.openInbox(u.ID)
 	a.inbox.Follow(a.ctx, time.Second)
+	a.openGuides(u.ID)
+	a.guides.Follow(a.ctx, time.Second)
 	return nil
 }
 
@@ -69,6 +68,12 @@ func (a *App) openInbox(user int64) {
 	a.user = user
 	a.inbox = inbox.NewStore(user)
 	a.inbox.OnChange = func(id string) { a.emit("inbox:updated", model.InboxUpdate{ItemID: id}) }
+}
+
+// openGuides opens user's guided reviews as the ones a serves.
+func (a *App) openGuides(user int64) {
+	a.guides = guide.NewStore(user)
+	a.guides.OnChange = func(id string) { a.emit("guide:updated", model.GuideUpdate{ReviewID: id}) }
 }
 
 // openGuide brings the window forward and asks the frontend to show guided review id.
@@ -82,10 +87,10 @@ func (a *App) openGuide(id string) {
 	a.emit("guide:open")
 }
 
-// store returns the guided review store, or a "db:" error when the state database is unavailable.
+// store returns the guided review store, or a "db:" error when the local user couldn't be loaded.
 func (a *App) store() (*guide.Store, error) {
 	if a.guides == nil {
-		return nil, fmt.Errorf("db: state database is not available")
+		return nil, fmt.Errorf("db: guided reviews are not available")
 	}
 	return a.guides, nil
 }

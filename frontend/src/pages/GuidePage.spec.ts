@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
-import type * as model from '@/bindings/app/internal/model'
+import type * as model from '@/types/model'
 import GuidePage from './GuidePage.vue'
 
-vi.mock('@/bindings/app/internal/app/app', () => ({
+vi.mock('@/api/guide', () => ({
   GetGuide: vi.fn(async () => ({
     id: 'g',
     title: 'Tour',
@@ -17,8 +17,8 @@ vi.mock('@/bindings/app/internal/app/app', () => ({
     last_seq: 1,
   })),
   SetGuideVerdict: vi.fn(async () => {}),
-  GetKeybindings: vi.fn(async () => ({})),
 }))
+vi.mock('@/bindings/app/internal/app/app', () => ({ GetKeybindings: vi.fn(async () => ({})) }))
 vi.mock('@wailsio/runtime', () => ({ Events: { On: () => () => {} }, Browser: { OpenURL: vi.fn() } }))
 
 const GuideStopPanel = defineComponent({ props: { stop: Object }, emits: ['decide'], setup: () => () => null })

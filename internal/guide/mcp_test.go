@@ -20,7 +20,7 @@ import (
 
 func connectClient(t *testing.T, server *mcp.Server) *mcp.ClientSession {
 	t.Helper()
-	ctx := context.Background()
+	ctx := testCtx(t)
 	st, ct := mcp.NewInMemoryTransports()
 	_, err := server.Connect(ctx, st, nil)
 	require.NoError(t, err)
@@ -32,7 +32,7 @@ func connectClient(t *testing.T, server *mcp.Server) *mcp.ClientSession {
 
 func call[T any](t *testing.T, cs *mcp.ClientSession, name string, args any) (T, *mcp.CallToolResult) {
 	t.Helper()
-	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
+	res, err := cs.CallTool(testCtx(t), &mcp.CallToolParams{Name: name, Arguments: args})
 	require.NoError(t, err)
 	var out T
 	if !res.IsError {
@@ -47,7 +47,7 @@ func TestMCPServer_ReviewLoop_AgentSeesUserActions(t *testing.T) {
 	store := newTestStore(t)
 	var opened string
 	cs := connectClient(t, NewMCPServer(store, func(id string) { opened = id }))
-	ctx := context.Background()
+	ctx := testCtx(t)
 
 	ref, res := call[reviewRef](t, cs, "start_review", map[string]any{
 		"title": "Stack",
@@ -107,10 +107,10 @@ func TestMCPServer_TourPath_LoadsFile(t *testing.T) {
 	cs := connectClient(t, NewMCPServer(store, nil))
 	ref, res := call[reviewRef](t, cs, "start_review", map[string]any{"tour_path": path})
 	require.False(t, res.IsError, res.Content)
-	r, err := store.Get(context.Background(), ref.ReviewID)
+	r, err := store.Get(testCtx(t), ref.ReviewID)
 	require.NoError(t, err)
 	assert.Equal(t, "Shared", r.Title)
-	imported, err := store.Imported(context.Background(), ref.ReviewID)
+	imported, err := store.Imported(testCtx(t), ref.ReviewID)
 	require.NoError(t, err)
 	assert.True(t, imported, "a tour read from a file chose its local paths, whoever opens it")
 }
@@ -124,7 +124,7 @@ func TestBridge_RunningServer_CarriesSession(t *testing.T) {
 
 	ln, err := Listen(path)
 	require.NoError(t, err)
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(testCtx(t))
 	t.Cleanup(cancel)
 	go Serve(ctx, ln, NewMCPServer(newTestStore(t), nil))
 
