@@ -47,7 +47,8 @@ func Callback(r *web.Request) *web.Response {
 	if err := app.UseGitHubToken(services.From(r).Workspaces.For(user), profile.Token); err != nil {
 		return web.Fail(err)
 	}
-	return web.Redirect("/")
+	// An agent's MCP sign-in sent a guest here; it continues on its consent page.
+	return auth.RedirectIntended("/")
 }
 
 // State answers whether the user is signed in to GitHub; a guest is not.

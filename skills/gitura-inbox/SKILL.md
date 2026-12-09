@@ -25,6 +25,14 @@ claude mcp add gitura -- gitura mcp
 
 Posting never opens or raises a window. With gitura running, the item appears within a second; with it closed, the item is stored and appears the next time gitura opens. `gitura mcp` with no gitura running serves the tools itself and starts nothing.
 
+**On a gitura server** (the user's gitura runs in a browser at a URL): connect the agent to `<URL>/mcp` directly, if its client supports MCP sign-in (OAuth), or through the remote bridge:
+
+```sh
+claude mcp add gitura -- gitura mcp --server https://gitura.example.com
+```
+
+The bridge opens the browser to sign in once and keeps the token in the system keyring. A server never reads files or runs commands for you, so it refuses `reply_command`: get the answer with `wait_for_inbox_events`, or `list_inbox_items` on your next run.
+
 The **CLI** does the same without MCP, from any script:
 
 | Command | Does |

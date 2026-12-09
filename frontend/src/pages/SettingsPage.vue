@@ -5,6 +5,9 @@ import { rowTone } from '@/lib/listRow'
 import { computed, reactive, ref, onMounted, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import { GetIgnoredCommenters, AddIgnoredCommenter, RemoveIgnoredCommenter } from '@/api/preferences'
+import { ListMCPSignIns, RevokeMCPSignIn } from '@/api/mcp'
+import { serverBuild } from '@/lib/serverMode'
+import type { MCPSignIn } from '@/types/model'
 import {
   GetCommands,
   AddCommand,
@@ -21,12 +24,11 @@ import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import { DeleteAccount } from '@/api/account'
-import { serverBuild } from '@/lib/serverMode'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import Reveal from '@/components/motion/Reveal.vue'
 import { Switch } from '@/components/ui/switch'
 import CommandComposer from '@/components/run/CommandComposer.vue'
-import { Trash2, UserX, Terminal, Plus, Pencil, ChevronDown, Palette, Keyboard, RotateCcw, GitMerge, FileDiff, List, FolderGit2, CircleUser } from '@lucide/vue'
+import { Trash2, UserX, Terminal, Plus, Pencil, ChevronDown, Palette, Keyboard, RotateCcw, GitMerge, FileDiff, List, FolderGit2, CircleUser, Bot } from '@lucide/vue'
 import { TOGGLES, TOGGLE_SECTIONS, setToggle, toggleLock, useToggles, type ToggleId } from '@/composables/useToggles'
 import {
   useAppearance,
@@ -42,7 +44,7 @@ import { KEYBINDING_ACTIONS, SEQUENCE_WAIT, bindKey, keyFor, keyLabel, kindOf, s
 import { reducedMotion } from '@/components/motion/wow'
 import { createReusableTemplate } from '@vueuse/core'
 
-const SECTIONS = [
+const ALL_SECTIONS = [
   { value: 'appearance', label: 'Appearance', icon: Palette },
   { value: 'review', label: TOGGLE_SECTIONS.review, icon: GitMerge },
   { value: 'diff', label: TOGGLE_SECTIONS.diff, icon: FileDiff },
@@ -51,9 +53,10 @@ const SECTIONS = [
   { value: 'commands', label: 'Commands', icon: Terminal },
   { value: 'projects', label: 'Project folders', icon: FolderGit2 },
   { value: 'keybindings', label: 'Keybindings', icon: Keyboard },
+  { value: 'agents', label: 'Agents', icon: Bot },
 ] as const
-// Only the server build has accounts; the desktop's user is whoever runs it.
-const sections = serverBuild() ? [...SECTIONS, { value: 'account', label: 'Account', icon: CircleUser } as const] : SECTIONS
+// Agents sign in over MCP only to the server build, and only it has accounts; the desktop's user is whoever runs it.
+const sections = serverBuild() ? [...ALL_SECTIONS, { value: 'account', label: 'Account', icon: CircleUser } as const] : ALL_SECTIONS.filter((s) => s.value !== 'agents')
 const section = ref<string>('appearance')
 const sectionIndex = (value: string): number => sections.findIndex((s) => s.value === value)
 // A section further down the nav comes up from below and one further up comes down from above.
@@ -145,6 +148,7 @@ onMounted(async () => {
   }
   await loadDefaultCommands()
   perKindOpen.value = overrideCount.value > 0
+  if (serverBuild()) await loadSignIns()
   try {
     projectDirs.value = await GetProjectDirs()
   } catch (e: unknown) {
@@ -203,6 +207,31 @@ async function handleRemove(login: string) {
   } catch {
     // ignore — list will be stale at worst
   }
+}
+
+// ── Agents ─────────────────────────────────────────────────────────────────
+// null until loaded, so the empty state is never painted before the list arrives.
+const signIns = ref<MCPSignIn[] | null>(null)
+const signInError = ref('')
+const origin = window.location.origin
+const signInDate = (at: string) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+
+async function loadSignIns(): Promise<void> {
+  try {
+    signIns.value = await ListMCPSignIns()
+    signInError.value = ''
+  } catch (e: unknown) {
+    signInError.value = errorMessage(e)
+  }
+}
+
+async function handleRevokeSignIn(id: number): Promise<void> {
+  try {
+    await RevokeMCPSignIn(id)
+  } catch (e: unknown) {
+    signInError.value = errorMessage(e)
+  }
+  await loadSignIns()
 }
 
 // ── Keyboard ───────────────────────────────────────────────────────────────
@@ -720,6 +749,49 @@ const headerActions = computed(() => [
               </DialogFooter>
             </DialogContent>
           </Dialog>
+        </TabsContent>
+
+        <TabsContent value="agents" class="space-y-3">
+          <p class="text-xs text-muted-foreground">
+            Agents you allowed to use gitura through MCP sign-in. Connect one to
+            <code class="font-mono">{{ origin }}/mcp</code>, or run
+            <code class="font-mono">gitura mcp --server {{ origin }}</code>
+            on your computer. Signing an agent out stops its access at once.
+          </p>
+          <div :class="box">
+            <TransitionGroup tag="ul" v-bind="rows" class="divide-y divide-border" aria-label="Signed-in agents">
+              <li v-if="signIns?.length === 0" key="empty" class="grid">
+                <div class="min-h-0 overflow-hidden">
+                  <PageState :icon="Bot">No agents signed in.</PageState>
+                </div>
+              </li>
+              <li v-for="(s, i) in signIns ?? []" :key="`signin:${s.id}`" class="grid">
+                <div class="min-h-0 overflow-hidden">
+                  <div :class="[row, 'group wow-rise py-2']" :style="{ '--i': rowDelay(i) }">
+                    <div class="min-w-0 flex-1">
+                      <p class="truncate text-sm font-medium">{{ s.client_name }}</p>
+                      <p class="text-xs text-muted-foreground">
+                        Signed in {{ signInDate(s.created_at) }} ·
+                        {{ s.last_used_at ? `last used ${signInDate(s.last_used_at)}` : 'not used yet' }}
+                      </p>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="icon-2xs"
+                      class="text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
+                      :aria-label="`Sign out ${s.client_name}`"
+                      @click="handleRevokeSignIn(s.id)"
+                    >
+                      <Trash2 class="size-3.5" aria-hidden="true" />
+                    </Button>
+                  </div>
+                </div>
+              </li>
+            </TransitionGroup>
+          </div>
+          <Transition v-bind="alarm">
+            <p v-if="signInError" class="text-xs text-destructive" role="alert">{{ signInError }}</p>
+          </Transition>
         </TabsContent>
 
         <TabsContent value="keybindings" class="space-y-3">

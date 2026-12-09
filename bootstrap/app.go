@@ -33,6 +33,7 @@ func Options(spa fs.FS) laravel.Options {
 		Routes: laravel.Routes{
 			Web:    routes.Web(spa),
 			API:    routes.API,
+			Bare:   routes.MCP(spa),
 			Health: "/up",
 		},
 		Middleware: func(m *laravel.Middleware, _ *config.Config) {

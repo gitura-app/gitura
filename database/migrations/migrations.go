@@ -15,5 +15,6 @@ var All = []db.Migration{
 	{Name: "2026_12_10_000300_create_pr_tables", Run: createPRTables},
 	{Name: "2026_12_10_000301_import_legacy_pr_state", Run: importLegacyPRState},
 	{Name: "2026_12_10_000400_add_preferences_to_users_table", Run: addPreferencesToUsersTable},
+	{Name: "2026_12_11_000100_create_oauth_tables", Run: createOAuthTables},
 	{Name: "2026_12_11_000200_add_waitlisted_at_to_users_table", Run: addWaitlistedAtToUsersTable},
 }

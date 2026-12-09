@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"errors"
 	"flag"
+	"fmt"
 	"io/fs"
 	"log"
 	"os"
@@ -22,6 +23,8 @@ import (
 	"app/internal/app"
 	"app/internal/guide"
 	"app/internal/inbox"
+	"app/internal/keyring"
+	"app/internal/remote"
 	"app/models"
 )
 
@@ -115,9 +118,13 @@ func spa() fs.FS {
 // runSubcommand runs the window-less subcommands and reports whether args named one.
 func runSubcommand(args []string) bool {
 	switch {
-	// `gitura mcp` is the stdio MCP server agents start; it relays to the running app.
-	case len(args) == 1 && args[0] == "mcp":
-		if err := runMCPBridge(); err != nil {
+	// `gitura mcp` is the stdio MCP server agents start; it relays to the running app, or with --server to a
+	// gitura server.
+	case len(args) >= 1 && args[0] == "mcp":
+		if err := runMCP(args[1:]); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				return true
+			}
 			log.Fatal(err)
 		}
 		return true
@@ -126,6 +133,28 @@ func runSubcommand(args []string) bool {
 		os.Exit(runInbox(args[1:]))
 	}
 	return false
+}
+
+// runMCP runs `gitura mcp [--server URL]`.
+func runMCP(args []string) error {
+	fs := flag.NewFlagSet("gitura mcp", flag.ContinueOnError)
+	server := fs.String("server", "", "relay to the gitura server at `URL`, signing in through the browser on first use")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("gitura mcp: unexpected argument %q", fs.Arg(0))
+	}
+	if *server == "" {
+		return runMCPBridge()
+	}
+	endpoint, err := remote.Endpoint(*server)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return remote.Run(ctx, endpoint, os.Stdin, os.Stdout, keyring.System, remote.OpenBrowser)
 }
 
 // runMCPBridge relays to the running app, or, with none running, serves agents itself, so posting to the inbox

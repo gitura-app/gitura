@@ -502,6 +502,22 @@ export interface InboxUpdate {
 }
 
 //////////
+// source: mcp.go
+
+/**
+ * MCPSignIn is an agent the user signed in to the server build's MCP endpoint, as Settings lists it.
+ */
+export interface MCPSignIn {
+  id: number /* int64 */;
+  client_name: string;
+  created_at: string;
+  /**
+   * LastUsedAt is "" until the agent first calls a tool; it is updated at most once a minute.
+   */
+  last_used_at: string;
+}
+
+//////////
 // source: model.go
 /*
 Package model defines shared domain types for the gitura application.

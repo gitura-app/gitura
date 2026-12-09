@@ -88,3 +88,34 @@ func DeleteLegacyToken(k Store) error {
 	}
 	return nil
 }
+
+// serverSignInPrefix starts the account of each gitura server `gitura mcp --server` signed in to.
+const serverSignInPrefix = "mcp-sign-in:"
+
+// ServerSignIn returns what `gitura mcp --server` saved for the MCP endpoint at server, or "" when nothing is.
+func ServerSignIn(k Store, server string) (string, error) {
+	v, err := k.Get(service, serverSignInPrefix+server)
+	if errors.Is(err, keyring.ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("keyring: read the sign-in to %s: %w", server, err)
+	}
+	return v, nil
+}
+
+// SaveServerSignIn saves v as the sign-in to the MCP endpoint at server; "" deletes it.
+func SaveServerSignIn(k Store, server, v string) error {
+	var err error
+	if v == "" {
+		if err = k.Delete(service, serverSignInPrefix+server); errors.Is(err, keyring.ErrNotFound) {
+			err = nil
+		}
+	} else {
+		err = k.Set(service, serverSignInPrefix+server, v)
+	}
+	if err != nil {
+		return fmt.Errorf("keyring: save the sign-in to %s: %w", server, err)
+	}
+	return nil
+}

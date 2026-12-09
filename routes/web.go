@@ -33,6 +33,9 @@ func Web(spa fs.FS) func(*routing.Router, *config.Config) {
 			return web.JSON(Build{Server: spa != nil})
 		})
 		Auth(route)
+		if spa != nil {
+			mcpConsent(route)
+		}
 		route.Prefix(UIPrefix).Middleware(auth.Authenticate{}, account.Throttle{}, account.SeenAt{}).Group(func(route *routing.Router) {
 			route.Get("/me", me.Show)
 			route.Get("/events", events.Stream).Timeout(0)
@@ -47,6 +50,9 @@ func Web(spa fs.FS) func(*routing.Router, *config.Config) {
 			PR(route)
 			Preferences(route)
 			Account(route, spa != nil)
+			if spa != nil {
+				mcpSignIns(route)
+			}
 		})
 		route.Middleware(auth.Authenticate{}).Group(PRAssets)
 

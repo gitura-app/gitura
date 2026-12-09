@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/google/go-github/v93/github"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	laravel "go.laravel.com"
 	"golang.org/x/oauth2"
@@ -171,6 +172,9 @@ type App struct {
 	grillOpen atomic.Pointer[string]
 	// inbox stores the decisions agents ask the user for; nil when the state database could not be opened.
 	inbox *inbox.Store
+	// agents is the server build's MCP server for this user's agents, built on first use; see AgentServer.
+	agents     *mcp.Server
+	agentsOnce sync.Once
 	// publishMu serializes PublishGuideReview from its duplicate check to recording the post.
 	publishMu sync.Mutex
 	// postReceipts holds, by review and PR key, the URL of a post GitHub confirmed but the store failed to

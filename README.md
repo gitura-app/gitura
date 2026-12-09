@@ -264,6 +264,12 @@ Open sign-up has limits, each set by an environment variable (0 turns a limit of
 
 Rate limits count in the cache store (`CACHE_STORE`, memory by default, so one process). `gitura users:admit N` lets in the N users who have waited longest. `gitura users:prune-idle` deletes idle accounts; the scheduler runs it daily, so run `gitura schedule:run` from cron every minute. Users delete their own account in **Settings → Account**, which also revokes the app's GitHub grant.
 
+Agents reach the server build's tools at `<APP_URL>/mcp`. They sign in with MCP sign-in: gitura is the OAuth 2.1 authorization server (dynamic client registration, PKCE, refreshing tokens), so an MCP client that supports OAuth opens the browser, you allow it on a consent page, and it gets a token for your account only. Settings → **Agents** lists the agents you signed in and signs them out. Any other agent connects through the remote bridge, which signs in the same way once, keeps its token in the system keyring, and sends the files that `html_path` and `tour_path` name, since the server never reads its own disk or runs commands for you (it refuses `reply_command`):
+
+```sh
+claude mcp add gitura -- gitura mcp --server https://gitura.example.com
+```
+
 ## Development
 
 ### Prerequisites
@@ -312,9 +318,10 @@ cd frontend && bun run typecheck && bun run test && bun run build
 │   ├── guide/              # Guided reviews: tour.json format, store, MCP server and `gitura mcp` bridge
 │   ├── inbox/              # Inbox: item validation, store, MCP tools and the `gitura inbox` command
 │   ├── gitlocal/           # Local git working-tree diffs
-│   ├── keyring/            # OS keychain: the desktop's APP_KEY (go-keyring)
+│   ├── keyring/            # OS keychain: the desktop's APP_KEY and the remote bridge's sign-ins (go-keyring)
 │   ├── logger/             # Structured slog logger (GITURA_LOG_LEVEL)
 │   ├── model/              # Shared DTO types (Go ↔ Vue boundary)
+│   ├── remote/             # `gitura mcp --server`: the remote bridge to a gitura server's /mcp
 │   ├── runner/             # CLI command execution for review comments
 │   ├── settings/           # User preferences (settings.toml)
 │   └── unidiff/            # Unified-diff hunk parser

@@ -23,6 +23,14 @@ claude mcp add gitura -- gitura mcp
 { "mcpServers": { "gitura": { "command": "gitura", "args": ["mcp"] } } }
 ```
 
+**On a gitura server** (the user's gitura runs in a browser at a URL): connect the agent to `<URL>/mcp` directly, if its client supports MCP sign-in (OAuth), or through the remote bridge:
+
+```sh
+claude mcp add gitura -- gitura mcp --server https://gitura.example.com
+```
+
+The bridge opens the browser to sign in once and keeps the token in the system keyring. A server never reads files or runs commands for you, so it refuses `html_path` unless you go through the bridge, which sends the file for you; connected directly, pass the page in `html`.
+
 There is no offline branch: a grill needs the live loop.
 
 ### 2. Start
