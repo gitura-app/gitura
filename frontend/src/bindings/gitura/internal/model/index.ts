@@ -35,6 +35,7 @@ export {
     GuideReview,
     GuideReviewSummary,
     GuideStop,
+    GuideTourFile,
     GuideUpdate,
     IgnoredCommenterDTO,
     InFlightReviewDTO,

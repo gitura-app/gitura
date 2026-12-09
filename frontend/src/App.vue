@@ -106,6 +106,8 @@
       </DialogContent>
     </Dialog>
 
+    <FolderPathDialog />
+
     <PRSearchDialog v-if="railLayout && focused === false" v-model:open="searchOpen" :current="reviewNavMeta" @open-review="openFromSearch" />
 
     <Dialog v-model:open="zoomOpen">
@@ -151,12 +153,16 @@ import SettingsPage from '@/pages/SettingsPage.vue'
 import { Toaster } from '@/components/ui/sonner'
 import { toast } from 'vue-sonner'
 import { PageState } from '@/components/layout'
-import { CountOpenInboxItems, ImportGuideFile, IsFocused, ListGrills, OpenFolderPicker, TakeGrillOpen, TakeGuideOpen, TakeLaunch } from '@/bindings/gitura/internal/app/app'
+import { CountOpenInboxItems, ImportGuide, ImportGuideFile, IsFocused, ListGrills, TakeGrillOpen, TakeGuideOpen, TakeLaunch } from '@/bindings/gitura/internal/app/app'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useAuth } from '@/composables/useAuth'
 import { buildAvatarProxyURL } from '@/lib/avatar'
 import type { PRRef } from '@/types/pr'
-import { Application, Browser, Events } from '@wailsio/runtime'
+import { Application, Events } from '@wailsio/runtime'
+import { openExternal } from '@/lib/openExternal'
+import { pickFolder } from '@/lib/pickFolder'
+import { serverMode } from '@/lib/serverMode'
+import FolderPathDialog from '@/components/shell/FolderPathDialog.vue'
 import SideRail from '@/components/shell/SideRail.vue'
 import TitleStrip from '@/components/shell/TitleStrip.vue'
 import { canMorph, morph, morphing } from '@/components/shell/morph'
@@ -427,7 +433,7 @@ const lastLocalDir = useLocalStorage('gitura.lastLocalDir', '')
 
 async function pickLocalRepo() {
   try {
-    const path = await OpenFolderPicker('Select a local repository', lastLocalDir.value)
+    const path = await pickFolder('Select a local repository', lastLocalDir.value)
     if (!path) return
     lastLocalDir.value = path
     handleOpenLocal(path)
@@ -437,12 +443,30 @@ async function pickLocalRepo() {
 }
 
 async function importTour() {
+  if (serverMode()) return pickTourFile()
   try {
     const id = await ImportGuideFile()
     if (id) openGuide(id)
   } catch (err) {
     toast.error('Could not open the tour: ' + errorMessage(err))
   }
+}
+
+// Opened from the click itself: a browser only shows a file picker during a user gesture.
+function pickTourFile() {
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.accept = '.json,application/json'
+  input.onchange = async () => {
+    const file = input.files?.[0]
+    if (!file) return
+    try {
+      openGuide(await ImportGuide(await file.text()))
+    } catch (err) {
+      toast.error('Could not open the tour: ' + errorMessage(err))
+    }
+  }
+  input.click()
 }
 
 function handleCloseReview() {
@@ -461,7 +485,7 @@ function handleUpdatePRMeta(meta: PRRef) {
 function openPRInBrowser() {
   const url = navMeta.value?.html_url
   if (!url) return
-  void Browser.OpenURL(url)
+  openExternal(url)
 }
 
 // Links in rendered comments would otherwise navigate the app window itself away.
@@ -471,7 +495,7 @@ function openExternalLink(event: MouseEvent): void {
   const url = new URL(link.href, location.href)
   if (url.origin === location.origin || !/^(https?|mailto):$/.test(url.protocol)) return
   event.preventDefault()
-  void Browser.OpenURL(url.href)
+  openExternal(url.href)
 }
 useEventListener(document, 'click', openExternalLink)
 useEventListener(document, 'auxclick', openExternalLink)

@@ -1,5 +1,11 @@
 package model
 
+// GuideTourFile is a guided review exported as a tour.json file.
+type GuideTourFile struct {
+	Name    string `json:"name"`
+	Content string `json:"content"`
+}
+
 // GuideTour is a guided review as an agent defines it or a tour.json file holds it.
 // Stop verdicts, comments and Messages are only set on a tour saved with its results.
 type GuideTour struct {

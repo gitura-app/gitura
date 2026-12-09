@@ -182,13 +182,25 @@ export function ExploreGrill(id: string, questionID: string): $CancellablePromis
 }
 
 /**
+ * ExportGuide returns a guided review as the tour.json file SaveGuideFile writes, for a browser to
+ * download.
+ * 
+ * Error prefixes: "db:", "notfound:".
+ */
+export function ExportGuide(id: string, withResults: boolean): $CancellablePromise<model$0.GuideTourFile> {
+    return $Call.ByID(1920122336, id, withResults).then(($result: any) => {
+        return $$createType4($result);
+    });
+}
+
+/**
  * FinishGuide marks a guided review finished, which hands the reviewer's verdicts to the agent.
  * 
  * Error prefixes: "db:", "notfound:".
  */
 export function FinishGuide(id: string): $CancellablePromise<model$0.GuideReview> {
     return $Call.ByID(3969088187, id).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType5($result);
     });
 }
 
@@ -200,7 +212,7 @@ export function FinishGuide(id: string): $CancellablePromise<model$0.GuideReview
  */
 export function GetAppearance(): $CancellablePromise<model$0.AppearanceDTO> {
     return $Call.ByID(3126925700).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType6($result);
     });
 }
 
@@ -210,7 +222,7 @@ export function GetAppearance(): $CancellablePromise<model$0.AppearanceDTO> {
  */
 export function GetAuthState(): $CancellablePromise<model$0.AuthState> {
     return $Call.ByID(3159851409).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType7($result);
     });
 }
 
@@ -219,7 +231,7 @@ export function GetAuthState(): $CancellablePromise<model$0.AuthState> {
  */
 export function GetCommandVariables(): $CancellablePromise<model$0.CommandVariableDTO[]> {
     return $Call.ByID(1316219544).then(($result: any) => {
-        return $$createType8($result);
+        return $$createType9($result);
     });
 }
 
@@ -240,7 +252,7 @@ export function GetCommands(): $CancellablePromise<model$0.CommandDTO[]> {
  */
 export function GetCommentThreads(includeResolved: boolean): $CancellablePromise<model$0.CommentThreadDTO[]> {
     return $Call.ByID(3296099568, includeResolved).then(($result: any) => {
-        return $$createType10($result);
+        return $$createType11($result);
     });
 }
 
@@ -252,7 +264,7 @@ export function GetCommentThreads(includeResolved: boolean): $CancellablePromise
  */
 export function GetDefaultCommands(): $CancellablePromise<{ [_ in string]?: string }> {
     return $Call.ByID(4154647745).then(($result: any) => {
-        return $$createType11($result);
+        return $$createType12($result);
     });
 }
 
@@ -273,7 +285,7 @@ export function GetFileAtHead(submodule: string, path: string): $CancellableProm
  */
 export function GetFileDiff(submodule: string, path: string, pointer: boolean): $CancellablePromise<model$0.ParsedDiffDTO> {
     return $Call.ByID(1861487559, submodule, path, pointer).then(($result: any) => {
-        return $$createType12($result);
+        return $$createType13($result);
     });
 }
 
@@ -284,7 +296,7 @@ export function GetFileDiff(submodule: string, path: string, pointer: boolean): 
  */
 export function GetGrill(id: string): $CancellablePromise<model$0.GrillSession> {
     return $Call.ByID(1431998974, id).then(($result: any) => {
-        return $$createType13($result);
+        return $$createType14($result);
     });
 }
 
@@ -295,7 +307,7 @@ export function GetGrill(id: string): $CancellablePromise<model$0.GrillSession> 
  */
 export function GetGuide(id: string): $CancellablePromise<model$0.GuideReview> {
     return $Call.ByID(886651470, id).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType5($result);
     });
 }
 
@@ -306,7 +318,7 @@ export function GetGuide(id: string): $CancellablePromise<model$0.GuideReview> {
  */
 export function GetIgnoredCommenters(): $CancellablePromise<model$0.IgnoredCommenterDTO[]> {
     return $Call.ByID(3422132091).then(($result: any) => {
-        return $$createType15($result);
+        return $$createType16($result);
     });
 }
 
@@ -317,7 +329,7 @@ export function GetIgnoredCommenters(): $CancellablePromise<model$0.IgnoredComme
  */
 export function GetInboxItem(id: string): $CancellablePromise<model$0.InboxItem> {
     return $Call.ByID(1480924837, id).then(($result: any) => {
-        return $$createType16($result);
+        return $$createType17($result);
     });
 }
 
@@ -328,7 +340,7 @@ export function GetInboxItem(id: string): $CancellablePromise<model$0.InboxItem>
  */
 export function GetKeybindings(): $CancellablePromise<{ [_ in string]?: string }> {
     return $Call.ByID(120108699).then(($result: any) => {
-        return $$createType11($result);
+        return $$createType12($result);
     });
 }
 
@@ -339,7 +351,7 @@ export function GetKeybindings(): $CancellablePromise<{ [_ in string]?: string }
  */
 export function GetPRFiles(): $CancellablePromise<model$0.PRFileDTO[]> {
     return $Call.ByID(1940290671).then(($result: any) => {
-        return $$createType18($result);
+        return $$createType19($result);
     });
 }
 
@@ -360,7 +372,7 @@ export function GetPRLocalPath(owner: string, repo: string, $number: number): $C
  */
 export function GetPROverview(includeResolvedReviews: boolean): $CancellablePromise<model$0.PROverviewDTO> {
     return $Call.ByID(3875917651, includeResolvedReviews).then(($result: any) => {
-        return $$createType19($result);
+        return $$createType20($result);
     });
 }
 
@@ -371,7 +383,7 @@ export function GetPROverview(includeResolvedReviews: boolean): $CancellableProm
  */
 export function GetPRTimeline(): $CancellablePromise<model$0.PRTimelineDTO> {
     return $Call.ByID(1841068179).then(($result: any) => {
-        return $$createType20($result);
+        return $$createType21($result);
     });
 }
 
@@ -382,7 +394,7 @@ export function GetPRTimeline(): $CancellablePromise<model$0.PRTimelineDTO> {
  */
 export function GetProjectDirs(): $CancellablePromise<string[]> {
     return $Call.ByID(3672678943).then(($result: any) => {
-        return $$createType21($result);
+        return $$createType22($result);
     });
 }
 
@@ -393,7 +405,7 @@ export function GetProjectDirs(): $CancellablePromise<string[]> {
  */
 export function GetToggles(): $CancellablePromise<{ [_ in string]?: boolean }> {
     return $Call.ByID(3104845607).then(($result: any) => {
-        return $$createType22($result);
+        return $$createType23($result);
     });
 }
 
@@ -404,8 +416,17 @@ export function GetToggles(): $CancellablePromise<{ [_ in string]?: boolean }> {
  */
 export function GetViewedFiles(): $CancellablePromise<model$0.ViewedFilesDTO> {
     return $Call.ByID(3160718169).then(($result: any) => {
-        return $$createType23($result);
+        return $$createType24($result);
     });
+}
+
+/**
+ * GrillDoc returns a grill's design doc as markdown, for a browser that OpenGrillDoc can't open it in.
+ * 
+ * Error prefixes: "db:", "notfound:", "io:", "validation:".
+ */
+export function GrillDoc(id: string): $CancellablePromise<string> {
+    return $Call.ByID(2945028956, id);
 }
 
 /**
@@ -417,6 +438,16 @@ export function GetViewedFiles(): $CancellablePromise<model$0.ViewedFilesDTO> {
  */
 export function GuideEffectiveVerdict(pr: string, verdict: string): $CancellablePromise<string> {
     return $Call.ByID(3130176164, pr, verdict);
+}
+
+/**
+ * ImportGuide starts a guided review from the content of a tour.json file, for a browser that
+ * can't hand ImportGuideFile a path.
+ * 
+ * Error prefixes: "db:", "validation:".
+ */
+export function ImportGuide(content: string): $CancellablePromise<string> {
+    return $Call.ByID(3361118997, content);
 }
 
 /**
@@ -442,7 +473,7 @@ export function IsFocused(): $CancellablePromise<boolean> {
  */
 export function ListGrills(): $CancellablePromise<model$0.GrillSummary[]> {
     return $Call.ByID(2944493783).then(($result: any) => {
-        return $$createType25($result);
+        return $$createType26($result);
     });
 }
 
@@ -453,7 +484,7 @@ export function ListGrills(): $CancellablePromise<model$0.GrillSummary[]> {
  */
 export function ListGuides(): $CancellablePromise<model$0.GuideReviewSummary[]> {
     return $Call.ByID(870643175).then(($result: any) => {
-        return $$createType27($result);
+        return $$createType28($result);
     });
 }
 
@@ -464,7 +495,7 @@ export function ListGuides(): $CancellablePromise<model$0.GuideReviewSummary[]> 
  */
 export function ListInboxItems(): $CancellablePromise<model$0.InboxItem[]> {
     return $Call.ByID(2488808706).then(($result: any) => {
-        return $$createType28($result);
+        return $$createType29($result);
     });
 }
 
@@ -478,7 +509,7 @@ export function ListInboxItems(): $CancellablePromise<model$0.InboxItem[]> {
  */
 export function ListOpenPRs(filters: model$0.PRListFilters): $CancellablePromise<model$0.PRListResult> {
     return $Call.ByID(1328633817, filters).then(($result: any) => {
-        return $$createType29($result);
+        return $$createType30($result);
     });
 }
 
@@ -489,7 +520,7 @@ export function ListOpenPRs(filters: model$0.PRListFilters): $CancellablePromise
  */
 export function ListSystemFonts(): $CancellablePromise<string[]> {
     return $Call.ByID(1934710823).then(($result: any) => {
-        return $$createType21($result);
+        return $$createType22($result);
     });
 }
 
@@ -506,7 +537,7 @@ export function ListSystemFonts(): $CancellablePromise<string[]> {
  */
 export function LoadPR(owner: string, repo: string, $number: number): $CancellablePromise<model$0.PullRequestSummary> {
     return $Call.ByID(19891564, owner, repo, $number).then(($result: any) => {
-        return $$createType30($result);
+        return $$createType31($result);
     });
 }
 
@@ -549,7 +580,7 @@ export function OpenGrillDoc(id: string): $CancellablePromise<void> {
  */
 export function PollDeviceFlow(): $CancellablePromise<model$0.PollResult> {
     return $Call.ByID(536289881).then(($result: any) => {
-        return $$createType31($result);
+        return $$createType32($result);
     });
 }
 
@@ -560,7 +591,7 @@ export function PollDeviceFlow(): $CancellablePromise<model$0.PollResult> {
  */
 export function PostGuideMessage(id: string, stopID: string, body: string): $CancellablePromise<model$0.GuideMessage> {
     return $Call.ByID(518108859, id, stopID, body).then(($result: any) => {
-        return $$createType32($result);
+        return $$createType33($result);
     });
 }
 
@@ -574,7 +605,7 @@ export function PostGuideMessage(id: string, stopID: string, body: string): $Can
  */
 export function PostImmediateComment(comment: model$0.DraftCommentDTO): $CancellablePromise<model$0.ReviewCommentDTO> {
     return $Call.ByID(2936724426, comment).then(($result: any) => {
-        return $$createType33($result);
+        return $$createType34($result);
     });
 }
 
@@ -596,7 +627,7 @@ export function PublishGuideReview(id: string, choice: model$0.GuidePublishChoic
  */
 export function ReloadReviewActivity(): $CancellablePromise<model$0.CommentThreadDTO[]> {
     return $Call.ByID(840291334).then(($result: any) => {
-        return $$createType10($result);
+        return $$createType11($result);
     });
 }
 
@@ -628,7 +659,7 @@ export function RemoveIgnoredCommenter(login: string): $CancellablePromise<void>
  */
 export function ReplyToComment(threadRootID: number, body: string): $CancellablePromise<model$0.ReviewCommentDTO> {
     return $Call.ByID(891857116, threadRootID, body).then(($result: any) => {
-        return $$createType33($result);
+        return $$createType34($result);
     });
 }
 
@@ -671,7 +702,7 @@ export function ResolveThread(threadRootID: number): $CancellablePromise<void> {
  */
 export function RespondInboxItem(id: string, actionID: string, text: string): $CancellablePromise<model$0.InboxItem> {
     return $Call.ByID(981077626, id, actionID, text).then(($result: any) => {
-        return $$createType16($result);
+        return $$createType17($result);
     });
 }
 
@@ -690,7 +721,7 @@ export function RespondInboxItem(id: string, actionID: string, text: string): $C
  */
 export function RunCommands(commandNames: string[], input: string, runCtx: model$0.RunContext): $CancellablePromise<model$0.RunResult[]> {
     return $Call.ByID(779693889, commandNames, input, runCtx).then(($result: any) => {
-        return $$createType35($result);
+        return $$createType36($result);
     });
 }
 
@@ -710,7 +741,7 @@ export function SaveGuideFile(id: string, withResults: boolean): $CancellablePro
  */
 export function SearchPRs(text: string): $CancellablePromise<model$0.PRListResult> {
     return $Call.ByID(3656722189, text).then(($result: any) => {
-        return $$createType29($result);
+        return $$createType30($result);
     });
 }
 
@@ -722,6 +753,14 @@ export function SearchPRs(text: string): $CancellablePromise<model$0.PRListResul
  */
 export function SendGrill(id: string, finish: boolean): $CancellablePromise<void> {
     return $Call.ByID(818638196, id, finish);
+}
+
+/**
+ * ServerMode reports whether this is a server build (-tags server), whose UI runs in a browser tab:
+ * native dialogs fail there and links must open in the browser rather than on the server.
+ */
+export function ServerMode(): $CancellablePromise<boolean> {
+    return $Call.ByID(1482097194);
 }
 
 /**
@@ -837,7 +876,7 @@ export function StageGrillAction(id: string, action: model$0.GrillAction): $Canc
  */
 export function StartDeviceFlow(): $CancellablePromise<model$0.DeviceFlowInfo> {
     return $Call.ByID(539006732).then(($result: any) => {
-        return $$createType36($result);
+        return $$createType37($result);
     });
 }
 
@@ -876,7 +915,7 @@ export function StopLocalReview(session: number): $CancellablePromise<void> {
  */
 export function SubmitReview(req: model$0.ReviewSubmitRequest): $CancellablePromise<model$0.ReviewSubmitResult> {
     return $Call.ByID(174168682, req).then(($result: any) => {
-        return $$createType37($result);
+        return $$createType38($result);
     });
 }
 
@@ -889,7 +928,7 @@ export function SubmitReview(req: model$0.ReviewSubmitRequest): $CancellableProm
  */
 export function SubmoduleDrafts(retry: boolean): $CancellablePromise<model$0.SubmoduleDraftsDTO[]> {
     return $Call.ByID(3600644128, retry).then(($result: any) => {
-        return $$createType39($result);
+        return $$createType40($result);
     });
 }
 
@@ -932,7 +971,7 @@ export function TakeGuideOpen(): $CancellablePromise<string> {
  */
 export function TakeLaunch(): $CancellablePromise<$models.Launch | null> {
     return $Call.ByID(4182159370).then(($result: any) => {
-        return $$createType41($result);
+        return $$createType42($result);
     });
 }
 
@@ -998,11 +1037,11 @@ export function VisualizeGrill(id: string): $CancellablePromise<void> {
 
 /**
  * WindowButtons lists the title strip's window buttons the window manager wants shown,
- * in order, from "minimize", "maximize" and "close".
+ * in order, from "minimize", "maximize" and "close"; none in a server build, which has no window.
  */
 export function WindowButtons(): $CancellablePromise<string[]> {
     return $Call.ByID(2303012303).then(($result: any) => {
-        return $$createType21($result);
+        return $$createType22($result);
     });
 }
 
@@ -1011,41 +1050,42 @@ const $$createType0 = model$0.CommandDTO.createFrom;
 const $$createType1 = $Create.Array($$createType0);
 const $$createType2 = model$0.PendingReviewDTO.createFrom;
 const $$createType3 = model$0.SuggestionCommitResult.createFrom;
-const $$createType4 = model$0.GuideReview.createFrom;
-const $$createType5 = model$0.AppearanceDTO.createFrom;
-const $$createType6 = model$0.AuthState.createFrom;
-const $$createType7 = model$0.CommandVariableDTO.createFrom;
-const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = model$0.CommentThreadDTO.createFrom;
-const $$createType10 = $Create.Array($$createType9);
-const $$createType11 = $Create.Map($Create.Any, $Create.Any);
-const $$createType12 = model$0.ParsedDiffDTO.createFrom;
-const $$createType13 = model$0.GrillSession.createFrom;
-const $$createType14 = model$0.IgnoredCommenterDTO.createFrom;
-const $$createType15 = $Create.Array($$createType14);
-const $$createType16 = model$0.InboxItem.createFrom;
-const $$createType17 = model$0.PRFileDTO.createFrom;
-const $$createType18 = $Create.Array($$createType17);
-const $$createType19 = model$0.PROverviewDTO.createFrom;
-const $$createType20 = model$0.PRTimelineDTO.createFrom;
-const $$createType21 = $Create.Array($Create.Any);
-const $$createType22 = $Create.Map($Create.Any, $Create.Any);
-const $$createType23 = model$0.ViewedFilesDTO.createFrom;
-const $$createType24 = model$0.GrillSummary.createFrom;
-const $$createType25 = $Create.Array($$createType24);
-const $$createType26 = model$0.GuideReviewSummary.createFrom;
-const $$createType27 = $Create.Array($$createType26);
-const $$createType28 = $Create.Array($$createType16);
-const $$createType29 = model$0.PRListResult.createFrom;
-const $$createType30 = model$0.PullRequestSummary.createFrom;
-const $$createType31 = model$0.PollResult.createFrom;
-const $$createType32 = model$0.GuideMessage.createFrom;
-const $$createType33 = model$0.ReviewCommentDTO.createFrom;
-const $$createType34 = model$0.RunResult.createFrom;
-const $$createType35 = $Create.Array($$createType34);
-const $$createType36 = model$0.DeviceFlowInfo.createFrom;
-const $$createType37 = model$0.ReviewSubmitResult.createFrom;
-const $$createType38 = model$0.SubmoduleDraftsDTO.createFrom;
-const $$createType39 = $Create.Array($$createType38);
-const $$createType40 = $models.Launch.createFrom;
-const $$createType41 = $Create.Nullable($$createType40);
+const $$createType4 = model$0.GuideTourFile.createFrom;
+const $$createType5 = model$0.GuideReview.createFrom;
+const $$createType6 = model$0.AppearanceDTO.createFrom;
+const $$createType7 = model$0.AuthState.createFrom;
+const $$createType8 = model$0.CommandVariableDTO.createFrom;
+const $$createType9 = $Create.Array($$createType8);
+const $$createType10 = model$0.CommentThreadDTO.createFrom;
+const $$createType11 = $Create.Array($$createType10);
+const $$createType12 = $Create.Map($Create.Any, $Create.Any);
+const $$createType13 = model$0.ParsedDiffDTO.createFrom;
+const $$createType14 = model$0.GrillSession.createFrom;
+const $$createType15 = model$0.IgnoredCommenterDTO.createFrom;
+const $$createType16 = $Create.Array($$createType15);
+const $$createType17 = model$0.InboxItem.createFrom;
+const $$createType18 = model$0.PRFileDTO.createFrom;
+const $$createType19 = $Create.Array($$createType18);
+const $$createType20 = model$0.PROverviewDTO.createFrom;
+const $$createType21 = model$0.PRTimelineDTO.createFrom;
+const $$createType22 = $Create.Array($Create.Any);
+const $$createType23 = $Create.Map($Create.Any, $Create.Any);
+const $$createType24 = model$0.ViewedFilesDTO.createFrom;
+const $$createType25 = model$0.GrillSummary.createFrom;
+const $$createType26 = $Create.Array($$createType25);
+const $$createType27 = model$0.GuideReviewSummary.createFrom;
+const $$createType28 = $Create.Array($$createType27);
+const $$createType29 = $Create.Array($$createType17);
+const $$createType30 = model$0.PRListResult.createFrom;
+const $$createType31 = model$0.PullRequestSummary.createFrom;
+const $$createType32 = model$0.PollResult.createFrom;
+const $$createType33 = model$0.GuideMessage.createFrom;
+const $$createType34 = model$0.ReviewCommentDTO.createFrom;
+const $$createType35 = model$0.RunResult.createFrom;
+const $$createType36 = $Create.Array($$createType35);
+const $$createType37 = model$0.DeviceFlowInfo.createFrom;
+const $$createType38 = model$0.ReviewSubmitResult.createFrom;
+const $$createType39 = model$0.SubmoduleDraftsDTO.createFrom;
+const $$createType40 = $Create.Array($$createType39);
+const $$createType41 = $models.Launch.createFrom;
+const $$createType42 = $Create.Nullable($$createType41);

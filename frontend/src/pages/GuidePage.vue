@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ChevronDown, ChevronLeft, ChevronRight, Ellipsis, FolderOpen, PanelLeft, Save, Trash2 } from '@lucide/vue'
 import { useEventListener, useLocalStorage } from '@vueuse/core'
 import { toast } from 'vue-sonner'
-import { Browser, Events } from '@wailsio/runtime'
+import { Events } from '@wailsio/runtime'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -29,9 +29,9 @@ import PRReviewPage from '@/pages/PRReviewPage.vue'
 import LocalReviewPage from '@/pages/LocalReviewPage.vue'
 import {
   DeleteGuide,
+  ExportGuide,
   FinishGuide,
   GetGuide,
-  OpenFolderPicker,
   PostGuideMessage,
   PublishGuideReview,
   ReportGuideInlineComments,
@@ -45,6 +45,9 @@ import { chordOf, keyLabel, useKeybindings } from '@/composables/useKeybindings'
 import { usePaneWidth } from '@/composables/usePaneWidth'
 import { currentChoice, draftIdentity, draftsFor, forgetGuide, groupStops, moveDraft, parsePRRef, postedThisSession, readOrder, saveChain, sentByStop, targetKey, withPosted, type StopVerdict, type UnsavedComment } from '@/lib/guide'
 import { errorMessage } from '@/lib/utils'
+import { openExternal } from '@/lib/openExternal'
+import { pickFolder } from '@/lib/pickFolder'
+import { serverMode } from '@/lib/serverMode'
 import type { PRRef } from '@/types/pr'
 
 const props = defineProps<{ guideId: string }>()
@@ -133,11 +136,11 @@ async function resolveLocal(s: model.GuideStop): Promise<void> {
   }
 }
 
-async function pickFolder(): Promise<void> {
+async function chooseCheckout(): Promise<void> {
   const s = stop.value
   if (!s) return
   try {
-    const path = await OpenFolderPicker(`Choose the checkout for “${s.title}”`, localPaths.value.get(s.id) ?? '')
+    const path = await pickFolder(`Choose the checkout for “${s.title}”`, localPaths.value.get(s.id) ?? '')
     if (!path) return
     guarded(await unsentLeaving(s, path), () => {
       localPaths.value.set(s.id, path)
@@ -395,7 +398,7 @@ async function publish(choices: model.GuidePublishChoice[]): Promise<void> {
         dropRetryOffer(c.pr)
         posted.add(url)
         if (review.value && !review.value.published.includes(url)) review.value.published.push(url)
-        toast(`Review posted on ${c.pr}`, { action: { label: 'Open', onClick: () => void Browser.OpenURL(url) } })
+        toast(`Review posted on ${c.pr}`, { action: { label: 'Open', onClick: () => openExternal(url) } })
       } catch (err) {
         const message = errorMessage(err)
         // An earlier post may have reached GitHub unseen; only the reviewer, having looked there, can send again.
@@ -431,6 +434,7 @@ watch(saveOpen, (open) => open && (withResults.value = false))
 async function save(): Promise<void> {
   try {
     if (!(await settled('save'))) return
+    if (serverMode()) return await download()
     const path = await SaveGuideFile(props.guideId, withResults.value)
     if (!path) return
     saveOpen.value = false
@@ -438,6 +442,18 @@ async function save(): Promise<void> {
   } catch (err) {
     toast.error('Could not save the tour: ' + errorMessage(err))
   }
+}
+
+async function download(): Promise<void> {
+  const file = await ExportGuide(props.guideId, withResults.value)
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([file.content], { type: 'application/json' }))
+  a.download = file.name
+  a.click()
+  // Revoked a moment later: some browsers still read the blob after click() returns.
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  saveOpen.value = false
+  toast(`Downloaded ${file.name}`)
 }
 
 async function remove(): Promise<void> {
@@ -550,8 +566,8 @@ onUnmounted(() => {
             @comment="saveComment"
             @message="message"
             @focus="(f) => pane?.showFocus(f)"
-            @open-pr="activePR && Browser.OpenURL(`https://github.com/${activePR.owner}/${activePR.repo}/pull/${activePR.number}`)"
-            @pick-folder="pickFolder"
+            @open-pr="activePR && openExternal(`https://github.com/${activePR.owner}/${activePR.repo}/pull/${activePR.number}`)"
+            @pick-folder="chooseCheckout"
           />
         </SidePane>
         <PaneResizer v-model="panelWidth" label="Resize stop notes" :min="panelMin" :max="panelMax" />
@@ -592,7 +608,7 @@ onUnmounted(() => {
           />
           <PageState v-else-if="active?.local">
             <p>No checkout of {{ active.local.repo || active.local.path }} was found on this machine.</p>
-            <Button variant="outline" size="sm" class="gap-1.5" @click="pickFolder"><FolderOpen class="size-4" />Choose folder</Button>
+            <Button variant="outline" size="sm" class="gap-1.5" @click="chooseCheckout"><FolderOpen class="size-4" />Choose folder</Button>
           </PageState>
         </div>
 
@@ -665,7 +681,7 @@ onUnmounted(() => {
         </label>
         <DialogFooter>
           <Button variant="ghost" @click="saveOpen = false">Cancel</Button>
-          <Button @click="save">Save…</Button>
+          <Button @click="save">{{ serverMode() ? 'Download' : 'Save…' }}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

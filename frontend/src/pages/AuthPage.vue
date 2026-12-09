@@ -118,7 +118,7 @@ import {
 } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import ThemeToggle from '@/components/shell/ThemeToggle.vue'
-import { Browser } from '@wailsio/runtime'
+import { openExternal } from '@/lib/openExternal'
 import { useAuth } from '@/composables/useAuth'
 import { confetti, vPointer } from '@/components/motion/wow'
 
@@ -165,7 +165,7 @@ async function handleStart() {
 
 function handleOpenGitHub() {
   if (deviceFlowInfo.value) {
-    void Browser.OpenURL(deviceFlowInfo.value.verification_uri)
+    openExternal(deviceFlowInfo.value.verification_uri)
   }
 }
 </script>

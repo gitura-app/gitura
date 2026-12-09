@@ -1646,6 +1646,34 @@ export class GuideStop {
 }
 
 /**
+ * GuideTourFile is a guided review exported as a tour.json file.
+ */
+export class GuideTourFile {
+    "name": string;
+    "content": string;
+
+    /** Creates a new GuideTourFile instance. */
+    constructor($$source: Partial<GuideTourFile> = {}) {
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("content" in $$source)) {
+            this["content"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new GuideTourFile instance from a string or object.
+     */
+    static createFrom($$source: any = {}): GuideTourFile {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new GuideTourFile($$parsedSource as Partial<GuideTourFile>);
+    }
+}
+
+/**
  * GuideUpdate is the payload of the "guide:updated" event.
  */
 export class GuideUpdate {
