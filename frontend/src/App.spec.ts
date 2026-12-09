@@ -11,11 +11,12 @@ const onEvent = vi.hoisted(() => vi.fn())
 
 vi.mock('@/bindings/app/internal/app/app', () => ({
   GetAuthState: () => Promise.resolve({ is_authenticated: true, login: 'me', avatar_url: '' }),
-  ListOpenPRs: (...args: unknown[]) => listOpenPRs(...args),
   IsFocused: () => isFocused(),
   TakeLaunch: () => takeLaunch(),
   GetKeybindings: () => Promise.resolve({}),
 }))
+
+vi.mock('@/api/pr', () => ({ ListOpenPRs: (...args: unknown[]) => listOpenPRs(...args) }))
 
 vi.mock('@/api/inbox', () => ({ CountOpenInboxItems: () => Promise.resolve(0) }))
 vi.mock('@/api/guide', () => ({ ImportGuide: vi.fn(), TakeGuideOpen: () => Promise.resolve('') }))

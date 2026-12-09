@@ -3,7 +3,7 @@ import { mount, type VueWrapper } from '@vue/test-utils'
 import { reactive } from 'vue'
 import ReviewSubmittedNote from './ReviewSubmittedNote.vue'
 import SubmoduleReviewChoices, { keepChoices, submitBlocker, submoduleRequest, type SubmoduleChoice } from './SubmoduleReviewChoices.vue'
-import type * as model from '@/bindings/app/internal/model'
+import type * as model from '@/types/model'
 
 const withPR: model.SubmoduleDraftsDTO = { path: 'vendor/lib', pr: 'so/lib#5', pr_url: 'https://github.com/so/lib/pull/5', to_pr: 2, folded: 1 }
 const noPR: model.SubmoduleDraftsDTO = { path: 'vendor/other', to_pr: 0, folded: 3 }

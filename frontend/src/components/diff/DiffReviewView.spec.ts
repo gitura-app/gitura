@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, reactive } from 'vue'
-import type * as model from '@/bindings/app/internal/model'
+import type * as model from '@/types/model'
 import type { UnsentComments } from '@/lib/diffLayout'
 
 const api = vi.hoisted(() => ({
@@ -15,8 +15,8 @@ const api = vi.hoisted(() => ({
 }))
 const toastError = vi.hoisted(() => vi.fn())
 
+vi.mock('@/api/pr', () => api)
 vi.mock('@/bindings/app/internal/app/app', () => ({
-  ...api,
   GetToggles: () => Promise.resolve({}),
   GetKeybindings: () => Promise.resolve({}),
 }))

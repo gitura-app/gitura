@@ -12,4 +12,6 @@ var All = []db.Migration{
 	{Name: "2026_12_10_000101_import_legacy_guides", Run: importLegacyGuides},
 	{Name: "2026_12_10_000200_create_grill_tables", Run: createGrillTables},
 	{Name: "2026_12_10_000201_import_legacy_grills", Run: importLegacyGrills},
+	{Name: "2026_12_10_000300_create_pr_tables", Run: createPRTables},
+	{Name: "2026_12_10_000301_import_legacy_pr_state", Run: importLegacyPRState},
 }

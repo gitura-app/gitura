@@ -4,7 +4,7 @@ import { reactive, ref } from 'vue'
 
 const update = vi.fn()
 const del = vi.fn()
-vi.mock('@/bindings/app/internal/app/app', () => ({
+vi.mock('@/api/pr', () => ({
   UpdateBodyIfUnchanged: (...a: unknown[]) => update(...a),
   DeleteComment: (...a: unknown[]) => del(...a),
 }))

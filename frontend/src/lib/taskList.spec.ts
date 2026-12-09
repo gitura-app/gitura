@@ -3,7 +3,7 @@ import { onTaskChange, taskToggler } from './taskList'
 
 vi.mock('vue-sonner', () => ({ toast: { error: vi.fn() } }))
 const UpdateBodyIfUnchanged = vi.fn()
-vi.mock('@/bindings/app/internal/app/app', () => ({ UpdateBodyIfUnchanged: (...a: unknown[]) => UpdateBodyIfUnchanged(...a) }))
+vi.mock('@/api/pr', () => ({ UpdateBodyIfUnchanged: (...a: unknown[]) => UpdateBodyIfUnchanged(...a) }))
 
 function box(index: string, checked: boolean): HTMLInputElement {
   const el = document.createElement('input')

@@ -11,7 +11,7 @@ vi.mock('@/bindings/app/internal/app/app', () => ({
 import DiffDraftComment, { type DraftActions } from './DiffDraftComment.vue'
 import { commands } from '@/composables/useCommands'
 import { setToggle } from '@/composables/useToggles'
-import type * as model from '@/bindings/app/internal/model'
+import type * as model from '@/types/model'
 
 const draft = { body: 'Rename this', path: 'a.go', line: 3, side: 'RIGHT' } as model.DraftCommentDTO
 

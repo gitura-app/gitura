@@ -5,7 +5,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -16,7 +15,6 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	laravel "go.laravel.com"
 
-	"app/internal/db"
 	"app/internal/ghapi"
 	"app/internal/grill"
 	"app/internal/guide"
@@ -143,9 +141,9 @@ type App struct {
 	runCancelsMu sync.Mutex
 	runCancels   map[string]context.CancelFunc
 
-	// queries is the sqlc-generated DB query interface for app-managed state.
-	// Opened during startup; nil if the DB could not be initialised.
-	queries *db.Queries
+	// assets serves the /__avatar and /__markdown-image proxies; see AssetProxy.
+	assetsOnce sync.Once
+	assets     http.Handler
 
 	// local is set while reviewing a local checkout instead of a PR; see StartLocalReview.
 	local atomic.Pointer[localReview]
@@ -221,20 +219,6 @@ func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) 
 		logger.L.Warn("could not load the local user; the inbox, guided reviews and grills are unavailable", "err", err)
 	} else {
 		a.serveAgents(a.ctx)
-	}
-
-	// Open the SQLite state database.
-	// os.UserStateDir is not available in this build; use UserCacheDir instead.
-	cacheDir, err := os.UserCacheDir()
-	if err != nil {
-		logger.L.Warn("could not resolve cache dir; per-PR state will be unavailable", "err", err)
-	} else {
-		sqlDB, err := db.Open(cacheDir)
-		if err != nil {
-			logger.L.Warn("could not open state DB; per-PR state will be unavailable", "err", err)
-		} else {
-			a.queries = db.New(sqlDB)
-		}
 	}
 
 	// Pre-warm config so the first LoadPR call is fast.

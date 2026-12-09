@@ -20,32 +20,6 @@ func (q *Queries) CountOpenInboxItems(ctx context.Context) (int64, error) {
 	return count, err
 }
 
-const deleteSubmoduleViewed = `-- name: DeleteSubmoduleViewed :exec
-DELETE FROM submodule_file_viewed
-WHERE owner = ? AND repo = ? AND number = ? AND submodule = ? AND path = ? AND pointer = ?
-`
-
-type DeleteSubmoduleViewedParams struct {
-	Owner     string
-	Repo      string
-	Number    int64
-	Submodule string
-	Path      string
-	Pointer   bool
-}
-
-func (q *Queries) DeleteSubmoduleViewed(ctx context.Context, arg DeleteSubmoduleViewedParams) error {
-	_, err := q.db.ExecContext(ctx, deleteSubmoduleViewed,
-		arg.Owner,
-		arg.Repo,
-		arg.Number,
-		arg.Submodule,
-		arg.Path,
-		arg.Pointer,
-	)
-	return err
-}
-
 const getInboxItem = `-- name: GetInboxItem :one
 SELECT id, "key", source, title, summary, body_md, links, actions, allow_reply, reply_command, done_on_response, status, created_at, updated_at FROM inbox_item WHERE id = ?
 `
@@ -122,50 +96,6 @@ func (q *Queries) GetLiveInboxItemByKey(ctx context.Context, key string) (InboxI
 		&i.UpdatedAt,
 	)
 	return i, err
-}
-
-const getPRState = `-- name: GetPRState :one
-SELECT owner, repo, number, local_path
-FROM pr_state
-WHERE owner = ? AND repo = ? AND number = ?
-`
-
-type GetPRStateParams struct {
-	Owner  string
-	Repo   string
-	Number int64
-}
-
-func (q *Queries) GetPRState(ctx context.Context, arg GetPRStateParams) (PRState, error) {
-	row := q.db.QueryRowContext(ctx, getPRState, arg.Owner, arg.Repo, arg.Number)
-	var i PRState
-	err := row.Scan(
-		&i.Owner,
-		&i.Repo,
-		&i.Number,
-		&i.LocalPath,
-	)
-	return i, err
-}
-
-const getRepoLocalPath = `-- name: GetRepoLocalPath :one
-SELECT local_path
-FROM pr_state
-WHERE owner = ? AND repo = ? AND local_path != ''
-ORDER BY rowid DESC
-LIMIT 1
-`
-
-type GetRepoLocalPathParams struct {
-	Owner string
-	Repo  string
-}
-
-func (q *Queries) GetRepoLocalPath(ctx context.Context, arg GetRepoLocalPathParams) (string, error) {
-	row := q.db.QueryRowContext(ctx, getRepoLocalPath, arg.Owner, arg.Repo)
-	var local_path string
-	err := row.Scan(&local_path)
-	return local_path, err
 }
 
 const inboxItemFingerprint = `-- name: InboxItemFingerprint :one
@@ -421,53 +351,6 @@ func (q *Queries) ListInboxItemsUpdatedAfter(ctx context.Context, updatedAt stri
 	return items, nil
 }
 
-const listSubmoduleViewed = `-- name: ListSubmoduleViewed :many
-SELECT submodule, path, pointer, fingerprint
-FROM submodule_file_viewed
-WHERE owner = ? AND repo = ? AND number = ?
-`
-
-type ListSubmoduleViewedParams struct {
-	Owner  string
-	Repo   string
-	Number int64
-}
-
-type ListSubmoduleViewedRow struct {
-	Submodule   string
-	Path        string
-	Pointer     bool
-	Fingerprint string
-}
-
-func (q *Queries) ListSubmoduleViewed(ctx context.Context, arg ListSubmoduleViewedParams) ([]ListSubmoduleViewedRow, error) {
-	rows, err := q.db.QueryContext(ctx, listSubmoduleViewed, arg.Owner, arg.Repo, arg.Number)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListSubmoduleViewedRow
-	for rows.Next() {
-		var i ListSubmoduleViewedRow
-		if err := rows.Scan(
-			&i.Submodule,
-			&i.Path,
-			&i.Pointer,
-			&i.Fingerprint,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const replaceInboxItem = `-- name: ReplaceInboxItem :exec
 UPDATE inbox_item
 SET source = ?, title = ?, summary = ?, body_md = ?, links = ?, actions = ?, allow_reply = ?, reply_command = ?, done_on_response = ?,
@@ -534,57 +417,5 @@ type TouchInboxItemParams struct {
 
 func (q *Queries) TouchInboxItem(ctx context.Context, arg TouchInboxItemParams) error {
 	_, err := q.db.ExecContext(ctx, touchInboxItem, arg.UpdatedAt, arg.ID)
-	return err
-}
-
-const upsertPRLocalPath = `-- name: UpsertPRLocalPath :exec
-INSERT INTO pr_state (owner, repo, number, local_path)
-VALUES (?, ?, ?, ?)
-ON CONFLICT (owner, repo, number) DO UPDATE SET local_path = excluded.local_path
-`
-
-type UpsertPRLocalPathParams struct {
-	Owner     string
-	Repo      string
-	Number    int64
-	LocalPath string
-}
-
-func (q *Queries) UpsertPRLocalPath(ctx context.Context, arg UpsertPRLocalPathParams) error {
-	_, err := q.db.ExecContext(ctx, upsertPRLocalPath,
-		arg.Owner,
-		arg.Repo,
-		arg.Number,
-		arg.LocalPath,
-	)
-	return err
-}
-
-const upsertSubmoduleViewed = `-- name: UpsertSubmoduleViewed :exec
-INSERT INTO submodule_file_viewed (owner, repo, number, submodule, path, pointer, fingerprint)
-VALUES (?, ?, ?, ?, ?, ?, ?)
-ON CONFLICT (owner, repo, number, submodule, path, pointer) DO UPDATE SET fingerprint = excluded.fingerprint
-`
-
-type UpsertSubmoduleViewedParams struct {
-	Owner       string
-	Repo        string
-	Number      int64
-	Submodule   string
-	Path        string
-	Pointer     bool
-	Fingerprint string
-}
-
-func (q *Queries) UpsertSubmoduleViewed(ctx context.Context, arg UpsertSubmoduleViewedParams) error {
-	_, err := q.db.ExecContext(ctx, upsertSubmoduleViewed,
-		arg.Owner,
-		arg.Repo,
-		arg.Number,
-		arg.Submodule,
-		arg.Path,
-		arg.Pointer,
-		arg.Fingerprint,
-	)
 	return err
 }

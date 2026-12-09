@@ -42,7 +42,9 @@ func Web(spa fs.FS) func(*routing.Router, *config.Config) {
 			route.Post("/inbox/items/{item}/dismiss", inbox.Dismiss)
 			guides(route)
 			grillRoutes(route, spa == nil)
+			PR(route)
 		})
+		route.Middleware(auth.Authenticate{}).Group(PRAssets)
 
 		if spa == nil {
 			route.Fallback(func(*web.Request) *web.Response { return web.Abort(http.StatusNotFound) })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { prTree } from './prTree'
-import type * as model from '@/bindings/app/internal/model'
+import type * as model from '@/types/model'
 
 function pr(number: number, base: string, head: string, extra: Partial<model.PRListItem> = {}): model.PRListItem {
   return {

@@ -10,8 +10,8 @@ const sendingThreads = reactive<Record<number, boolean>>({})
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type * as model from '@/bindings/app/internal/model'
-import { ReplyToComment } from '@/bindings/app/internal/app/app'
+import type * as model from '@/types/model'
+import { ReplyToComment } from '@/api/pr'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import BusyLabel from '@/components/motion/BusyLabel.vue'

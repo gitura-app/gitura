@@ -1,13 +1,13 @@
 package app
 
 import (
-	"context"
 	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"app/internal/db"
+	"app/internal/testdb"
 )
 
 func TestSetPRLocalPath_InvalidIdentity_ReturnsValidationError(t *testing.T) {
@@ -105,8 +105,7 @@ func newTestAppWithStateDB(t *testing.T, stateDir string) (*App, *sql.DB) {
 	}
 
 	a := New("")
-	a.ctx = context.Background()
-	a.queries = db.New(sqlDB)
+	a.ctx, a.user = testdb.ContextIn(t, stateDir)
 
 	return a, sqlDB
 }

@@ -1,32 +1,47 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { CancellablePromise } from '@wailsio/runtime'
-import * as model from '@/bindings/app/internal/model'
-import * as App from '@/bindings/app/internal/app/app'
+import type * as model from '@/types/model'
+import * as App from '@/api/pr'
 import { fileKey } from '@/lib/fileTree'
 import { flushPromises } from '@vue/test-utils'
 
 const SetFileViewed = vi.fn()
 const AddDraftComment = vi.fn()
 const DeleteDraftComment = vi.fn()
-vi.mock('@/bindings/app/internal/app/app', () => ({
+vi.mock('@/api/pr', () => ({
   SetFileViewed: (...a: unknown[]) => SetFileViewed(...a),
   AddDraftComment: (...a: unknown[]) => AddDraftComment(...a),
   DeleteDraftComment: (...a: unknown[]) => DeleteDraftComment(...a),
   GetFileDiff: vi.fn().mockResolvedValue({}),
   GetPRFiles: vi.fn(),
   GetViewedFiles: vi.fn(),
+}))
+vi.mock('@/bindings/app/internal/app/app', () => ({
   GetToggles: vi.fn().mockResolvedValue({}),
   SetToggles: vi.fn().mockResolvedValue(undefined),
 }))
 
+const prFile = (f: Partial<model.PRFileDTO>): model.PRFileDTO => ({
+  filename: '', status: '', additions: 0, deletions: 0, changes: 0, is_binary: false, viewed: false, ...f,
+})
+const parsedDiff = (d: Partial<model.ParsedDiffDTO>): model.ParsedDiffDTO => ({
+  filename: '', status: '', is_binary: false, total_additions: 0, total_deletions: 0, hunks: [], ...d,
+})
+const draft = (d: Partial<model.DraftCommentDTO>): model.DraftCommentDTO => ({ path: '', body: '', line: 0, side: '', ...d })
+const viewedFiles = (v: { files: Partial<model.FileKeyDTO>[]; unknown_submodules?: string[] }): model.ViewedFilesDTO => ({
+  ...v, files: v.files.map((f) => ({ path: '', ...f })),
+})
+const pending = (p: { comments: Partial<model.DraftCommentDTO>[] }): model.PendingReviewDTO => ({
+  review_id: 0, has_pending: false, head_sha: '', comments: p.comments.map(draft),
+})
+
 const { useDiffReview } = await import('./useDiffReview')
 const { loadToggles } = await import('./useToggles')
 
-const diffNamed = (filename: string) => model.ParsedDiffDTO.createFrom({ filename, hunks: [] })
+const diffNamed = (filename: string) => parsedDiff({ filename, hunks: [] })
 
 function withFile() {
   const review = useDiffReview()
-  review.files.value = [model.PRFileDTO.createFrom({ filename: 'a.go', viewed: false })]
+  review.files.value = [prFile({ filename: 'a.go', viewed: false })]
   return review
 }
 
@@ -43,10 +58,10 @@ describe('useDiffReview.setViewed', () => {
 
   it('reloads the files when a submodule PR no longer takes the mark, so the row shows it kept in gitura', async () => {
     SetFileViewed.mockResolvedValueOnce(true)
-    vi.mocked(App.GetPRFiles).mockResolvedValueOnce([model.PRFileDTO.createFrom({ filename: 'lib/a.txt', repo: 'lib', submodule: 'lib', viewed_local: true })])
-    vi.mocked(App.GetViewedFiles).mockResolvedValueOnce(model.ViewedFilesDTO.createFrom({ files: [{ submodule: 'lib', path: 'lib/a.txt' }] }))
+    vi.mocked(App.GetPRFiles).mockResolvedValueOnce([prFile({ filename: 'lib/a.txt', repo: 'lib', submodule: 'lib', viewed_local: true })])
+    vi.mocked(App.GetViewedFiles).mockResolvedValueOnce(viewedFiles({ files: [{ submodule: 'lib', path: 'lib/a.txt' }] }))
     const review = useDiffReview()
-    review.files.value = [model.PRFileDTO.createFrom({ filename: 'lib/a.txt', repo: 'lib', submodule: 'lib', viewed: false })]
+    review.files.value = [prFile({ filename: 'lib/a.txt', repo: 'lib', submodule: 'lib', viewed: false })]
     await review.setViewed(fileKey(review.files.value[0]), true)
     await vi.waitFor(() => expect(review.files.value[0].viewed_local).toBe(true))
     expect(review.files.value[0].viewed).toBe(true)
@@ -79,7 +94,7 @@ describe('useDiffReview.setViewedMany', () => {
 
   it('saves one file at a time, skips files already in that state, and rolls back the unsaved rest on failure', async () => {
     const review = useDiffReview()
-    review.files.value = ['a.go', 'b.go', 'c.go', 'd.go'].map((filename) => model.PRFileDTO.createFrom({ filename, viewed: filename === 'b.go' }))
+    review.files.value = ['a.go', 'b.go', 'c.go', 'd.go'].map((filename) => prFile({ filename, viewed: filename === 'b.go' }))
     let inFlight = 0
     SetFileViewed.mockImplementation(async (_repo: string, path: string) => {
       expect(++inFlight).toBe(1)
@@ -99,9 +114,9 @@ describe('useDiffReview file filters', () => {
     await loadToggles()
     const review = useDiffReview()
     review.files.value = [
-      model.PRFileDTO.createFrom({ filename: 'a.go', viewed: false }),
-      model.PRFileDTO.createFrom({ filename: 'a_test.go', viewed: false }),
-      model.PRFileDTO.createFrom({ filename: 'b.go', viewed: true }),
+      prFile({ filename: 'a.go', viewed: false }),
+      prFile({ filename: 'a_test.go', viewed: false }),
+      prFile({ filename: 'b.go', viewed: true }),
     ]
     expect(review.unviewedCount.value).toBe(2)
     review.hideTests.value = true
@@ -114,7 +129,7 @@ describe('useDiffReview file filters', () => {
     await loadToggles()
     const review = useDiffReview()
     review.files.value = ['a.go', 'a_test.go', 'b.go', 'c.go', 'd.go'].map(
-      (filename) => model.PRFileDTO.createFrom({ filename, viewed: filename === 'b.go' }),
+      (filename) => prFile({ filename, viewed: filename === 'b.go' }),
     )
     review.hideTests.value = true
     review.hideViewed.value = true
@@ -137,10 +152,10 @@ describe('useDiffReview file filters', () => {
 
   it('keeps only the latest diff when files are switched quickly', async () => {
     let resolveSlow!: (v: model.ParsedDiffDTO) => void
-    vi.mocked(App.GetFileDiff).mockImplementationOnce(() => new CancellablePromise((r) => { resolveSlow = r }))
+    vi.mocked(App.GetFileDiff).mockImplementationOnce(() => new Promise((r) => { resolveSlow = r }))
     vi.mocked(App.GetFileDiff).mockResolvedValueOnce(diffNamed('fast'))
     const review = useDiffReview()
-    review.files.value = ['a.go', 'b.go'].map((filename) => model.PRFileDTO.createFrom({ filename }))
+    review.files.value = ['a.go', 'b.go'].map((filename) => prFile({ filename }))
     const slow = review.selectFile('a.go')
     await review.selectFile('b.go')
     resolveSlow(diffNamed('slow'))
@@ -152,10 +167,10 @@ describe('useDiffReview file filters', () => {
 
 describe('useDiffReview lines unknown', () => {
   it('fills in the counts and binary flag of a file whose lines were unknown once its diff loads', async () => {
-    vi.mocked(App.GetFileDiff).mockResolvedValueOnce(model.ParsedDiffDTO.createFrom({ filename: 'lib/a.png', is_binary: true, total_additions: 0, total_deletions: 0 }))
-    vi.mocked(App.GetFileDiff).mockResolvedValueOnce(model.ParsedDiffDTO.createFrom({ filename: 'lib/b.c', total_additions: 7, total_deletions: 2 }))
+    vi.mocked(App.GetFileDiff).mockResolvedValueOnce(parsedDiff({ filename: 'lib/a.png', is_binary: true, total_additions: 0, total_deletions: 0 }))
+    vi.mocked(App.GetFileDiff).mockResolvedValueOnce(parsedDiff({ filename: 'lib/b.c', total_additions: 7, total_deletions: 2 }))
     const review = useDiffReview()
-    review.files.value = ['lib/a.png', 'lib/b.c'].map((filename) => model.PRFileDTO.createFrom({ filename, lines_unknown: true }))
+    review.files.value = ['lib/a.png', 'lib/b.c'].map((filename) => prFile({ filename, lines_unknown: true }))
     await review.selectFile('lib/a.png')
     await review.selectFile('lib/b.c')
     expect(review.files.value.map(({ is_binary, additions, deletions, lines_unknown }) => ({ is_binary, additions, deletions, lines_unknown }))).toEqual([
@@ -169,10 +184,10 @@ describe('useDiffReview refetch', () => {
   it('keeps the open diff on screen while it is fetched again', async () => {
     vi.mocked(App.GetFileDiff).mockResolvedValueOnce(diffNamed('old'))
     const review = useDiffReview()
-    review.files.value = [model.PRFileDTO.createFrom({ filename: 'a.go' })]
+    review.files.value = [prFile({ filename: 'a.go' })]
     await review.selectFile('a.go')
     let resolve!: (v: model.ParsedDiffDTO) => void
-    vi.mocked(App.GetFileDiff).mockImplementationOnce(() => new CancellablePromise((r) => { resolve = r }))
+    vi.mocked(App.GetFileDiff).mockImplementationOnce(() => new Promise((r) => { resolve = r }))
     const refetch = review.selectFile('a.go', true)
     expect(review.diffLoading.value).toBe(false)
     expect(review.currentDiff.value?.filename).toBe('old')
@@ -185,8 +200,8 @@ describe('useDiffReview refetch', () => {
 describe('useDiffReview start file', () => {
   it('opens the first shown file that has not been viewed yet', async () => {
     await loadToggles()
-    vi.mocked(App.GetPRFiles).mockResolvedValueOnce(['a.go', 'b_test.go', 'c.go', 'd.go'].map((filename) => model.PRFileDTO.createFrom({ filename, viewed: false })))
-    vi.mocked(App.GetViewedFiles).mockResolvedValueOnce(model.ViewedFilesDTO.createFrom({ files: [{ path: 'a.go' }] }))
+    vi.mocked(App.GetPRFiles).mockResolvedValueOnce(['a.go', 'b_test.go', 'c.go', 'd.go'].map((filename) => prFile({ filename, viewed: false })))
+    vi.mocked(App.GetViewedFiles).mockResolvedValueOnce(viewedFiles({ files: [{ path: 'a.go' }] }))
     const review = useDiffReview()
     review.hideTests.value = true
     await review.loadFiles()
@@ -199,9 +214,9 @@ describe('useDiffReview files sharing a path', () => {
     SetFileViewed.mockReset().mockResolvedValue(undefined)
     const review = useDiffReview()
     review.files.value = [
-      model.PRFileDTO.createFrom({ filename: 'lib/a.txt', status: 'removed', viewed: false }),
-      model.PRFileDTO.createFrom({ filename: 'lib', status: 'submodule', submodule: 'lib', viewed: false }),
-      model.PRFileDTO.createFrom({ filename: 'lib/a.txt', status: 'added', repo: 'lib', submodule: 'lib', viewed: false }),
+      prFile({ filename: 'lib/a.txt', status: 'removed', viewed: false }),
+      prFile({ filename: 'lib', status: 'submodule', submodule: 'lib', viewed: false }),
+      prFile({ filename: 'lib/a.txt', status: 'added', repo: 'lib', submodule: 'lib', viewed: false }),
     ]
     const [own, , inner] = review.files.value
 
@@ -214,7 +229,7 @@ describe('useDiffReview files sharing a path', () => {
     expect(SetFileViewed).toHaveBeenCalledWith('lib', 'lib/a.txt', false, true)
     expect([own.viewed, inner.viewed]).toEqual([false, true])
 
-    vi.mocked(App.GetViewedFiles).mockResolvedValueOnce(model.ViewedFilesDTO.createFrom({ files: [{ path: 'lib/a.txt' }] }))
+    vi.mocked(App.GetViewedFiles).mockResolvedValueOnce(viewedFiles({ files: [{ path: 'lib/a.txt' }] }))
     await review.loadViewed()
     expect([own.viewed, inner.viewed]).toEqual([true, false])
 
@@ -227,11 +242,11 @@ describe('useDiffReview files sharing a path', () => {
 describe('useDiffReview submodule replaced by a file at its path', () => {
   it('selects, marks viewed and reads the viewed state of the pointer row and the file apart', async () => {
     SetFileViewed.mockReset().mockResolvedValue(undefined)
-    vi.mocked(App.GetViewedFiles).mockResolvedValue(model.ViewedFilesDTO.createFrom({ files: [{ path: 'lib', pointer: true }] }))
+    vi.mocked(App.GetViewedFiles).mockResolvedValue(viewedFiles({ files: [{ path: 'lib', pointer: true }] }))
     const review = useDiffReview()
     review.files.value = [
-      model.PRFileDTO.createFrom({ filename: 'lib', status: 'submodule', submodule: 'lib', viewed: false }),
-      model.PRFileDTO.createFrom({ filename: 'lib', status: 'added', viewed: false }),
+      prFile({ filename: 'lib', status: 'submodule', submodule: 'lib', viewed: false }),
+      prFile({ filename: 'lib', status: 'added', viewed: false }),
     ]
     const [pointer, file] = review.files.value
     expect(fileKey(pointer)).not.toBe(fileKey(file))
@@ -256,8 +271,8 @@ describe('useDiffReview submodule replaced by a file at its path', () => {
     vi.mocked(App.GetViewedFiles).mockReset()
     const review = useDiffReview(true)
     review.files.value = [
-      model.PRFileDTO.createFrom({ filename: 'lib', status: 'submodule', submodule: 'lib', viewed: false }),
-      model.PRFileDTO.createFrom({ filename: 'lib', status: 'added', viewed: false }),
+      prFile({ filename: 'lib', status: 'submodule', submodule: 'lib', viewed: false }),
+      prFile({ filename: 'lib', status: 'added', viewed: false }),
     ]
     await review.setViewed(fileKey(review.files.value[0]), true)
     await flushPromises()
@@ -269,13 +284,13 @@ describe('useDiffReview submodule replaced by a file at its path', () => {
 describe('useDiffReview submodule Viewed marks', () => {
   it('flags the submodule whose PR marks could not be read on the load that lists it', async () => {
     const pointer = { filename: 'lib', status: 'submodule', submodule: 'lib', submodule_pr: 'o/lib#3', viewed: false }
-    vi.mocked(App.GetPRFiles).mockResolvedValueOnce([model.PRFileDTO.createFrom(pointer), model.PRFileDTO.createFrom({ filename: 'lib/a.txt', repo: 'lib', submodule: 'lib', viewed: false })])
-    vi.mocked(App.GetViewedFiles).mockResolvedValueOnce(model.ViewedFilesDTO.createFrom({ files: [], unknown_submodules: ['lib'] }))
+    vi.mocked(App.GetPRFiles).mockResolvedValueOnce([prFile(pointer), prFile({ filename: 'lib/a.txt', repo: 'lib', submodule: 'lib', viewed: false })])
+    vi.mocked(App.GetViewedFiles).mockResolvedValueOnce(viewedFiles({ files: [], unknown_submodules: ['lib'] }))
     const review = useDiffReview()
     await review.loadFiles()
     expect(review.files.value.find((f) => f.filename === 'lib')?.submodule_viewed_unknown).toBe(true)
 
-    vi.mocked(App.GetViewedFiles).mockResolvedValueOnce(model.ViewedFilesDTO.createFrom({ files: [] }))
+    vi.mocked(App.GetViewedFiles).mockResolvedValueOnce(viewedFiles({ files: [] }))
     await review.loadViewed()
     expect(review.files.value.find((f) => f.filename === 'lib')?.submodule_viewed_unknown).toBe(false)
   })
@@ -286,10 +301,10 @@ describe('useDiffReview.draftsSettled', () => {
     const done: (() => void)[] = []
     AddDraftComment.mockImplementation(() => new Promise<void>((resolve) => done.push(resolve)))
     const review = useDiffReview()
-    const first = review.addDraftComment(model.DraftCommentDTO.createFrom({ path: 'a.go', body: 'one' }))
+    const first = review.addDraftComment(draft({ path: 'a.go', body: 'one' }))
     let settled = false
     void review.draftsSettled().then(() => (settled = true))
-    const second = review.addDraftComment(model.DraftCommentDTO.createFrom({ path: 'b.go', body: 'two' }))
+    const second = review.addDraftComment(draft({ path: 'b.go', body: 'two' }))
     await flushPromises()
     done[0]()
     await first
@@ -306,15 +321,15 @@ describe('useDiffReview.draftsSettled', () => {
     AddDraftComment.mockReset()
     AddDraftComment.mockImplementation(() => new Promise((resolve) => done.push(resolve)))
     const review = useDiffReview()
-    const first = review.addDraftComment(model.DraftCommentDTO.createFrom({ path: 'a.go', body: 'one' }))
-    const second = review.addDraftComment(model.DraftCommentDTO.createFrom({ path: 'b.go', body: 'two' }))
+    const first = review.addDraftComment(draft({ path: 'a.go', body: 'one' }))
+    const second = review.addDraftComment(draft({ path: 'b.go', body: 'two' }))
     await flushPromises()
     expect(AddDraftComment).toHaveBeenCalledTimes(1)
-    done[0](model.PendingReviewDTO.createFrom({ comments: [{ path: 'a.go', body: 'one' }] }))
+    done[0](pending({ comments: [{ path: 'a.go', body: 'one' }] }))
     await first
     await flushPromises()
     expect(AddDraftComment).toHaveBeenCalledTimes(2)
-    done[1](model.PendingReviewDTO.createFrom({ comments: [{ path: 'a.go', body: 'one' }, { path: 'b.go', body: 'two' }] }))
+    done[1](pending({ comments: [{ path: 'a.go', body: 'one' }, { path: 'b.go', body: 'two' }] }))
     await second
     expect(review.pendingReview.value?.comments).toHaveLength(2)
   })
@@ -324,16 +339,16 @@ describe('useDiffReview.draftsSettled', () => {
     const done: ((r: model.PendingReviewDTO) => void)[] = []
     DeleteDraftComment.mockImplementation(() => new Promise((resolve) => done.push(resolve)))
     const review = useDiffReview()
-    review.pendingReview.value = model.PendingReviewDTO.createFrom({ comments: [a, b, c] })
+    review.pendingReview.value = pending({ comments: [a, b, c] })
     const [da, db] = review.pendingReview.value.comments!
     const first = review.deleteDraftComment(da)
     const second = review.deleteDraftComment(db)
     await flushPromises()
-    done[0](model.PendingReviewDTO.createFrom({ comments: [b, c] }))
+    done[0](pending({ comments: [b, c] }))
     await first
     await flushPromises()
     expect(DeleteDraftComment).toHaveBeenLastCalledWith(0, 'y')
-    done[1](model.PendingReviewDTO.createFrom({ comments: [c] }))
+    done[1](pending({ comments: [c] }))
     await second
   })
 })

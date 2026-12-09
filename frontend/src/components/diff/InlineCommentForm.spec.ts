@@ -10,7 +10,7 @@ vi.mock('@/bindings/app/internal/app/app', () => ({
 import InlineCommentForm from './InlineCommentForm.vue'
 import { commands } from '@/composables/useCommands'
 import { setToggle } from '@/composables/useToggles'
-import type * as model from '@/bindings/app/internal/model'
+import type * as model from '@/types/model'
 
 const target = { path: 'a.ts', line: 3, side: 'RIGHT' }
 const text = (w: ReturnType<typeof mount>) => (w.find('textarea').element as HTMLTextAreaElement).value

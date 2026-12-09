@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type * as model from '@/bindings/app/internal/model'
+import type * as model from '@/types/model'
 import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
 import EditableComment from '@/components/comment/EditableComment.vue'
 import { copyText } from '@/lib/openExternal'

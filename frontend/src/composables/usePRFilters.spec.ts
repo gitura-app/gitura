@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { usePRFilters } from './usePRFilters'
-import type * as model from '@/bindings/app/internal/model'
+import type * as model from '@/types/model'
 
 function pr(owner: string, repo: string, number = 1): model.PRListItem {
   return {
