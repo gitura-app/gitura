@@ -86,6 +86,7 @@ in gitura, obviously.
 - **Guided reviews** — an AI agent (or a `tour.json` someone shared) walks you through several PRs and local changes, across repositories, in the order it sets: at each stop you see its notes and questions and the diff at the lines that matter, record a verdict and comment, and can ask the agent why. The summary can post each PR's verdict to GitHub, and the agent gets your verdicts back. See [Agent-guided reviews](#agent-guided-reviews)
 - **Design grills**: an AI agent interviews you about a design before anyone builds it. Its questions come in rounds, each with lettered options rated on a few axes and the agent's recommendation; you answer in any order, ask the agent about any question, compare the options' pros and cons, and send your answers in batches. The agent can draw a prototype or diagram of the design as it stands, and writes the settled design to a doc at the end. Based on Jason Ku's [grill-with-ui](https://github.com/jasonku09/grill-with-ui). See [Design grills](#design-grills)
 - **Inbox** — agents and scripts that run without you, like a scheduled support sweep, post the decisions they need: the context, a draft, and buttons such as Send or Make it shorter. Answer with a click or a reply, and gitura runs the command the item names to hand your answer back. Posting never opens a window; items wait until you open gitura. See [Inbox](#inbox)
+- **Server mode** — run gitura as a hub on one machine and open it in a browser tab from anywhere on your tailnet, with agents on other machines reaching its MCP server over SSH. See [Server mode](#server-mode)
 - **Dark, light, and system themes**
 - **Readable type** — Inter and JetBrains Mono by default; switch to Atkinson Hyperlegible or system fonts and scale the text size in Settings
 
@@ -154,6 +155,32 @@ gitura inbox list [--json] [--status open|actioned|done] [--source name]
 
 An item has a title, a markdown body, links, up to eight action buttons and a reply box. A stable `key` makes the next run update its item instead of adding one. When you answer, gitura runs the item's `reply_command` (an argv, no shell) with your answer on stdin and shows its output in the run panel, so the answer can reach a T3 Code thread, a resumed Claude Code or Codex session, a webhook or a script; an agent still running can wait for it with `wait_for_inbox_events` instead. Items go from open to actioned once your answer reaches the agent, and to done when it closes them or you dismiss them.
 
+## Server mode
+
+`just build-server` builds `bin/gitura-server`, which serves the UI over HTTP to a browser tab instead of opening a window, and needs no GTK or WebKit. It listens on `WAILS_SERVER_HOST` (default `localhost`) and `WAILS_SERVER_PORT` (default `8080`).
+
+> [!WARNING]
+> gitura has no authentication of its own: anyone who reaches the port acts as your GitHub account. Keep it bound to localhost and put an authenticating reverse proxy in front, such as `tailscale serve --bg 8080` (tailnet only; never Funnel).
+
+A localhost-bound server answers 403 to any Host other than localhost or an IP address. Tailscale Serve forwards the public Host, so list the origins the proxy serves the app at in `settings.toml` (desktop builds ignore this):
+
+```toml
+[server]
+origins = ["https://gitura.example.ts.net"]
+```
+
+The GitHub token still lives in the system keyring, so a headless server needs a Secret Service: run it under `dbus-run-session` with `gnome-keyring-daemon --unlock --components=secrets`, as [`press/demo-server.sh`](press/demo-server.sh) does.
+
+In the browser, a path field (for folders on the server), file upload and download, and an in-app design doc stand in for the native file and folder pickers; links open in your browser, and the window buttons are hidden. Every path (local reviews, project folders, an inbox reply command's working directory) is on the server, and reply commands run there.
+
+Agents on other machines reach the hub's MCP socket, `$XDG_RUNTIME_DIR/gitura/mcp.sock` on the server, over SSH. Use this as the MCP server command:
+
+```sh
+ssh <hub> socat STDIO UNIX-CONNECT:/run/user/<uid>/gitura/mcp.sock
+```
+
+Prefer `socat` to `ssh <hub> gitura mcp`: when no gitura is listening, `gitura mcp` quietly serves from that machine's own database instead of failing.
+
 ## Install
 
 ### Download a release
@@ -180,6 +207,8 @@ See [Development](#development).
 | macOS    | None beyond the app bundle          |
 | Linux    | `libgtk-4-1`, `libwebkitgtk-6.0-4`, `libsecret-1` |
 | Windows  | None beyond the app bundle          |
+
+The [server build](#server-mode) needs no GTK or WebKit, only a Secret Service for the keyring.
 
 ### Environment
 
@@ -231,6 +260,7 @@ A Nix flake is provided — `nix develop` (or `direnv allow`) gives you all of t
 ```sh
 just dev       # hot-reload dev server (injects GITHUB_CLIENT_ID from .env)
 just build     # build for the current platform → bin/
+just build-server  # browser-tab server build (-tags server,purego) → bin/gitura-server
 just bindings  # regenerate frontend/src/bindings/ after changing a bound method or its types
 ```
 
