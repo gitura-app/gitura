@@ -175,9 +175,16 @@ func New(clientID string) *App {
 	}
 }
 
-// Configure wires a's asset proxy into opts; it is a function, not a method, so Wails doesn't bind it.
+// Configure wires a's asset proxy and settings.toml's [server] origins into opts; it is a function,
+// not a method, so Wails doesn't bind it.
 func Configure(opts *application.Options, a *App) {
 	opts.Assets.Middleware = assetProxyMiddleware(a)
+	cfg, err := settings.Load()
+	if err != nil {
+		logger.L.Warn("settings: [server] origins not applied", "err", err)
+		return
+	}
+	opts.Server.WebSocketOriginPatterns = cfg.Server.Origins
 }
 
 // ServiceStartup is called by Wails when the application starts; Wails does not bind it.

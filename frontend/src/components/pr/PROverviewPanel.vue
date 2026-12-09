@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import type * as model from '@/bindings/gitura/internal/model'
 import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
 import EditableComment from '@/components/comment/EditableComment.vue'
-import { Clipboard } from '@wailsio/runtime'
+import { copyText } from '@/lib/openExternal'
 import { toast } from 'vue-sonner'
 import { ArrowLeft, Copy } from '@lucide/vue'
 import { Badge } from '@/components/ui/badge'
@@ -129,7 +129,7 @@ function branches(summary: model.PullRequestSummary): { role: 'base' | 'head'; n
 
 async function copyBranch(name: string): Promise<void> {
   try {
-    await Clipboard.SetText(name)
+    await copyText(name)
     toast(`Copied ${name}`)
   } catch {
     toast.error('Could not copy to the clipboard')

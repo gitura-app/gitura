@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { errorMessage } from '@/lib/utils'
+import { pickFolder } from '@/lib/pickFolder'
 import { nextTick, onMounted, reactive, ref, computed, watch, watchEffect, provide } from 'vue'
 import { RefreshCw, ChevronLeft, ChevronRight, FolderOpen, ChevronDown, GitMerge } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
@@ -29,7 +30,7 @@ import type { PRRef } from '@/types/pr'
 import type * as model from '@/bindings/gitura/internal/model'
 import { useToggles } from '@/composables/useToggles'
 import { commands as sharedCommands, loadCommands } from '@/composables/useCommands'
-import { GetPRLocalPath, SetPRLocalPath, OpenFolderPicker, GetPROverview, GetPRTimeline, MergePR, ClosePR } from '@/bindings/gitura/internal/app/app'
+import { GetPRLocalPath, SetPRLocalPath, GetPROverview, GetPRTimeline, MergePR, ClosePR } from '@/bindings/gitura/internal/app/app'
 import { toast } from 'vue-sonner'
 import { useReviewTabs, type ReviewTab } from '@/composables/useReviewTabs'
 import { useViewShortcuts } from '@/composables/useViewShortcuts'
@@ -280,7 +281,7 @@ async function saveLocalPath(path: string): Promise<void> {
 
 async function browseForPath(): Promise<void> {
   try {
-    const selected = await OpenFolderPicker(
+    const selected = await pickFolder(
       'Select local repository folder',
       localPath.value || '',
     )

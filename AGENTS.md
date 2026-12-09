@@ -3,7 +3,7 @@
 ## Technologies
 
 - **Language**: Go 1.27+
-- **UI Framework**: Wails v3.1 (WebView-based desktop app; GTK4 + WebKitGTK 6.0 on Linux). The `wails3` CLI is a Go tool dependency in `go.mod` (the Nix shell wraps it; elsewhere `go install tool` puts it on `PATH`); builds run through `Taskfile.yml`, `build/**/Taskfile.yml` and `build/config.yml`
+- **UI Framework**: Wails v3.1 (WebView-based desktop app; GTK4 + WebKitGTK 6.0 on Linux). The `wails3` CLI is a Go tool dependency in `go.mod` (the Nix shell wraps it; elsewhere `go install tool` puts it on `PATH`); builds run through `Taskfile.yml`, `build/**/Taskfile.yml` and `build/config.yml`. The server build (`-tags server,purego`) serves the UI over HTTP to a browser tab, with no native window and no GTK/WebKit; `server` alone still links GTK through cgo, so it needs `purego` too
 - **Frontend**: Vue 3 + TypeScript 6 (Vite); runtime from `@wailsio/runtime`. TypeScript stays on 6.x because vue-tsc cannot run on TypeScript 7 yet
 - **Component Library**: shadcn-vue + Tailwind CSS v4; icons from `@lucide/vue`
 - **GitHub API Client**: `github.com/google/go-github/v93`
@@ -21,6 +21,7 @@ See the tree in README.md. Root holds only what tooling requires there: `main.go
 - Guided reviews live in `internal/guide`: the `tour.json` format and its validation (`ParseTour`/`NormalizeTour`, the one validator for MCP input and shared files), the SQLite store with its per-review event log, and the MCP server. The main window serves that MCP server on a Unix socket (`guide.SocketPath`); `gitura mcp` (handled in `main.go` before Wails starts) is the stdio bridge agents run. MCP tools and frontend bindings both go through `guide.Store`, which emits `guide:updated` on every change. `guide.FollowTables` is the shared poller that reports other windows' changes to a store; give a new store's tables to it rather than writing another.
 - Design grills live in `internal/grill`: question and answer validation (`question.go`), the SQLite store with its per-grill event log (agent side in `agent.go`, user side in `user.go`), and the MCP tools, which `grill.MCPTools` adds to the guide MCP server through `guide.MCPTools`. `grill.Store` emits `grill:updated`; an agent's `start_grill` emits `grill:open`.
 - The inbox lives in `internal/inbox`: item validation and the response `Message` (`post.go`), the SQLite store with its event log (`store.go`), the MCP tools, which `inbox.MCPTools` adds to the guide MCP server through `guide.MCPTools`, and the `gitura inbox` command (`cli.go`, run from `main.go` before Wails starts, straight against the database). `inbox.Store` emits `inbox:updated` and follows other processes' writes with `guide.FollowTables`. A response's reply command runs through `runner.RunArgv` (argv, no shell, message on stdin) in `internal/app/inbox.go`, as a run in the run panel. With no app listening on the socket, `gitura mcp` serves all three tool sets in-process over SQLite (`internal/app/mcp_local.go`), so posting never opens a window; starting a review or grill there launches the app with `--open-guide` or `--open-grill`.
+- Server mode: a server build sets the const `serverMode` (`internal/app/servermode_server.go` / `servermode_desktop.go`), bound as `ServerMode()`. Give every binding that uses a native dialog, a window or `application.Get().Browser` a server-mode path, and branch on it in the frontend (`lib/serverMode.ts`, resolved once before mount, read synchronously). Open links with `openExternal(url)` (`lib/openExternal.ts`) and pick folders with `pickFolder(title, defaultDir)` (`lib/pickFolder.ts`), never `Browser.OpenURL` or `OpenFolderPicker` directly. The browser stand-ins for file dialogs are `ImportGuide(content)`, `ExportGuide(id, withResults)` and `GrillDoc(id)`. The `[server] origins` setting lists the public origins a proxy serves the app at; the app has no auth of its own, and Wails' events and stream WebSockets bypass its asset middleware, so auth belongs in the proxy, never in the app.
 - Generated bindings live in `frontend/src/bindings/` (committed, do not edit); regenerate with `just bindings` after changing a bound method or its types.
 - Go test fixtures go in the package's `testdata/`.
 - Frontend components are grouped by feature folder under `frontend/src/components/`.
@@ -47,6 +48,9 @@ golangci-lint run
 
 # Build (current platform) → bin/
 just build
+
+# Build the server (browser-tab UI, no GTK/WebKit) → bin/gitura-server
+just build-server
 
 # Regenerate the frontend bindings in frontend/src/bindings/
 just bindings   # or: wails3 task common:generate:bindings
@@ -163,6 +167,7 @@ After any code change, run the same checks used by CI before handing off work.
 
 - **Go tests (CI-equivalent)**: `CGO_ENABLED=1 go test -race -count=1 -coverprofile=coverage.out ./internal/...`
 - **Go lint (CI-equivalent)**: `CGO_ENABLED=1 GOFLAGS='-tags=dev' golangci-lint run`
+- **Server build vet (CI-equivalent)**: `go vet -tags server,purego,dev ./...`
 - **Frontend check (CI-equivalent)**: from `frontend/`, run `bun run typecheck && bun run test && bun run build`
 
 If `golangci-lint` is not installed locally, run:

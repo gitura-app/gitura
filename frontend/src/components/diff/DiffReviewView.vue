@@ -39,7 +39,7 @@ import { usePaneWidth } from '@/composables/usePaneWidth'
 import { toggleRef } from '@/composables/useToggles'
 import { GetCommands, RunCommands, SubmoduleDrafts } from '@/bindings/gitura/internal/app/app'
 import { defaultCommandFor, loadDefaultCommands } from '@/composables/useCommands'
-import { Browser, Clipboard } from '@wailsio/runtime'
+import { copyText, openExternal } from '@/lib/openExternal'
 import { formatLocalReview } from '@/lib/localReview'
 import { draftIdentity } from '@/lib/guide'
 import { isTestFile } from '@/lib/testFiles'
@@ -451,7 +451,7 @@ async function postComment(comment: model.DraftCommentDTO, mode: 'draft' | 'imme
       emit('submitting', token)
       const url = (await postImmediateComment(comment)).html_url
       emit('sent', token, [comment])
-      toast(url ? `Comment posted on ${prLabel(url)}` : 'Comment posted', url ? { action: { label: 'Open', onClick: () => void Browser.OpenURL(url) } } : {})
+      toast(url ? `Comment posted on ${prLabel(url)}` : 'Comment posted', url ? { action: { label: 'Open', onClick: () => openExternal(url) } } : {})
       emit('threads-changed')
       // Checking the submodule PR again can move or dismiss Viewed marks.
       void loadFiles()
@@ -523,7 +523,7 @@ async function openLocalPanel(): Promise<void> {
 
 async function copyLocalReview(): Promise<void> {
   try {
-    await Clipboard.SetText(localMarkdown.value)
+    await copyText(localMarkdown.value)
     toast('Comments copied as markdown')
   } catch {
     toast.error('Could not copy to the clipboard')

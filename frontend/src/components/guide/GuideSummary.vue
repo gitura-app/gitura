@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { CheckCheck, ExternalLink, Send } from '@lucide/vue'
-import { Browser } from '@wailsio/runtime'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Textarea } from '@/components/ui/textarea'
@@ -13,6 +12,7 @@ import type * as model from '@/bindings/gitura/internal/model'
 import { GuideEffectiveVerdict } from '@/bindings/gitura/internal/app/app'
 import { effectiveVerdict, isPublished, learnEffectiveVerdict, publishChoices, type SummaryChoice } from '@/lib/guide'
 import { errorMessage } from '@/lib/utils'
+import { openExternal } from '@/lib/openExternal'
 import GuideStopTable from './GuideStopTable.vue'
 
 const props = withDefaults(defineProps<{ review: model.GuideReview; busy: boolean; kept?: Map<string, SummaryChoice> }>(), {
@@ -142,7 +142,7 @@ const undecided = computed(() => props.review.stops.filter((s) => !s.verdict).le
         <h3 class="text-sm font-medium">Posted</h3>
         <ul class="space-y-0.5 text-sm">
           <li v-for="url in review.published" :key="url">
-            <button type="button" class="flex items-center gap-1 text-sky-600 hover:underline dark:text-sky-400" @click="Browser.OpenURL(url)">
+            <button type="button" class="flex items-center gap-1 text-sky-600 hover:underline dark:text-sky-400" @click="openExternal(url)">
               {{ url.replace('https://github.com/', '') }}<ExternalLink class="size-3" aria-hidden="true" />
             </button>
           </li>

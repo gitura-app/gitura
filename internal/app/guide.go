@@ -247,11 +247,27 @@ func (a *App) ImportGuideFile() (string, error) {
 }
 
 func (a *App) importGuide(path string) (string, error) {
-	s, err := a.store()
+	tour, err := guide.ReadTourFile(path)
 	if err != nil {
 		return "", err
 	}
-	tour, err := guide.ReadTourFile(path)
+	return a.createImported(tour)
+}
+
+// ImportGuide starts a guided review from the content of a tour.json file, for a browser that
+// can't hand ImportGuideFile a path.
+//
+// Error prefixes: "db:", "validation:".
+func (a *App) ImportGuide(content string) (string, error) {
+	tour, err := guide.ParseTour([]byte(content))
+	if err != nil {
+		return "", err
+	}
+	return a.createImported(tour)
+}
+
+func (a *App) createImported(tour model.GuideTour) (string, error) {
+	s, err := a.store()
 	if err != nil {
 		return "", err
 	}
@@ -259,20 +275,32 @@ func (a *App) importGuide(path string) (string, error) {
 	return r.ID, err
 }
 
+// ExportGuide returns a guided review as the tour.json file SaveGuideFile writes, for a browser to
+// download.
+//
+// Error prefixes: "db:", "notfound:".
+func (a *App) ExportGuide(id string, withResults bool) (model.GuideTourFile, error) {
+	s, err := a.store()
+	if err != nil {
+		return model.GuideTourFile{}, err
+	}
+	tour, err := s.Export(a.ctx, id, withResults)
+	if err != nil {
+		return model.GuideTourFile{}, err
+	}
+	data, err := guide.MarshalTour(tour)
+	if err != nil {
+		return model.GuideTourFile{}, err
+	}
+	return model.GuideTourFile{Name: guide.FileName(tour.Title), Content: string(data)}, nil
+}
+
 // SaveGuideFile asks where to save a guided review as a tour.json file others can open, with the
 // reviewer's verdicts, comments and conversation when withResults is set; "" when cancelled.
 //
 // Error prefixes: "db:", "notfound:", "io:".
 func (a *App) SaveGuideFile(id string, withResults bool) (string, error) {
-	s, err := a.store()
-	if err != nil {
-		return "", err
-	}
-	tour, err := s.Export(a.ctx, id, withResults)
-	if err != nil {
-		return "", err
-	}
-	data, err := guide.MarshalTour(tour)
+	f, err := a.ExportGuide(id, withResults)
 	if err != nil {
 		return "", err
 	}
@@ -280,11 +308,11 @@ func (a *App) SaveGuideFile(id string, withResults bool) (string, error) {
 	if w, ok := mainWindow(); ok {
 		dialog.AttachToWindow(w)
 	}
-	path, err := dialog.SetFilename(guide.FileName(tour.Title)).AddFilter("Guided review tour", "*.json").PromptForSingleSelection()
+	path, err := dialog.SetFilename(f.Name).AddFilter("Guided review tour", "*.json").PromptForSingleSelection()
 	if err != nil || path == "" {
 		return "", err
 	}
-	if err := writePrivate(path, data); err != nil {
+	if err := writePrivate(path, []byte(f.Content)); err != nil {
 		return "", fmt.Errorf("io: %w", err)
 	}
 	return path, nil

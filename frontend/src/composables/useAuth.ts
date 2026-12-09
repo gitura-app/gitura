@@ -1,8 +1,9 @@
 import { ref, readonly } from 'vue'
 import * as App from '@/bindings/gitura/internal/app/app'
-import { Browser, Events } from '@wailsio/runtime'
+import { Events } from '@wailsio/runtime'
 import type * as model from '@/bindings/gitura/internal/model'
 import { errorMessage } from '@/lib/utils'
+import { openExternal } from '@/lib/openExternal'
 import { morph } from '@/components/shell/morph'
 
 // Shared reactive state (module-level singleton).
@@ -105,7 +106,7 @@ export function useAuth() {
       deviceFlowInfo.value = info
 
       // Open the verification URL in the user's default browser.
-      void Browser.OpenURL(info.verification_uri)
+      openExternal(info.verification_uri)
 
       // Begin polling at the interval GitHub specifies.
       pollIntervalMs = (info.interval || 5) * 1000

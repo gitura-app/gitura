@@ -35,6 +35,11 @@ jobs:
         env:
           CGO_ENABLED: 1
 
+      - name: Vet the server build
+        run: go vet -tags server,purego,dev ./...
+        env:
+          CGO_ENABLED: 1
+
       - name: Upload coverage
         uses: actions/upload-artifact@v7
         with:

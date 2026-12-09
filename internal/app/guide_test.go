@@ -64,6 +64,29 @@ func TestTakeLaunch_Tour_ImportsGuide(t *testing.T) {
 	assert.False(t, r.Agent)
 }
 
+func TestExportGuide_ThenImportGuide_RecreatesReview(t *testing.T) {
+	a := newTestAppWithGuides(t)
+	id, err := a.ImportGuide(`{"version":1,"title":"Shared Tour","stops":[{"id":"a","title":"A","pr":"acme/api#1"}]}`)
+	require.NoError(t, err)
+
+	f, err := a.ExportGuide(id, false)
+	require.NoError(t, err)
+	assert.Equal(t, guide.FileName("Shared Tour"), f.Name)
+
+	again, err := a.ImportGuide(f.Content)
+	require.NoError(t, err)
+	r, err := a.GetGuide(again)
+	require.NoError(t, err)
+	assert.Equal(t, "Shared Tour", r.Title)
+	assert.NotEqual(t, id, again)
+}
+
+func TestImportGuide_InvalidTour_ReturnsValidationError(t *testing.T) {
+	a := newTestAppWithGuides(t)
+	_, err := a.ImportGuide(`{"version":1,"title":"x","stops":[]}`)
+	assert.ErrorContains(t, err, "validation:")
+}
+
 func TestTakeLaunch_InvalidTour_ReturnsValidationError(t *testing.T) {
 	a := newTestAppWithGuides(t)
 	var err error

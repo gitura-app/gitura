@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { cn, errorMessage } from '@/lib/utils'
+import { pickFolder } from '@/lib/pickFolder'
 import { rowTone } from '@/lib/listRow'
 import { computed, reactive, ref, onMounted, watch } from 'vue'
 import { toast } from 'vue-sonner'
@@ -14,7 +15,6 @@ import {
   SetDefaultCommand,
   GetProjectDirs,
   SetProjectDirs,
-  OpenFolderPicker,
 } from '@/bindings/gitura/internal/app/app'
 import type * as model from '@/bindings/gitura/internal/model'
 import { Button } from '@/components/ui/button'
@@ -165,7 +165,7 @@ async function saveProjectDirs(dirs: string[]) {
 
 async function handleAddProjectDir() {
   try {
-    const dir = await OpenFolderPicker('Select a folder with your projects', '')
+    const dir = await pickFolder('Select a folder with your projects', '')
     const dirs = projectDirs.value ?? []
     if (dir && !dirs.includes(dir)) await saveProjectDirs([...dirs, dir])
   } catch (e: unknown) {

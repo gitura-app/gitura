@@ -20,6 +20,12 @@ dev client_id=client_id:
 build client_id=client_id:
     GITHUB_CLIENT_ID={{ quote(client_id) }} wails3 build
 
+# Build bin/gitura-server, which serves the UI to browsers instead of opening a window; needs no GTK or WebKit.
+# purego keeps Wails' GTK code out, which the server tag alone doesn't.
+build-server client_id=client_id:
+    cd frontend && bun install --frozen-lockfile && bun run build
+    CGO_ENABLED=1 go build -tags server,purego -ldflags {{ quote(if client_id == "" { "" } else { "-X main.githubClientID=" + client_id }) }} -o bin/gitura-server .
+
 # Regenerate the frontend bindings after changing a bound method or its types.
 bindings:
     wails3 task common:generate:bindings
