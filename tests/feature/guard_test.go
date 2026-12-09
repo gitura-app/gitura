@@ -62,6 +62,15 @@ func TestThrottle_SignIn_CountsEachIPAddress(t *testing.T) {
 	gh.WithIP("203.0.113.7").Get("/auth/github/redirect").AssertRedirect("https://social.fake/github/authorize")
 }
 
+func TestThrottle_MCPRegistration_CountsEachIPAddress(t *testing.T) {
+	c := withEnv(t, map[string]string{"GITURA_SIGNIN_RATE_PER_MINUTE": "1"})
+	body := map[string]any{"client_name": "Claude Code", "redirect_uris": []string{"http://127.0.0.1:33418/callback"}}
+
+	c.PostJSON("/oauth/register", body).AssertCreated()
+	c.PostJSON("/oauth/register", body).AssertTooManyRequests()
+	c.WithIP("203.0.113.7").PostJSON("/oauth/register", body).AssertCreated()
+}
+
 func TestThrottle_Desktop_HasNoLimit(t *testing.T) {
 	c := tests.NewDesktop(t, laraveltest.Env(map[string]string{"GITURA_RATE_PER_MINUTE": "1"}))
 

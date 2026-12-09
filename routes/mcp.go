@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"app/handlers/account"
 	"app/handlers/mcp"
 	"app/handlers/oauth"
 )
@@ -24,9 +25,11 @@ func MCP(spa fs.FS) func(*routing.Router, *config.Config) {
 		route.Get(oauth.ResourceMetadataPath, oauth.ProtectedResource)
 		route.Get(oauth.ResourceMetadataPath+oauth.MCPPath, oauth.ProtectedResource)
 		route.Get(oauth.ServerMetadataPath, oauth.AuthorizationServer)
-		route.Post(oauth.RegisterPath, oauth.Register)
-		route.Post(oauth.TokenPath, oauth.Token)
-		route.Post(oauth.RevokePath, oauth.Revoke)
+		route.Middleware(account.ThrottleSignIn{}).Group(func(route *routing.Router) {
+			route.Post(oauth.RegisterPath, oauth.Register)
+			route.Post(oauth.TokenPath, oauth.Token)
+			route.Post(oauth.RevokePath, oauth.Revoke)
+		})
 	}
 }
 

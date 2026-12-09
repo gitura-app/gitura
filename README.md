@@ -252,7 +252,7 @@ Open sign-up has limits, each set by an environment variable (0 turns a limit of
 | --- | --- | --- |
 | `GITURA_RATE_PER_MINUTE` | 300 | Requests a minute per user to the app's JSON routes |
 | `GITURA_STRICT_RATE_PER_MINUTE` | 60 | Requests a minute per user that write or load pull requests from GitHub, counted on top |
-| `GITURA_SIGNIN_RATE_PER_MINUTE` | 10 | GitHub sign-in requests a minute per IP address |
+| `GITURA_SIGNIN_RATE_PER_MINUTE` | 10 | GitHub and MCP sign-in requests a minute per IP address |
 | `GITURA_MAX_OPEN_INBOX_ITEMS` | 200 | Inbox items per user that aren't done |
 | `GITURA_MAX_OPEN_GUIDES` | 50 | Guided reviews per user that aren't finished |
 | `GITURA_MAX_OPEN_GRILLS` | 20 | Design grills per user that aren't finished |

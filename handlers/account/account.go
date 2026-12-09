@@ -46,7 +46,7 @@ func strict(r *web.Request) bool {
 	return r.Method != http.MethodGet || strings.HasPrefix(r.URL.Path, "/ui/pr")
 }
 
-// ThrottleSignIn limits each IP address's requests to the GitHub sign-in routes to Guards.SignInPerMinute.
+// ThrottleSignIn limits each IP address's requests to the GitHub and MCP sign-in routes to Guards.SignInPerMinute.
 type ThrottleSignIn struct{}
 
 // Handle counts r against its IP address's limit.
