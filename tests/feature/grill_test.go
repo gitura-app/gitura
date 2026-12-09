@@ -1,6 +1,8 @@
 package feature_test
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -57,4 +59,16 @@ func TestGrill_ServerStageAndSend_ReachesTheAgent(t *testing.T) {
 		AssertJSONPath("questions.0.title", "Store?")
 	c.ActingAs(alice).DeleteJSON(url, nil).AssertNoContent()
 	c.ActingAs(alice).GetJSON("/ui/grills").AssertOK().AssertJSONCount("", 0)
+}
+
+func TestGrillDoc_Server_IsNotRouted(t *testing.T) {
+	c := tests.New(t)
+	alice := githubUser(t, c, 1, "alice")
+	g := startGrill(t, c, alice.ID)
+	// The doc exists, so only the route's absence can answer 404.
+	doc := filepath.Join(g.Project, filepath.FromSlash(g.Doc))
+	require.NoError(t, os.MkdirAll(filepath.Dir(doc), 0o700))
+	require.NoError(t, os.WriteFile(doc, []byte("# Design"), 0o600))
+
+	c.ActingAs(alice).GetJSON("/ui/grills/" + g.ID + "/doc").AssertNotFound()
 }
