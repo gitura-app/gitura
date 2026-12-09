@@ -1,7 +1,6 @@
 package app
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -11,14 +10,16 @@ import (
 
 	"app/internal/grill"
 	"app/internal/model"
+	"app/internal/testdb"
 )
 
 func TestGrillDoc_WrittenDoc_ReturnsMarkdown(t *testing.T) {
-	a, sqlDB := newTestAppWithStateDB(t, t.TempDir())
-	t.Cleanup(func() { _ = sqlDB.Close() })
-	a.grills = grill.NewStore(sqlDB)
+	ctx, user := testdb.Context(t)
+	a := New("")
+	a.ctx = ctx
+	a.openGrills(user)
 	rated := map[string]string{"ux": "good", "correct": "good", "risk": "good", "cost": "na"}
-	g, err := a.grills.Create(context.Background(), grill.Start{
+	g, err := a.grills.Create(ctx, grill.Start{
 		Topic: "Hub", Intent: "Share one gitura.", Project: t.TempDir(),
 		Questions: []model.GrillQuestionSpec{{
 			ID: "q1", Round: 1, Title: "Where?", Body: "Context.", Level: "check", LevelReason: "clear answer",
@@ -31,7 +32,7 @@ func TestGrillDoc_WrittenDoc_ReturnsMarkdown(t *testing.T) {
 	_, err = a.GrillDoc(g.ID)
 	assert.ErrorContains(t, err, "notfound:")
 
-	path, err := a.grills.DocPath(context.Background(), g.ID)
+	path, err := a.grills.DocPath(ctx, g.ID)
 	require.NoError(t, err)
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o750))
 	require.NoError(t, os.WriteFile(path, []byte("# Hub\n"), 0o600))

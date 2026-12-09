@@ -14,13 +14,12 @@ vi.mock('@/bindings/app/internal/app/app', () => ({
   ListOpenPRs: (...args: unknown[]) => listOpenPRs(...args),
   IsFocused: () => isFocused(),
   TakeLaunch: () => takeLaunch(),
-  TakeGrillOpen: () => Promise.resolve(''),
-  ListGrills: () => Promise.resolve([]),
   GetKeybindings: () => Promise.resolve({}),
 }))
 
 vi.mock('@/api/inbox', () => ({ CountOpenInboxItems: () => Promise.resolve(0) }))
 vi.mock('@/api/guide', () => ({ ImportGuide: vi.fn(), TakeGuideOpen: () => Promise.resolve('') }))
+vi.mock('@/api/grill', () => ({ TakeGrillOpen: () => Promise.resolve(''), ListGrills: () => Promise.resolve([]) }))
 
 vi.mock('@wailsio/runtime', () => ({
   Application: { Quit: () => quit() },

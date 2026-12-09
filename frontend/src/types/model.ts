@@ -99,8 +99,7 @@ export interface GrillMessage {
 /**
  * GrillQuestion is a question with where the user stands on it.
  */
-export interface GrillQuestion {
-  GrillQuestionSpec: GrillQuestionSpec;
+export interface GrillQuestion extends GrillQuestionSpec {
   /**
    * Status is "open", "answered", "deferred" or "reopened".
    */

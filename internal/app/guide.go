@@ -3,7 +3,6 @@ package app
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -27,11 +26,8 @@ import (
 	"app/models"
 )
 
-// startGuides opens the design grill store and, on the window that serves agents, the MCP socket.
-func (a *App) startGuides(ctx context.Context, sqlDB *sql.DB) {
-	a.grills = grill.NewStore(sqlDB)
-	a.grills.OnChange = func(id string) { a.emit("grill:updated", model.GrillUpdate{SessionID: id}) }
-	a.grills.Follow(ctx, time.Second)
+// serveAgents serves the MCP socket on the window that serves agents, once the local user's stores are open.
+func (a *App) serveAgents(ctx context.Context) {
 	if !a.serveMCP || a.guides == nil {
 		return
 	}
@@ -49,8 +45,8 @@ func (a *App) startGuides(ctx context.Context, sqlDB *sql.DB) {
 	go guide.Serve(ctx, ln, guide.NewMCPServer(a.guides, a.openGuide, grill.MCPTools(a.grills, a.openGrill), inbox.MCPTools(a.inbox)))
 }
 
-// startLocal opens the local user's inbox and guided reviews, following what `gitura inbox`, agents served
-// while the window was closed and other windows write. a.ctx must carry the Laravel application.
+// startLocal opens the local user's inbox, guided reviews and design grills, following what `gitura inbox`,
+// agents served while the window was closed and other windows write. a.ctx must carry the Laravel application.
 func (a *App) startLocal() error {
 	u, err := models.LocalUser(a.ctx)
 	if err != nil {
@@ -60,6 +56,8 @@ func (a *App) startLocal() error {
 	a.inbox.Follow(a.ctx, time.Second)
 	a.openGuides(u.ID)
 	a.guides.Follow(a.ctx, time.Second)
+	a.openGrills(u.ID)
+	a.grills.Follow(a.ctx, time.Second)
 	return nil
 }
 

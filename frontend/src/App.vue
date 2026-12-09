@@ -153,8 +153,9 @@ import SettingsPage from '@/pages/SettingsPage.vue'
 import { Toaster } from '@/components/ui/sonner'
 import { toast } from 'vue-sonner'
 import { PageState } from '@/components/layout'
-import { ImportGuideFile, IsFocused, ListGrills, TakeGrillOpen, TakeLaunch } from '@/bindings/app/internal/app/app'
+import { ImportGuideFile, IsFocused, TakeLaunch } from '@/bindings/app/internal/app/app'
 import { ImportGuide, TakeGuideOpen } from '@/api/guide'
+import { ListGrills, TakeGrillOpen } from '@/api/grill'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useAuth } from '@/composables/useAuth'
 import { buildAvatarProxyURL } from '@/lib/avatar'
@@ -336,7 +337,7 @@ async function openAgentGrill() {
   else openGrill(id)
 }
 watch([() => authState.value.is_authenticated, focused], openAgentGrill)
-Events.On('grill:open', () => void openAgentGrill())
+onEvent('grill:open', () => void openAgentGrill())
 
 const hasGrills = ref(false)
 async function checkGrills() {
@@ -349,7 +350,7 @@ async function checkGrills() {
   }
 }
 watch([() => authState.value.is_authenticated, focused], checkGrills)
-Events.On('grill:updated', () => void checkGrills())
+onEvent('grill:updated', () => void checkGrills())
 
 function goHome() {
   if (focused.value !== false) return

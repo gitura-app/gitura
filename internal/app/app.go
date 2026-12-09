@@ -161,7 +161,7 @@ type App struct {
 	guides *guide.Store
 	// guideOpen is the guided review to show next; see TakeGuideOpen.
 	guideOpen atomic.Pointer[string]
-	// grills stores design grills; nil when the state database could not be opened.
+	// grills stores the user's design grills; nil when the local user could not be loaded.
 	grills *grill.Store
 	// grillOpen is the design grill to show next; see TakeGrillOpen.
 	grillOpen atomic.Pointer[string]
@@ -218,7 +218,9 @@ func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) 
 	a.ctx = a.web.Context(ctx)
 	logger.L.Info("app started", "client_id", a.clientID)
 	if err := a.startLocal(); err != nil {
-		logger.L.Warn("could not load the local user; the inbox and guided reviews are unavailable", "err", err)
+		logger.L.Warn("could not load the local user; the inbox, guided reviews and grills are unavailable", "err", err)
+	} else {
+		a.serveAgents(a.ctx)
 	}
 
 	// Open the SQLite state database.
@@ -232,7 +234,6 @@ func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) 
 			logger.L.Warn("could not open state DB; per-PR state will be unavailable", "err", err)
 		} else {
 			a.queries = db.New(sqlDB)
-			a.startGuides(a.ctx, sqlDB)
 		}
 	}
 
@@ -360,5 +361,6 @@ func ForUser(ctx context.Context, clientID string, user int64, emit func(name st
 	a.Emit = emit
 	a.openInbox(user)
 	a.openGuides(user)
+	a.openGrills(user)
 	return a
 }

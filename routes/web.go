@@ -41,6 +41,7 @@ func Web(spa fs.FS) func(*routing.Router, *config.Config) {
 			route.Post("/inbox/items/{item}/respond", inbox.Respond)
 			route.Post("/inbox/items/{item}/dismiss", inbox.Dismiss)
 			guides(route)
+			grillRoutes(route, spa == nil)
 		})
 
 		if spa == nil {

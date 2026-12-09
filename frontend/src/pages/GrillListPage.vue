@@ -2,12 +2,12 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import { MessageCircleQuestion, Trash2 } from '@lucide/vue'
 import { toast } from 'vue-sonner'
-import { Events } from '@wailsio/runtime'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { EmptyNote, IndexPage } from '@/components/layout'
-import { DeleteGrill, ListGrills } from '@/bindings/app/internal/app/app'
-import type * as model from '@/bindings/app/internal/model'
+import { DeleteGrill, ListGrills } from '@/api/grill'
+import type * as model from '@/types/model'
+import { onEvent } from '@/lib/events'
 import CountUp from '@/components/motion/CountUp.vue'
 import GlideList from '@/components/motion/GlideList.vue'
 import { scaleIn } from '@/components/motion/motion'
@@ -51,7 +51,7 @@ async function remove(g: model.GrillSummary): Promise<void> {
 
 const when = (at: string) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
-const off = Events.On('grill:updated', () => void load())
+const off = onEvent('grill:updated', () => void load())
 onMounted(load)
 onUnmounted(off)
 </script>

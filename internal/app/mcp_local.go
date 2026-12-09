@@ -2,15 +2,12 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"io"
-	"os"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	laravel "go.laravel.com"
 
-	"app/internal/db"
 	"app/internal/grill"
 	"app/internal/guide"
 	"app/internal/inbox"
@@ -28,15 +25,6 @@ func ServeLocalMCP(ctx context.Context, web *laravel.App, in io.ReadCloser, out 
 	if err != nil {
 		return err
 	}
-	cacheDir, err := os.UserCacheDir()
-	if err != nil {
-		return fmt.Errorf("db: %w", err)
-	}
-	sqlDB, err := db.Open(cacheDir)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = sqlDB.Close() }()
 	open := func(flag string) func(string) {
 		return func(id string) {
 			if err := launch(flag, id); err != nil {
@@ -45,7 +33,7 @@ func ServeLocalMCP(ctx context.Context, web *laravel.App, in io.ReadCloser, out 
 		}
 	}
 	// Following other processes' changes wakes a wait on what the user does in the app.
-	guides, grills, box := guide.NewStore(u.ID), grill.NewStore(sqlDB), inbox.NewStore(u.ID)
+	guides, grills, box := guide.NewStore(u.ID), grill.NewStore(u.ID), inbox.NewStore(u.ID)
 	guides.Follow(ctx, time.Second)
 	grills.Follow(ctx, time.Second)
 	box.Follow(ctx, time.Second)

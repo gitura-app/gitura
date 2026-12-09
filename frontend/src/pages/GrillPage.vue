@@ -2,7 +2,6 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ArrowLeft, ChevronDown, Eye, FileText, Loader2, RotateCcw, Send } from '@lucide/vue'
 import { useEventListener, useIntervalFn, useNow } from '@vueuse/core'
-import { Events } from '@wailsio/runtime'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -14,8 +13,10 @@ import GrillVisual from '@/components/grill/GrillVisual.vue'
 import { act, pending } from '@/components/grill/act'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import { SWAP, TEXT_SWAP } from '@/components/motion/motion'
-import { GetGrill, GrillDoc, OpenGrillDoc, SendGrill, SetGrillSubagent, VisualizeGrill } from '@/bindings/app/internal/app/app'
-import type * as model from '@/bindings/app/internal/model'
+import { OpenGrillDoc } from '@/bindings/app/internal/app/app'
+import { GetGrill, GrillDoc, SendGrill, SetGrillSubagent, VisualizeGrill } from '@/api/grill'
+import type * as model from '@/types/model'
+import { onEvent } from '@/lib/events'
 import { busy as agentBusy, isOpen, listening, mainAction, sortQuestions, unsettled, type GrillMain, type GrillMenu } from '@/lib/grill'
 import { errorMessage } from '@/lib/utils'
 import { serverMode } from '@/lib/serverMode'
@@ -129,7 +130,7 @@ useEventListener(window, 'keydown', (e: KeyboardEvent) => {
   void send()
 })
 
-const off = Events.On('grill:updated', ({ data }) => {
+const off = onEvent<model.GrillUpdate>('grill:updated', (data) => {
   if (!data.session_id || data.session_id === props.grillId) void load()
 })
 onMounted(load)

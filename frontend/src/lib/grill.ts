@@ -1,4 +1,4 @@
-import type * as model from '@/bindings/app/internal/model'
+import type * as model from '@/types/model'
 
 export type GrillLevel = 'careful' | 'yours' | 'check' | 'skim'
 

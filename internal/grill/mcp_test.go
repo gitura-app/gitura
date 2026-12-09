@@ -1,7 +1,6 @@
 package grill
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -13,14 +12,12 @@ import (
 
 	"app/internal/guide"
 	"app/internal/model"
-	"app/internal/testdb"
 )
 
 func connect(t *testing.T, s *Store, open func(string)) *mcp.ClientSession {
 	t.Helper()
-	ctx := context.Background()
-	_, user := testdb.Context(t)
-	server := guide.NewMCPServer(guide.NewStore(user), nil, MCPTools(s, open))
+	ctx := testCtx(t)
+	server := guide.NewMCPServer(guide.NewStore(s.user), nil, MCPTools(s, open))
 	st, ct := mcp.NewInMemoryTransports()
 	_, err := server.Connect(ctx, st, nil)
 	require.NoError(t, err)
@@ -32,7 +29,7 @@ func connect(t *testing.T, s *Store, open func(string)) *mcp.ClientSession {
 
 func call[T any](t *testing.T, cs *mcp.ClientSession, name string, args any) T {
 	t.Helper()
-	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: name, Arguments: args})
+	res, err := cs.CallTool(testCtx(t), &mcp.CallToolParams{Name: name, Arguments: args})
 	require.NoError(t, err)
 	require.False(t, res.IsError, "%s: %v", name, res.Content)
 	var out T
@@ -46,7 +43,7 @@ func TestMCPTools_GrillLoop_AgentSeesSendsAndFinishes(t *testing.T) {
 	s := newTestStore(t)
 	var opened string
 	cs := connect(t, s, func(id string) { opened = id })
-	ctx := context.Background()
+	ctx := testCtx(t)
 	project := t.TempDir()
 
 	started := call[startOut](t, cs, "start_grill", map[string]any{
@@ -86,10 +83,10 @@ func TestMCPTools_GrillLoop_AgentSeesSendsAndFinishes(t *testing.T) {
 func TestMCPTools_BadInput_ReturnsToolError(t *testing.T) {
 	s := newTestStore(t)
 	cs := connect(t, s, nil)
-	res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "start_grill", Arguments: map[string]any{"topic": "x", "project": "relative"}})
+	res, err := cs.CallTool(testCtx(t), &mcp.CallToolParams{Name: "start_grill", Arguments: map[string]any{"topic": "x", "project": "relative"}})
 	require.NoError(t, err)
 	assert.True(t, res.IsError)
-	res, err = cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "set_visual", Arguments: map[string]any{"grill_id": "nope", "html_path": "rel.html"}})
+	res, err = cs.CallTool(testCtx(t), &mcp.CallToolParams{Name: "set_visual", Arguments: map[string]any{"grill_id": "nope", "html_path": "rel.html"}})
 	require.NoError(t, err)
 	assert.True(t, res.IsError)
 }

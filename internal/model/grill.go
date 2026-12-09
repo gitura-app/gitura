@@ -75,7 +75,7 @@ type GrillMessage struct {
 
 // GrillQuestion is a question with where the user stands on it.
 type GrillQuestion struct {
-	GrillQuestionSpec
+	GrillQuestionSpec `tstype:",extends"`
 	// Status is "open", "answered", "deferred" or "reopened".
 	Status string       `json:"status"`
 	Answer *GrillAnswer `json:"answer" tstype:"GrillAnswer | null,required"`
