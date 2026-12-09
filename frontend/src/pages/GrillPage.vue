@@ -19,7 +19,7 @@ import type * as model from '@/types/model'
 import { onEvent } from '@/lib/events'
 import { busy as agentBusy, isOpen, listening, mainAction, sortQuestions, unsettled, type GrillMain, type GrillMenu } from '@/lib/grill'
 import { errorMessage } from '@/lib/utils'
-import { serverMode } from '@/lib/serverMode'
+import { serverBuild, serverMode } from '@/lib/serverMode'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
 
@@ -94,7 +94,10 @@ const { busy: finishing, start: finish } = pending(async () => {
 })
 
 const MAIN: Record<GrillMain, { label: () => string; icon: typeof Send; run?: () => unknown }> = {
-  openDoc: { label: () => 'Open design doc', icon: FileText, run: openDoc },
+  // The server build can't read the agent's project, where the doc is written.
+  openDoc: serverBuild()
+    ? { label: () => 'Design doc written', icon: FileText }
+    : { label: () => 'Open design doc', icon: FileText, run: openDoc },
   working: { label: () => `Working… ${workingFor.value}s`, icon: Loader2 },
   send: { label: () => `Send ${grill.value?.staged.length ?? 0} to agent`, icon: Send, run: send },
   sendDisabled: { label: () => 'Send to agent', icon: Send },
