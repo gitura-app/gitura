@@ -22,7 +22,7 @@ Only the spike is left, and its scope is under [Deferred](#deferred).
 - **hub**: the single-user browser build merged in PR #156 (`-tags server,purego`), with auth left to a proxy. *Avoid:* server mode (ambiguous).
 - **local user**: the one implicit user of the desktop build, resolved by a request guard instead of a sign-in page. *Avoid:* anonymous user, guest.
 - **event stream**: one long-lived server-sent events connection per browser tab, carrying that user's change notices. *Avoid:* websocket, socket.
-- **MCP sign-in**: the OAuth flow an agent runs against the server's `/mcp` endpoint, with gitura as the authorization server. It is separate from the GitHub App sign-in that users do in the browser. *Avoid:* personal token, API key.
+- **MCP sign-in**: the OAuth flow an agent runs against the server's `/mcp` endpoint, with gitura as the authorization server. It is separate from the GitHub sign-in that users do in the browser. *Avoid:* personal token, API key.
 - **remote bridge**: `gitura mcp` pointed at a server URL. It relays a local stdio agent to the server's `/mcp`, holds that agent's MCP sign-in token in the local keyring, and reads local files the server can't. *Avoid:* proxy, tunnel.
 
 ## Why
@@ -62,28 +62,31 @@ Rejected:
 - **C. Two backends sharing extracted packages.** Every feature would be written twice, once as a Wails binding and once as a Laravel handler, and the frontend would carry two transports for good.
 - **D. No framework.** It has A's shape, but sessions, CSRF, throttling, OAuth, encrypted storage and migrations would all be hand-built and maintained for a public, open-sign-up service. It stays the fallback if the spike fails.
 
-### 2. The public service uses a GitHub App with user-to-server tokens
+### 2. The public service signs users in with an OAuth App and the `repo` scope
 
-Users install the gitura GitHub App on the repos or organisations they choose. The service holds user-to-server tokens, which are limited to the app's permissions and the installed repos, and which expire after 8 hours with a refresh token. The desktop build keeps its OAuth App device flow. GitHub Apps also support device flow, so the two builds can later share one app if that becomes worthwhile.
+Users sign in through gitura's GitHub OAuth App, which asks for the `repo` scope, as the desktop's device flow does. The service holds each user's OAuth token, which acts as that user on every repo they can reach and doesn't expire.
 
 | Option | UX | Correctness | Risk | Cost |
 | --- | --- | --- | --- | --- |
-| A. OAuth App, `repo` scope (as desktop today) | good | good | poor | good |
-| **B. GitHub App with user-to-server tokens** | **mixed** | **mixed** | **good** | **good** |
+| **A. OAuth App, `repo` scope (as desktop)** | **good** | **good** | **poor** | **good** |
+| B. GitHub App with user-to-server tokens | poor | poor | good | good |
 | C. OAuth App, public repos only for now | poor | mixed | mixed | good |
-| D. OAuth App for sign-in, GitHub App for repo access | mixed | mixed | good | good |
+| D. OAuth App for sign-in, GitHub App for repo access | mixed | poor | good | good |
 
-Why B: it caps the blast radius. A leaked token reaches only the repos its user chose and dies within 8 hours, and that is what makes holding strangers' tokens defensible. Its weak axes are UX and correctness, both mixed:
+Why A: a GitHub App's user token can write only where the app is installed, whatever the user's own rights. Reviewing is writing (viewed marks, comments, reviews), and the PRs people review live in repos they don't control: an upstream they sent a fork's PR to, or an organisation whose admins never installed the app. There, every write fails with `Resource not accessible by integration`, while reads of public repos still work, so the failure only shows on the first write. The server first shipped with B and hit exactly this.
 
-- Users, and organisation admins, must install the app before private repos show up.
-- The PR list is built from the Search API (`internal/ghapi/pr_search.go`, for example review-requested), and it will only see installed repos.
-- The service must store and rotate refresh tokens, which the Laravel Go social-login docs don't cover.
+What keeps A's risk bounded:
+
+- Tokens sit in `crypt.Encrypted` columns, and `APP_KEY` lives in the service's environment, away from the database and its backups.
+- Deleting an account revokes gitura's grant on GitHub, which kills the token (`handlers/account`), and idle accounts are deleted (`users:prune-idle`).
+- The user cap and waitlist bound how many tokens the service holds.
+- An organisation with OAuth app access restrictions must approve gitura before its members' tokens reach its repos.
 
 Rejected:
 
-- **A. OAuth App with the `repo` scope.** It is the easiest port, but one database or `APP_KEY` leak would hand out non-expiring write access to every private repo of every user.
+- **B. GitHub App with user-to-server tokens.** It caps the blast radius (only installed repos, tokens that die within 8 hours), but users can't review PRs in repos whose owners haven't installed the app, which is most upstreams.
 - **C. Public repos only.** It cuts the main use case, reviewing your team's private PRs.
-- **D. OAuth sign-in plus a GitHub App for repos.** It adds a second sign-in step and two credentials for the same safety as B.
+- **D. OAuth sign-in plus a GitHub App for repos.** Writes still go through the GitHub App, so it fails where B fails, with a second sign-in step on top.
 
 ### 3. The repo becomes a stock Laravel Go app: the module is renamed to `app`
 
@@ -294,8 +297,8 @@ From Wails v3.1.0 source (`internal/assetserver/webview/` in the module cache) a
 - **Beta framework.** Laravel Go is 0.x, and an upgrade can break APIs and configuration. Pin the version and budget upgrades as work. The fallback (D) stays viable only while the domain logic stays in plain packages, not in Laravel-specific types.
 - **Embedding is undocumented.** Serving the Laravel handler inside Wails may hit the `APP_URL` host check, root-directory discovery (no `.env` or `storage/` on a user's machine), and cookies or CSRF in WebKitGTK's custom scheme. The spike must prove this before any porting starts.
 - **Event streams are home-grown.** Decision 5 avoids Reverb, so the per-user connection list, fan-out and reconnect behaviour are our own code. Nothing about them is documented by Laravel Go.
-- **Strangers' tokens are on the homelab.** Even scoped, expiring GitHub App tokens plus refresh tokens make the database and `APP_KEY` high-value. Keep backups encrypted, keep the key out of the database host's backups, and keep the deletion path working.
-- **GitHub App friction.** Org admins may refuse to install the app, which blocks a user's private repos, and Search results are limited to installed repos.
+- **Strangers' tokens are on the server.** Non-expiring `repo`-scope tokens make the database and `APP_KEY` high-value. Keep backups encrypted, keep the key out of the database host's backups, and keep the deletion path working.
+- **OAuth app access restrictions.** An organisation that restricts OAuth apps blocks gitura from its repos until an owner approves it.
 - **Homelab availability.** A public service on one Proxmox LXC behind a tunnel has no redundancy. The user cap and waitlist bound the damage.
 - **The module rename is a big diff.** Renaming to `app` touches every Go file. Land it alone, as one mechanical commit with nothing else in it, so reviews and `git blame` stay readable.
 - **The CLI compiles the desktop app.** Every `laravel` command builds the root `main`, which links Wails, cgo and GTK. On machines without GTK (CI, the server LXC), run `go run -tags server,purego . <command>`, or call the built binary's own commands.

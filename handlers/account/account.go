@@ -95,7 +95,7 @@ func Destroy(r *web.Request) *web.Response {
 	return ui.Done(nil)
 }
 
-// revokeGrant revokes the GitHub App's authorization of the user whose token is access, which invalidates
+// revokeGrant revokes gitura's OAuth authorization of the user whose token is access, which invalidates
 // every token it issued them.
 func revokeGrant(ctx context.Context, access string) error {
 	social := config.From(ctx).Social

@@ -13,13 +13,11 @@ import (
 	"app/internal/model"
 )
 
-const (
-	// deviceCodeURL is the GitHub endpoint to initiate the device flow.
-	deviceCodeURL = "https://github.com/login/device/code"
+// deviceCodeURL is the GitHub endpoint to initiate the device flow.
+const deviceCodeURL = "https://github.com/login/device/code"
 
-	// requiredScope is the OAuth scope needed for PR operations.
-	requiredScope = "repo"
-)
+// Scope is the OAuth scope gitura's GitHub sign-in asks for, on the desktop and the server alike.
+const Scope = "repo"
 
 // deviceCodeResponse is the raw JSON from GitHub's device/code endpoint.
 type deviceCodeResponse struct {
@@ -62,11 +60,11 @@ func StartDeviceFlowWith(poster HTTPPoster, clientID string) (model.DeviceFlowIn
 		return model.DeviceFlowInfo{}, fmt.Errorf("auth: clientID must not be empty")
 	}
 
-	logger.L.Debug("requesting device code", "url", deviceCodeURL, "scope", requiredScope)
+	logger.L.Debug("requesting device code", "url", deviceCodeURL, "scope", Scope)
 
 	form := url.Values{}
 	form.Set("client_id", clientID)
-	form.Set("scope", requiredScope)
+	form.Set("scope", Scope)
 
 	resp, err := poster.Post(deviceCodeURL, "application/x-www-form-urlencoded", strings.NewReader(form.Encode()))
 	if err != nil {

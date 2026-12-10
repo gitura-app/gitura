@@ -90,7 +90,7 @@ async function pollDeviceFlow() {
   }
 }
 
-/** The server build's GitHub App sign-in: a full page load, which comes back to the app signed in. */
+/** The server build's GitHub sign-in: a full page load, which comes back to the app signed in. */
 export const GITHUB_SIGN_IN_URL = '/auth/github/redirect'
 
 let listening = false

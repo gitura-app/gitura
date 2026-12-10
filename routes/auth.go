@@ -8,7 +8,7 @@ import (
 	"app/handlers/signin"
 )
 
-// Auth registers GitHub App sign-in, which only the server build configures, and the auth state and sign-out
+// Auth registers GitHub sign-in, which only the server build configures, and the auth state and sign-out
 // both builds' frontends call; a guest's state is "signed out", not a 401.
 func Auth(route *routing.Router) {
 	route.Middleware(account.ThrottleSignIn{}).Group(func(route *routing.Router) {

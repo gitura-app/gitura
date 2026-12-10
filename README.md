@@ -164,7 +164,7 @@ An item has a title, a markdown body, links, up to eight action buttons and a re
 | `APP_KEY` | `base64:` and 32 random bytes in base64 (`head -c 32 /dev/urandom \| base64`); it encrypts sessions and stored GitHub tokens |
 | `APP_URL` | The public URL, such as `https://gitura.example.com`; the server answers only that host |
 | `DATABASE_URL` | `sqlite:gitura.sqlite` (relative to `APP_BASE_PATH`) or a `postgres://` URL |
-| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | The GitHub App users sign in with |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | The GitHub OAuth App users sign in with |
 | `SERVER_HOST`, `SERVER_PORT` | Where it listens; `127.0.0.1:8000` by default |
 
 Run `gitura-server migrate --force` before the first start and after each upgrade.
@@ -249,7 +249,7 @@ Sign-in uses GitHub Device Flow:
 
 The key that decrypts it (`APP_KEY`) lives in the OS native keychain, never beside the database. A token an older version kept in the keychain moves into the database on first start.
 
-The Laravel server build (`gitura serve`) signs each user in through a GitHub App instead: set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` to the app's OAuth credentials, with `/auth/github/callback` as its callback URL. Its user tokens expire after 8 hours and refresh on their own. Each user's preferences live in the database; the desktop keeps them in `settings.toml`.
+The Laravel server build (`gitura serve`) signs each user in through a GitHub OAuth App's web flow instead, with the same `repo` scope: set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` to the app's credentials, with `/auth/github/callback` as its callback URL. Use an OAuth App, not a GitHub App: a GitHub App's tokens can write only to repos it is installed on, so marking files viewed, commenting and reviewing fail on everyone else's. Each user's preferences live in the database; the desktop keeps them in `settings.toml`.
 
 Open sign-up has limits, each set by an environment variable (0 turns a limit off). The desktop has none of them.
 

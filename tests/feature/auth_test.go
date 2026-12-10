@@ -2,6 +2,8 @@ package feature_test
 
 import (
 	"errors"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,6 +29,15 @@ func octocat(access string) *social.Profile {
 		ID: "583231", Nickname: "octocat", Name: "The Octocat", Avatar: "https://avatars.example/octocat",
 		Token: social.Token{Access: access, Refresh: "ghr_refresh", ExpiresAt: time.Now().Add(8 * time.Hour)},
 	}
+}
+
+func TestSignIn_Redirect_AsksForTheRepoScope(t *testing.T) {
+	res := newSignIn(t).Get("/auth/github/redirect")
+
+	res.AssertStatus(302)
+	loc, err := url.Parse(res.Header.Get("Location"))
+	require.NoError(t, err)
+	assert.Contains(t, strings.Fields(loc.Query().Get("scope")), "repo")
 }
 
 func TestSignIn_GitHub_CreatesThenReusesTheUserByGitHubID(t *testing.T) {

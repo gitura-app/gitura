@@ -23,8 +23,8 @@ func UseGitHubToken(a *App, token social.Token) error {
 	return a.useToken(token)
 }
 
-// useToken points the GitHub clients at tok. With the GitHub App's credentials (the server build), a token that
-// expires is refreshed shortly before it does, and each new one saved to the user's row.
+// useToken points the GitHub clients at tok. With the server build's OAuth credentials, a token that expires (as a
+// GitHub App's does) is refreshed shortly before it does, and each new one saved to the user's row.
 func (a *App) useToken(tok social.Token) error {
 	ts := tokenSource(a.ctx, refreshConfig(a.ctx), a.user, tok)
 	client, err := ghapi.NewClientFrom(ts, tok.Access)
@@ -49,7 +49,7 @@ func (a *App) gitHubHTTP() *http.Client {
 	return ghapi.NewHTTPClientFrom(ts, a.tokenScope)
 }
 
-// refreshConfig returns the GitHub App's OAuth credentials and token endpoint, or nil when the application has
+// refreshConfig returns the OAuth credentials and token endpoint users sign in with, or nil when the application has
 // none, as on the desktop, whose device-flow tokens never expire.
 func refreshConfig(ctx context.Context) *oauth2.Config {
 	s := config.From(ctx).Social
