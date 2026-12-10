@@ -78,6 +78,10 @@ just icons
 - Reason: the frontend workspace is Bun-managed (`frontend/bun.lock` present).
 - Do not use `npm run ...` in normal workflows.
 
+## Releases
+
+release-please bumps the major version for a breaking commit (`type!:` or a `BREAKING CHANGE:` footer), and we don't want that. Give every breaking commit a `Release-As: X.Y.0` footer naming the next minor version (the manifest's version with the minor bumped), so the change still lands under "⚠ BREAKING CHANGES" but ships as a minor release. PRs merge with merge commits, which keep the footer; a squash merge would lose it.
+
 ## Code Style
 
 Go: Follow idiomatic Go conventions enforced by `gofmt`, `golint`, `go vet`.
