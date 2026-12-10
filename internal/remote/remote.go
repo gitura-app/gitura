@@ -37,9 +37,10 @@ func Endpoint(server string) (string, error) {
 	return u.String(), nil
 }
 
-// Run serves the tools of the gitura server at endpoint on in and out until in ends. The first run signs in
-// through open (the browser), and later runs use the token saved in keys.
-func Run(ctx context.Context, endpoint string, in io.ReadCloser, out io.WriteCloser, keys keyring.Store, open func(url string) error) error {
+// Run serves the tools of the gitura server at endpoint on in and out until in ends or ctx does, then waits
+// for the inbox reply commands it runs to end and report, unless runs ends first, which stops them. The first
+// run signs in through open (the browser), and later runs use the token saved in keys.
+func Run(ctx, runs context.Context, endpoint string, in io.ReadCloser, out io.WriteCloser, keys keyring.Store, open func(url string) error) error {
 	version := "dev"
 	if bi, ok := debug.ReadBuildInfo(); ok {
 		version = bi.Main.Version
@@ -55,7 +56,7 @@ func Run(ctx context.Context, endpoint string, in io.ReadCloser, out io.WriteClo
 	}
 	defer func() { _ = session.Close() }()
 
-	rep, err := newReplies(endpoint, signIn.accessToken, liveItems(session), &http.Client{Timeout: (replyWait + 20) * time.Second})
+	rep, err := newReplies(runs, endpoint, signIn.accessToken, liveItems(session), &http.Client{Timeout: (replyWait + 20) * time.Second})
 	if err != nil {
 		return err
 	}

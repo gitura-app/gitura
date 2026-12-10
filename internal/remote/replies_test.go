@@ -79,7 +79,7 @@ func newReportServer(t *testing.T) *reportServer {
 func newTestReplies(t *testing.T, srv *reportServer) *replies {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	live := func(context.Context) (map[string]bool, error) { return map[string]bool{"item-1": true}, nil }
-	r, err := newReplies(srv.URL+"/mcp", func(context.Context) (string, error) { return "at", nil }, live, srv.Client())
+	r, err := newReplies(context.Background(), srv.URL+"/mcp", func(context.Context) (string, error) { return "at", nil }, live, srv.Client())
 	require.NoError(t, err)
 	return r
 }
@@ -267,4 +267,24 @@ func TestStart_StopForARunningReply_StopsTheCommand(t *testing.T) {
 
 	require.Len(t, srv.got, 1)
 	assert.Equal(t, true, srv.got[0]["cancelled"])
+}
+
+func TestRun_BridgeShutDown_StopsTheCommandAndReportsWhy(t *testing.T) {
+	srv := newReportServer(t)
+	r := newTestReplies(t, srv)
+	kill, stop := context.WithCancel(context.Background())
+	r.kill = kill
+	require.NoError(t, r.keep(posted("item-1"), &model.InboxReplyCommand{Argv: []string{"sleep", "30"}}))
+
+	require.True(t, r.start(context.Background(), reply{ID: 7, ItemID: "item-1"}))
+	require.Eventually(t, func() bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return r.running[7] != nil
+	}, 5*time.Second, 10*time.Millisecond)
+	stop()
+	r.runs.Wait()
+
+	require.Len(t, srv.got, 1)
+	assert.Contains(t, srv.got[0]["stderr"], "The bridge was shut down")
 }

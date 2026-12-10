@@ -61,6 +61,8 @@ type replies struct {
 	http     *http.Client
 	// live returns the IDs of the user's items that are not done.
 	live func(context.Context) (map[string]bool, error)
+	// kill ends the runs, when the bridge has to exit before they do.
+	kill context.Context
 
 	mu sync.Mutex
 	// running has the replies this bridge is handling, with the stop of each one's run once it started.
@@ -84,7 +86,7 @@ type journal struct {
 	Result *model.RunResult `json:"result,omitempty"`
 }
 
-func newReplies(endpoint string, token func(context.Context) (string, error), live func(context.Context) (map[string]bool, error), client *http.Client) (*replies, error) {
+func newReplies(kill context.Context, endpoint string, token func(context.Context) (string, error), live func(context.Context) (map[string]bool, error), client *http.Client) (*replies, error) {
 	state, err := stateDir()
 	if err != nil {
 		return nil, err
@@ -97,7 +99,7 @@ func newReplies(endpoint string, token func(context.Context) (string, error), li
 	u.Path += "/replies"
 	return &replies{
 		dir: filepath.Join(state, "bridge", hex.EncodeToString(sum[:8])), endpoint: u.String(),
-		token: token, live: live, http: client, running: map[int64]context.CancelFunc{},
+		kill: kill, token: token, live: live, http: client, running: map[int64]context.CancelFunc{},
 	}, nil
 }
 
@@ -389,15 +391,22 @@ func (r *replies) run(ctx context.Context, rep reply, journalPath string) (model
 		}
 		return model.RunResult{}, false
 	}
-	ctx, cancel := context.WithTimeout(ctx, runTimeout)
+	runCtx, cancel := context.WithTimeout(r.kill, runTimeout)
 	defer cancel()
 	r.mu.Lock()
 	r.running[rep.ID] = cancel
 	r.mu.Unlock()
-	res := runner.RunArgv(ctx, "Inbox reply", cmd.Argv, cmd.Cwd, rep.Message, nil)
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+	res := runner.RunArgv(runCtx, "Inbox reply", cmd.Argv, cmd.Cwd, rep.Message, nil)
+	why := ""
+	switch {
+	case r.kill.Err() != nil:
+		why = "The bridge was shut down, so it stopped the command. Respond again to run it."
+	case errors.Is(runCtx.Err(), context.DeadlineExceeded):
+		why = "The bridge stopped the command after 1 hour."
+	}
+	if why != "" {
 		res.Cancelled, res.ExitCode = false, -1
-		res.Stderr = strings.TrimSpace(res.Stderr + "\nThe bridge stopped the command after 1 hour.")
+		res.Stderr = strings.TrimSpace(res.Stderr + "\n" + why)
 	}
 	return res, true
 }
