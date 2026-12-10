@@ -1,4 +1,4 @@
-//go:build purego && !dev
+//go:build purego && !dev && !bridge
 
 package main
 
