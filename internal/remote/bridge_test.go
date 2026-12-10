@@ -154,7 +154,7 @@ func runBridge(t *testing.T, f *fakeServer, keys *memKeys, open func(string) err
 	bridgeIn, agentOut := io.Pipe()
 	done := make(chan error, 1)
 	go func() {
-		err := Run(ctx, context.Background(), f.URL+"/mcp", bridgeIn, bridgeOut, keys, open)
+		err := Run(ctx, context.Background(), f.URL+"/mcp", bridgeIn, bridgeOut, keys, open, 0)
 		// Ends the agent's wait for a bridge that failed to start.
 		_ = bridgeOut.CloseWithError(err)
 		done <- err

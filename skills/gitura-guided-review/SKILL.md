@@ -29,7 +29,7 @@ claude mcp add gitura -- gitura mcp
 claude mcp add gitura -- gitura mcp --server https://gitura.example.com
 ```
 
-The bridge opens the browser to sign in once and keeps the token in the system keyring. A server never reads files or runs commands for you, so it refuses `tour_path` unless you go through the bridge, which sends the file for you; connected directly, pass the file's content in `tour_json`.
+The bridge opens the browser to sign in once and keeps the token in the system keyring. On a host with no keyring or browser (over SSH, WSL), sign in once from a terminal there with `gitura mcp login --server <url> --callback-port 8765` after `ssh -L 8765:127.0.0.1:8765 <host>`; the sign-in then lives in `~/.local/state/gitura/` (see the README). A server never reads files or runs commands for you, so it refuses `tour_path` unless you go through the bridge, which sends the file for you; connected directly, pass the file's content in `tour_json`.
 
 If the user would rather not, use the **offline** branch: build the same tour (steps 2 and 3), write it to a `tour.json` file, and tell the user to run `gitura --tour <file>`. A file needs `"version": 1`, which `start_review` doesn't take; gitura rejects unknown fields:
 

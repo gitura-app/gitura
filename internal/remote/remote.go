@@ -39,13 +39,14 @@ func Endpoint(server string) (string, error) {
 
 // Run serves the tools of the gitura server at endpoint on in and out until in ends or ctx does, then waits
 // for the inbox reply commands it runs to end and report, unless runs ends first, which stops them. The first
-// run signs in through open (the browser), and later runs use the token saved in keys.
-func Run(ctx, runs context.Context, endpoint string, in io.ReadCloser, out io.WriteCloser, keys keyring.Store, open func(url string) error) error {
+// run signs in through open (the browser), and later runs use the token saved in keys. The browser comes back
+// to callbackPort on 127.0.0.1, or to a free port when it is 0.
+func Run(ctx, runs context.Context, endpoint string, in io.ReadCloser, out io.WriteCloser, keys keyring.Store, open func(url string) error, callbackPort int) error {
 	version := "dev"
 	if bi, ok := debug.ReadBuildInfo(); ok {
 		version = bi.Main.Version
 	}
-	signIn, err := newSignIn(endpoint, keys, open, http.DefaultClient)
+	signIn, err := newSignIn(endpoint, keys, open, http.DefaultClient, callbackPort)
 	if err != nil {
 		return err
 	}

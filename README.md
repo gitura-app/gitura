@@ -276,6 +276,15 @@ Agents reach the server build's tools at `<APP_URL>/mcp`. They sign in with MCP 
 claude mcp add gitura -- gitura mcp --server https://gitura.example.com
 ```
 
+On a host with no Secret Service or browser, such as a container you reach over SSH or WSL, sign in once from a terminal there. The bridge keeps the sign-in in `${XDG_STATE_HOME:-~/.local/state}/gitura/` (the directory 0700, each server's file 0600) whenever no session bus or no `org.freedesktop.secrets` is reachable, and `--sign-in-file` forces that; a keyring that is there but locked stays an error. `gitura mcp login` signs in and exits, and `--callback-port` fixes the port the browser comes back to, so you can forward it from the computer with the browser:
+
+```sh
+ssh -L 8765:127.0.0.1:8765 host                                                  # on the computer with the browser
+gitura mcp login --server https://gitura.example.com --callback-port 8765        # in that session, on host
+```
+
+Open the link it prints, allow the bridge, and it says it's signed in. The agent's `gitura mcp --server …` then finds the sign-in on its own, whatever its environment: once a server's sign-in file exists, every bridge uses it, so `--sign-in-file` is needed only at sign-in.
+
 ## Development
 
 ### Prerequisites
@@ -323,7 +332,7 @@ cd frontend && bun run typecheck && bun run test && bun run build
 │   ├── guide/              # Guided reviews: tour.json format, store, MCP server and `gitura mcp` bridge
 │   ├── inbox/              # Inbox: item validation, store, MCP tools and the `gitura inbox` command
 │   ├── gitlocal/           # Local git working-tree diffs
-│   ├── keyring/            # OS keychain: the desktop's APP_KEY and the remote bridge's sign-ins (go-keyring)
+│   ├── keyring/            # OS keychain: the desktop's APP_KEY and the remote bridge's sign-ins (go-keyring, or a file on headless hosts)
 │   ├── logger/             # Structured slog logger (GITURA_LOG_LEVEL)
 │   ├── model/              # Shared DTO types (Go ↔ Vue boundary)
 │   ├── remote/             # `gitura mcp --server`: the remote bridge to a gitura server's /mcp
