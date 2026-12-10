@@ -15,7 +15,7 @@
                 you've been admitted.
               </CardDescription>
               <CardDescription v-else-if="server">
-                You sign in through the gitura GitHub App, which reaches only the repositories you install it on.
+                gitura can read and change every repository your GitHub account can.
               </CardDescription>
               <CardDescription v-else>
                 Authenticate via GitHub OAuth Device Flow — no password required.

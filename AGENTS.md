@@ -8,7 +8,7 @@
 - **Frontend**: Vue 3 + TypeScript 6 (Vite); runtime from `@wailsio/runtime`. TypeScript stays on 6.x because vue-tsc cannot run on TypeScript 7 yet
 - **Component Library**: shadcn-vue + Tailwind CSS v4; icons from `@lucide/vue`
 - **GitHub API Client**: `github.com/google/go-github/v93`
-- **Auth**: desktop, GitHub OAuth 2.0 Device Flow; server, a GitHub App's user-to-server tokens through Laravel's social login
+- **Auth**: desktop, GitHub OAuth 2.0 Device Flow; server, an OAuth App's web flow with the `repo` scope through Laravel's social login
 - **Frontend types**: `tygo` generates `frontend/src/types/model.ts` from `internal/model` (`just types`)
 - **Testing**: `go test` + `testify`; `httptest` for HTTP fixture recording
 - **Linting**: `golangci-lint` with `.golangci.yml`

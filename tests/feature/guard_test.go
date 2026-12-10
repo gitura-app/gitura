@@ -242,7 +242,7 @@ func countFor(t *testing.T, c *laraveltest.Client, table string, user int64) int
 	return n
 }
 
-// fakeGitHub records the grant revocations GitHub receives.
+// fakeGitHub records the token revocations GitHub receives.
 type fakeGitHub struct {
 	path, user, pass, token string
 }
@@ -265,7 +265,7 @@ func (f *fakeGitHub) serve(t *testing.T) *httptest.Server {
 	return srv
 }
 
-func TestDeleteAccount_Server_RevokesTheGrantAndDeletesOnlyTheUsersRows(t *testing.T) {
+func TestDeleteAccount_Server_RevokesTheTokenAndDeletesOnlyTheUsersRows(t *testing.T) {
 	gh := &fakeGitHub{}
 	srv := gh.serve(t)
 	c := withEnv(t, map[string]string{"GITHUB_CLIENT_ID": "Iv1.test", "GITHUB_CLIENT_SECRET": "secret", "GITHUB_URL": srv.URL})
@@ -290,7 +290,7 @@ func TestDeleteAccount_Server_RevokesTheGrantAndDeletesOnlyTheUsersRows(t *testi
 
 	c.DeleteJSON("/ui/account").AssertNoContent()
 
-	assert.Equal(t, fakeGitHub{path: "DELETE /api/v3/applications/Iv1.test/grant", user: "Iv1.test", pass: "secret", token: "ghu_alice"}, *gh)
+	assert.Equal(t, fakeGitHub{path: "DELETE /api/v3/applications/Iv1.test/token", user: "Iv1.test", pass: "secret", token: "ghu_alice"}, *gh)
 	c.GetJSON("/ui/me").AssertUnauthorized()
 	c.AssertDatabaseMissing("users", db.Values{"id": alice.ID})
 	for table := range tables {

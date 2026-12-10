@@ -1,4 +1,4 @@
-// Package signin signs users in to the server build with the GitHub App, and answers whether the user is signed
+// Package signin signs users in to the server build with GitHub's OAuth web flow, and answers whether the user is signed
 // in to GitHub.
 package signin
 
@@ -11,6 +11,7 @@ import (
 
 	"app/handlers/ui"
 	"app/internal/app"
+	ghauth "app/internal/auth"
 	"app/internal/model"
 	"app/models"
 	"app/services"
@@ -18,7 +19,7 @@ import (
 
 // Redirect sends the user to GitHub to sign in.
 func Redirect(r *web.Request) *web.Response {
-	return social.Redirect(r, social.GitHub)
+	return social.RedirectWith(r, social.GitHub, social.Options{Scopes: []string{ghauth.Scope}})
 }
 
 // WaitlistURL is the page that tells a GitHub user they're on the waitlist; keep in step with AuthPage.vue.
