@@ -33,6 +33,22 @@ See the tree in README.md. Root holds Laravel Go's stock tree (`bootstrap/`, `ro
 - Go test fixtures go in the package's `testdata/`.
 - Frontend components are grouped by feature folder under `frontend/src/components/`.
 
+## Skills
+
+Project skills live in `.agents/skills/` (`.claude/skills` links there). Load the relevant one when working in its area:
+
+- `writing-laravel-go-apps`: locating the version-matched framework docs, application structure, resource handlers, action functions, and Go style.
+- `database-and-models`: models, queries, relationships, forward-only migrations, the schema builder, and factories.
+- `validation-and-input`: typed request bodies (`r.Validate`), query structs (`r.Query`), `validation.For` rules, and custom rules.
+- `auth-and-authorization`: session and request authentication, `models.CurrentUser`, `auth.Ability` policies, and permission checks.
+- `queues-and-workflows`: queued jobs, durable workflows, events, listeners, and scheduled tasks.
+- `testing-laravel-go-apps`: feature tests, database and factory setup, faking subsystems, and testing jobs and scheduled code directly.
+- `upgrading-laravel-go`: upgrading `go.laravel.com` and applying the changes in the bundled `docs/upgrade.md`.
+- `ui-flow`: motion and transitions for frontend state changes.
+- `demo-videos`: recording and editing the gitura demo videos and feature clips.
+
+The Laravel Go skills come from the `laravel/go` skeleton at the pinned version; refresh them from its matching tag when upgrading. Its `inertia-frontend` skill is left out because the frontend is Vue in `frontend/`, not Inertia.
+
 ## Commands
 
 ```bash
