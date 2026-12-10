@@ -13,15 +13,13 @@ import GrillVisual from '@/components/grill/GrillVisual.vue'
 import { act, pending } from '@/components/grill/act'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import { SWAP, TEXT_SWAP } from '@/components/motion/motion'
-import { OpenGrillDoc } from '@/bindings/app/internal/app/app'
-import { GetGrill, GrillDoc, SendGrill, SetGrillSubagent, VisualizeGrill } from '@/api/grill'
+import { desktop } from '@/lib/desktop'
+import { GetGrill, SendGrill, SetGrillSubagent, VisualizeGrill } from '@/api/grill'
 import type * as model from '@/types/model'
 import { onEvent } from '@/lib/events'
 import { busy as agentBusy, isOpen, listening, mainAction, sortQuestions, unsettled, type GrillMain, type GrillMenu } from '@/lib/grill'
 import { errorMessage } from '@/lib/utils'
-import { serverBuild, serverMode } from '@/lib/serverMode'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
+import { serverBuild } from '@/lib/serverBuild'
 
 const props = defineProps<{ grillId: string }>()
 const emit = defineEmits<{ (e: 'close'): void; (e: 'title', title: string): void }>()
@@ -76,14 +74,7 @@ const action = computed(() =>
 )
 
 const { busy: sending, start: send } = pending(() => act(() => SendGrill(props.grillId, false), 'send'))
-const doc = ref('')
-const docOpen = ref(false)
-const openDoc = () =>
-  act(async () => {
-    if (!serverMode()) return OpenGrillDoc(props.grillId)
-    doc.value = await GrillDoc(props.grillId)
-    docOpen.value = true
-  }, 'open the design doc')
+const openDoc = () => act(async () => (await desktop()).OpenGrillDoc(props.grillId), 'open the design doc')
 const askFinish = () => (confirming.value = true)
 
 // The confirm step stays up until the send answers, so a failed one can be retried from it.
@@ -224,17 +215,5 @@ onUnmounted(off)
         </div>
       </Transition>
     </div>
-
-    <Dialog v-model:open="docOpen">
-      <DialogContent class="flex max-h-[85vh] flex-col sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>Design doc</DialogTitle>
-          <DialogDescription class="font-mono">{{ grill.doc }}</DialogDescription>
-        </DialogHeader>
-        <div class="min-h-0 overflow-y-auto">
-          <PlainMarkdownBody :content="doc" />
-        </div>
-      </DialogContent>
-    </Dialog>
   </div>
 </template>

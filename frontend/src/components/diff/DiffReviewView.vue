@@ -37,7 +37,7 @@ import { until, useLocalStorage } from '@vueuse/core'
 import PaneResizer from '@/components/shell/PaneResizer.vue'
 import { usePaneWidth } from '@/composables/usePaneWidth'
 import { toggleRef } from '@/composables/useToggles'
-import { GetCommands, RunCommands } from '@/bindings/app/internal/app/app'
+import { desktop } from '@/lib/desktop'
 import { SubmoduleDrafts } from '@/api/pr'
 import { defaultCommandFor, loadDefaultCommands } from '@/composables/useCommands'
 import { copyText, openExternal } from '@/lib/openExternal'
@@ -511,7 +511,7 @@ const localMarkdown = computed(() => formatLocalReview(pendingReview.value?.comm
 async function openLocalPanel(): Promise<void> {
   void openSubmitPanel()
   try {
-    commands.value = await GetCommands()
+    commands.value = await (await desktop()).GetCommands()
     await loadDefaultCommands()
     const fallback = defaultCommandFor('review')
     if (!commands.value.some((c) => c.name === commandName.value)) {
@@ -538,7 +538,7 @@ async function sendLocalReview(event: MouseEvent): Promise<void> {
   const token = Symbol('run')
   emit('submitting', token)
   try {
-    await RunCommands([commandName.value], localMarkdown.value, {} as model.RunContext)
+    await (await desktop()).RunCommands([commandName.value], localMarkdown.value, {} as model.RunContext)
     emit('sent', token, drafts)
     await discardPendingReview()
     submitted = true

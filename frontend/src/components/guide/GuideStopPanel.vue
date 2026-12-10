@@ -10,6 +10,7 @@ import { collapse, collapsible } from '@/components/motion/motion'
 import { reducedMotion } from '@/components/motion/wow'
 import type * as model from '@/types/model'
 import { nextRevision, VERDICT_LABELS, type StopVerdict, type UnsavedComment } from '@/lib/guide'
+import { serverBuild } from '@/lib/serverBuild'
 import GuideMessageList from './GuideMessageList.vue'
 import GuideRiskBadge from './GuideRiskBadge.vue'
 import GuideVerdictIcon from './GuideVerdictIcon.vue'
@@ -40,6 +41,8 @@ const emit = defineEmits<{
   (e: 'pick-folder'): void
   (e: 'update:draft', text: string): void
 }>()
+// The server build never reads its own disk, so a checkout can be chosen only on the desktop.
+const desktop = !serverBuild()
 
 const draft = ref(props.draft ?? '')
 watch(draft, (text) => emit('update:draft', text))
@@ -119,7 +122,7 @@ const target = computed(() => props.stop.pr || props.localPath || props.stop.loc
           <template v-else>
             <span class="min-w-0 truncate font-mono" :title="target">{{ target }}</span>
             <span class="shrink-0">({{ stop.local?.base === 'HEAD' ? 'uncommitted' : 'branch changes' }})</span>
-            <Button variant="ghost" size="2xs" class="ml-auto gap-1 px-1.5" @click="emit('pick-folder')">
+            <Button v-if="desktop" variant="ghost" size="2xs" class="ml-auto gap-1 px-1.5" @click="emit('pick-folder')">
               <FolderOpen class="size-3.5" /> {{ localPath ? 'Change' : 'Choose folder' }}
             </Button>
           </template>

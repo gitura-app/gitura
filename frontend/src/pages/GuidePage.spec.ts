@@ -3,7 +3,11 @@ import { defineComponent } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import type * as model from '@/types/model'
 import GuidePage from './GuidePage.vue'
+import { ResolveGuideLocal } from '@/bindings/app/internal/app/app'
+import { GetGuide } from '@/api/guide'
 
+const build = vi.hoisted(() => ({ server: false }))
+vi.mock('@/lib/serverBuild', () => ({ serverBuild: () => build.server }))
 vi.mock('@/api/guide', () => ({
   GetGuide: vi.fn(async () => ({
     id: 'g',
@@ -19,7 +23,7 @@ vi.mock('@/api/guide', () => ({
   SetGuideVerdict: vi.fn(async () => {}),
 }))
 vi.mock('@/api/preferences', () => ({ GetKeybindings: vi.fn(async () => ({})) }))
-vi.mock('@/bindings/app/internal/app/app', () => ({ ResolveGuideLocal: vi.fn(), SaveGuideFile: vi.fn() }))
+vi.mock('@/bindings/app/internal/app/app', () => ({ ResolveGuideLocal: vi.fn(async () => ''), SaveGuideFile: vi.fn(), OpenFolderPicker: vi.fn() }))
 vi.mock('@wailsio/runtime', () => ({ Events: { On: () => () => {} }, Browser: { OpenURL: vi.fn() } }))
 
 const GuideStopPanel = defineComponent({ props: { stop: Object }, emits: ['decide'], setup: () => () => null })
@@ -67,5 +71,25 @@ describe('GuidePage', () => {
       expect(actions.element.closest('#guide-diff-toolbar')).toBeNull()
       w.unmount()
     }
+  })
+
+  it('opens a local stop only on the desktop', async () => {
+    const tour = await GetGuide('g')
+    const local = { ...tour, stops: [{ id: 'c', title: 'C', local: { repo: 'acme/api', path: '', base: 'merge-base' } }] } as model.GuideReview
+    vi.mocked(GetGuide).mockResolvedValueOnce(local).mockResolvedValueOnce(local)
+    build.server = true
+    vi.stubGlobal('EventSource', class { addEventListener() {} removeEventListener() {} })
+    vi.mocked(ResolveGuideLocal).mockClear()
+    const { w } = await at(0)
+    expect(ResolveGuideLocal).not.toHaveBeenCalled()
+    expect(w.text()).toContain('Open this tour in the desktop app to review local changes.')
+    expect(w.text()).not.toContain('Choose folder')
+    w.unmount()
+    vi.unstubAllGlobals()
+    build.server = false
+
+    const desktop = await at(0)
+    expect(ResolveGuideLocal).toHaveBeenCalledWith('g', 'c')
+    expect(desktop.w.text()).toContain('Choose folder')
   })
 })

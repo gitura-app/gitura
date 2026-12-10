@@ -26,7 +26,7 @@ import GuideSummary from '@/components/guide/GuideSummary.vue'
 import GuideVerdictIcon from '@/components/guide/GuideVerdictIcon.vue'
 import PRReviewPage from '@/pages/PRReviewPage.vue'
 import LocalReviewPage from '@/pages/LocalReviewPage.vue'
-import { ResolveGuideLocal, SaveGuideFile } from '@/bindings/app/internal/app/app'
+import { desktop } from '@/lib/desktop'
 import {
   DeleteGuide,
   ExportGuide,
@@ -45,8 +45,7 @@ import { usePaneWidth } from '@/composables/usePaneWidth'
 import { currentChoice, draftIdentity, draftsFor, forgetGuide, groupStops, moveDraft, parsePRRef, postedThisSession, readOrder, saveChain, sentByStop, targetKey, withPosted, type StopVerdict, type UnsavedComment } from '@/lib/guide'
 import { errorMessage } from '@/lib/utils'
 import { openExternal } from '@/lib/openExternal'
-import { pickFolder } from '@/lib/pickFolder'
-import { serverMode } from '@/lib/serverMode'
+import { serverBuild } from '@/lib/serverBuild'
 import type { PRRef } from '@/types/pr'
 
 const props = defineProps<{ guideId: string }>()
@@ -125,11 +124,13 @@ const activePR = computed<PRRef | null>(() => {
   return pr && { ...pr, title: active.value?.title ?? '' }
 })
 const pane = ref<InstanceType<typeof PRReviewPage> | InstanceType<typeof LocalReviewPage> | null>(null)
+// The server build never reads its own disk for a user, so a local stop opens only on the desktop.
+const onDesktop = !serverBuild()
 
 async function resolveLocal(s: model.GuideStop): Promise<void> {
-  if (!s.local || localPaths.value.has(s.id)) return
+  if (!onDesktop || !s.local || localPaths.value.has(s.id)) return
   try {
-    localPaths.value.set(s.id, await ResolveGuideLocal(props.guideId, s.id))
+    localPaths.value.set(s.id, await (await desktop()).ResolveGuideLocal(props.guideId, s.id))
   } catch (err) {
     toast.error('Could not find the checkout: ' + errorMessage(err))
   }
@@ -139,7 +140,7 @@ async function chooseCheckout(): Promise<void> {
   const s = stop.value
   if (!s) return
   try {
-    const path = await pickFolder(`Choose the checkout for “${s.title}”`, localPaths.value.get(s.id) ?? '')
+    const path = await (await desktop()).OpenFolderPicker(`Choose the checkout for “${s.title}”`, localPaths.value.get(s.id) ?? '')
     if (!path) return
     guarded(await unsentLeaving(s, path), () => {
       localPaths.value.set(s.id, path)
@@ -433,8 +434,8 @@ watch(saveOpen, (open) => open && (withResults.value = false))
 async function save(): Promise<void> {
   try {
     if (!(await settled('save'))) return
-    if (serverMode()) return await download()
-    const path = await SaveGuideFile(props.guideId, withResults.value)
+    if (!onDesktop) return await download()
+    const path = await (await desktop()).SaveGuideFile(props.guideId, withResults.value)
     if (!path) return
     saveOpen.value = false
     toast(`Saved to ${path}`)
@@ -605,6 +606,9 @@ onUnmounted(() => {
             @draft-added="noteDraft"
             @draft-edited="(from, to) => moveDraft(kept.inline, from, to)"
           />
+          <PageState v-else-if="active?.local && !onDesktop">
+            <p>Open this tour in the desktop app to review local changes.</p>
+          </PageState>
           <PageState v-else-if="active?.local">
             <p>No checkout of {{ active.local.repo || active.local.path }} was found on this machine.</p>
             <Button variant="outline" size="sm" class="gap-1.5" @click="chooseCheckout"><FolderOpen class="size-4" />Choose folder</Button>
@@ -680,7 +684,7 @@ onUnmounted(() => {
         </label>
         <DialogFooter>
           <Button variant="ghost" @click="saveOpen = false">Cancel</Button>
-          <Button @click="save">{{ serverMode() ? 'Download' : 'Save…' }}</Button>
+          <Button @click="save">{{ onDesktop ? 'Save…' : 'Download' }}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

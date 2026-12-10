@@ -422,15 +422,6 @@ export function GetViewedFiles(): $CancellablePromise<model$0.ViewedFilesDTO> {
 }
 
 /**
- * GrillDoc returns a grill's design doc as markdown, for a browser that OpenGrillDoc can't open it in.
- * 
- * Error prefixes: "db:", "notfound:", "io:", "validation:".
- */
-export function GrillDoc(id: string): $CancellablePromise<string> {
-    return $Call.ByID(2791096851, id);
-}
-
-/**
  * GuideEffectiveVerdict returns the review action GitHub would receive for verdict on pr: verdict itself,
  * or COMMENT when the viewer authored pr and verdict is APPROVE or REQUEST_CHANGES, which GitHub refuses
  * a PR's author.
@@ -759,14 +750,6 @@ export function SendGrill(id: string, finish: boolean): $CancellablePromise<void
 }
 
 /**
- * ServerMode reports whether this is a server build (-tags server), whose UI runs in a browser tab:
- * native dialogs fail there and links must open in the browser rather than on the server.
- */
-export function ServerMode(): $CancellablePromise<boolean> {
-    return $Call.ByID(2245273169);
-}
-
-/**
  * SetAppearance persists the font and text-size choices.
  * 
  * Error prefix: "settings:" — load or save failure.
@@ -1040,7 +1023,7 @@ export function VisualizeGrill(id: string): $CancellablePromise<void> {
 
 /**
  * WindowButtons lists the title strip's window buttons the window manager wants shown,
- * in order, from "minimize", "maximize" and "close"; none in a server build, which has no window.
+ * in order, from "minimize", "maximize" and "close".
  */
 export function WindowButtons(): $CancellablePromise<string[]> {
     return $Call.ByID(2692578790).then(($result: any) => {

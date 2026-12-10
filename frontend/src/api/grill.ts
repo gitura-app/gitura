@@ -62,8 +62,3 @@ export function VisualizeGrill(id: string): Promise<void> {
 export function SetGrillSubagent(id: string, on: boolean): Promise<void> {
   return call('PUT', `${grill(id)}/subagent`, { on })
 }
-
-/** A grill's design doc as markdown, read from the desktop's disk; the server build has no route for it. */
-export function GrillDoc(id: string): Promise<string> {
-  return call('GET', `${grill(id)}/doc`)
-}

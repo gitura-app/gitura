@@ -1,13 +1,13 @@
-import { Browser, Clipboard } from '@wailsio/runtime'
-import { serverMode } from './serverMode'
+import { wails } from './desktop'
+import { serverBuild } from './serverBuild'
 
 /** Opens url in the viewer's browser; on desktop that is the system browser. */
 export function openExternal(url: string): void {
-  if (serverMode()) window.open(url, '_blank', 'noopener,noreferrer')
-  else void Browser.OpenURL(url)
+  if (serverBuild()) window.open(url, '_blank', 'noopener,noreferrer')
+  else void wails().then(({ Browser }) => Browser.OpenURL(url))
 }
 
-/** Copies text to the viewer's clipboard; a server build's runtime clipboard is a no-op. */
+/** Copies text to the viewer's clipboard; a server build's tab has no Wails runtime. */
 export function copyText(text: string): Promise<void> {
-  return serverMode() ? navigator.clipboard.writeText(text) : Clipboard.SetText(text)
+  return serverBuild() ? navigator.clipboard.writeText(text) : wails().then(({ Clipboard }) => Clipboard.SetText(text))
 }

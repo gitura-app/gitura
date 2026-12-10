@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { errorMessage } from '@/lib/utils'
-import { pickFolder } from '@/lib/pickFolder'
+import { serverBuild } from '@/lib/serverBuild'
 import { nextTick, onMounted, reactive, ref, computed, watch, watchEffect, provide } from 'vue'
 import { RefreshCw, ChevronLeft, ChevronRight, FolderOpen, ChevronDown, GitMerge } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
@@ -30,7 +30,7 @@ import type { PRRef } from '@/types/pr'
 import type * as model from '@/types/model'
 import { useToggles } from '@/composables/useToggles'
 import { commands as sharedCommands, loadCommands } from '@/composables/useCommands'
-import { GetPRLocalPath, SetPRLocalPath } from '@/bindings/app/internal/app/app'
+import { desktop } from '@/lib/desktop'
 import { GetPROverview, GetPRTimeline, MergePR, ClosePR } from '@/api/pr'
 import { toast } from 'vue-sonner'
 import { useReviewTabs, type ReviewTab } from '@/composables/useReviewTabs'
@@ -262,10 +262,13 @@ async function runAction(): Promise<void> {
 
 // ── Per-PR local path ─────────────────────────────────────────────────────
 const localPath = ref('')
+// Commands, and the checkout they run in, are the desktop's: the server build runs nothing for a user.
+const onDesktop = !serverBuild()
 
 async function loadLocalPath(): Promise<void> {
+  if (!onDesktop) return
   try {
-    localPath.value = await GetPRLocalPath(props.prItem.owner, props.prItem.repo, props.prItem.number)
+    localPath.value = await (await desktop()).GetPRLocalPath(props.prItem.owner, props.prItem.repo, props.prItem.number)
   } catch {
     // Non-fatal: path simply stays empty
   }
@@ -274,7 +277,7 @@ async function loadLocalPath(): Promise<void> {
 async function saveLocalPath(path: string): Promise<void> {
   localPath.value = path
   try {
-    await SetPRLocalPath(props.prItem.owner, props.prItem.repo, props.prItem.number, path)
+    await (await desktop()).SetPRLocalPath(props.prItem.owner, props.prItem.repo, props.prItem.number, path)
   } catch {
     // Non-fatal: value was set in-memory but not persisted
   }
@@ -282,7 +285,7 @@ async function saveLocalPath(path: string): Promise<void> {
 
 async function browseForPath(): Promise<void> {
   try {
-    const selected = await pickFolder(
+    const selected = await (await desktop()).OpenFolderPicker(
       'Select local repository folder',
       localPath.value || '',
     )
@@ -383,7 +386,7 @@ watch(
       </Button>
     </TitleActions>
     <TitleActions v-if="shown">
-      <RunHistoryButton v-model:open="runPanelOpen" />
+      <RunHistoryButton v-if="onDesktop" v-model:open="runPanelOpen" />
       <!-- In the strip from the start, not once the PR has loaded: the list only holds open PRs, so an unknown state counts
            as open. It closes up once the PR is merged or closed. -->
       <Transition v-bind="collapseX('-ml-0.5!')">
@@ -565,7 +568,7 @@ watch(
       </Transition>
     </div>
 
-    <template v-if="prSummary">
+    <template v-if="prSummary && onDesktop">
       <RunPanel
         :open="runPanelOpen"
         :current-thread-root-id="reviewTab === 'conversation' ? currentThread?.root_id : undefined"

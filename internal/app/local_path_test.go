@@ -1,12 +1,10 @@
 package app
 
 import (
-	"database/sql"
 	"os"
 	"path/filepath"
 	"testing"
 
-	"app/internal/db"
 	"app/internal/testdb"
 )
 
@@ -14,10 +12,7 @@ func TestSetPRLocalPath_InvalidIdentity_ReturnsValidationError(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	a, sqlDB := newTestAppWithStateDB(t, tmpDir)
-	t.Cleanup(func() {
-		_ = sqlDB.Close()
-	})
+	a := newTestApp(t, tmpDir)
 
 	err := a.SetPRLocalPath("", "repo", 1, "/tmp/repo")
 	if err == nil {
@@ -39,10 +34,7 @@ func TestPRLocalPath_PerPRIdentity_Isolated(t *testing.T) {
 	t.Parallel()
 
 	tmpDir := t.TempDir()
-	a, sqlDB := newTestAppWithStateDB(t, tmpDir)
-	t.Cleanup(func() {
-		_ = sqlDB.Close()
-	})
+	a := newTestApp(t, tmpDir)
 
 	if err := a.SetPRLocalPath("acme", "api", 10, "/work/acme-api"); err != nil {
 		t.Fatalf("set path for first PR: %v", err)
@@ -73,19 +65,12 @@ func TestPRLocalPath_AcrossAppRestart_PersistsValue(t *testing.T) {
 
 	tmpDir := t.TempDir()
 
-	a1, db1 := newTestAppWithStateDB(t, tmpDir)
+	a1 := newTestApp(t, tmpDir)
 	if err := a1.SetPRLocalPath("acme", "repo", 42, "/home/user/src/repo"); err != nil {
-		db1.Close()
 		t.Fatalf("set path before restart: %v", err)
 	}
-	if err := db1.Close(); err != nil {
-		t.Fatalf("close db before restart: %v", err)
-	}
 
-	a2, db2 := newTestAppWithStateDB(t, tmpDir)
-	t.Cleanup(func() {
-		_ = db2.Close()
-	})
+	a2 := newTestApp(t, tmpDir)
 
 	got, err := a2.GetPRLocalPath("acme", "repo", 42)
 	if err != nil {
@@ -96,24 +81,16 @@ func TestPRLocalPath_AcrossAppRestart_PersistsValue(t *testing.T) {
 	}
 }
 
-func newTestAppWithStateDB(t *testing.T, stateDir string) (*App, *sql.DB) {
+func newTestApp(t *testing.T, dir string) *App {
 	t.Helper()
-
-	sqlDB, err := db.Open(stateDir)
-	if err != nil {
-		t.Fatalf("open state db under %q: %v", filepath.Join(stateDir, "gitura", "state.db"), err)
-	}
-
 	a := New("")
-	a.ctx, a.user = testdb.ContextIn(t, stateDir)
-
-	return a, sqlDB
+	a.ctx, a.user = testdb.ContextIn(t, dir)
+	return a
 }
 
 func TestGetPRLocalPath_NoPathSet_FindsCloneAndReusesItForTheRepo(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	a, sqlDB := newTestAppWithStateDB(t, t.TempDir())
-	t.Cleanup(func() { _ = sqlDB.Close() })
+	a := newTestApp(t, t.TempDir())
 
 	root := t.TempDir()
 	clone := filepath.Join(root, "acme", "api")

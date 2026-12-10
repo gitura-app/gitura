@@ -38,15 +38,6 @@ type Config struct {
 	Toggles map[string]bool `toml:"toggles"`
 	// ProjectDirs are the folders searched for a PR's local clone when it has no path set.
 	ProjectDirs []string `toml:"project_dirs"`
-	// Server configures a server build (-tags server); desktop builds ignore it.
-	Server Server `toml:"server,omitempty"`
-}
-
-// Server is the [server] table of settings.toml.
-type Server struct {
-	// Origins lists the public origins a reverse proxy serves the app at, e.g.
-	// "https://gitura.example.ts.net". A loopback-bound server rejects every other Host but localhost.
-	Origins []string `toml:"origins,omitempty"`
 }
 
 // ConfigDir returns the OS-appropriate configuration directory for gitura,
@@ -103,7 +94,6 @@ type decodedConfig struct {
 	Keybindings        map[string]string           `toml:"keybindings"`
 	Toggles            map[string]bool             `toml:"toggles"`
 	ProjectDirs        []string                    `toml:"project_dirs"`
-	Server             Server                      `toml:"server"`
 }
 
 func readFile(path string) ([]byte, error) {
@@ -137,7 +127,6 @@ func buildConfig(raw decodedConfig) Config {
 		Keybindings:       raw.Keybindings,
 		Toggles:           raw.Toggles,
 		ProjectDirs:       raw.ProjectDirs,
-		Server:            raw.Server,
 	}
 	for _, c := range raw.Commands {
 		cfg.Commands = append(cfg.Commands, model.CommandDTO{

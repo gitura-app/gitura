@@ -9,9 +9,10 @@
  */
 import { ref, readonly, computed } from 'vue'
 import type { ComputedRef } from 'vue'
-import { Events } from '@wailsio/runtime'
-import { CancelRun } from '@/bindings/app/internal/app/app'
+import { desktop } from '@/lib/desktop'
 import type * as model from '@/bindings/app/internal/model'
+import { serverBuild } from '@/lib/serverBuild'
+import { onEvent } from '@/lib/events'
 
 export type Run = model.RunResult
 
@@ -63,11 +64,11 @@ function subscribe(): void {
   if (subscribed) return
   subscribed = true
 
-  Events.On('command:run:pending', ({ data: result }) => {
+  onEvent<model.RunResult>('command:run:pending', (result) => {
     runs.value.unshift({ ...result })
   })
 
-  Events.On('command:run:complete', ({ data: result }) => {
+  onEvent<model.RunResult>('command:run:complete', (result) => {
     outputBuffers.delete(result.run_id)
 
     const idx = runs.value.findIndex((r) => r.run_id === result.run_id)
@@ -79,7 +80,7 @@ function subscribe(): void {
     }
   })
 
-  Events.On('command:run:output', ({ data: payload }) => {
+  onEvent<model.RunOutput>('command:run:output', (payload) => {
     const idx = runs.value.findIndex((r) => r.run_id === payload.run_id)
     if (idx === -1) {
       return
@@ -96,10 +97,9 @@ function subscribe(): void {
   })
 }
 
-// Auto-subscribe when this module is first imported.
-subscribe()
-
 export function useRuns() {
+  // On first use, after the build is known: the server build runs nothing, and its tab has no Wails events.
+  if (!serverBuild()) subscribe()
   return {
     runs: readonly(runs),
     /** Returns a computed ref of runs associated with the given thread root ID. */
@@ -115,7 +115,7 @@ export function useRuns() {
       }
     },
     async cancelRun(runID: string): Promise<void> {
-      await CancelRun(runID)
+      await (await desktop()).CancelRun(runID)
     },
   }
 }

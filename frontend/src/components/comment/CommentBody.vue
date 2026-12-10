@@ -15,7 +15,7 @@ import { parseCodeBlocks } from '@/lib/codeBlocks'
 import { countTaskListItems } from '@/lib/markdown'
 import type { TaskToggle } from '@/lib/taskList'
 import type * as model from '@/types/model'
-import { RunCommands } from '@/bindings/app/internal/app/app'
+import { desktop } from '@/lib/desktop'
 
 const props = defineProps<{
   content: string
@@ -46,10 +46,9 @@ const taskOffsets = computed(() => {
  * Runs the primary command with the given text as input.
  */
 function handleRunCode(commandName: string, text: string, threadRootId: number, commentId: number): void {
-  void RunCommands([commandName], text, {
-    thread_root_id: threadRootId,
-    comment_id: commentId,
-  }).then(() => emit('ran'))
+  void desktop()
+    .then((d) => d.RunCommands([commandName], text, { thread_root_id: threadRootId, comment_id: commentId }))
+    .then(() => emit('ran'))
 }
 
 const runCodeCallback = computed(() =>

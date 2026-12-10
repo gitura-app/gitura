@@ -7,15 +7,13 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	legacydb "app/internal/db"
 	"app/internal/grill"
 	"app/internal/testdb"
 )
 
 func TestImportLegacyGrills_StateDBBeside_MovesGrillsToTheLocalUser(t *testing.T) {
 	cache := t.TempDir()
-	sqlDB, err := legacydb.Open(cache)
-	require.NoError(t, err)
+	sqlDB := legacyStateDB(t, cache)
 	const stamp = "2026-01-02T03:04:05.000Z"
 	for _, stmt := range []string{
 		`INSERT INTO grill_session (id, topic, doc, project, axes, staged, created_at, updated_at)

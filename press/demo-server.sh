@@ -1,21 +1,23 @@
 #!/usr/bin/env bash
-# Runs gitura in a browser tab (Wails server mode) for recording demos, at http://localhost:9311.
-# Config, data and keyring live in $GITURA_DEMO_HOME, so the demo account never touches your own sign-in.
+# Runs the server build for recording demos at http://localhost:9311: Vite serves the frontend there and proxies the
+# server's routes to `gitura serve` on port 9312. The database and APP_KEY live in $GITURA_DEMO_HOME, so the demo
+# account never touches your own data. GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET (from .env) are a GitHub App whose
+# callback URL is http://localhost:9311/auth/github/callback.
 set -euo pipefail
 
 home=${GITURA_DEMO_HOME:-$HOME/.local/share/gitura-demo}
-vite_port=${WAILS_VITE_PORT:-9246}
-mkdir -p "$home"/{cfg,data,cache,run} frontend/public
-chmod 700 "$home/run"
+mkdir -p "$home" frontend/public
+[ -s "$home/app.key" ] || (umask 077 && echo "base64:$(head -c 32 /dev/urandom | base64)" >"$home/app.key")
 
-go build -tags dev,server -ldflags "-X main.githubClientID=${GITHUB_CLIENT_ID:?set GITHUB_CLIENT_ID in .env}" -o "$home/gitura-server" .
+export APP_ENV=local APP_BASE_PATH="$home" DATABASE_URL=sqlite:demo.sqlite APP_KEY="$(cat "$home/app.key")" \
+  APP_URL=http://localhost:9311 SERVER_PORT=9312 \
+  GITHUB_CLIENT_ID="${GITHUB_CLIENT_ID:?set GITHUB_CLIENT_ID in .env}" \
+  GITHUB_CLIENT_SECRET="${GITHUB_CLIENT_SECRET:?set GITHUB_CLIENT_SECRET in .env}"
 
-(cd frontend && WAILS_VITE_PORT=$vite_port exec bun run dev) &
+go build -tags dev,purego -o "$home/gitura-server" .
+"$home/gitura-server" migrate --force
+
+(cd frontend && WAILS_VITE_PORT=9311 GITURA_BACKEND=http://127.0.0.1:9312 exec bun run dev) &
 vite=$!
 trap 'kill $vite 2>/dev/null' EXIT
-
-# A private session bus with its own keyring, unlocked up front so no prompt blocks the token lookup.
-# gnome-keyring only creates the login keyring for a non-empty password; this one guards a demo account only.
-env XDG_CONFIG_HOME="$home/cfg" XDG_DATA_HOME="$home/data" XDG_CACHE_HOME="$home/cache" XDG_RUNTIME_DIR="$home/run" GIO_USE_VFS=local \
-  WAILS_SERVER_PORT=9311 FRONTEND_DEVSERVER_URL="http://127.0.0.1:$vite_port" \
-  dbus-run-session -- sh -c 'printf demo | gnome-keyring-daemon --daemonize --unlock --components=secrets >/dev/null && exec "$0"' "$home/gitura-server"
+"$home/gitura-server" serve

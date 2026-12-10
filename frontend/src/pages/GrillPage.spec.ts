@@ -17,7 +17,6 @@ vi.mock('@/api/grill', () => ({
   SendGrill: api.SendGrill,
   AskGrill: api.AskGrill,
   StageGrillAction: api.StageGrillAction,
-  GrillDoc: vi.fn(async () => ''),
   UnstageGrillAction: vi.fn(async () => {}),
   DiscardGrillQuestion: vi.fn(async () => {}),
   ExploreGrill: vi.fn(async () => {}),
@@ -157,6 +156,7 @@ describe('GrillPage', () => {
   it('opens the design doc once finished', async () => {
     const w = await open(session({ status: 'finished' }))
     await buttonNamed('Open design doc')?.trigger('click')
+    await flushPromises()
     expect(api.OpenGrillDoc).toHaveBeenCalledWith('g')
     w.unmount()
   })

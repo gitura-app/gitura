@@ -75,6 +75,7 @@ describe('DiffDraftComment', () => {
     await w.setProps({ draft: twin })
     // Ignored: the first run is still starting.
     await w.find('button[aria-busy]').trigger('click')
+    await flushPromises()
     start()
     await flushPromises()
     expect(actions.remove).not.toHaveBeenCalled()

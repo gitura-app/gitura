@@ -195,9 +195,8 @@ func New(clientID string) *App {
 	}
 }
 
-// Configure wires a's asset proxy, the Laravel application web (which answers the frontend's JSON routes
-// under UIPrefix) and settings.toml's [server] origins into opts; it is a function, not a method, so Wails
-// doesn't bind it.
+// Configure wires a's asset proxy and the Laravel application web, which answers the frontend's JSON routes
+// under UIPrefix, into opts; it is a function, not a method, so Wails doesn't bind it.
 func Configure(opts *application.Options, a *App, web *laravel.App) {
 	a.web = web
 	proxy := assetProxyMiddleware(a)
@@ -211,12 +210,6 @@ func Configure(opts *application.Options, a *App, web *laravel.App) {
 			assets.ServeHTTP(w, r)
 		})
 	}
-	cfg, err := settings.Load()
-	if err != nil {
-		logger.L.Warn("settings: [server] origins not applied", "err", err)
-		return
-	}
-	opts.Server.WebSocketOriginPatterns = cfg.Server.Origins
 }
 
 // ServiceStartup is called by Wails when the application starts; Wails does not bind it.

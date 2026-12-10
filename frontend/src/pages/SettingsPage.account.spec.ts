@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import SettingsPage from './SettingsPage.vue'
 import { DeleteAccount } from '@/api/account'
+import * as bindings from '@/bindings/app/internal/app/app'
 
 vi.mock('@/bindings/app/internal/app/app', async (importOriginal) => {
   const real = await importOriginal<Record<string, unknown>>()
@@ -13,7 +14,7 @@ vi.mock('@/api/preferences', () => ({
   GetAppearance: vi.fn(async () => ({ text_font: '', code_font: '', text_size: '', theme: '', effects: '' })),
   GetToggles: vi.fn(async () => ({})),
 }))
-vi.mock('@/lib/serverMode', () => ({ serverBuild: () => true, serverMode: () => true }))
+vi.mock('@/lib/serverBuild', () => ({ serverBuild: () => true }))
 vi.mock('@/api/account', () => ({ DeleteAccount: vi.fn(async () => {}) }))
 
 describe('SettingsPage account', () => {
@@ -36,5 +37,16 @@ describe('SettingsPage account', () => {
     expect(assign).toHaveBeenCalledWith('/')
     wrapper.unmount()
     vi.unstubAllGlobals()
+  })
+
+  it('calls no desktop binding and leaves out the commands and project folders', async () => {
+    const wrapper = mount(SettingsPage, { attachTo: document.body, global: { stubs: { DialogTitle: true } } })
+    await flushPromises()
+
+    const tabs = wrapper.findAll('[role="tab"]').map((t) => t.attributes('id') ?? '')
+    expect(tabs.some((id) => id.endsWith('account'))).toBe(true)
+    expect(tabs.some((id) => id.endsWith('commands') || id.endsWith('projects'))).toBe(false)
+    for (const fn of Object.values(bindings)) expect(fn).not.toHaveBeenCalled()
+    wrapper.unmount()
   })
 })

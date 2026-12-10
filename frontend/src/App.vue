@@ -72,7 +72,7 @@
             :class="cell"
             :pr-item="selectedPRItem"
             @update-pr-meta="handleUpdatePRMeta"
-            @close-review="focused ? Application.Quit() : handleCloseReview()"
+            @close-review="focused ? quit() : handleCloseReview()"
           />
           <LocalReviewPage v-else-if="page === 'local'" :key="localPath" :class="cell" :path="localPath" />
           <GuideListPage v-else-if="page === 'guides' && focused === false" :class="cell" @open="openGuide" />
@@ -106,7 +106,6 @@
       </DialogContent>
     </Dialog>
 
-    <FolderPathDialog />
 
     <PRSearchDialog v-if="railLayout && focused === false" v-model:open="searchOpen" :current="reviewNavMeta" @open-review="openFromSearch" />
 
@@ -153,7 +152,7 @@ import SettingsPage from '@/pages/SettingsPage.vue'
 import { Toaster } from '@/components/ui/sonner'
 import { toast } from 'vue-sonner'
 import { PageState } from '@/components/layout'
-import { ImportGuideFile, IsFocused, TakeLaunch } from '@/bindings/app/internal/app/app'
+import { desktop } from '@/lib/desktop'
 import { ImportGuide, TakeGuideOpen } from '@/api/guide'
 import { ListGrills, TakeGrillOpen } from '@/api/grill'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
@@ -162,11 +161,9 @@ import { buildAvatarProxyURL } from '@/lib/avatar'
 import type { PRRef } from '@/types/pr'
 import { CountOpenInboxItems } from '@/api/inbox'
 import { onEvent } from '@/lib/events'
-import { Application, Events } from '@wailsio/runtime'
+import { wails } from '@/lib/desktop'
 import { openExternal } from '@/lib/openExternal'
-import { pickFolder } from '@/lib/pickFolder'
-import { serverMode } from '@/lib/serverMode'
-import FolderPathDialog from '@/components/shell/FolderPathDialog.vue'
+import { serverBuild } from '@/lib/serverBuild'
 import SideRail from '@/components/shell/SideRail.vue'
 import TitleStrip from '@/components/shell/TitleStrip.vue'
 import { canMorph, morph, morphing } from '@/components/shell/morph'
@@ -359,16 +356,17 @@ function goHome() {
 }
 
 onMounted(async () => {
-  void IsFocused().then((f) => (focused.value = f), () => (focused.value = false))
+  if (serverBuild()) focused.value = false
+  else void desktop().then((d) => d.IsFocused()).then((f) => (focused.value = f), () => (focused.value = false))
   await refreshAuthState()
   authChecked.value = true
 })
 
 // Opens what the command line asked for (`gitura 123`, `gitura my-branch`, `gitura --local`) once signed in.
 async function openLaunch() {
-  if (!authState.value.is_authenticated) return
+  if (serverBuild() || !authState.value.is_authenticated) return
   try {
-    const launch = await TakeLaunch()
+    const launch = await (await desktop()).TakeLaunch()
     const pr = launch?.pr
     if (pr) handleOpenReview({ owner: pr.owner, repo: pr.repo, number: pr.number, title: pr.title, state: pr.state, is_draft: pr.is_draft, html_url: pr.html_url })
     else if (launch?.local_path) handleOpenLocal(launch.local_path)
@@ -379,7 +377,7 @@ async function openLaunch() {
   }
 }
 watch(() => authState.value.is_authenticated, openLaunch)
-Events.On('launch', openLaunch)
+if (!serverBuild()) onEvent('launch', openLaunch)
 
 async function handleLogout() {
   await logout()
@@ -437,7 +435,7 @@ const lastLocalDir = useLocalStorage('gitura.lastLocalDir', '')
 
 async function pickLocalRepo() {
   try {
-    const path = await pickFolder('Select a local repository', lastLocalDir.value)
+    const path = await (await desktop()).OpenFolderPicker('Select a local repository', lastLocalDir.value)
     if (!path) return
     lastLocalDir.value = path
     handleOpenLocal(path)
@@ -447,9 +445,9 @@ async function pickLocalRepo() {
 }
 
 async function importTour() {
-  if (serverMode()) return pickTourFile()
+  if (serverBuild()) return pickTourFile()
   try {
-    const id = await ImportGuideFile()
+    const id = await (await desktop()).ImportGuideFile()
     if (id) openGuide(id)
   } catch (err) {
     toast.error('Could not open the tour: ' + errorMessage(err))
@@ -471,6 +469,10 @@ function pickTourFile() {
     }
   }
   input.click()
+}
+
+function quit() {
+  void wails().then((w) => w.Application.Quit())
 }
 
 function handleCloseReview() {

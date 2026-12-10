@@ -24,8 +24,7 @@ import (
 
 func newTestAppWithGuides(t *testing.T) *App {
 	t.Helper()
-	a, sqlDB := newTestAppWithStateDB(t, t.TempDir())
-	t.Cleanup(func() { _ = sqlDB.Close() })
+	a := newTestApp(t, t.TempDir())
 	var user int64
 	a.ctx, user = testdb.Context(t)
 	a.guides = guide.NewStore(user)

@@ -36,7 +36,7 @@ jobs:
           CGO_ENABLED: 1
 
       - name: Vet the server build
-        run: go vet -tags server,purego,dev ./...
+        run: go vet -tags purego,dev ./...
         env:
           CGO_ENABLED: 1
 

@@ -1,10 +1,11 @@
 import { computed, reactive, readonly, ref, watchEffect } from 'vue'
 import { useColorMode } from '@vueuse/core'
 import { toast } from 'vue-sonner'
-import { ListSystemFonts } from '@/bindings/app/internal/app/app'
+import { desktop } from '@/lib/desktop'
 import { GetAppearance, SetAppearance } from '@/api/preferences'
 import type * as model from '@/types/model'
 import { errorMessage } from '@/lib/utils'
+import { serverBuild } from '@/lib/serverBuild'
 import { reducedMotion, viewTransition } from '@/components/motion/wow'
 
 interface Option {
@@ -110,10 +111,11 @@ export async function loadAppearance() {
   }
 }
 
+/** Lists the installed fonts on the desktop; a server build's tab has only the built-in ones and the system stack. */
 export async function loadSystemFonts() {
-  if (systemFonts.value.length) return
+  if (serverBuild() || systemFonts.value.length) return
   try {
-    systemFonts.value = (await ListSystemFonts()) ?? []
+    systemFonts.value = (await (await desktop()).ListSystemFonts()) ?? []
   } catch {
     // The built-in fonts still work without the installed list.
   }

@@ -1,22 +1,13 @@
 <script setup lang="ts">
 import { cn, errorMessage } from '@/lib/utils'
-import { pickFolder } from '@/lib/pickFolder'
 import { rowTone } from '@/lib/listRow'
 import { computed, reactive, ref, onMounted, watch } from 'vue'
 import { toast } from 'vue-sonner'
 import { GetIgnoredCommenters, AddIgnoredCommenter, RemoveIgnoredCommenter } from '@/api/preferences'
 import { ListMCPSignIns, RevokeMCPSignIn } from '@/api/mcp'
-import { serverBuild } from '@/lib/serverMode'
+import { serverBuild } from '@/lib/serverBuild'
 import type { MCPSignIn } from '@/types/model'
-import {
-  GetCommands,
-  AddCommand,
-  UpdateCommand,
-  RemoveCommand,
-  SetDefaultCommand,
-  GetProjectDirs,
-  SetProjectDirs,
-} from '@/bindings/app/internal/app/app'
+import { desktop } from '@/lib/desktop'
 import type * as model from '@/bindings/app/internal/model'
 import { Button } from '@/components/ui/button'
 import { PageState, PageToolbar, SidePane } from '@/components/layout'
@@ -56,7 +47,12 @@ const ALL_SECTIONS = [
   { value: 'agents', label: 'Agents', icon: Bot },
 ] as const
 // Agents sign in over MCP only to the server build, and only it has accounts; the desktop's user is whoever runs it.
-const sections = serverBuild() ? [...ALL_SECTIONS, { value: 'account', label: 'Account', icon: CircleUser } as const] : ALL_SECTIONS.filter((s) => s.value !== 'agents')
+// Commands and project folders are the desktop's: the server build never runs anything or reads its disk for a user.
+const DESKTOP_ONLY = ['commands', 'projects']
+const onDesktop = !serverBuild()
+const sections = onDesktop
+  ? ALL_SECTIONS.filter((s) => s.value !== 'agents')
+  : [...ALL_SECTIONS.filter((s) => !DESKTOP_ONLY.includes(s.value)), { value: 'account', label: 'Account', icon: CircleUser } as const]
 const section = ref<string>('appearance')
 const sectionIndex = (value: string): number => sections.findIndex((s) => s.value === value)
 // A section further down the nav comes up from below and one further up comes down from above.
@@ -141,16 +137,16 @@ onMounted(async () => {
   } catch (e: unknown) {
     loadError.value = errorMessage(e)
   }
+  if (!onDesktop) return loadSignIns()
   try {
-    commands.value = await GetCommands()
+    commands.value = await (await desktop()).GetCommands()
   } catch (e: unknown) {
     loadCmdError.value = errorMessage(e)
   }
   await loadDefaultCommands()
   perKindOpen.value = overrideCount.value > 0
-  if (serverBuild()) await loadSignIns()
   try {
-    projectDirs.value = await GetProjectDirs()
+    projectDirs.value = await (await desktop()).GetProjectDirs()
   } catch (e: unknown) {
     projectError.value = errorMessage(e)
   }
@@ -162,7 +158,7 @@ const projectError = ref('')
 
 async function saveProjectDirs(dirs: string[]) {
   try {
-    await SetProjectDirs(dirs)
+    await (await desktop()).SetProjectDirs(dirs)
     projectDirs.value = dirs
     projectError.value = ''
   } catch (e: unknown) {
@@ -172,7 +168,7 @@ async function saveProjectDirs(dirs: string[]) {
 
 async function handleAddProjectDir() {
   try {
-    const dir = await pickFolder('Select a folder with your projects', '')
+    const dir = await (await desktop()).OpenFolderPicker('Select a folder with your projects', '')
     const dirs = projectDirs.value ?? []
     if (dir && !dirs.includes(dir)) await saveProjectDirs([...dirs, dir])
   } catch (e: unknown) {
@@ -337,7 +333,7 @@ const [DefineDefaultRow, ReuseDefaultRow] = createReusableTemplate<{ kind: 'all'
 
 async function handleSetDefault(kind: 'all' | RunKind, name: string): Promise<void> {
   try {
-    await SetDefaultCommand(kind, name)
+    await (await desktop()).SetDefaultCommand(kind, name)
     const next = { ...defaultCommands.value, [kind]: name }
     if (!name) delete next[kind]
     defaultCommands.value = next
@@ -351,7 +347,7 @@ async function saveCommand(cmd: model.CommandDTO): Promise<void> {
   const editing = editingCmd.value
   const session = composerSession
   try {
-    commands.value = editing ? await UpdateCommand(editing.name, cmd) : await AddCommand(cmd)
+    commands.value = editing ? await (await desktop()).UpdateCommand(editing.name, cmd) : await (await desktop()).AddCommand(cmd)
     if (editing) void loadDefaultCommands()
     if (session === composerSession) closeComposer()
   } catch (e: unknown) {
@@ -363,7 +359,7 @@ async function saveCommand(cmd: model.CommandDTO): Promise<void> {
 
 async function handleRemoveCommand(name: string) {
   try {
-    commands.value = await RemoveCommand(name)
+    commands.value = await (await desktop()).RemoveCommand(name)
     if (editingCmd.value?.name === name) closeComposer()
     void loadDefaultCommands()
   } catch {
@@ -566,7 +562,7 @@ const headerActions = computed(() => [
           </Transition>
         </TabsContent>
 
-        <TabsContent value="commands" class="space-y-3">
+        <TabsContent v-if="onDesktop" value="commands" class="space-y-3">
           <p class="text-xs text-muted-foreground">
             CLI commands to run on a comment.
             <code v-pre class="rounded bg-muted px-1 font-mono">{{instructions}}</code>
@@ -689,7 +685,7 @@ const headerActions = computed(() => [
           <ReuseToggles section="commands" />
         </TabsContent>
 
-        <TabsContent value="projects" class="space-y-3">
+        <TabsContent v-if="onDesktop" value="projects" class="space-y-3">
           <p class="text-xs text-muted-foreground">
             When a pull request has no local path, gitura looks for its clone up to three levels deep in these
             folders, preferring a worktree on the PR's branch.
@@ -724,7 +720,7 @@ const headerActions = computed(() => [
           </Transition>
         </TabsContent>
 
-        <TabsContent v-if="serverBuild()" value="account">
+        <TabsContent v-if="!onDesktop" value="account">
           <div :class="card">
             <div :class="[row, 'wow-rise']">
               <div class="min-w-0 flex-1">

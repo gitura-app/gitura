@@ -50,7 +50,8 @@ describe('PROverviewPanel branches', () => {
 
     await buttons[0].trigger('click')
     await buttons[1].trigger('click')
-    expect(setText.mock.calls).toEqual([['main'], ['fix/x']])
+    // The runtime loads on first use, which takes longer than a microtask under vitest.
+    await vi.waitFor(() => expect(setText.mock.calls).toEqual([['main'], ['fix/x']]))
   })
 
   it('omits the owner when the head is in the same repository, whatever casing the PR was opened with', () => {

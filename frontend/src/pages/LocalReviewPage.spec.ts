@@ -61,6 +61,7 @@ describe('LocalReviewPage', () => {
       props: { path: '/repo', base: 'HEAD', stopId: 'a' },
       global: { stubs: { DiffReviewView, RunPanel: true, teleport: true } },
     })
+    await flushPromises()
     await w.setProps({ base: 'merge-base', stopId: 'b' })
     finish(1)
     await flushPromises()

@@ -98,8 +98,3 @@ func Subagent(r *web.Request) *web.Response {
 	}
 	return ui.Done(ui.Workspace(r).SetGrillSubagent(r.PathValue("grill"), in.On))
 }
-
-// Doc returns a grill's design doc as markdown, read from the desktop's disk.
-func Doc(r *web.Request) *web.Response {
-	return ui.Reply(ui.Workspace(r).GrillDoc(r.PathValue("grill")))
-}

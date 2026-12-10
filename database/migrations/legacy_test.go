@@ -1,31 +1,47 @@
 package migrations_test
 
 import (
-	"context"
+	"database/sql"
+	_ "embed"
+	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	legacydb "app/internal/db"
 	"app/internal/guide"
 	"app/internal/inbox"
 	"app/internal/testdb"
 )
 
+// legacySchema is the pre-Laravel desktop's state.db schema, which the importLegacy* migrations read.
+//
+//go:embed testdata/schema.sql
+var legacySchema string
+
+// legacyStateDB creates cache/gitura/state.db with the pre-Laravel schema, where the new database's migrations
+// look for it.
+func legacyStateDB(t *testing.T, cache string) *sql.DB {
+	t.Helper()
+	dir := filepath.Join(cache, "gitura")
+	require.NoError(t, os.MkdirAll(dir, 0o700))
+	sqlDB, err := sql.Open("sqlite", "file:"+filepath.ToSlash(filepath.Join(dir, "state.db")))
+	require.NoError(t, err)
+	_, err = sqlDB.Exec(legacySchema)
+	require.NoError(t, err)
+	return sqlDB
+}
+
 func TestImportLegacyInbox_StateDBBeside_MovesItemsToTheLocalUser(t *testing.T) {
 	cache := t.TempDir()
-	sqlDB, err := legacydb.Open(cache)
+	sqlDB := legacyStateDB(t, cache)
+	_, err := sqlDB.Exec(`INSERT INTO inbox_item (id, key, source, title, links, actions, allow_reply, created_at, updated_at)
+		VALUES ('it-1', 'k', 'S', 'T', '[]', '[{"id":"go","label":"Go"}]', 1, '2026-01-02T03:04:05.000Z', '2026-01-02T03:04:05.000Z')`)
 	require.NoError(t, err)
-	q := legacydb.New(sqlDB)
-	ctx := context.Background()
-	require.NoError(t, q.InsertInboxItem(ctx, legacydb.InsertInboxItemParams{
-		ID: "it-1", Key: "k", Source: "S", Title: "T", Links: "[]", Actions: `[{"id":"go","label":"Go"}]`, AllowReply: true,
-		CreatedAt: "2026-01-02T03:04:05.000Z", UpdatedAt: "2026-01-02T03:04:05.000Z",
-	}))
-	seq, err := q.InsertInboxEvent(ctx, legacydb.InsertInboxEventParams{ItemID: "it-1", Kind: "posted", Data: "{}", CreatedAt: "2026-01-02T03:04:05.000Z"})
-	require.NoError(t, err)
+	var seq int64
+	require.NoError(t, sqlDB.QueryRow(`INSERT INTO inbox_event (item_id, kind, data, created_at)
+		VALUES ('it-1', 'posted', '{}', '2026-01-02T03:04:05.000Z') RETURNING seq`).Scan(&seq))
 	require.NoError(t, sqlDB.Close())
 
 	ctx, user := testdb.ContextIn(t, filepath.Join(cache, "gitura"))
@@ -42,8 +58,7 @@ func TestImportLegacyInbox_StateDBBeside_MovesItemsToTheLocalUser(t *testing.T) 
 
 func TestImportLegacyGuides_StateDBBeside_MovesReviewsToTheLocalUser(t *testing.T) {
 	cache := t.TempDir()
-	sqlDB, err := legacydb.Open(cache)
-	require.NoError(t, err)
+	sqlDB := legacyStateDB(t, cache)
 	at := "2026-01-02T03:04:05.000Z"
 	for _, stmt := range []string{
 		`INSERT INTO guide_review (id, title, agent, created_at, updated_at) VALUES ('g-1', 'Stack', 1, '` + at + `', '` + at + `')`,

@@ -6,8 +6,8 @@ import (
 	"app/handlers/grill"
 )
 
-// grillRoutes registers the design grill routes; the design doc, a file on the user's disk, only on the desktop.
-func grillRoutes(route *routing.Router, desktop bool) {
+// grillRoutes registers the design grill routes.
+func grillRoutes(route *routing.Router) {
 	route.Post("/grills/take-open", grill.TakeOpen)
 	route.Get("/grills", grill.Index)
 	route.Get("/grills/{grill}", grill.Show)
@@ -20,7 +20,4 @@ func grillRoutes(route *routing.Router, desktop bool) {
 	route.Post("/grills/{grill}/questions/{question}/explore", grill.Explore)
 	route.Post("/grills/{grill}/visualize", grill.Visualize)
 	route.Put("/grills/{grill}/subagent", grill.Subagent)
-	if desktop {
-		route.Get("/grills/{grill}/doc", grill.Doc)
-	}
 }
