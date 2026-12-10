@@ -153,6 +153,8 @@ gitura inbox close <id|key> [--note text]
 gitura inbox list [--json] [--status open|actioned|done] [--source name]
 ```
 
+The CLI works on the desktop app's database. To post to a [gitura server](#server-build) instead, add `--server <url>` before the command, or set `GITURA_SERVER=<url>` once for every script on the host; `--server` wins over `GITURA_SERVER`, and `--local` keeps the desktop database even when it's set. In server mode the CLI uses the remote bridge's sign-in on that host, and a post's `reply_command` runs on that host, as for an agent's post through the bridge.
+
 An item has a title, a markdown body, links, up to eight action buttons and a reply box. A stable `key` makes the next run update its item instead of adding one. When you answer, gitura runs the item's `reply_command` (an argv, no shell) with your answer on stdin and shows its output in the run panel, so the answer can reach a T3 Code thread, a resumed Claude Code or Codex session, a webhook or a script; an agent still running can wait for it with `wait_for_inbox_events` instead. Items go from open to actioned once your answer reaches the agent, and to done when it closes them or you dismiss them.
 
 ## Server build
@@ -283,9 +285,9 @@ ssh -L 8765:127.0.0.1:8765 host                                                 
 gitura mcp login --server https://gitura.example.com --callback-port 8765        # in that session, on host
 ```
 
-Open the link it prints, allow the bridge, and it says it's signed in. The agent's `gitura mcp --server …` then finds the sign-in on its own, whatever its environment: once a server's sign-in file exists, every bridge uses it, so `--sign-in-file` is needed only at sign-in.
+Open the link it prints, allow the bridge, and it says it's signed in. Scripts on the host can then post with `gitura inbox --server https://gitura.example.com post` (or with `GITURA_SERVER` set): the CLI uses the bridge's sign-in and never opens a browser, and keeps a post's `reply_command` in the bridge's state, so the bridge running on that host runs it when you respond. The agent's `gitura mcp --server …` then finds the sign-in on its own, whatever its environment: once a server's sign-in file exists, every bridge uses it, so `--sign-in-file` is needed only at sign-in.
 
-On NixOS, such a host needs only the flake's `bridge` package: a `gitura` that runs `gitura mcp [login] --server …` and nothing else, with no GTK, WebKit or frontend in its closure.
+On NixOS, such a host needs only the flake's `bridge` package: a `gitura` that runs `gitura mcp [login] --server …` and `gitura inbox --server …` and nothing else, with no GTK, WebKit or frontend in its closure.
 
 ```sh
 nix profile install github:gitura-app/gitura#bridge

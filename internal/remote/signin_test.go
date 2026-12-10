@@ -22,6 +22,7 @@ func freePort(t *testing.T) int {
 }
 
 func TestSignIn_CallbackPort_BrowserComesBackToIt(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	f := newFakeServer(t)
 	keys := &memKeys{m: map[string]string{}}
 	port := freePort(t)
@@ -48,6 +49,7 @@ func TestSignIn_CallbackPort_BrowserComesBackToIt(t *testing.T) {
 }
 
 func TestSignIn_CallbackPortTaken_ReturnsClearError(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	f := newFakeServer(t)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)

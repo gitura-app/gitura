@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -50,17 +51,21 @@ func (k *memKeys) Delete(svc, acct string) error {
 	return nil
 }
 
-// fakeServer is a gitura server's MCP sign-in and /mcp, with set_visual recording the html it gets.
+// fakeServer is a gitura server's MCP sign-in and /mcp, with set_visual recording the html it gets. A refresh
+// rotates both tokens, as the server's does.
 type fakeServer struct {
 	*httptest.Server
 	mu            sync.Mutex
 	html          string
 	approvals     int
 	registrations int
+	refreshes     int
+	access        string
+	refresh       string
 }
 
 func newFakeServer(t *testing.T) *fakeServer {
-	f := &fakeServer{}
+	f := &fakeServer{access: "at", refresh: "rt"}
 	mux := http.NewServeMux()
 	f.Server = httptest.NewServer(mux)
 	t.Cleanup(f.Close)
@@ -99,11 +104,21 @@ func newFakeServer(t *testing.T) *fakeServer {
 	})
 	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
 		require.NoError(t, r.ParseForm())
-		if r.Form.Get("code") != "the-code" || r.Form.Get("client_id") != "c1" || r.Form.Get("code_verifier") == "" {
-			http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		code := r.Form.Get("code") == "the-code" && r.Form.Get("code_verifier") != ""
+		refresh := r.Form.Get("grant_type") == "refresh_token" && r.Form.Get("refresh_token") == f.refresh
+		if r.Form.Get("client_id") != "c1" || !code && !refresh {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
 			return
 		}
-		writeJSON(w, map[string]any{"access_token": "at", "token_type": "Bearer", "expires_in": 3600, "refresh_token": "rt"})
+		if refresh {
+			f.refreshes++
+			f.access, f.refresh = fmt.Sprintf("at%d", f.refreshes), fmt.Sprintf("rt%d", f.refreshes)
+		}
+		writeJSON(w, map[string]any{"access_token": f.access, "token_type": "Bearer", "expires_in": 3600, "refresh_token": f.refresh})
 	})
 	server := mcp.NewServer(&mcp.Implementation{Name: "gitura"}, &mcp.ServerOptions{Instructions: "be kind"})
 	type visualIn struct {
@@ -120,7 +135,9 @@ func newFakeServer(t *testing.T) *fakeServer {
 		return nil, struct{}{}, nil
 	})
 	verify := func(_ context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
-		if token != "at" {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		if token != f.access {
 			return nil, auth.ErrInvalidToken
 		}
 		return &auth.TokenInfo{Expiration: time.Now().Add(time.Hour)}, nil

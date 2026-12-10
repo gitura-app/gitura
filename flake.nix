@@ -159,7 +159,7 @@
             };
           };
 
-          # `gitura mcp [login] --server URL` only, for headless hosts: no Wails, GTK, frontend or landing page.
+          # `gitura mcp [login] --server URL` and `gitura inbox --server URL` only, for headless hosts: no Wails, GTK, frontend or landing page.
           bridge = pkgs.buildGo127Module {
             pname = "gitura-bridge";
             inherit version vendorHash;
