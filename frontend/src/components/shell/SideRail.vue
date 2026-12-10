@@ -20,6 +20,7 @@ const props = defineProps<{
   focused?: boolean
   searchShortcut?: string
   guides?: boolean
+  hasGuides?: boolean
   grills?: boolean
   hasGrills?: boolean
   inbox?: boolean
@@ -39,7 +40,8 @@ function viewLabel(v: (typeof VIEWS)[number]): string {
   return count ? `${v.label} (${count} ${v.counted})` : v.label
 }
 
-// Design grills and the inbox stay out of the way until there is something in them.
+// Guided reviews, design grills and the inbox stay out of the way until there is something in them.
+const showGuides = computed(() => props.hasGuides || props.guides)
 const showGrills = computed(() => props.hasGrills || props.grills)
 const showInbox = computed(() => !!props.inboxCount || props.inbox)
 
@@ -47,9 +49,10 @@ const showInbox = computed(() => !!props.inboxCount || props.inbox)
 // view below the divider (h-9 buttons, gap-1). Keep in step with the order of the buttons below.
 const selectionY = computed(() => {
   const inboxSlot = Number(showInbox.value)
-  if (!props.meta) return `${(props.grills ? 2 + inboxSlot : props.guides ? 1 + inboxSlot : props.inbox ? 1 : 0) * 2.5}rem`
+  const guidesSlot = Number(showGuides.value)
+  if (!props.meta) return `${(props.grills ? 1 + inboxSlot + guidesSlot : props.guides ? 1 + inboxSlot : props.inbox ? 1 : 0) * 2.5}rem`
   const views = `${VIEWS.findIndex((v) => v.value === reviewTab.value)} * 2.5rem`
-  return props.focused ? `calc(${views})` : `calc(${views} + ${(2 + inboxSlot + Number(showGrills.value)) * 2.5 + 0.75}rem + 1px)`
+  return props.focused ? `calc(${views})` : `calc(${views} + ${(1 + inboxSlot + guidesSlot + Number(showGrills.value)) * 2.5 + 0.75}rem + 1px)`
 })
 const home = computed(() => !props.meta && !props.guides && !props.grills && !props.inbox)
 const inboxLabel = computed(() => (props.inboxCount ? `Inbox (${props.inboxCount} open)` : 'Inbox'))
@@ -140,7 +143,7 @@ const idle = 'text-muted-foreground hover:bg-accent hover:text-foreground'
         </Transition>
       </button>
       <button
-        v-if="!focused"
+        v-if="!focused && showGuides"
         data-vim-item
         :class="[item, guides && !meta ? 'text-foreground' : idle]"
         :style="{ '--i': 9 }"

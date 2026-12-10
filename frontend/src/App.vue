@@ -17,6 +17,7 @@
           :meta="navMeta"
           :guides="currentPage === 'guides' || currentPage === 'guide'"
           :grills="currentPage === 'grills' || currentPage === 'grill'"
+          :has-guides="hasGuides"
           :has-grills="hasGrills"
           :inbox="currentPage === 'inbox'"
           :inbox-count="inboxCount"
@@ -172,7 +173,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { toast } from 'vue-sonner'
 import { PageState } from '@/components/layout'
 import { desktop } from '@/lib/desktop'
-import { ImportGuide, TakeGuideOpen } from '@/api/guide'
+import { ImportGuide, ListGuides, TakeGuideOpen } from '@/api/guide'
 import { ListGrills, TakeGrillOpen } from '@/api/grill'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { useAuth } from '@/composables/useAuth'
@@ -370,6 +371,19 @@ async function checkGrills() {
 }
 watch([() => authState.value.is_authenticated, focused], checkGrills)
 onEvent('grill:updated', () => void checkGrills())
+
+const hasGuides = ref(false)
+async function checkGuides() {
+  if (!authState.value.is_authenticated || focused.value !== false) return
+  try {
+    hasGuides.value = (await ListGuides()).length > 0
+  } catch {
+    // Fail open so the guided reviews page stays reachable.
+    hasGuides.value = true
+  }
+}
+watch([() => authState.value.is_authenticated, focused], checkGuides)
+onEvent('guide:updated', () => void checkGuides())
 
 function goHome() {
   if (focused.value !== false) return

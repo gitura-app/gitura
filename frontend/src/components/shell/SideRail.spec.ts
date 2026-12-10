@@ -40,9 +40,23 @@ describe('SideRail design grills', () => {
   })
 })
 
+describe('SideRail guided reviews', () => {
+  const mountRail = (props: { hasGuides?: boolean; guides?: boolean }) =>
+    mount(SideRail, { props: { meta: null, login: 'me', focused: false, ...props }, global: { stubs: { UserMenu: true } } })
+
+  it('hides the button until a guided review exists', () => {
+    expect(mountRail({}).find('[aria-label="Guided reviews"]').exists()).toBe(false)
+    expect(mountRail({ hasGuides: true }).find('[aria-label="Guided reviews"]').exists()).toBe(true)
+  })
+
+  it('keeps the button while its page is open', () => {
+    expect(mountRail({ guides: true }).find('[aria-label="Guided reviews"]').exists()).toBe(true)
+  })
+})
+
 describe('SideRail inbox', () => {
   it('sits second, counts open items for screen readers, and opens the inbox', async () => {
-    const wrapper = mount(SideRail, { props: { meta: null, login: 'me', inboxCount: 4, inbox: true, hasGrills: true }, global: { stubs: { UserMenu: true } } })
+    const wrapper = mount(SideRail, { props: { meta: null, login: 'me', inboxCount: 4, inbox: true, hasGuides: true, hasGrills: true }, global: { stubs: { UserMenu: true } } })
     const nav = wrapper.findAll('[aria-label="Pull requests"], [aria-label^="Inbox"], [aria-label="Guided reviews"], [aria-label="Design grills"]')
     expect(nav.map((b) => b.attributes('aria-label'))).toEqual(['Pull requests', 'Inbox (4 open)', 'Guided reviews', 'Design grills'])
     const inbox = wrapper.get('[aria-label^="Inbox"]')
