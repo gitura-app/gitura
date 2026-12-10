@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.2.0](https://github.com/gitura-app/gitura/compare/v2.1.1...v2.2.0) (2026-12-10)
+
+
+### Features
+
+* **nix:** add a headless bridge package ([7728ddc](https://github.com/gitura-app/gitura/commit/7728ddc0c0a2f657d7deacbba93187e41934d11c))
+* **nix:** run the remote bridge on headless hosts without GTK or WebKit ([#178](https://github.com/gitura-app/gitura/issues/178)) ([118f25c](https://github.com/gitura-app/gitura/commit/118f25c353e5a6351ebcb9a6ffc3404a3f167d4a))
+
+
+### Bug Fixes
+
+* **nix:** install the binary as gitura ([efbcbf5](https://github.com/gitura-app/gitura/commit/efbcbf50eda30a2ae5bbc07180226c805852a270))
+
 ## [2.1.1](https://github.com/gitura-app/gitura/compare/v2.1.0...v2.1.1) (2026-12-10)
 
 
