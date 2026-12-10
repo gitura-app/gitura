@@ -56,6 +56,11 @@
           '';
         };
 
+        # Go names the binary after the module, `app`.
+        renameBinary = ''
+          mv $out/bin/app $out/bin/gitura
+        '';
+
         # Native build inputs required for CGO compilation.
         nativeBuildInputs = [ pkgs.pkg-config ]
           ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
@@ -117,7 +122,7 @@
             ];
 
             # 1024px has no hicolor size dir; pixmaps is the loaders' fallback.
-            postInstall = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+            postInstall = renameBinary + pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
               install -Dm644 build/appicon.png $out/share/pixmaps/gitura.png
             '';
 
