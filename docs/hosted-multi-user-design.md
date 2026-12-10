@@ -78,7 +78,7 @@ Why A: a GitHub App's user token can write only where the app is installed, what
 What keeps A's risk bounded:
 
 - Tokens sit in `crypt.Encrypted` columns, and `APP_KEY` lives in the service's environment, away from the database and its backups.
-- Deleting an account revokes gitura's grant on GitHub, which kills the token (`handlers/account`), and idle accounts are deleted (`users:prune-idle`).
+- Deleting an account revokes its token on GitHub (`handlers/account`), and idle accounts are deleted (`users:prune-idle`).
 - The user cap and waitlist bound how many tokens the service holds.
 - An organisation with OAuth app access restrictions must approve gitura before its members' tokens reach its repos.
 

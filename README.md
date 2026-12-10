@@ -249,7 +249,7 @@ Sign-in uses GitHub Device Flow:
 
 The key that decrypts it (`APP_KEY`) lives in the OS native keychain, never beside the database. A token an older version kept in the keychain moves into the database on first start.
 
-The Laravel server build (`gitura serve`) signs each user in through a GitHub OAuth App's web flow instead, with the same `repo` scope: set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` to the app's credentials, with `/auth/github/callback` as its callback URL. Use an OAuth App, not a GitHub App: a GitHub App's tokens can write only to repos it is installed on, so marking files viewed, commenting and reviewing fail on everyone else's. Each user's preferences live in the database; the desktop keeps them in `settings.toml`.
+The Laravel server build (`gitura serve`) signs each user in through a GitHub OAuth App's web flow instead, with the same `repo` scope: set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` to the app's credentials, with `/auth/github/callback` as its callback URL. It can be the desktop's own OAuth App, whose device flow doesn't use the callback URL. Use an OAuth App, not a GitHub App: a GitHub App's tokens can write only to repos it is installed on, so marking files viewed, commenting and reviewing fail on everyone else's. Each user's preferences live in the database; the desktop keeps them in `settings.toml`.
 
 Open sign-up has limits, each set by an environment variable (0 turns a limit off). The desktop has none of them.
 

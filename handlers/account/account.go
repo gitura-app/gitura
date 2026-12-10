@@ -71,8 +71,8 @@ func (SeenAt) Handle(r *web.Request, next web.Next) *web.Response {
 	return next(r)
 }
 
-// Destroy deletes the signed-in user's account and every row they own, after revoking the app's GitHub grant,
-// and signs them out.
+// Destroy deletes the signed-in user's account and every row they own, after revoking their GitHub token, and
+// signs them out.
 func Destroy(r *web.Request) *web.Response {
 	user := r.User[models.User]()
 	token, err := models.GitHubToken(r, user.ID)
@@ -80,9 +80,9 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	if token != nil {
-		// The user asked for their data to go; a grant GitHub keeps is theirs to revoke in their GitHub settings.
-		if err := revokeGrant(r, token.Access); err != nil {
-			logger.L.Warn("account: revoke the GitHub grant", "user", user.ID, "err", err)
+		// The user asked for their data to go; a token GitHub keeps is theirs to revoke in their GitHub settings.
+		if err := revokeToken(r, token.Access); err != nil {
+			logger.L.Warn("account: revoke the GitHub token", "user", user.ID, "err", err)
 		}
 	}
 	if err := auth.Logout(r); err != nil {
@@ -95,9 +95,9 @@ func Destroy(r *web.Request) *web.Response {
 	return ui.Done(nil)
 }
 
-// revokeGrant revokes gitura's OAuth authorization of the user whose token is access, which invalidates
-// every token it issued them.
-func revokeGrant(ctx context.Context, access string) error {
+// revokeToken revokes access, and only it: the desktop app can share the server's OAuth app, and revoking the
+// whole grant would sign the user out there too.
+func revokeToken(ctx context.Context, access string) error {
 	social := config.From(ctx).Social
 	if social.GitHub == nil {
 		return nil
@@ -111,7 +111,7 @@ func revokeGrant(ctx context.Context, access string) error {
 	if err != nil {
 		return err
 	}
-	endpoint := api + "/applications/" + url.PathEscape(social.GitHub.ClientID) + "/grant"
+	endpoint := api + "/applications/" + url.PathEscape(social.GitHub.ClientID) + "/token"
 	req, err := http.NewRequestWithContext(ctx, http.MethodDelete, endpoint, bytes.NewReader(body))
 	if err != nil {
 		return err
@@ -124,9 +124,9 @@ func revokeGrant(ctx context.Context, access string) error {
 		return err
 	}
 	defer func() { _ = res.Body.Close() }()
-	// 404: GitHub has no such grant, as when the user already revoked it there.
+	// 404: GitHub has no such token, as when the user already revoked it there.
 	if res.StatusCode != http.StatusNoContent && res.StatusCode != http.StatusNotFound {
-		return fmt.Errorf("github: revoke the grant: %s", res.Status)
+		return fmt.Errorf("github: revoke the token: %s", res.Status)
 	}
 	return nil
 }
