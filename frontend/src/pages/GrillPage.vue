@@ -20,6 +20,7 @@ import { onEvent } from '@/lib/events'
 import { busy as agentBusy, isOpen, listening, mainAction, sortQuestions, unsettled, type GrillMain, type GrillMenu } from '@/lib/grill'
 import { errorMessage } from '@/lib/utils'
 import { serverBuild } from '@/lib/serverBuild'
+import { useMobile, usePaneBack } from '@/composables/useMobile'
 
 const props = defineProps<{ grillId: string }>()
 const emit = defineEmits<{ (e: 'close'): void; (e: 'title', title: string): void }>()
@@ -46,17 +47,19 @@ async function load(): Promise<void> {
 
 const selectedId = ref('')
 const selected = computed(() => grill.value?.questions.find((q) => q.id === selectedId.value))
-// The first question that still needs an answer, until the user picks one; a new round keeps their pick.
+const mobile = useMobile()
+// The first question that still needs an answer, until the user picks one; a new round keeps their pick. A phone starts on the list.
 watch(
-  () => grill.value?.questions,
-  (qs) => {
-    if (!qs?.length || qs.some((q) => q.id === selectedId.value)) return
+  [() => grill.value?.questions, mobile],
+  ([qs]) => {
+    if (mobile.value || !qs?.length || qs.some((q) => q.id === selectedId.value)) return
     const sorted = sortQuestions(qs)
     selectedId.value = (sorted.find(isOpen) ?? sorted[0]).id
   },
 )
 
 const showVisual = ref(false)
+usePaneBack(() => !showVisual.value && !!selected.value, 'Back to questions', () => (selectedId.value = ''))
 const confirming = ref(false)
 const now = useNow({ scheduler: (cb) => useIntervalFn(cb, 1000) })
 
@@ -84,16 +87,17 @@ const { busy: finishing, start: finish } = pending(async () => {
   showVisual.value = false
 })
 
-const MAIN: Record<GrillMain, { label: () => string; icon: typeof Send; run?: () => unknown }> = {
+// `short` is the label on a phone, where the title shares the strip with it.
+const MAIN: Record<GrillMain, { label: () => string; short: () => string; icon: typeof Send; run?: () => unknown }> = {
   // The server build can't read the agent's project, where the doc is written.
   openDoc: serverBuild()
-    ? { label: () => 'Design doc written', icon: FileText }
-    : { label: () => 'Open design doc', icon: FileText, run: openDoc },
-  working: { label: () => `Working… ${workingFor.value}s`, icon: Loader2 },
-  send: { label: () => `Send ${grill.value?.staged.length ?? 0} to agent`, icon: Send, run: send },
-  sendDisabled: { label: () => 'Send to agent', icon: Send },
-  sendAndFinish: { label: () => 'Send and write design doc', icon: FileText, run: askFinish },
-  finish: { label: () => 'Write design doc', icon: FileText, run: askFinish },
+    ? { label: () => 'Design doc written', short: () => 'Doc written', icon: FileText }
+    : { label: () => 'Open design doc', short: () => 'Open doc', icon: FileText, run: openDoc },
+  working: { label: () => `Working… ${workingFor.value}s`, short: () => `${workingFor.value}s`, icon: Loader2 },
+  send: { label: () => `Send ${grill.value?.staged.length ?? 0} to agent`, short: () => `Send ${grill.value?.staged.length ?? 0}`, icon: Send, run: send },
+  sendDisabled: { label: () => 'Send to agent', short: () => 'Send', icon: Send },
+  sendAndFinish: { label: () => 'Send and write design doc', short: () => 'Send and write doc', icon: FileText, run: askFinish },
+  finish: { label: () => 'Write design doc', short: () => 'Write doc', icon: FileText, run: askFinish },
 }
 const MENU: Record<Exclude<GrillMenu, null>, { label: string; run: () => unknown }> = {
   sendAndFinish: { label: 'Send and write design doc', run: askFinish },
@@ -140,12 +144,12 @@ onUnmounted(off)
         <Transition v-bind="TEXT_SWAP">
           <div v-if="confirming" key="confirm" class="flex gap-2 [grid-area:1/1]">
             <Button size="xs" variant="ghost"  :disabled="finishing" @click="confirming = false">Cancel</Button>
-            <Button size="xs" @click="finish"><FileText class="size-3.5" aria-hidden="true" /> <BusyLabel :busy="finishing">Write design doc</BusyLabel></Button>
+            <Button size="xs" @click="finish"><FileText class="size-3.5" aria-hidden="true" /> <BusyLabel :busy="finishing"><span class="max-md:hidden">Write design doc</span><span class="md:hidden">Write doc</span></BusyLabel></Button>
           </div>
           <div v-else key="main" class="flex justify-end [grid-area:1/1]">
             <Button size="xs" :variant="main.run ? 'default' : 'secondary'" :class="menu && 'rounded-r-none'" :disabled="!main.run" @click="main.run?.()">
               <component :is="main.icon" class="size-3.5" :class="action.main === 'working' && 'animate-spin'" aria-hidden="true" />
-              <BusyLabel :busy="sending">{{ main.label() }}</BusyLabel>
+              <BusyLabel :busy="sending"><span class="max-md:hidden">{{ main.label() }}</span><span class="md:hidden">{{ main.short() }}</span></BusyLabel>
             </Button>
             <DropdownMenu v-if="menu">
               <DropdownMenuTrigger as-child>
@@ -164,7 +168,7 @@ onUnmounted(off)
     <PageToolbar class="grid">
       <Transition v-bind="TEXT_SWAP">
         <div v-if="confirming" key="confirm" class="flex min-w-0 items-center gap-2 [grid-area:1/1]">
-          <p class="min-w-0 flex-1 truncate">
+          <p class="min-w-0 flex-1 truncate max-md:line-clamp-2 max-md:whitespace-normal">
             Write <code class="font-mono">{{ grill.doc }}</code> and end the grill?
             <span v-if="openWarning" class="text-warning">{{ openWarning }}</span>
           </p>
@@ -172,7 +176,7 @@ onUnmounted(off)
         <div v-else key="main" class="flex min-w-0 items-center gap-2 [grid-area:1/1]">
           <!-- The note replaces the intent rather than adding a third bar under the title strip. -->
           <p v-if="!showVisual && grill.note" class="min-w-0 flex-1 line-clamp-2 text-success animate-in fade-in-0" :title="grill.note">{{ grill.note }}</p>
-          <p v-else-if="!showVisual" class="min-w-0 flex-1 truncate text-muted-foreground animate-in fade-in-0" :title="grill.intent">{{ grill.intent }}</p>
+          <p v-else-if="!showVisual" class="min-w-0 flex-1 truncate text-muted-foreground max-md:line-clamp-2 max-md:whitespace-normal animate-in fade-in-0" :title="grill.intent">{{ grill.intent }}</p>
           <template v-else-if="visual">
             <p class="min-w-0 flex-1 truncate text-muted-foreground animate-in fade-in-0">
               <span v-if="visual.version" class="font-mono">v{{ visual.version }}</span> {{ visual.note }}
@@ -186,7 +190,7 @@ onUnmounted(off)
           </template>
           <span v-if="nobodyListens" role="img" class="size-2 shrink-0 rounded-full bg-warning animate-in fade-in-0" title="No agent is listening. Sends wait until one resumes." aria-label="No agent is listening. Sends wait until one resumes." />
           <label v-if="!finished" class="flex items-center gap-1.5 text-muted-foreground" title="The agent runs drawing and research in a subagent, which keeps the interview’s context small.">
-            <Checkbox :model-value="grill.use_subagent" @update:model-value="(v) => setSubagent(v === true)" /> Use subagent
+            <Checkbox :model-value="grill.use_subagent" @update:model-value="(v) => setSubagent(v === true)" /> <span class="max-md:hidden">Use subagent</span><span class="md:hidden">Subagent</span>
           </label>
           <Button v-if="!finished || visual?.version" :variant="showVisual ? 'secondary' : 'outline'" size="xs" @click="toggleVisual">
             <ArrowLeft v-if="showVisual" class="size-3.5" aria-hidden="true" />
@@ -201,12 +205,12 @@ onUnmounted(off)
 
     <div class="relative min-h-0 flex-1">
       <Transition v-bind="SWAP">
-        <div v-if="showVisual" key="visual" class="flex h-full">
+        <div v-if="showVisual" key="visual" class="flex h-full max-md:flex-col">
           <GrillVisual :grill="grill" />
         </div>
         <div v-else key="questions" class="flex h-full">
-          <GrillQuestionList :grill="grill" :selected-id="selectedId" @select="(id) => (selectedId = id)" />
-          <section data-vim-pane class="min-w-0 flex-1" aria-label="Question">
+          <GrillQuestionList :grill="grill" :selected-id="selectedId" :mobile-hidden="!!selected" @select="(id) => (selectedId = id)" />
+          <section data-vim-pane class="min-w-0 flex-1" :class="!selected && grill.questions.length > 0 && 'max-md:hidden'" aria-label="Question">
             <ScrollArea class="h-full">
               <GrillQuestionDetail v-if="selected" :grill="grill" :question="selected" :busy="busy" />
               <p v-else class="p-8 text-sm text-muted-foreground">The agent hasn’t asked anything yet.</p>

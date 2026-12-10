@@ -74,7 +74,7 @@ onUnmounted(off)
               <Button
                 variant="ghost"
                 size="icon-xs"
-                class="text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-destructive"
+                class="text-muted-foreground opacity-0 group-hover:opacity-100 max-md:opacity-100 focus-visible:opacity-100 hover:text-destructive"
                 :aria-label="`Delete ${g.topic}`"
                 title="Delete"
                 @click="remove(g)"

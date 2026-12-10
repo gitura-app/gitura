@@ -23,6 +23,11 @@ vi.mock('@/api/grill', () => ({
   VisualizeGrill: vi.fn(async () => {}),
   SetGrillSubagent: vi.fn(async () => {}),
 }))
+const phone = vi.hoisted(() => ({ on: false }))
+vi.mock('@/composables/useMobile', async (importOriginal) => {
+  const { ref } = await import('vue')
+  return { ...(await importOriginal<object>()), useMobile: () => ref(phone.on) }
+})
 vi.mock('@wailsio/runtime', async (importOriginal) => ({ ...(await importOriginal<object>()), Events: { On: () => () => {} } }))
 
 function session(over: Partial<model.GrillSession> = {}): model.GrillSession {
@@ -85,6 +90,16 @@ describe('GrillPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     document.body.innerHTML = '<div id="title-strip-actions"></div>'
+    phone.on = false
+  })
+
+  it('starts on the question list on a phone and opens a question when tapped', async () => {
+    phone.on = true
+    const w = await open(session())
+    expect(w.find('h2').exists()).toBe(false)
+    await w.findAll('nav button').find((b) => b.text() === 'Question q2')?.trigger('click')
+    expect(w.find('h2').text()).toBe('Question q2')
+    w.unmount()
   })
 
   it('selects the first open question and stages a picked option', async () => {

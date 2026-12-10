@@ -101,7 +101,7 @@ const { busy: comparing, start: explore } = pending(() => act(() => ExploreGrill
   </section>
 
   <!-- A sibling of the discussion, so it can float over the whole question while scrolled up. -->
-  <Composer v-if="!finished" class="-mx-8 px-8">
+  <Composer v-if="!finished" class="-mx-8 px-8 max-md:-mx-4 max-md:px-4">
     <Textarea
       :id="`ask-${q.id}`"
       v-model="drafts[q.id]"
@@ -112,7 +112,7 @@ const { busy: comparing, start: explore } = pending(() => act(() => ExploreGrill
     />
     <template #start>
       <Button v-if="canExplore" size="sm" variant="outline" :disabled="busy" @click="explore">
-        <Columns2 class="size-4" aria-hidden="true" /> <BusyLabel :busy="comparing">Compare pros and cons</BusyLabel>
+        <Columns2 class="size-4" aria-hidden="true" /> <BusyLabel :busy="comparing"><span class="max-md:hidden">Compare pros and cons</span><span class="md:hidden">Compare</span></BusyLabel>
       </Button>
       <span v-else-if="q.exploring" class="flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
         <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> Comparing options…
@@ -121,7 +121,7 @@ const { busy: comparing, start: explore } = pending(() => act(() => ExploreGrill
     <template #end>
       <Button size="sm" variant="ghost" :disabled="!draft" @click="addToSend"><BusyLabel :busy="adding">Add to next send</BusyLabel></Button>
       <Button size="sm" variant="secondary" :disabled="!draft || busy" @click="askNow">
-        <MessageCircleQuestion class="size-4" aria-hidden="true" /> <BusyLabel :busy="asking">Ask now</BusyLabel>
+        <MessageCircleQuestion class="size-4 max-md:hidden" aria-hidden="true" /> <BusyLabel :busy="asking">Ask now</BusyLabel>
       </Button>
     </template>
   </Composer>
