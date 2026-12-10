@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.1.1](https://github.com/gitura-app/gitura/compare/v2.1.0...v2.1.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **ui:** make scrollbars look the same in the window and browser tabs ([#176](https://github.com/gitura-app/gitura/issues/176)) ([5834e21](https://github.com/gitura-app/gitura/commit/5834e2191d75dcdec113a27ad46cb21a3b0c0b13))
+* **ui:** style scrollbars the same in the window and browser tabs, and keep code blocks' scrollbar at their edge ([865d031](https://github.com/gitura-app/gitura/commit/865d0315139c3297765704be6b9d8d797db2c012))
+
 ## [2.1.0](https://github.com/gitura-app/gitura/compare/v2.0.0...v2.1.0) (2026-12-10)
 
 
