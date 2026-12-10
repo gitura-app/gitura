@@ -66,7 +66,7 @@
 
         # Shared by every package's Go modules derivation, so a dependency bump is one hash update.
         # Compute by running: nix build .#packages.<system>.default 2>&1 | grep "got:"
-        vendorHash = "sha256-bO1/JRCJCwPiENLx0h3bCbOoGdfc9K0dvl6sZA52CmU=";
+        vendorHash = "sha256-pryChmihmT0u3acN4pj8Th5m1YFdy/2j2bx1aT7C2sA=";
 
         # Only what `go build` reads, so docs, landing/, press/ and frontend edits don't rebuild the Go side.
         goSrc = fs.toSource {
