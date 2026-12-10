@@ -11,9 +11,11 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 	"golang.org/x/oauth2"
 
@@ -44,13 +46,15 @@ type signIn struct {
 	keys     keyring.Store
 	open     func(url string) error
 	http     *http.Client
+	// port is the loopback port the browser comes back to; 0 picks a free one.
+	port int
 
 	mu    sync.Mutex
 	saved *saved
 }
 
-func newSignIn(endpoint string, keys keyring.Store, open func(string) error, client *http.Client) (*signIn, error) {
-	s := &signIn{endpoint: endpoint, keys: keys, open: open, http: client}
+func newSignIn(endpoint string, keys keyring.Store, open func(string) error, client *http.Client, port int) (*signIn, error) {
+	s := &signIn{endpoint: endpoint, keys: keys, open: open, http: client, port: port}
 	v, err := keyring.ServerSignIn(keys, endpoint)
 	if err != nil || v == "" {
 		return s, err
@@ -195,7 +199,10 @@ func resourceMetadataURL(challenges []oauthex.Challenge) string {
 
 // authorizeCode opens the consent page in the browser, waits for the code on a loopback port and exchanges it.
 func (s *signIn) authorizeCode(ctx context.Context, asm *oauthex.AuthServerMeta, clientID, resource string) (*oauth2.Token, error) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", s.port))
+	if errors.Is(err, syscall.EADDRINUSE) {
+		return nil, fmt.Errorf("sign-in: callback port %d is already in use; stop what holds it or pick another --callback-port", s.port)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("sign-in: %w", err)
 	}
@@ -209,6 +216,9 @@ func (s *signIn) authorizeCode(ctx context.Context, asm *oauthex.AuthServerMeta,
 	fmt.Fprintf(os.Stderr, "gitura: sign in to %s in your browser:\n  %s\n", s.endpoint, link)
 	if err := s.open(link); err != nil {
 		fmt.Fprintf(os.Stderr, "gitura: could not open the browser (%v); open the link above.\n", err)
+		tunnelHint(s.port, ln.Addr().(*net.TCPAddr).Port)
+	} else if os.Getenv("SSH_CONNECTION") != "" {
+		tunnelHint(s.port, ln.Addr().(*net.TCPAddr).Port)
 	}
 	code, err := waitForCode(ctx, ln, state)
 	if err != nil {
@@ -216,6 +226,34 @@ func (s *signIn) authorizeCode(ctx context.Context, asm *oauthex.AuthServerMeta,
 	}
 	ctx = context.WithValue(ctx, oauth2.HTTPClient, s.http)
 	return cfg.Exchange(ctx, code, oauth2.VerifierOption(verifier), oauth2.SetAuthURLParam("resource", resource))
+}
+
+// tunnelHint tells a user on another computer how to bring the browser's answer back to this one.
+func tunnelHint(fixed, port int) {
+	if fixed == 0 {
+		fmt.Fprintf(os.Stderr, "gitura: to sign in from another computer, run again with --callback-port N and forward it: ssh -L N:127.0.0.1:N <this host>\n")
+		return
+	}
+	host, err := os.Hostname()
+	if err != nil {
+		host = "<this host>"
+	}
+	fmt.Fprintf(os.Stderr, "gitura: from another computer, forward the port first: ssh -L %d:127.0.0.1:%d %s\n", port, port, host)
+}
+
+// SignIn signs in to the gitura server at endpoint and saves the token in keys, or checks the saved one,
+// without serving any tools: `gitura mcp login`, for a terminal on a host the agent's bridge runs on later.
+func SignIn(ctx context.Context, endpoint string, keys keyring.Store, open func(string) error, callbackPort int) error {
+	s, err := newSignIn(endpoint, keys, open, http.DefaultClient, callbackPort)
+	if err != nil {
+		return err
+	}
+	client := mcp.NewClient(&mcp.Implementation{Name: "gitura-bridge"}, nil)
+	session, err := client.Connect(ctx, &mcp.StreamableClientTransport{Endpoint: endpoint, OAuthHandler: s, DisableStandaloneSSE: true}, nil)
+	if err != nil {
+		return fmt.Errorf("connect to %s: %w", endpoint, err)
+	}
+	return session.Close()
 }
 
 // waitForCode serves the loopback redirect on ln until it brings a code for state, or the wait ends.

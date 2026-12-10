@@ -88,7 +88,7 @@ func connectBridge(t *testing.T, srv *httptest.Server, ctx context.Context, user
 	bridgeIn, agentOut := io.Pipe()
 	done := make(chan error, 1)
 	go func() {
-		err := remote.Run(runCtx, context.Background(), srv.URL+"/mcp", bridgeIn, bridgeOut, memKeyring{}, consent)
+		err := remote.Run(runCtx, context.Background(), srv.URL+"/mcp", bridgeIn, bridgeOut, memKeyring{}, consent, 0)
 		_ = bridgeOut.CloseWithError(err)
 		done <- err
 	}()

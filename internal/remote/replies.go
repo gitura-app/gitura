@@ -21,6 +21,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"app/internal/inbox"
+	"app/internal/keyring"
 	"app/internal/model"
 	"app/internal/runner"
 )
@@ -87,7 +88,7 @@ type journal struct {
 }
 
 func newReplies(kill context.Context, endpoint string, token func(context.Context) (string, error), live func(context.Context) (map[string]bool, error), client *http.Client) (*replies, error) {
-	state, err := stateDir()
+	state, err := keyring.StateDir()
 	if err != nil {
 		return nil, err
 	}
@@ -101,18 +102,6 @@ func newReplies(kill context.Context, endpoint string, token func(context.Contex
 		dir: filepath.Join(state, "bridge", hex.EncodeToString(sum[:8])), endpoint: u.String(),
 		kill: kill, token: token, live: live, http: client, running: map[int64]context.CancelFunc{},
 	}, nil
-}
-
-// stateDir is $XDG_STATE_HOME/gitura, by default ~/.local/state/gitura.
-func stateDir() (string, error) {
-	if d := os.Getenv("XDG_STATE_HOME"); filepath.IsAbs(d) {
-		return filepath.Join(d, "gitura"), nil
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", fmt.Errorf("bridge state: %w", err)
-	}
-	return filepath.Join(home, ".local", "state", "gitura"), nil
 }
 
 // StripReply returns post_inbox_item's arguments with their reply_command taken out, and bridge_reply set in
