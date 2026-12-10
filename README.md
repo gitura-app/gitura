@@ -171,6 +171,19 @@ Run `gitura-server migrate --force` before the first start and after each upgrad
 
 The server never reads its own disk or runs commands for a user, so its tabs have no local reviews, commands, run panel or project folders. Tours open from a file upload and save as a download, and links open in a new tab. [`press/demo-server.sh`](press/demo-server.sh) runs it locally for recording demos.
 
+### Laravel Cloud
+
+gitura runs on Laravel Cloud as a Go application with a Serverless Postgres database attached:
+
+| Setting | Value |
+| --- | --- |
+| Build command | `cd frontend && npx --yes bun@1.4.4 install --frozen-lockfile && npx --yes bun@1.4.4 run build && cd ..`, then `CGO_ENABLED=0 go build -tags purego -o app .` |
+| Start command | `./app serve` (with no arguments the binary opens the desktop window) |
+| Deploy command | `./app migrate --force` |
+| Request timeout | 60 seconds, Cloud's maximum, so `GITURA_MCP_MAX_WAIT_SECONDS` stays at its default of 50 |
+| Replicas | 1: each user's live updates and rate limits live in that one process |
+| Scheduled command | `./app users:prune-idle` daily, since Cloud's scheduler isn't available for Go applications |
+
 ## Install
 
 ### Download a release
@@ -251,6 +264,7 @@ Open sign-up has limits, each set by an environment variable (0 turns a limit of
 | `GITURA_MAX_VISUAL_BYTES` | 1048576 | Size of a grill's visual HTML |
 | `GITURA_MAX_USERS` | 0 | Users who can sign in; new GitHub users past it join a waitlist |
 | `GITURA_IDLE_DAYS` | 180 | Days unused before an account and all its data are deleted |
+| `GITURA_MCP_MAX_WAIT_SECONDS` | 50 | Longest an agent's `wait_for_*` call on `/mcp` blocks; keep it under your proxy's request timeout |
 
 Rate limits count in the cache store (`CACHE_STORE`, memory by default, so one process). `gitura users:admit N` lets in the N users who have waited longest. `gitura users:prune-idle` deletes idle accounts; the scheduler runs it daily, so run `gitura schedule:run` from cron every minute. Users delete their own account in **Settings → Account**, which also revokes the app's GitHub grant.
 

@@ -201,6 +201,17 @@ func TestMCP_ServerSideParameters_Refused(t *testing.T) {
 	c.ActingAs(alice).GetJSON("/ui/inbox/items").AssertOK().AssertJSONCount("", 0)
 }
 
+func TestMCP_LongWait_CappedAtTheServersMaximum(t *testing.T) {
+	c := tests.New(t, laraveltest.Env(map[string]string{"GITURA_MCP_MAX_WAIT_SECONDS": "1"}))
+	_, tok := signIn(t, c, githubUser(t, c, 1, "alice"))
+
+	start := time.Now()
+	status, result := callTool(t, c, tok.AccessToken, "wait_for_inbox_events", map[string]any{"after_seq": 0, "timeout_seconds": 300})
+	require.Equal(t, http.StatusOK, status)
+	require.False(t, result.IsError, result.text())
+	assert.Less(t, time.Since(start), 10*time.Second)
+}
+
 func TestMCP_StartReviewInline_OpensItForTheUser(t *testing.T) {
 	c := tests.New(t)
 	alice := githubUser(t, c, 1, "alice")

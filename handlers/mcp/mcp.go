@@ -55,5 +55,6 @@ func server(req *http.Request) *mcp.Server {
 		logger.L.Warn("mcp: load the token's user", "user", id, "err", err)
 		return nil
 	}
-	return app.AgentServer(services.From(ctx).Workspaces.For(&user))
+	s := services.From(ctx)
+	return app.AgentServer(s.Workspaces.For(&user), s.Guards.MaxWaitSeconds)
 }

@@ -37,6 +37,9 @@ type Guards struct {
 	MaxUsers int
 	// IdleDays is how long an account may go unused before it is deleted.
 	IdleDays int
+	// MaxWaitSeconds caps how long an agent's wait_for_* call on /mcp blocks; keep it under the host's request
+	// timeout (Laravel Cloud's is at most 60 seconds).
+	MaxWaitSeconds int
 	// Quotas cap what each user stores.
 	Quotas app.Quotas
 }
@@ -49,6 +52,7 @@ func readGuards(env *config.Env) Guards {
 		SignInPerMinute: env.Int("GITURA_SIGNIN_RATE_PER_MINUTE", 10),
 		MaxUsers:        env.Int("GITURA_MAX_USERS", 0),
 		IdleDays:        env.Int("GITURA_IDLE_DAYS", 180),
+		MaxWaitSeconds:  env.Int("GITURA_MCP_MAX_WAIT_SECONDS", 50),
 		Quotas: app.Quotas{
 			Inbox:  guide.Limits{Open: env.Int("GITURA_MAX_OPEN_INBOX_ITEMS", 200), Bytes: env.Int("GITURA_MAX_INBOX_BODY_BYTES", 64<<10)},
 			Guides: guide.Limits{Open: env.Int("GITURA_MAX_OPEN_GUIDES", 50), Bytes: env.Int("GITURA_MAX_TOUR_BYTES", 256<<10)},
