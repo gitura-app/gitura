@@ -105,7 +105,7 @@ a Button's height or a Badge's text size: use their size variants.
 Phones (below Tailwind `md`, `useMobile()` in `composables/useMobile.ts`): `BottomNav` replaces the rail, and a list
 pane beside a detail pane shows one at a time. Hide the list with `SidePane`'s `mobile-hidden` and the detail with
 `max-md:hidden` while nothing is selected, don't auto-select on a phone, and call `usePaneBack(open, 'Back to …', close)`
-so the title strip's arrow closes the detail (nested views stack, innermost first). Use `useMobile()` for behaviour and
+so the title strip's arrow closes the detail (nested views stack, innermost first). Small Button sizes, `PageToolbar`, `SegmentedSwitch` and the title strip grow to touch size below `md` on their own, and the strip puts a PR's title on a row of its own. Use `useMobile()` for behaviour and
 `max-md:` classes for layout; hover-only controls get `max-md:opacity-100`. Desktop must not change.
 
 Colour: success, warning and diff colours are the `success`, `warning`, `diff-add|del` (text) and
