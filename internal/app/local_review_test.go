@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"gitura/internal/model"
+	"app/internal/model"
 )
 
 func TestLocalReview_TrackedDirBecomesSubmodule_DiffsViewedAndDraftsPerFile(t *testing.T) {

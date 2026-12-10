@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type * as model from '@/bindings/gitura/internal/model'
+import type * as model from '@/bindings/app/internal/model'
 import SplitRunButton from './SplitRunButton.vue'
 import { useRuns } from '@/composables/useRuns'
 

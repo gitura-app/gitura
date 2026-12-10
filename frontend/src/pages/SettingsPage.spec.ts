@@ -3,12 +3,23 @@ import { flushPromises, mount } from '@vue/test-utils'
 import SettingsPage from './SettingsPage.vue'
 
 const saves = vi.hoisted(() => [] as Array<() => void>)
-vi.mock('@/bindings/gitura/internal/app/app', async (importOriginal) => {
+vi.mock('@/bindings/app/internal/app/app', async (importOriginal) => {
   const real = await importOriginal<Record<string, unknown>>()
   const stubs = Object.fromEntries(Object.keys(real).map((name) => [name, vi.fn(async () => null)]))
-  // Each save waits until the test answers it, so it can answer after the recording restarted.
-  return { ...stubs, SetKeybindings: vi.fn(() => new Promise<void>((resolve) => saves.push(resolve))) }
+  return stubs
 })
+vi.mock('@/api/preferences', () => ({
+  GetIgnoredCommenters: vi.fn(async () => []),
+  AddIgnoredCommenter: vi.fn(async () => {}),
+  RemoveIgnoredCommenter: vi.fn(async () => {}),
+  GetKeybindings: vi.fn(async () => ({})),
+  // Each save waits until the test answers it, so it can answer after the recording restarted.
+  SetKeybindings: vi.fn(() => new Promise<void>((resolve) => saves.push(resolve))),
+  GetAppearance: vi.fn(async () => ({ text_font: '', code_font: '', text_size: '', theme: '', effects: '' })),
+  SetAppearance: vi.fn(async () => {}),
+  GetToggles: vi.fn(async () => ({})),
+  SetToggles: vi.fn(async () => {}),
+}))
 
 describe('SettingsPage keybindings', () => {
   it('keeps a restarted recording when the earlier save answers late', async () => {

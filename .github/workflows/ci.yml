@@ -31,12 +31,12 @@ jobs:
         uses: ./.github/actions/linux-deps
 
       - name: Run tests
-        run: go test -race -count=1 -coverprofile=coverage.out ./internal/...
+        run: go test -race -count=1 -coverprofile=coverage.out ./internal/... ./tests/... ./database/...
         env:
           CGO_ENABLED: 1
 
       - name: Vet the server build
-        run: go vet -tags server,purego,dev ./...
+        run: go vet -tags purego,dev ./...
         env:
           CGO_ENABLED: 1
 

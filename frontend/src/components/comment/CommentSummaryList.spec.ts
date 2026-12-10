@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
-import * as model from '@/bindings/gitura/internal/model'
+import * as model from '@/bindings/app/internal/model'
 import CommentSummaryList from './CommentSummaryList.vue'
 
 const thread = (id: number) =>

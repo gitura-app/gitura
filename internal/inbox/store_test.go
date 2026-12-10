@@ -11,18 +11,28 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"gitura/internal/db"
-	"gitura/internal/model"
+	"app/internal/model"
+	"app/internal/testdb"
 )
+
+// testCtxs holds each test's context, which carries its store's database.
+var testCtxs sync.Map
+
+// testCtx returns the context of t's store.
+func testCtx(t *testing.T) context.Context {
+	ctx, ok := testCtxs.Load(t)
+	require.True(t, ok, "newTestStore not called")
+	return ctx.(context.Context)
+}
 
 // newTestStore returns a store over a fresh database whose clock moves one second per stamp, so
 // timestamps differ and sort.
 func newTestStore(t *testing.T) *Store {
 	t.Helper()
-	sqlDB, err := db.Open(t.TempDir())
-	require.NoError(t, err)
-	t.Cleanup(func() { assert.NoError(t, sqlDB.Close()) })
-	s := NewStore(sqlDB)
+	ctx, user := testdb.Context(t)
+	testCtxs.Store(t, ctx)
+	t.Cleanup(func() { testCtxs.Delete(t) })
+	s := NewStore(user)
 	var mu sync.Mutex
 	clock := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	s.now = func() time.Time {
@@ -43,7 +53,7 @@ func post(key, title string) model.InboxPost {
 
 func mustPost(t *testing.T, s *Store, p model.InboxPost) model.InboxItem {
 	t.Helper()
-	it, _, err := s.Post(context.Background(), p)
+	it, _, err := s.Post(testCtx(t), p)
 	require.NoError(t, err)
 	return it
 }
@@ -62,7 +72,7 @@ func last(it model.InboxItem) model.InboxEvent {
 
 func TestStorePost_NewItem_IsOpenWithPostedEvent(t *testing.T) {
 	s := newTestStore(t)
-	it, seq, err := s.Post(context.Background(), post("k1", "Reply to #1"))
+	it, seq, err := s.Post(testCtx(t), post("k1", "Reply to #1"))
 	require.NoError(t, err)
 	assert.NotEmpty(t, it.ID)
 	assert.Equal(t, StatusOpen, it.Status)
@@ -88,7 +98,7 @@ func TestStorePost_Defaults_AllowReplyDefaultStyleAndEmptySlices(t *testing.T) {
 
 func TestStorePost_SameKeyNotDone_UpdatesInPlace(t *testing.T) {
 	s := newTestStore(t)
-	ctx := context.Background()
+	ctx := testCtx(t)
 	first := mustPost(t, s, post("k1", "Old title"))
 	_, err := s.Respond(ctx, first.ID, "skip", "")
 	require.NoError(t, err)
@@ -115,7 +125,7 @@ func TestStorePost_SameKeyNotDone_UpdatesInPlace(t *testing.T) {
 
 func TestStorePost_SameKeyAfterDone_CreatesNewItem(t *testing.T) {
 	s := newTestStore(t)
-	ctx := context.Background()
+	ctx := testCtx(t)
 	first := mustPost(t, s, post("k1", "One"))
 	_, err := s.Close(ctx, "k1", "")
 	require.NoError(t, err)
@@ -163,7 +173,7 @@ func TestStorePost_InvalidInput_ReturnsValidationError(t *testing.T) {
 			s := newTestStore(t)
 			p := post("k", "T")
 			mutate(&p)
-			_, _, err := s.Post(context.Background(), p)
+			_, _, err := s.Post(testCtx(t), p)
 			require.Error(t, err)
 			assert.True(t, strings.HasPrefix(err.Error(), "validation:"), err.Error())
 		})
@@ -189,7 +199,7 @@ func TestStoreRespond_ActionTextOrBoth_LogsResponse(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newTestStore(t)
 			it := mustPost(t, s, post("k", "T"))
-			r, err := s.Respond(context.Background(), it.ID, tc.action, "  "+tc.text+"  ")
+			r, err := s.Respond(testCtx(t), it.ID, tc.action, "  "+tc.text+"  ")
 			require.NoError(t, err)
 			assert.Nil(t, r.Command)
 			assert.Equal(t, StatusActioned, r.Item.Status)
@@ -214,7 +224,7 @@ func TestStoreRespond_InvalidResponse_ReturnsValidationError(t *testing.T) {
 		{name: "unknown action", action: "nope"},
 		{name: "text when no reply", text: "hi", allowReply: &no},
 		{name: "nothing given", text: "   "},
-		{name: "item done", action: "send", prep: func(t *testing.T, s *Store, id string) { require.NoError(t, s.Dismiss(context.Background(), id)) }},
+		{name: "item done", action: "send", prep: func(t *testing.T, s *Store, id string) { require.NoError(t, s.Dismiss(testCtx(t), id)) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newTestStore(t)
@@ -224,7 +234,7 @@ func TestStoreRespond_InvalidResponse_ReturnsValidationError(t *testing.T) {
 			if tc.prep != nil {
 				tc.prep(t, s, it.ID)
 			}
-			_, err := s.Respond(context.Background(), it.ID, tc.action, tc.text)
+			_, err := s.Respond(testCtx(t), it.ID, tc.action, tc.text)
 			require.Error(t, err)
 			assert.True(t, strings.HasPrefix(err.Error(), "validation:"), err.Error())
 		})
@@ -233,7 +243,7 @@ func TestStoreRespond_InvalidResponse_ReturnsValidationError(t *testing.T) {
 
 func TestStoreRespond_UnknownItem_ReturnsNotFound(t *testing.T) {
 	s := newTestStore(t)
-	_, err := s.Respond(context.Background(), "nope", "send", "")
+	_, err := s.Respond(testCtx(t), "nope", "send", "")
 	assert.ErrorIs(t, err, ErrNotFound)
 }
 
@@ -242,7 +252,7 @@ func TestStoreRespond_DoneOnResponse_MarksDone(t *testing.T) {
 	p := post("k", "T")
 	p.DoneOnResponse = true
 	it := mustPost(t, s, p)
-	r, err := s.Respond(context.Background(), it.ID, "send", "")
+	r, err := s.Respond(testCtx(t), it.ID, "send", "")
 	require.NoError(t, err)
 	assert.Equal(t, StatusDone, r.Item.Status)
 }
@@ -255,7 +265,7 @@ func withCommand(p model.InboxPost) model.InboxPost {
 func respondWithCommand(t *testing.T, s *Store, p model.InboxPost) Response {
 	t.Helper()
 	it := mustPost(t, s, withCommand(p))
-	r, err := s.Respond(context.Background(), it.ID, "send", "")
+	r, err := s.Respond(testCtx(t), it.ID, "send", "")
 	require.NoError(t, err)
 	require.NotNil(t, r.Command)
 	assert.Equal(t, StatusOpen, r.Item.Status)
@@ -268,8 +278,8 @@ func TestStoreRecordCommand_Success_MovesToActionedOrDone(t *testing.T) {
 		p := post("k", "T")
 		p.DoneOnResponse = done
 		r := respondWithCommand(t, s, p)
-		require.NoError(t, s.RecordCommand(context.Background(), r.Item.ID, model.RunResult{Stdout: "ok"}))
-		it, err := s.Get(context.Background(), r.Item.ID)
+		require.NoError(t, s.RecordCommand(testCtx(t), r.Item.ID, model.RunResult{Stdout: "ok"}))
+		it, err := s.Get(testCtx(t), r.Item.ID)
 		require.NoError(t, err)
 		want := StatusActioned
 		if done {
@@ -296,8 +306,8 @@ func TestStoreRecordCommand_Failure_StaysOpenWithError(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := newTestStore(t)
 			r := respondWithCommand(t, s, post("k", "T"))
-			require.NoError(t, s.RecordCommand(context.Background(), r.Item.ID, tc.result))
-			it, err := s.Get(context.Background(), r.Item.ID)
+			require.NoError(t, s.RecordCommand(testCtx(t), r.Item.ID, tc.result))
+			it, err := s.Get(testCtx(t), r.Item.ID)
 			require.NoError(t, err)
 			assert.Equal(t, StatusOpen, it.Status)
 			assert.Equal(t, tc.want, last(it).Error)
@@ -308,7 +318,7 @@ func TestStoreRecordCommand_Failure_StaysOpenWithError(t *testing.T) {
 
 func TestStoreRecordCommand_DismissedMeanwhile_StaysDone(t *testing.T) {
 	s := newTestStore(t)
-	ctx := context.Background()
+	ctx := testCtx(t)
 	r := respondWithCommand(t, s, post("k", "T"))
 	require.NoError(t, s.Dismiss(ctx, r.Item.ID))
 	require.NoError(t, s.RecordCommand(ctx, r.Item.ID, model.RunResult{}))
@@ -320,7 +330,7 @@ func TestStoreRecordCommand_DismissedMeanwhile_StaysDone(t *testing.T) {
 
 func TestStoreRecordCommand_UnknownItem_ReturnsNotFound(t *testing.T) {
 	s := newTestStore(t)
-	assert.ErrorIs(t, s.RecordCommand(context.Background(), "nope", model.RunResult{}), ErrNotFound)
+	assert.ErrorIs(t, s.RecordCommand(testCtx(t), "nope", model.RunResult{}), ErrNotFound)
 }
 
 func TestStoreClose_ByIDOrKey_MarksDoneWithNote(t *testing.T) {
@@ -331,7 +341,7 @@ func TestStoreClose_ByIDOrKey_MarksDoneWithNote(t *testing.T) {
 		if byKey {
 			ref = "k1"
 		}
-		closed, err := s.Close(context.Background(), " "+ref+" ", " Sent it ")
+		closed, err := s.Close(testCtx(t), " "+ref+" ", " Sent it ")
 		require.NoError(t, err)
 		assert.Equal(t, it.ID, closed.ID)
 		assert.Equal(t, StatusDone, closed.Status)
@@ -342,7 +352,7 @@ func TestStoreClose_ByIDOrKey_MarksDoneWithNote(t *testing.T) {
 
 func TestStoreClose_KeyWithSeveralItems_PrefersLiveThenLatest(t *testing.T) {
 	s := newTestStore(t)
-	ctx := context.Background()
+	ctx := testCtx(t)
 	old := mustPost(t, s, post("k1", "Old"))
 	_, err := s.Close(ctx, old.ID, "")
 	require.NoError(t, err)
@@ -362,7 +372,7 @@ func TestStoreClose_KeyWithSeveralItems_PrefersLiveThenLatest(t *testing.T) {
 
 func TestStoreClose_AlreadyDone_IsNoOp(t *testing.T) {
 	s := newTestStore(t)
-	ctx := context.Background()
+	ctx := testCtx(t)
 	it := mustPost(t, s, post("k1", "T"))
 	first, err := s.Close(ctx, it.ID, "one")
 	require.NoError(t, err)
@@ -374,17 +384,17 @@ func TestStoreClose_AlreadyDone_IsNoOp(t *testing.T) {
 
 func TestStoreClose_UnknownOrEmptyRef_ReturnsError(t *testing.T) {
 	s := newTestStore(t)
-	_, err := s.Close(context.Background(), "nope", "")
+	_, err := s.Close(testCtx(t), "nope", "")
 	require.ErrorIs(t, err, ErrNotFound)
 	assert.True(t, strings.HasPrefix(err.Error(), "notfound:"), err.Error())
-	_, err = s.Close(context.Background(), " ", "")
+	_, err = s.Close(testCtx(t), " ", "")
 	require.Error(t, err)
 	assert.True(t, strings.HasPrefix(err.Error(), "validation:"), err.Error())
 }
 
 func TestStoreDismiss_OpenItem_MarksDoneOnce(t *testing.T) {
 	s := newTestStore(t)
-	ctx := context.Background()
+	ctx := testCtx(t)
 	it := mustPost(t, s, post("k1", "T"))
 	require.NoError(t, s.Dismiss(ctx, it.ID))
 	require.NoError(t, s.Dismiss(ctx, it.ID))
@@ -397,13 +407,13 @@ func TestStoreDismiss_OpenItem_MarksDoneOnce(t *testing.T) {
 
 func TestStoreGet_UnknownItem_ReturnsNotFound(t *testing.T) {
 	s := newTestStore(t)
-	_, err := s.Get(context.Background(), "nope")
+	_, err := s.Get(testCtx(t), "nope")
 	assert.ErrorIs(t, err, ErrNotFound)
 }
 
 func TestStoreList_Filters_ReturnsNewestPostFirst(t *testing.T) {
 	s := newTestStore(t)
-	ctx := context.Background()
+	ctx := testCtx(t)
 	a := mustPost(t, s, post("a", "A"))
 	b := mustPost(t, s, post("b", "B"))
 	other := post("c", "C")
@@ -434,7 +444,7 @@ func TestStoreList_Filters_ReturnsNewestPostFirst(t *testing.T) {
 
 func TestStoreCountOpen_MixedStatuses_CountsOnlyOpen(t *testing.T) {
 	s := newTestStore(t)
-	ctx := context.Background()
+	ctx := testCtx(t)
 	mustPost(t, s, post("a", "A"))
 	b := mustPost(t, s, post("b", "B"))
 	c := mustPost(t, s, post("c", "C"))
@@ -457,7 +467,7 @@ func TestStoreOnChange_Post_ReportsAddAndItem(t *testing.T) {
 
 func TestStoreWait_EventsAfterSeq_ReturnsThem(t *testing.T) {
 	s := newTestStore(t)
-	ctx := context.Background()
+	ctx := testCtx(t)
 	_, seq, err := s.Post(ctx, post("a", "A"))
 	require.NoError(t, err)
 	b, seq2, err := s.Post(ctx, post("b", "B"))
@@ -471,7 +481,7 @@ func TestStoreWait_EventsAfterSeq_ReturnsThem(t *testing.T) {
 
 func TestStoreWait_PostFromAnotherGoroutine_Wakes(t *testing.T) {
 	s := newTestStore(t)
-	ctx := context.Background()
+	ctx := testCtx(t)
 	done := make(chan error, 1)
 	go func() {
 		time.Sleep(50 * time.Millisecond)
@@ -489,7 +499,7 @@ func TestStoreWait_PostFromAnotherGoroutine_Wakes(t *testing.T) {
 
 func TestStoreWait_MatchFilter_SkipsOthersAndAdvancesSeq(t *testing.T) {
 	s := newTestStore(t)
-	ctx := context.Background()
+	ctx := testCtx(t)
 	_, seq, err := s.Post(ctx, post("a", "A"))
 	require.NoError(t, err)
 	events, lastSeq, err := s.Wait(ctx, 0, 20*time.Millisecond, func(e model.InboxEvent) bool { return e.ItemID == "other" })
@@ -501,7 +511,7 @@ func TestStoreWait_MatchFilter_SkipsOthersAndAdvancesSeq(t *testing.T) {
 
 func TestStoreWait_Timeout_ReturnsEmpty(t *testing.T) {
 	s := newTestStore(t)
-	events, lastSeq, err := s.Wait(context.Background(), 0, 20*time.Millisecond, nil)
+	events, lastSeq, err := s.Wait(testCtx(t), 0, 20*time.Millisecond, nil)
 	require.NoError(t, err)
 	assert.Empty(t, events)
 	assert.Zero(t, lastSeq)
@@ -509,7 +519,7 @@ func TestStoreWait_Timeout_ReturnsEmpty(t *testing.T) {
 
 func TestStoreWait_CancelledContext_ReturnsError(t *testing.T) {
 	s := newTestStore(t)
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(testCtx(t))
 	cancel()
 	_, _, err := s.Wait(ctx, 0, time.Minute, nil)
 	assert.ErrorIs(t, err, context.Canceled)

@@ -3,15 +3,15 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { ref, toRaw } from 'vue'
 
 const run = vi.fn()
-vi.mock('@/bindings/gitura/internal/app/app', () => ({
+vi.mock('@/bindings/app/internal/app/app', () => ({
   RunCommands: (...a: unknown[]) => run(...a),
-  SetToggles: vi.fn(async () => {}),
 }))
+vi.mock('@/api/preferences', () => ({ SetToggles: vi.fn(async () => {}) }))
 
 import DiffDraftComment, { type DraftActions } from './DiffDraftComment.vue'
 import { commands } from '@/composables/useCommands'
 import { setToggle } from '@/composables/useToggles'
-import type * as model from '@/bindings/gitura/internal/model'
+import type * as model from '@/types/model'
 
 const draft = { body: 'Rename this', path: 'a.go', line: 3, side: 'RIGHT' } as model.DraftCommentDTO
 
@@ -75,6 +75,7 @@ describe('DiffDraftComment', () => {
     await w.setProps({ draft: twin })
     // Ignored: the first run is still starting.
     await w.find('button[aria-busy]').trigger('click')
+    await flushPromises()
     start()
     await flushPromises()
     expect(actions.remove).not.toHaveBeenCalled()

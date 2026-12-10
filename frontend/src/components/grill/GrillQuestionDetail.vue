@@ -6,9 +6,8 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Textarea } from '@/components/ui/textarea'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import { collapse, collapsible, scaleIn } from '@/components/motion/motion'
-import { StageGrillAction, UnstageGrillAction } from '@/bindings/gitura/internal/app/app'
-import { GrillAction, GrillAnswer } from '@/bindings/gitura/internal/model'
-import type * as model from '@/bindings/gitura/internal/model'
+import { StageGrillAction, UnstageGrillAction } from '@/api/grill'
+import type * as model from '@/types/model'
 import { LEVELS, deferShown, isRec, level, ownText, pickAnswer, picked, shownAnswer, stagedFor } from '@/lib/grill'
 import GrillDiscussion from './GrillDiscussion.vue'
 import { act, onEnter, pending } from './act'
@@ -26,13 +25,13 @@ const finished = computed(() => props.grill.status === 'finished')
 const q = computed(() => props.question)
 const lvl = computed(() => level(q.value))
 // The answer just picked, until the page reloads the grill with it, so quick toggles on a multi question build on each other.
-const optimistic = ref<{ id: string; answer: GrillAnswer | null } | null>(null)
+const optimistic = ref<{ id: string; answer: model.GrillAnswer | null } | null>(null)
 watch(() => props.grill, () => (optimistic.value = null))
 const staged = computed(() => {
   const o = optimistic.value
   if (!o) return props.grill.staged
   const rest = props.grill.staged.filter((a) => a.question_id !== o.id || (a.type !== 'answer' && a.type !== 'defer'))
-  return o.answer ? [...rest, new GrillAction({ type: 'answer', question_id: o.id, answer: o.answer })] : rest
+  return o.answer ? [...rest, { type: 'answer', question_id: o.id, answer: o.answer }] : rest
 })
 const keys = computed(() => picked(q.value, staged.value))
 const own = computed(() => ownText(q.value, staged.value))
@@ -44,8 +43,8 @@ const ownOpen = ref(false)
 const ownDraft = reactive<Record<string, string>>({})
 watch(() => q.value.id, () => (ownOpen.value = false))
 
-const stage = (action: GrillAction) => act(() => StageGrillAction(props.grill.id, action), 'save your answer')
-const answer = (a: GrillAnswer) => stage(new GrillAction({ type: 'answer', question_id: q.value.id, answer: a }))
+const stage = (action: model.GrillAction) => act(() => StageGrillAction(props.grill.id, action), 'save your answer')
+const answer = (a: model.GrillAnswer) => stage({ type: 'answer', question_id: q.value.id, answer: a })
 
 const unstage = (id: string) => act(() => UnstageGrillAction(props.grill.id, id), 'change your answer')
 
@@ -58,13 +57,13 @@ async function pick(key: string) {
   if (!ok) optimistic.value = null
 }
 
-const toggleDefer = () => (stagedDefer.value ? unstage(stagedDefer.value.id ?? '') : stage(new GrillAction({ type: 'defer', question_id: q.value.id })))
+const toggleDefer = () => (stagedDefer.value ? unstage(stagedDefer.value.id ?? '') : stage({ type: 'defer', question_id: q.value.id }))
 
 const { busy: using, start: useOwn } = pending(async () => {
   const id = q.value.id
   const text = ownDraft[id]?.trim()
   if (!text) return
-  if (!(await answer(new GrillAnswer({ kind: 'text', text })))) return
+  if (!(await answer({ kind: 'text', text }))) return
   if (ownDraft[id]?.trim() === text) ownDraft[id] = ''
   ownOpen.value = false
 })
@@ -120,7 +119,7 @@ const mark = (on: boolean, dashed = false) =>
         </span>
       </button>
 
-      <button v-if="!q.options?.length && q.rec.text" type="button" :class="[row, acceptedText && 'bg-primary/5']" :disabled="finished" :aria-pressed="acceptedText" @click="answer(new GrillAnswer({ kind: 'accept' }))">
+      <button v-if="!q.options?.length && q.rec.text" type="button" :class="[row, acceptedText && 'bg-primary/5']" :disabled="finished" :aria-pressed="acceptedText" @click="answer({ kind: 'accept' })">
         <span class="grid size-5 shrink-0 place-items-center rounded-full border text-xs" :class="acceptedText ? mark(true) : 'border-primary text-primary'"><Check class="size-3" aria-hidden="true" /></span>
         <span class="min-w-0 flex-1 text-sm">
           {{ q.rec.text }}

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -22,10 +23,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"gitura/internal/db"
-	"gitura/internal/ghapi"
-	"gitura/internal/model"
-	"gitura/internal/unidiff"
+	"app/internal/ghapi"
+	"app/internal/model"
+	"app/internal/testdb"
+	"app/internal/unidiff"
 )
 
 const subPatch = "@@ -1,3 +1,4 @@\n a\n+b\n c\n d"
@@ -56,16 +57,13 @@ func subAppRaw(t *testing.T, h http.HandlerFunc) *App {
 	base := srv.URL + "/"
 	client, err := github.NewClient(github.WithURLs(&base, nil))
 	require.NoError(t, err)
-	sqlDB, err := db.Open(t.TempDir())
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, sqlDB.Close()) })
+	ctx, user := testdb.Context(t)
 	app := &App{
-		ctx: context.Background(), ghClient: client, prOwner: "o", prRepo: "r", prNumber: 1, login: "me",
+		ctx: ctx, user: user, ghClient: client, prOwner: "o", prRepo: "r", prNumber: 1, login: "me",
 		prCache:       &model.PullRequestSummary{HeadSHA: "sha"},
 		prSubmodules:  map[string]*prSubmodule{},
 		prSubmoduleOf: map[*github.CommitFile]*prSubmodule{},
 		subViewed:     map[fileID]string{},
-		queries:       db.New(sqlDB),
 	}
 	addSub(app, "lib", "so", "sr", 5)
 	return app
@@ -89,27 +87,27 @@ func addSub(app *App, path, owner, repo string, number int) {
 	}
 }
 
-// fakeGraphQL sends the app's requests to api.github.com, the GraphQL endpoint, to h until the test ends.
+// fakeGraphQL sends the app's requests to api.github.com, the GraphQL endpoint, to h until the test ends. The
+// default transport stays an *http.Transport, which the Laravel application clones.
 func fakeGraphQL(t *testing.T, h http.HandlerFunc) {
 	t.Helper()
-	srv := httptest.NewServer(h)
+	srv := httptest.NewTLSServer(h)
 	t.Cleanup(srv.Close)
 	orig := http.DefaultTransport
-	http.DefaultTransport = toHost{host: strings.TrimPrefix(srv.URL, "http://"), base: orig}
-	t.Cleanup(func() { http.DefaultTransport = orig })
-}
-
-type toHost struct {
-	host string
-	base http.RoundTripper
-}
-
-func (t toHost) RoundTrip(r *http.Request) (*http.Response, error) {
-	if r.URL.Host == "api.github.com" {
-		r = r.Clone(r.Context())
-		r.URL.Scheme, r.URL.Host = "http", t.host
+	tr := orig.(*http.Transport).Clone()
+	addr := srv.Listener.Addr().String()
+	tr.DialContext = func(ctx context.Context, network, to string) (net.Conn, error) {
+		if to == "api.github.com:443" {
+			to = addr
+		}
+		var d net.Dialer
+		return d.DialContext(ctx, network, to)
 	}
-	return t.base.RoundTrip(r)
+	tr.TLSClientConfig = srv.Client().Transport.(*http.Transport).TLSClientConfig.Clone()
+	// The test server's certificate names example.com.
+	tr.TLSClientConfig.ServerName = "example.com"
+	http.DefaultTransport = tr
+	t.Cleanup(func() { http.DefaultTransport = orig })
 }
 
 func TestDraftInHunks_LinesAndRanges_TrueOnlyInsideOneHunk(t *testing.T) {
@@ -250,7 +248,7 @@ func TestSetFileViewed_SubmoduleFileWithoutPR_KeptInDatabaseUntilChangeDiffers(t
 	f.SHA = new("blob2") // a binary file's new content: no patch to tell it apart
 	app.loadSubViewed()
 	assert.False(t, app.prFileDTO(f).Viewed)
-	rows, err := app.queries.ListSubmoduleViewed(app.ctx, db.ListSubmoduleViewedParams{Owner: "o", Repo: "r", Number: 1})
+	rows, err := app.listSubViewed()
 	require.NoError(t, err)
 	assert.Empty(t, rows, "a stale mark is deleted")
 }
@@ -1283,7 +1281,7 @@ func TestLoadSubViewed_ModeChangeMarkedThenTreeTruncated_KeepsTheMark(t *testing
 	s := app.loadSubmodule(nil, "lib", "O", "N2")
 	app.prSubmodules["lib"] = s
 	app.loadSubViewed()
-	rows, err := app.queries.ListSubmoduleViewed(app.ctx, db.ListSubmoduleViewedParams{Owner: "o", Repo: "r", Number: 1})
+	rows, err := app.listSubViewed()
 	require.NoError(t, err)
 	assert.Len(t, rows, 1, "a mark is kept while a mode it was made on is unknown")
 }
@@ -1485,12 +1483,12 @@ func TestLoadSubViewed_MarksOnUnlistedFiles_DeletedExceptUnderFailedSubmodule(t 
 	app.prSubmodules["lib2"] = &prSubmodule{path: "lib2", failed: true}
 	s := app.prSubmodules["lib"]
 	for path, fp := range map[string]string{"lib/b.txt": s.fingerprint(app.bumpFile(s, "lib/b.txt", false)), "lib/gone.txt": "x", "lib2/c.txt": "y"} {
-		require.NoError(t, app.queries.UpsertSubmoduleViewed(app.ctx, db.UpsertSubmoduleViewedParams{Owner: "o", Repo: "r", Number: 1, Submodule: strings.Split(path, "/")[0], Path: path, Fingerprint: fp}))
+		require.NoError(t, app.saveSubViewed(fileID{strings.Split(path, "/")[0], path, false}, fp))
 	}
 
 	app.loadSubViewed()
 
-	rows, err := app.queries.ListSubmoduleViewed(app.ctx, db.ListSubmoduleViewedParams{Owner: "o", Repo: "r", Number: 1})
+	rows, err := app.listSubViewed()
 	require.NoError(t, err)
 	var paths []string
 	for _, r := range rows {
@@ -1510,12 +1508,12 @@ func TestLoadSubViewed_IncompleteListing_KeepsMarksOnChangedOrUnlistedFiles(t *t
 			app := subApp(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) })
 			incomplete(app.prSubmodules["lib"])
 			for _, path := range []string{"lib/b.txt", "lib/gone.txt"} {
-				require.NoError(t, app.queries.UpsertSubmoduleViewed(app.ctx, db.UpsertSubmoduleViewedParams{Owner: "o", Repo: "r", Number: 1, Submodule: "lib", Path: path, Fingerprint: "earlier"}))
+				require.NoError(t, app.saveSubViewed(fileID{"lib", path, false}, "earlier"))
 			}
 
 			app.loadSubViewed()
 
-			rows, err := app.queries.ListSubmoduleViewed(app.ctx, db.ListSubmoduleViewedParams{Owner: "o", Repo: "r", Number: 1})
+			rows, err := app.listSubViewed()
 			require.NoError(t, err)
 			assert.Len(t, rows, 2)
 			assert.False(t, app.prFileDTO(app.bumpFile(app.prSubmodules["lib"], "lib/b.txt", false)).Viewed, "a mark on another change still doesn't show")
@@ -1575,7 +1573,7 @@ func TestGetPRFiles_SubmodulePRLookupFailed_RetriedAndMovesAppMarksToFoundPR(t *
 
 	assert.Equal(t, "so/sr#5", files[0].SubmodulePR)
 	assert.Equal(t, []string{"PR_5 a.txt"}, marked)
-	rows, err := app.queries.ListSubmoduleViewed(app.ctx, db.ListSubmoduleViewedParams{Owner: "o", Repo: "r", Number: 1})
+	rows, err := app.listSubViewed()
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	assert.Equal(t, "lib/b.txt", rows[0].Path, "b.txt is not in the PR, so its mark stays in the app")
@@ -1600,13 +1598,13 @@ func TestMigrateSubViewed_MarkOnAnotherChange_NotSentAndDeletedUnlessListingInco
 			app := subApp(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) })
 			s := app.prSubmodules["lib"]
 			s.BlobsTruncated = tc.incomplete
-			require.NoError(t, app.queries.UpsertSubmoduleViewed(app.ctx, db.UpsertSubmoduleViewedParams{Owner: "o", Repo: "r", Number: 1, Submodule: "lib", Path: "lib/a.txt", Fingerprint: "earlier"}))
+			require.NoError(t, app.saveSubViewed(fileID{"lib", "lib/a.txt", false}, "earlier"))
 			app.subViewed[fileID{"lib", "lib/a.txt", false}] = "earlier"
 
 			app.migrateSubViewed(s)
 
 			assert.Zero(t, marked, "a mark on another change is not sent to the PR")
-			rows, err := app.queries.ListSubmoduleViewed(app.ctx, db.ListSubmoduleViewedParams{Owner: "o", Repo: "r", Number: 1})
+			rows, err := app.listSubViewed()
 			require.NoError(t, err)
 			assert.Equal(t, tc.kept, len(rows) == 1)
 			_, inCache := app.subViewed[fileID{"lib", "lib/a.txt", false}]
@@ -1761,7 +1759,7 @@ func TestSetFileViewed_UnmarkOnSubmodulePRWithLeftoverGituraMark_DeletesTheStore
 	s := app.prSubmodules["lib"]
 	s.checkedAt = time.Now()
 	fp := s.fingerprint(app.bumpFile(s, "lib/a.txt", false))
-	require.NoError(t, app.queries.UpsertSubmoduleViewed(app.ctx, db.UpsertSubmoduleViewedParams{Owner: "o", Repo: "r", Number: 1, Submodule: "lib", Path: "lib/a.txt", Fingerprint: fp}))
+	require.NoError(t, app.saveSubViewed(fileID{"lib", "lib/a.txt", false}, fp))
 	app.subViewed[fileID{"lib", "lib/a.txt", false}] = fp
 
 	require.NoError(t, viewedErr(app.SetFileViewed("lib", "lib/a.txt", false, false)))
@@ -2062,7 +2060,7 @@ func TestLoadSubViewed_OuterSubmoduleFailsToLoad_KeepsNestedMarksUntilItLoadsAga
 	files, err := app.GetPRFiles()
 	require.NoError(t, err)
 	require.Len(t, files, 1)
-	rows, err := app.queries.ListSubmoduleViewed(app.ctx, db.ListSubmoduleViewedParams{Owner: "o", Repo: "r", Number: 1})
+	rows, err := app.listSubViewed()
 	require.NoError(t, err)
 	assert.Len(t, rows, 1, "a nested mark is kept while the submodule holding it can't be listed")
 
@@ -2144,12 +2142,12 @@ func TestLoadSubViewed_ParentFileListTruncated_KeepsMarksOfUnlistedSubmodules(t 
 				require.NoError(t, json.NewEncoder(w).Encode(listing[(page-1)*100:]))
 			})
 			app.prFilesCache, app.prSubmodules, app.prSubmoduleOf = nil, nil, nil
-			require.NoError(t, app.queries.UpsertSubmoduleViewed(app.ctx, db.UpsertSubmoduleViewedParams{Owner: "o", Repo: "r", Number: 1, Submodule: "gone", Path: "gone/x.txt", Fingerprint: "fp"}))
+			require.NoError(t, app.saveSubViewed(fileID{"gone", "gone/x.txt", false}, "fp"))
 
 			_, err := app.GetPRFiles()
 			require.NoError(t, err)
 
-			rows, err := app.queries.ListSubmoduleViewed(app.ctx, db.ListSubmoduleViewedParams{Owner: "o", Repo: "r", Number: 1})
+			rows, err := app.listSubViewed()
 			require.NoError(t, err)
 			var kept []string
 			for _, r := range rows {

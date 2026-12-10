@@ -75,10 +75,10 @@ type GrillMessage struct {
 
 // GrillQuestion is a question with where the user stands on it.
 type GrillQuestion struct {
-	GrillQuestionSpec
+	GrillQuestionSpec `tstype:",extends"`
 	// Status is "open", "answered", "deferred" or "reopened".
 	Status string       `json:"status"`
-	Answer *GrillAnswer `json:"answer"`
+	Answer *GrillAnswer `json:"answer" tstype:"GrillAnswer | null,required"`
 	// Updated marks a recommendation the agent changed since the user last answered.
 	Updated bool `json:"updated"`
 	// Explore is the option comparison, once the agent wrote it; Exploring while the user waits for it.

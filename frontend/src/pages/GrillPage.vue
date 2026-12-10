@@ -2,7 +2,6 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ArrowLeft, ChevronDown, Eye, FileText, Loader2, RotateCcw, Send } from '@lucide/vue'
 import { useEventListener, useIntervalFn, useNow } from '@vueuse/core'
-import { Events } from '@wailsio/runtime'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -14,13 +13,13 @@ import GrillVisual from '@/components/grill/GrillVisual.vue'
 import { act, pending } from '@/components/grill/act'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import { SWAP, TEXT_SWAP } from '@/components/motion/motion'
-import { GetGrill, GrillDoc, OpenGrillDoc, SendGrill, SetGrillSubagent, VisualizeGrill } from '@/bindings/gitura/internal/app/app'
-import type * as model from '@/bindings/gitura/internal/model'
+import { desktop } from '@/lib/desktop'
+import { GetGrill, SendGrill, SetGrillSubagent, VisualizeGrill } from '@/api/grill'
+import type * as model from '@/types/model'
+import { onEvent } from '@/lib/events'
 import { busy as agentBusy, isOpen, listening, mainAction, sortQuestions, unsettled, type GrillMain, type GrillMenu } from '@/lib/grill'
 import { errorMessage } from '@/lib/utils'
-import { serverMode } from '@/lib/serverMode'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
+import { serverBuild } from '@/lib/serverBuild'
 
 const props = defineProps<{ grillId: string }>()
 const emit = defineEmits<{ (e: 'close'): void; (e: 'title', title: string): void }>()
@@ -75,14 +74,7 @@ const action = computed(() =>
 )
 
 const { busy: sending, start: send } = pending(() => act(() => SendGrill(props.grillId, false), 'send'))
-const doc = ref('')
-const docOpen = ref(false)
-const openDoc = () =>
-  act(async () => {
-    if (!serverMode()) return OpenGrillDoc(props.grillId)
-    doc.value = await GrillDoc(props.grillId)
-    docOpen.value = true
-  }, 'open the design doc')
+const openDoc = () => act(async () => (await desktop()).OpenGrillDoc(props.grillId), 'open the design doc')
 const askFinish = () => (confirming.value = true)
 
 // The confirm step stays up until the send answers, so a failed one can be retried from it.
@@ -93,7 +85,10 @@ const { busy: finishing, start: finish } = pending(async () => {
 })
 
 const MAIN: Record<GrillMain, { label: () => string; icon: typeof Send; run?: () => unknown }> = {
-  openDoc: { label: () => 'Open design doc', icon: FileText, run: openDoc },
+  // The server build can't read the agent's project, where the doc is written.
+  openDoc: serverBuild()
+    ? { label: () => 'Design doc written', icon: FileText }
+    : { label: () => 'Open design doc', icon: FileText, run: openDoc },
   working: { label: () => `Working… ${workingFor.value}s`, icon: Loader2 },
   send: { label: () => `Send ${grill.value?.staged.length ?? 0} to agent`, icon: Send, run: send },
   sendDisabled: { label: () => 'Send to agent', icon: Send },
@@ -129,7 +124,7 @@ useEventListener(window, 'keydown', (e: KeyboardEvent) => {
   void send()
 })
 
-const off = Events.On('grill:updated', ({ data }) => {
+const off = onEvent<model.GrillUpdate>('grill:updated', (data) => {
   if (!data.session_id || data.session_id === props.grillId) void load()
 })
 onMounted(load)
@@ -220,17 +215,5 @@ onUnmounted(off)
         </div>
       </Transition>
     </div>
-
-    <Dialog v-model:open="docOpen">
-      <DialogContent class="flex max-h-[85vh] flex-col sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>Design doc</DialogTitle>
-          <DialogDescription class="font-mono">{{ grill.doc }}</DialogDescription>
-        </DialogHeader>
-        <div class="min-h-0 overflow-y-auto">
-          <PlainMarkdownBody :content="doc" />
-        </div>
-      </DialogContent>
-    </Dialog>
   </div>
 </template>

@@ -4,8 +4,8 @@ import (
 	"reflect"
 	"testing"
 
-	"gitura/internal/model"
-	"gitura/internal/settings"
+	"app/internal/model"
+	"app/internal/settings"
 )
 
 // isolateConfig points os.UserConfigDir at a temp dir on every OS, so a test never writes the real settings.toml.

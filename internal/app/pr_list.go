@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"time"
 
-	"gitura/internal/ghapi"
-	"gitura/internal/logger"
-	"gitura/internal/model"
+	"app/internal/ghapi"
+	"app/internal/logger"
+	"app/internal/model"
 )
 
 // branchRefsTimeout bounds the branch lookup so a slow GraphQL answer cannot hold up the list.
@@ -42,7 +42,7 @@ func (a *App) ListOpenPRs(filters model.PRListFilters) (model.PRListResult, erro
 		// Without branch refs the tree layout shows every PR at the top level; the list itself is still good.
 		ctx, cancel := context.WithTimeout(a.ctx, branchRefsTimeout)
 		defer cancel()
-		if err := ghapi.AddBranchRefs(ctx, ghapi.NewHTTPClient(a.authToken), result.Items); err != nil {
+		if err := ghapi.AddBranchRefs(ctx, a.gitHubHTTP(), result.Items); err != nil {
 			logger.L.Warn("AddBranchRefs failed", "err", err)
 		}
 	}

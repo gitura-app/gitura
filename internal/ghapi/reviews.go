@@ -8,7 +8,7 @@ import (
 
 	"github.com/google/go-github/v93/github"
 
-	"gitura/internal/model"
+	"app/internal/model"
 )
 
 // FetchReviews fetches all submitted pull request reviews.

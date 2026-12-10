@@ -12,9 +12,9 @@ import RunHistoryButton from '@/components/run/RunHistoryButton.vue'
 import { PageState, TitleActions } from '@/components/layout'
 import { reducedMotion } from '@/components/motion/wow'
 import type { UnsentComments } from '@/lib/diffLayout'
-import { StartLocalReview, StopLocalReview } from '@/bindings/gitura/internal/app/app'
-import type * as model from '@/bindings/gitura/internal/model'
-import { Events } from '@wailsio/runtime'
+import { desktop } from '@/lib/desktop'
+import { onEvent } from '@/lib/events'
+import type * as model from '@/bindings/app/internal/model'
 import { loadCommands } from '@/composables/useCommands'
 
 const props = withDefaults(defineProps<{
@@ -67,11 +67,12 @@ function start(): Promise<void> {
   startRun = (async () => {
     let used
     try {
+      const api = await desktop()
       do {
         used = scopeKey()
         try {
-          session.value = await StartLocalReview(props.path, base.value)
-          if (unmounted) return void StopLocalReview(session.value)
+          session.value = await api.StartLocalReview(props.path, base.value)
+          if (unmounted) return void api.StopLocalReview(session.value)
           started.value = true
           error.value = ''
         } catch (err) {
@@ -154,7 +155,7 @@ defineExpose({
   discardPendingReview: () => diffReviewRef.value?.discardPendingReview(),
 })
 
-const offChanged = Events.On('local:changed', () => void reload())
+const offChanged = onEvent('local:changed', () => void reload())
 onMounted(() => {
   void start()
   void loadCommands()
@@ -162,7 +163,8 @@ onMounted(() => {
 onUnmounted(() => {
   unmounted = true
   offChanged()
-  if (session.value) void StopLocalReview(session.value)
+  const s = session.value
+  if (s) void desktop().then((d) => d.StopLocalReview(s))
 })
 </script>
 

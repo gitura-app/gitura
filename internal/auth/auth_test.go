@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"gitura/internal/auth"
+	"app/internal/auth"
 )
 
 // fixtureResponse creates an *http.Response from a fixture file.

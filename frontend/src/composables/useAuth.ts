@@ -1,7 +1,8 @@
 import { ref, readonly } from 'vue'
-import * as App from '@/bindings/gitura/internal/app/app'
-import { Events } from '@wailsio/runtime'
-import type * as model from '@/bindings/gitura/internal/model'
+import { desktop } from '@/lib/desktop'
+import { GetAuthState, Logout } from '@/api/auth'
+import { onEvent } from '@/lib/events'
+import type * as model from '@/types/model'
 import { errorMessage } from '@/lib/utils'
 import { openExternal } from '@/lib/openExternal'
 import { morph } from '@/components/shell/morph'
@@ -34,7 +35,7 @@ function restartPolling() {
 
 async function refreshAuthState() {
   try {
-    authState.value = await App.GetAuthState()
+    authState.value = await GetAuthState()
   } catch (e) {
     error.value = errorMessage(e)
   }
@@ -51,7 +52,7 @@ async function enterApp() {
   if (entering || authState.value.is_authenticated) return
   entering = true
   try {
-    const state = await App.GetAuthState()
+    const state = await GetAuthState()
     // One step, so the sign-in button never reappears between the two.
     const apply = () => {
       authState.value = state
@@ -70,7 +71,7 @@ async function enterApp() {
 /** Poll once for a device-flow token. Rescheduled automatically on slow_down. */
 async function pollDeviceFlow() {
   try {
-    const result = await App.PollDeviceFlow()
+    const result = await (await desktop()).PollDeviceFlow()
 
     if (result.status === 'complete') {
       await enterApp()
@@ -89,18 +90,42 @@ async function pollDeviceFlow() {
   }
 }
 
+/** The server build's GitHub App sign-in: a full page load, which comes back to the app signed in. */
+export const GITHUB_SIGN_IN_URL = '/auth/github/redirect'
+
+let listening = false
+
 /**
- * useAuth provides auth-related state and actions backed by Wails bindings.
+ * Subscribes, once and only when the first device flow starts, to the events PollDeviceFlow emits: the server build's
+ * tab must not reach the Wails runtime, and a module-level subscription would run before the build is known.
+ */
+function listenForDeviceFlow() {
+  if (listening) return
+  listening = true
+  onEvent('auth:device-flow-complete', () => void enterApp())
+  // Stops polling and surfaces an expired message so the UI can prompt the user to restart the device flow.
+  onEvent('auth:device-flow-expired', () => {
+    stopPolling()
+    deviceFlowInfo.value = null
+    error.value =
+      'auth:device-flow-expired — the authorization code expired. Please start the sign-in flow again.'
+  })
+}
+
+/**
+ * useAuth provides auth-related state and actions: the GitHub device flow on the desktop, and the auth state and
+ * sign-out in both builds.
  */
 export function useAuth() {
   /** Start GitHub OAuth device flow and begin polling automatically. */
   async function startDeviceFlow() {
+    listenForDeviceFlow()
     deviceFlowInfo.value = null
     pollIntervalMs = 5000
     stopPolling()
 
     try {
-      const info = await App.StartDeviceFlow()
+      const info = await (await desktop()).StartDeviceFlow()
       // Cleared only now, so a failed attempt's message stays up until the retry answers.
       error.value = null
       deviceFlowInfo.value = info
@@ -125,11 +150,11 @@ export function useAuth() {
     error.value = null
   }
 
-  /** Sign out: remove token from keyring. */
+  /** Sign out: the server build ends the session, the desktop forgets the GitHub token. */
   async function logout() {
     error.value = null
     try {
-      await App.Logout()
+      await Logout()
       authState.value = { is_authenticated: false, login: '', avatar_url: '' }
       deviceFlowInfo.value = null
       stopPolling()
@@ -150,18 +175,3 @@ export function useAuth() {
     logout,
   }
 }
-
-/** Subscribe to auth:device-flow-complete at the module level (once). */
-Events.On('auth:device-flow-complete', enterApp)
-
-/**
- * Subscribe to auth:device-flow-expired at the module level (once).
- * Stops polling and surfaces an expired message so the UI can prompt
- * the user to restart the device flow.
- */
-Events.On('auth:device-flow-expired', () => {
-  stopPolling()
-  deviceFlowInfo.value = null
-  error.value =
-    'auth:device-flow-expired — the authorization code expired. Please start the sign-in flow again.'
-})

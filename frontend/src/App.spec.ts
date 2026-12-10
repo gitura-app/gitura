@@ -8,18 +8,23 @@ const isFocused = vi.fn(() => Promise.resolve(false))
 const quit = vi.fn()
 const takeLaunch = vi.fn((): Promise<unknown> => Promise.resolve(null))
 const onEvent = vi.hoisted(() => vi.fn())
+const build = vi.hoisted(() => ({ server: false }))
 
-vi.mock('@/bindings/gitura/internal/app/app', () => ({
-  GetAuthState: () => Promise.resolve({ is_authenticated: true, login: 'me', avatar_url: '' }),
-  ListOpenPRs: (...args: unknown[]) => listOpenPRs(...args),
+vi.mock('@/bindings/app/internal/app/app', () => ({
   IsFocused: () => isFocused(),
   TakeLaunch: () => takeLaunch(),
-  TakeGuideOpen: () => Promise.resolve(''),
-  TakeGrillOpen: () => Promise.resolve(''),
-  ListGrills: () => Promise.resolve([]),
-  CountOpenInboxItems: () => Promise.resolve(0),
-  GetKeybindings: () => Promise.resolve({}),
 }))
+vi.mock('@/lib/serverBuild', () => ({ serverBuild: () => build.server }))
+vi.mock('@/api/auth', () => ({
+  GetAuthState: () => Promise.resolve({ is_authenticated: true, login: 'me', avatar_url: '' }),
+}))
+vi.mock('@/api/preferences', () => ({ GetKeybindings: () => Promise.resolve({}) }))
+
+vi.mock('@/api/pr', () => ({ ListOpenPRs: (...args: unknown[]) => listOpenPRs(...args) }))
+
+vi.mock('@/api/inbox', () => ({ CountOpenInboxItems: () => Promise.resolve(0) }))
+vi.mock('@/api/guide', () => ({ ImportGuide: vi.fn(), TakeGuideOpen: () => Promise.resolve('') }))
+vi.mock('@/api/grill', () => ({ TakeGrillOpen: () => Promise.resolve(''), ListGrills: () => Promise.resolve([]) }))
 
 vi.mock('@wailsio/runtime', () => ({
   Application: { Quit: () => quit() },
@@ -132,7 +137,7 @@ describe('App leaving a review after merge', () => {
   async function openLaunchedReview() {
     const wrapper = mount(App, { global: { stubs: { SideRail: true, TitleStrip: true } } })
     await flushPromises()
-    onEvent.mock.calls.findLast(([name]) => name === 'launch')?.[1]()
+    onEvent.mock.calls.findLast(([name]) => name === 'launch')?.[1]({ data: null })
     await flushPromises()
     return wrapper
   }
@@ -154,6 +159,7 @@ describe('App leaving a review after merge', () => {
     const wrapper = await openLaunchedReview()
 
     await wrapper.get('#close-review').trigger('click')
+    await flushPromises()
 
     expect(quit).toHaveBeenCalledOnce()
   })
@@ -166,7 +172,7 @@ describe('App leaving a guided review', () => {
     const TitleStrip = defineComponent({ emits: ['back'], setup: (_, { emit }) => () => h('button', { id: 'back', onClick: () => emit('back') }) })
     const wrapper = mount(App, { global: { stubs: { SideRail: true, TitleStrip, GuideListPage: true } } })
     await flushPromises()
-    onEvent.mock.calls.findLast(([name]) => name === 'launch')?.[1]()
+    onEvent.mock.calls.findLast(([name]) => name === 'launch')?.[1]({ data: null })
     await flushPromises()
     expect(wrapper.find('#guide').exists()).toBe(true)
 
@@ -177,5 +183,26 @@ describe('App leaving a guided review', () => {
     leaving.then?.()
     await flushPromises()
     expect(wrapper.find('#guide').exists()).toBe(false)
+  })
+})
+
+describe('App in the server build', () => {
+  it('calls no Wails binding or runtime at mount', async () => {
+    build.server = true
+    vi.stubGlobal('EventSource', class { addEventListener() {} removeEventListener() {} })
+    isFocused.mockClear()
+    takeLaunch.mockClear()
+    onEvent.mockClear()
+    listOpenPRs.mockResolvedValue({ items: [pr(1)] })
+    const wrapper = mount(App, { global: { stubs: { SideRail: true, TitleStrip: true } } })
+    await flushPromises()
+
+    expect(wrapper.findAll('[role="list"] > li')).toHaveLength(1)
+    expect(isFocused).not.toHaveBeenCalled()
+    expect(takeLaunch).not.toHaveBeenCalled()
+    expect(onEvent).not.toHaveBeenCalled()
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+    build.server = false
   })
 })

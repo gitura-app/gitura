@@ -1,15 +1,13 @@
 package app
 
 import (
-	"errors"
 	"fmt"
-	"io"
 	"os"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"gitura/internal/grill"
-	"gitura/internal/model"
+	"app/internal/grill"
+	"app/internal/model"
 )
 
 // openGrill brings the window forward and asks the frontend to show design grill id.
@@ -21,6 +19,12 @@ func (a *App) openGrill(id string) {
 		w.Focus()
 	}
 	a.emit("grill:open")
+}
+
+// openGrills opens user's design grills as the ones a serves.
+func (a *App) openGrills(user int64) {
+	a.grills = grill.NewStore(user)
+	a.grills.OnChange = func(id string) { a.emit("grill:updated", model.GrillUpdate{SessionID: id}) }
 }
 
 // grillStore returns the design grill store, or a "db:" error when the state database is unavailable.
@@ -178,35 +182,6 @@ func (a *App) OpenGrillDoc(id string) error {
 		return fmt.Errorf("io: %w", err)
 	}
 	return nil
-}
-
-const maxGrillDocBytes = 1 << 20
-
-// GrillDoc returns a grill's design doc as markdown, for a browser that OpenGrillDoc can't open it in.
-//
-// Error prefixes: "db:", "notfound:", "io:", "validation:".
-func (a *App) GrillDoc(id string) (string, error) {
-	path, err := a.grillDocPath(id)
-	if err != nil {
-		return "", err
-	}
-	// #nosec G304 -- the path the grill's agent wrote its design doc to, read as this user.
-	f, err := os.Open(path)
-	if errors.Is(err, os.ErrNotExist) {
-		return "", fmt.Errorf("notfound: %w", err)
-	}
-	if err != nil {
-		return "", fmt.Errorf("io: %w", err)
-	}
-	defer func() { _ = f.Close() }()
-	data, err := io.ReadAll(io.LimitReader(f, maxGrillDocBytes+1))
-	if err != nil {
-		return "", fmt.Errorf("io: %w", err)
-	}
-	if len(data) > maxGrillDocBytes {
-		return "", fmt.Errorf("validation: the design doc is larger than %d bytes", maxGrillDocBytes)
-	}
-	return string(data), nil
 }
 
 func (a *App) grillDocPath(id string) (string, error) {

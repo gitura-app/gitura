@@ -2,26 +2,33 @@
 
 ## Technologies
 
-- **Language**: Go 1.27+
-- **UI Framework**: Wails v3.1 (WebView-based desktop app; GTK4 + WebKitGTK 6.0 on Linux). The `wails3` CLI is a Go tool dependency in `go.mod` (the Nix shell wraps it; elsewhere `go install tool` puts it on `PATH`); builds run through `Taskfile.yml`, `build/**/Taskfile.yml` and `build/config.yml`. The server build (`-tags server,purego`) serves the UI over HTTP to a browser tab, with no native window and no GTK/WebKit; `server` alone still links GTK through cgo, so it needs `purego` too
+- **Language**: Go 1.27+; the Go module is `app`, as Laravel Go requires
+- **Backend**: Laravel Go (`go.laravel.com`, beta 0.x: pin the version, budget upgrades). One `http.Handler` serves both builds: `gitura serve` (the server build, many GitHub users in browser tabs) and the desktop window, which hands `/ui/*` to the same handler in-process. Docs ship with the module at `$(go env GOMODCACHE)/go.laravel.com@<version>/docs/`
+- **UI Framework**: Wails v3.1 (WebView-based desktop app; GTK4 + WebKitGTK 6.0 on Linux). The `wails3` CLI is a Go tool dependency in `go.mod` (the Nix shell wraps it; elsewhere `go install tool` puts it on `PATH`); builds run through `Taskfile.yml`, `build/**/Taskfile.yml` and `build/config.yml`. The server build is the same binary built with `-tags purego` (which keeps Wails' GTK/WebKit code out) and run as `gitura serve`: Laravel serves `frontend/dist` and the JSON routes to browser tabs, with no Wails runtime in the tab
 - **Frontend**: Vue 3 + TypeScript 6 (Vite); runtime from `@wailsio/runtime`. TypeScript stays on 6.x because vue-tsc cannot run on TypeScript 7 yet
 - **Component Library**: shadcn-vue + Tailwind CSS v4; icons from `@lucide/vue`
 - **GitHub API Client**: `github.com/google/go-github/v93`
-- **Auth**: GitHub OAuth 2.0 Device Flow
-- **Token Storage**: `github.com/zalando/go-keyring`
+- **Auth**: desktop, GitHub OAuth 2.0 Device Flow; server, a GitHub App's user-to-server tokens through Laravel's social login
+- **Frontend types**: `tygo` generates `frontend/src/types/model.ts` from `internal/model` (`just types`)
 - **Testing**: `go test` + `testify`; `httptest` for HTTP fixture recording
 - **Linting**: `golangci-lint` with `.golangci.yml`
 
 ## Project Structure
 
-See the tree in README.md. Root holds only what tooling requires there: `main.go` and `assets*.go` (`//go:embed` cannot reach parent directories, so they must sit beside `frontend/dist` and `build/`), `Taskfile.yml`, `go.mod`, release-please, Nix, lint and just configs, and `skills/`, the agent skills other projects install (keep `skills/gitura-guided-review` in step with the MCP tools and the tour format in `internal/guide`, `skills/gitura-design-grill` with the grill MCP tools and validation in `internal/grill`, and `skills/gitura-inbox` with the inbox MCP tools, CLI, item validation and response message in `internal/inbox`), and `press/`, the media kit and the sources of the promo videos (recorded with the `demo-videos` skill; `just demo-server` runs the app in a browser tab for it).
+See the tree in README.md. Root holds Laravel Go's stock tree (`bootstrap/`, `routes/`, `handlers/`, `models/`, `database/migrations/`, `services/`, `commands/`, `tests/`), where its `make:*` generators write; what other tooling requires there: `main.go` and `assets*.go` (`//go:embed` cannot reach parent directories, so they must sit beside `frontend/dist` and `build/`), `Taskfile.yml`, `go.mod`, `tygo.yaml`, release-please, Nix, lint and just configs; and `skills/`, the agent skills other projects install (keep `skills/gitura-guided-review` in step with the MCP tools and the tour format in `internal/guide`, `skills/gitura-design-grill` with the grill MCP tools and validation in `internal/grill`, and `skills/gitura-inbox` with the inbox MCP tools, CLI, item validation and response message in `internal/inbox`), and `press/`, the media kit and the sources of the promo videos (recorded with the `demo-videos` skill; `just demo-server` runs the app in a browser tab for it).
 
+- `main.go` hands Laravel commands (`serve`, `migrate`, anything with a `:`) to `laravel.Run(bootstrap.Options(...))`; otherwise it opens the window with `bootstrap.NewDesktop`, whose database, `APP_KEY` (in the keyring) and local-user guard live in `bootstrap/`.
+- The frontend reaches the backend through JSON routes under `/ui` (`routes/`, one file per feature; handlers in `handlers/<feature>/` call the signed-in user's `*app.App` via `ui.Workspace(r)` and answer errors with `ui.Fail`, which maps the `validation:`/`notfound:`/`conflict:`/`auth:`/`github:` prefixes to statuses), from typed clients in `frontend/src/api/` named like the methods they call. Wails bindings remain only for what needs the desktop: dialogs, windows, local repositories, runs, launch and the device flow. A route that reads local files or runs commands is registered only on the desktop (`spa == nil` in `routes.Web`): the server build never touches its own disk or runs anything for a user.
+- Live updates: subscribe with `onEvent(name, fn)` (`lib/events.ts`), never `Events.On`. It uses Wails events in the window and the server build's per-user event stream (`/ui/events`, fed by `internal/live`) in a tab; on the Go side every event goes through `a.emit`.
+- The server build keeps one `*app.App` per user (`services/services.go`, `app.ForUser`); every store is scoped to one user ID, and every table has a `user_id` owner. Feature tests in `tests/feature` prove a second user can't reach the first user's rows. Deleting a user deletes their rows through `user_id`'s cascade, so give every new table's `user_id` `Constrained().CascadeOnDelete()`; `TestDeleteAccount_*` checks every table.
+- Open sign-up guards (server build only; zero on the desktop): `services.Guards`, read from `GITURA_*` env vars in `services/services.go`. Rate limits and `last_seen_at` are middleware in `handlers/account`; quotas are `guide.Limits` on each store (`Limits` field, set by `app.ForUser`), checked in the stores' create paths so routes and MCP both hit them. The waitlist, admit and idle-deletion commands live in `models/account.go` and `commands/` (listed in `commands.All`, scheduled in `commands.Schedule`).
 - `App` in `internal/app` is registered as a Wails service; only binding methods may be exported on `App`, since Wails exposes every exported method to the frontend. The exception is `ServiceStartup`, a Wails lifecycle hook that is not bound.
 - Backend→frontend events are registered with typed payloads via `application.RegisterEvent` in `internal/app/app.go`; register any new event there.
 - Guided reviews live in `internal/guide`: the `tour.json` format and its validation (`ParseTour`/`NormalizeTour`, the one validator for MCP input and shared files), the SQLite store with its per-review event log, and the MCP server. The main window serves that MCP server on a Unix socket (`guide.SocketPath`); `gitura mcp` (handled in `main.go` before Wails starts) is the stdio bridge agents run. MCP tools and frontend bindings both go through `guide.Store`, which emits `guide:updated` on every change. `guide.FollowTables` is the shared poller that reports other windows' changes to a store; give a new store's tables to it rather than writing another.
 - Design grills live in `internal/grill`: question and answer validation (`question.go`), the SQLite store with its per-grill event log (agent side in `agent.go`, user side in `user.go`), and the MCP tools, which `grill.MCPTools` adds to the guide MCP server through `guide.MCPTools`. `grill.Store` emits `grill:updated`; an agent's `start_grill` emits `grill:open`.
 - The inbox lives in `internal/inbox`: item validation and the response `Message` (`post.go`), the SQLite store with its event log (`store.go`), the MCP tools, which `inbox.MCPTools` adds to the guide MCP server through `guide.MCPTools`, and the `gitura inbox` command (`cli.go`, run from `main.go` before Wails starts, straight against the database). `inbox.Store` emits `inbox:updated` and follows other processes' writes with `guide.FollowTables`. A response's reply command runs through `runner.RunArgv` (argv, no shell, message on stdin) in `internal/app/inbox.go`, as a run in the run panel. With no app listening on the socket, `gitura mcp` serves all three tool sets in-process over SQLite (`internal/app/mcp_local.go`), so posting never opens a window; starting a review or grill there launches the app with `--open-guide` or `--open-grill`.
-- Server mode: a server build sets the const `serverMode` (`internal/app/servermode_server.go` / `servermode_desktop.go`), bound as `ServerMode()`. Give every binding that uses a native dialog, a window or `application.Get().Browser` a server-mode path, and branch on it in the frontend (`lib/serverMode.ts`, resolved once before mount, read synchronously). Open links with `openExternal(url)` (`lib/openExternal.ts`) and pick folders with `pickFolder(title, defaultDir)` (`lib/pickFolder.ts`), never `Browser.OpenURL` or `OpenFolderPicker` directly. The browser stand-ins for file dialogs are `ImportGuide(content)`, `ExportGuide(id, withResults)` and `GrillDoc(id)`. The `[server] origins` setting lists the public origins a proxy serves the app at; the app has no auth of its own, and Wails' events and stream WebSockets bypass its asset middleware, so auth belongs in the proxy, never in the app.
+- MCP on the server build: `routes/mcp.go` mounts the go-sdk streamable HTTP handler (stateless) at `/mcp` (`handlers/mcp`) as a `Bare` route, beside MCP sign-in (`handlers/oauth`: metadata, dynamic client registration, the consent page in the web group, token and revocation; clients, codes and token hashes in `models/oauth.go`). A bearer token resolves to its user, whose `*app.App` serves `app.AgentServer`: the same tools as the desktop socket, with `reply_command`, `html_path` and `tour_path` refused (`internal/app/mcp_remote.go`; refuse any new parameter that reads a file or runs a command there too). `gitura mcp --server <url>` is the remote bridge in `internal/remote`: it re-serves the server's tools on stdio, signs in through the browser, keeps the token in the keyring (`keyring.ServerSignIn`) and inlines `html_path`/`tour_path` (keep `remote.localFiles` in step with such parameters).
+- Server build in the frontend: `serverBuild()` (`lib/serverBuild.ts`, read from `/ui/build` once before mount, synchronous) is true in a server build's tab, which has no Wails runtime: nothing reachable there may call a Wails binding or `@wailsio/runtime`, at mount or on a click. Hide what only the desktop can do (local reviews and checkouts, commands and the run panel, project folders, window buttons, the launch and `--focus` paths), or use the browser's equivalent: open links with `openExternal(url)` and copy with `copyText(text)` (`lib/openExternal.ts`), import a tour through a file input and `ImportGuide(content)`, save one as a download from `ExportGuide(id, withResults)`. Specs cover the branches (`App.spec.ts`, `SettingsPage.account.spec.ts`, `GuidePage.spec.ts`).
 - Generated bindings live in `frontend/src/bindings/` (committed, do not edit); regenerate with `just bindings` after changing a bound method or its types.
 - Go test fixtures go in the package's `testdata/`.
 - Frontend components are grouped by feature folder under `frontend/src/components/`.
@@ -55,8 +62,11 @@ just build-server
 # Regenerate the frontend bindings in frontend/src/bindings/
 just bindings   # or: wails3 task common:generate:bindings
 
-# Regenerate sqlc queries after editing internal/db/query.sql or schema.sql
-sqlc generate -f internal/db/sqlc.yaml
+# Regenerate frontend/src/types/model.ts after changing internal/model
+just types
+
+# Serve the server build on 127.0.0.1:8000, or run a Laravel command (make:migration, route:list, migrate)
+go run -tags purego . serve
 
 # Regenerate build/appicon.png, build/windows/icon.ico and build/darwin/icons.icns from frontend/src/assets/images/logo.svg
 just icons
@@ -118,18 +128,18 @@ Backdrop blur only goes behind the `glass:` variant (Effects on, and not on WebK
 There are three distinct categories of app state, each with a designated storage mechanism:
 
 ### 1. Credentials
-Sensitive secrets (e.g. OAuth tokens, API keys) MUST be stored in the **system keyring** via `go-keyring`. Never write credentials to disk in plaintext.
+Credentials (e.g. GitHub tokens) live only in **encrypted database columns** (`crypt.Encrypted[T]`). The key that decrypts them, `APP_KEY`, lives in the **system keyring** on the desktop and in the service's environment on the server, never on disk beside the data. Tokens agents present (MCP sign-in) are stored hashed.
 
 ### 2. User-Editable Configuration
-User preferences and settings MUST be stored in a **TOML config file** at `ConfigDir()/settings.toml` (see `internal/settings/settings.go`). The config directory is resolved via `os.UserConfigDir()` (Go stdlib):
+On the desktop, user preferences and settings MUST be stored in a **TOML config file** at `ConfigDir()/settings.toml` (see `internal/settings/settings.go`). The config directory is resolved via `os.UserConfigDir()` (Go stdlib):
   - Linux: `$XDG_CONFIG_HOME/gitura/` (default `~/.config/gitura/`)
   - macOS: `~/Library/Application Support/gitura/`
   - Windows: `%AppData%\gitura\`
 
-This file is human-readable and may be edited directly by the user.
+This file is human-readable and may be edited directly by the user. The server build keeps each user's preferences (ignored commenters, keybindings, appearance, toggles) in `users.preferences` instead; `internal/app/prefs.go` is the one seam between the two.
 
 ### 3. Non-User-Editable App State
-App-managed state not intended for direct user editing (e.g. caches, internal flags, derived data) MUST be stored in a **SQLite database** using **sqlc** for type-safe query generation. Store the database file under `os.UserCacheDir()/gitura/` (note: `os.UserStateDir` is not available in this Go build), which resolves to:
+App-managed state not intended for direct user editing MUST be stored through **Laravel models and migrations** (`models/`, `database/migrations/`), portable across SQLite and Postgres: the schema builder for tables, raw SQL only where it can't reach, and only SQL both engines run. SQLite is the default; the server may point `DATABASE_URL` at Postgres. The desktop's database is `app.sqlite` under `os.UserCacheDir()/gitura/` (note: `os.UserStateDir` is not available in this Go build), which resolves to:
   - Linux: `$XDG_CACHE_HOME/gitura/` (default `~/.cache/gitura/`)
   - macOS: `~/Library/Caches/gitura/`
   - Windows: `%LocalAppData%\gitura\`
@@ -165,9 +175,9 @@ Do not update docs for bug fixes unless the fix changes behavior that was previo
 
 After any code change, run the same checks used by CI before handing off work.
 
-- **Go tests (CI-equivalent)**: `CGO_ENABLED=1 go test -race -count=1 -coverprofile=coverage.out ./internal/...`
+- **Go tests (CI-equivalent)**: `CGO_ENABLED=1 go test -race -count=1 -coverprofile=coverage.out ./internal/... ./tests/... ./database/...`
 - **Go lint (CI-equivalent)**: `CGO_ENABLED=1 GOFLAGS='-tags=dev' golangci-lint run`
-- **Server build vet (CI-equivalent)**: `go vet -tags server,purego,dev ./...`
+- **Server build vet (CI-equivalent)**: `go vet -tags purego,dev ./...`
 - **Frontend check (CI-equivalent)**: from `frontend/`, run `bun run typecheck && bun run test && bun run build`
 
 If `golangci-lint` is not installed locally, run:

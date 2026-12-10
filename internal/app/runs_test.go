@@ -3,7 +3,7 @@ package app
 import (
 	"testing"
 
-	"gitura/internal/model"
+	"app/internal/model"
 )
 
 func TestRunVars_ThreadComment_FillsPRAndCommentValues(t *testing.T) {

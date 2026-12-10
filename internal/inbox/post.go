@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"strings"
 
-	"gitura/internal/model"
+	"app/internal/model"
 )
 
 const (

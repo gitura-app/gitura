@@ -86,7 +86,7 @@ in gitura, obviously.
 - **Guided reviews** — an AI agent (or a `tour.json` someone shared) walks you through several PRs and local changes, across repositories, in the order it sets: at each stop you see its notes and questions and the diff at the lines that matter, record a verdict and comment, and can ask the agent why. The summary can post each PR's verdict to GitHub, and the agent gets your verdicts back. See [Agent-guided reviews](#agent-guided-reviews)
 - **Design grills**: an AI agent interviews you about a design before anyone builds it. Its questions come in rounds, each with lettered options rated on a few axes and the agent's recommendation; you answer in any order, ask the agent about any question, compare the options' pros and cons, and send your answers in batches. The agent can draw a prototype or diagram of the design as it stands, and writes the settled design to a doc at the end. Based on Jason Ku's [grill-with-ui](https://github.com/jasonku09/grill-with-ui). See [Design grills](#design-grills)
 - **Inbox** — agents and scripts that run without you, like a scheduled support sweep, post the decisions they need: the context, a draft, and buttons such as Send or Make it shorter. Answer with a click or a reply, and gitura runs the command the item names to hand your answer back. Posting never opens a window; items wait until you open gitura. See [Inbox](#inbox)
-- **Server mode** — run gitura as a hub on one machine and open it in a browser tab from anywhere on your tailnet, with agents on other machines reaching its MCP server over SSH. See [Server mode](#server-mode)
+- **Server build** — host gitura for many GitHub users in browser tabs, with agents reaching it at `/mcp`. See [Server build](#server-build)
 - **Dark, light, and system themes**
 - **Readable type** — Inter and JetBrains Mono by default; switch to Atkinson Hyperlegible or system fonts and scale the text size in Settings
 
@@ -155,31 +155,36 @@ gitura inbox list [--json] [--status open|actioned|done] [--source name]
 
 An item has a title, a markdown body, links, up to eight action buttons and a reply box. A stable `key` makes the next run update its item instead of adding one. When you answer, gitura runs the item's `reply_command` (an argv, no shell) with your answer on stdin and shows its output in the run panel, so the answer can reach a T3 Code thread, a resumed Claude Code or Codex session, a webhook or a script; an agent still running can wait for it with `wait_for_inbox_events` instead. Items go from open to actioned once your answer reaches the agent, and to done when it closes them or you dismiss them.
 
-## Server mode
+## Server build
 
-`just build-server` builds `bin/gitura-server`, which serves the UI over HTTP to a browser tab instead of opening a window, and needs no GTK or WebKit. It listens on `WAILS_SERVER_HOST` (default `localhost`) and `WAILS_SERVER_PORT` (default `8080`).
+`just build-server` builds `bin/gitura-server`, which needs no GTK or WebKit. `gitura-server serve` serves gitura to browser tabs for many GitHub users, each signed in with their own account (see [Authentication](#authentication)). Set at least these in its environment or in a `.env` beside it:
 
-> [!WARNING]
-> gitura has no authentication of its own: anyone who reaches the port acts as your GitHub account. Keep it bound to localhost and put an authenticating reverse proxy in front, such as `tailscale serve --bg 8080` (tailnet only; never Funnel).
+| Variable | Value |
+| --- | --- |
+| `APP_KEY` | `base64:` and 32 random bytes in base64 (`head -c 32 /dev/urandom \| base64`); it encrypts sessions and stored GitHub tokens |
+| `APP_URL` | The public URL, such as `https://gitura.example.com`; the server answers only that host |
+| `DATABASE_URL` | `sqlite:gitura.sqlite` (relative to `APP_BASE_PATH`) or a `postgres://` URL |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | The GitHub App users sign in with |
+| `SERVER_HOST`, `SERVER_PORT` | Where it listens; `127.0.0.1:8000` by default |
 
-A localhost-bound server answers 403 to any Host other than localhost or an IP address. Tailscale Serve forwards the public Host, so list the origins the proxy serves the app at in `settings.toml` (desktop builds ignore this):
+Run `gitura-server migrate --force` before the first start and after each upgrade.
 
-```toml
-[server]
-origins = ["https://gitura.example.ts.net"]
-```
+The server never reads its own disk or runs commands for a user, so its tabs have no local reviews, commands, run panel or project folders. Tours open from a file upload and save as a download, and links open in a new tab. [`press/demo-server.sh`](press/demo-server.sh) runs it locally for recording demos.
 
-The GitHub token still lives in the system keyring, so a headless server needs a Secret Service: run it under `dbus-run-session` with `gnome-keyring-daemon --unlock --components=secrets`, as [`press/demo-server.sh`](press/demo-server.sh) does.
+### Laravel Cloud
 
-In the browser, a path field (for folders on the server), file upload and download, and an in-app design doc stand in for the native file and folder pickers; links open in your browser, and the window buttons are hidden. Every path (local reviews, project folders, an inbox reply command's working directory) is on the server, and reply commands run there.
+gitura runs on Laravel Cloud as a Go application with a Serverless Postgres database attached:
 
-Agents on other machines reach the hub's MCP socket, `$XDG_RUNTIME_DIR/gitura/mcp.sock` on the server, over SSH. Use this as the MCP server command:
-
-```sh
-ssh <hub> socat STDIO UNIX-CONNECT:/run/user/<uid>/gitura/mcp.sock
-```
-
-Prefer `socat` to `ssh <hub> gitura mcp`: when no gitura is listening, `gitura mcp` quietly serves from that machine's own database instead of failing.
+| Setting | Value |
+| --- | --- |
+| Build command | `cd frontend && npx --yes bun@1.4.4 install --frozen-lockfile && npx --yes bun@1.4.4 run build && cd ..`, then `CGO_ENABLED=0 go build -tags purego -o app .` |
+| Start command | `./app serve` (with no arguments the binary opens the desktop window) |
+| Deploy command | `./app migrate --force` |
+| Request timeout | 60 seconds, Cloud's maximum, so `GITURA_MCP_MAX_WAIT_SECONDS` stays at its default of 50 |
+| Replicas | 1: each user's live updates and rate limits live in that one process |
+| Scheduled command | `./app users:prune-idle` daily, since Cloud's scheduler isn't available for Go applications |
+| `APP_KEY` | Set it yourself: Cloud doesn't generate one for Go applications |
+| `PGSSLMODE` | `require`: Cloud's Postgres refuses unencrypted connections, and its certificate doesn't match the `*.pg.laravel.cloud` hostname, so `verify-full` fails |
 
 ## Install
 
@@ -208,7 +213,7 @@ See [Development](#development).
 | Linux    | `libgtk-4-1`, `libwebkitgtk-6.0-4`, `libsecret-1` |
 | Windows  | None beyond the app bundle          |
 
-The [server build](#server-mode) needs no GTK or WebKit, only a Secret Service for the keyring.
+The [server build](#server-build) needs no GTK or WebKit.
 
 ### Environment
 
@@ -240,9 +245,36 @@ Sign-in uses GitHub Device Flow:
 1. Click **Sign in with GitHub** — a user code is displayed in the app
 2. Visit the verification URL (opened automatically in your browser)
 3. Enter the code and authorize the app
-4. The app polls GitHub and stores the token in your OS keychain on success
+4. The app polls GitHub and, on success, stores the token encrypted in its database
 
-The token lives in the OS native keychain — never on disk, never in logs.
+The key that decrypts it (`APP_KEY`) lives in the OS native keychain, never beside the database. A token an older version kept in the keychain moves into the database on first start.
+
+The Laravel server build (`gitura serve`) signs each user in through a GitHub App instead: set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` to the app's OAuth credentials, with `/auth/github/callback` as its callback URL. Its user tokens expire after 8 hours and refresh on their own. Each user's preferences live in the database; the desktop keeps them in `settings.toml`.
+
+Open sign-up has limits, each set by an environment variable (0 turns a limit off). The desktop has none of them.
+
+| Variable | Default | Limit |
+| --- | --- | --- |
+| `GITURA_RATE_PER_MINUTE` | 300 | Requests a minute per user to the app's JSON routes |
+| `GITURA_STRICT_RATE_PER_MINUTE` | 60 | Requests a minute per user that write or load pull requests from GitHub, counted on top |
+| `GITURA_SIGNIN_RATE_PER_MINUTE` | 10 | GitHub and MCP sign-in requests a minute per IP address |
+| `GITURA_MAX_OPEN_INBOX_ITEMS` | 200 | Inbox items per user that aren't done |
+| `GITURA_MAX_OPEN_GUIDES` | 50 | Guided reviews per user that aren't finished |
+| `GITURA_MAX_OPEN_GRILLS` | 20 | Design grills per user that aren't finished |
+| `GITURA_MAX_INBOX_BODY_BYTES` | 65536 | Size of an inbox item's body |
+| `GITURA_MAX_TOUR_BYTES` | 262144 | Size of a guided review's tour, or of the stops an agent adds at once |
+| `GITURA_MAX_VISUAL_BYTES` | 1048576 | Size of a grill's visual HTML |
+| `GITURA_MAX_USERS` | 0 | Users who can sign in; new GitHub users past it join a waitlist |
+| `GITURA_IDLE_DAYS` | 180 | Days unused before an account and all its data are deleted |
+| `GITURA_MCP_MAX_WAIT_SECONDS` | 50 | Longest an agent's `wait_for_*` call on `/mcp` blocks; keep it under your proxy's request timeout |
+
+Rate limits count in the cache store (`CACHE_STORE`, memory by default, so one process). `gitura users:admit N` lets in the N users who have waited longest. `gitura users:prune-idle` deletes idle accounts; the scheduler runs it daily, so run `gitura schedule:run` from cron every minute. Users delete their own account in **Settings → Account**, which also revokes the app's GitHub grant.
+
+Agents reach the server build's tools at `<APP_URL>/mcp`. They sign in with MCP sign-in: gitura is the OAuth 2.1 authorization server (dynamic client registration, PKCE, refreshing tokens), so an MCP client that supports OAuth opens the browser, you allow it on a consent page, and it gets a token for your account only. Settings → **Agents** lists the agents you signed in and signs them out. Any other agent connects through the remote bridge, which signs in the same way once, keeps its token in the system keyring, and sends the files that `html_path` and `tour_path` name, since the server never reads its own disk or runs commands for you (it refuses `reply_command`):
+
+```sh
+claude mcp add gitura -- gitura mcp --server https://gitura.example.com
+```
 
 ## Development
 
@@ -260,7 +292,7 @@ A Nix flake is provided — `nix develop` (or `direnv allow`) gives you all of t
 ```sh
 just dev       # hot-reload dev server (injects GITHUB_CLIENT_ID from .env)
 just build     # build for the current platform → bin/
-just build-server  # browser-tab server build (-tags server,purego) → bin/gitura-server
+just build-server  # multi-user server build (-tags purego) → bin/gitura-server
 just bindings  # regenerate frontend/src/bindings/ after changing a bound method or its types
 ```
 
@@ -285,16 +317,16 @@ cd frontend && bun run typecheck && bun run test && bun run build
 ├── internal/
 │   ├── app/                # App, bound as a Wails service; one file per domain (auth, pr, threads, pending_review, …)
 │   ├── auth/               # GitHub OAuth 2.0 Device Flow
-│   ├── db/                 # SQLite app state (sqlc.yaml + generated queries)
 │   ├── fonts/              # System font listing
 │   ├── ghapi/              # GitHub REST + GraphQL API client
 │   ├── grill/              # Design grills: question validation, store and MCP tools
 │   ├── guide/              # Guided reviews: tour.json format, store, MCP server and `gitura mcp` bridge
 │   ├── inbox/              # Inbox: item validation, store, MCP tools and the `gitura inbox` command
 │   ├── gitlocal/           # Local git working-tree diffs
-│   ├── keyring/            # OS keychain token storage (go-keyring)
+│   ├── keyring/            # OS keychain: the desktop's APP_KEY and the remote bridge's sign-ins (go-keyring)
 │   ├── logger/             # Structured slog logger (GITURA_LOG_LEVEL)
 │   ├── model/              # Shared DTO types (Go ↔ Vue boundary)
+│   ├── remote/             # `gitura mcp --server`: the remote bridge to a gitura server's /mcp
 │   ├── runner/             # CLI command execution for review comments
 │   ├── settings/           # User preferences (settings.toml)
 │   └── unidiff/            # Unified-diff hunk parser

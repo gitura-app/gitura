@@ -2,10 +2,12 @@ package guide
 
 import (
 	"context"
+	"strings"
 	"time"
 
-	"gitura/internal/db"
-	"gitura/internal/logger"
+	"go.laravel.com/db"
+
+	"app/internal/logger"
 )
 
 // Tables is how FollowTables reads where a store's tables stand.
@@ -24,20 +26,37 @@ type Change struct {
 	Seq int64
 }
 
-func guideTables(q *db.Queries) Tables {
+func guideTables(s *Store) Tables {
 	return Tables{
 		Fingerprint: func(ctx context.Context) (string, string, error) {
-			fp, err := q.GuideReviewFingerprint(ctx)
-			return fp.Ids, fp.Updated, err
-		},
-		UpdatedAfter: q.ListGuideReviewsUpdatedAfter,
-		ChangesAfter: func(ctx context.Context, seq int64) ([]Change, error) {
-			rows, err := q.ListGuideChangesAfter(ctx, seq)
-			out := make([]Change, len(rows))
-			for i, r := range rows {
-				out[i] = Change{ID: r.ReviewID, Seq: r.Seq}
+			ids, err := s.reviews().OrderBy("id").Pluck[string](ctx, "id")
+			if err != nil {
+				return "", "", err
 			}
-			return out, err
+			latest, err := s.reviews().Max[*time.Time](ctx, "updated_at")
+			if err != nil || latest == nil {
+				return strings.Join(ids, ","), "", err
+			}
+			return strings.Join(ids, ","), format(*latest), nil
+		},
+		UpdatedAfter: func(ctx context.Context, after string) ([]string, error) {
+			t := time.Time{}
+			if after != "" {
+				var err error
+				if t, err = time.Parse(timeLayout, after); err != nil {
+					return nil, err
+				}
+			}
+			return s.reviews().WhereGt("updated_at", t).Pluck[string](ctx, "id")
+		},
+		ChangesAfter: func(ctx context.Context, seq int64) ([]Change, error) {
+			return db.Table("guide_events").
+				Select("review_id as id").
+				SelectRaw("max(id) as seq").
+				WhereEq("user_id", s.user).
+				WhereGt("id", seq).
+				GroupBy("review_id").
+				Get[Change](ctx)
 		},
 	}
 }
@@ -45,7 +64,7 @@ func guideTables(q *db.Queries) Tables {
 // Follow reports, like its own, the review changes other processes sharing the database make: the
 // MCP-serving window's agent, or a reviewer in a --new-window instance. See FollowTables.
 func (s *Store) Follow(ctx context.Context, every time.Duration) {
-	FollowTables(ctx, every, "guide", guideTables(s.q), s.changed)
+	FollowTables(ctx, every, "guide", guideTables(s), s.changed)
 }
 
 // FollowTables reports to changed the rows of t other processes change, and "" when rows are added or

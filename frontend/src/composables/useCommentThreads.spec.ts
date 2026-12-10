@@ -3,11 +3,11 @@ import { nextTick } from 'vue'
 
 const GetCommentThreads = vi.fn()
 const LoadPR = vi.fn().mockResolvedValue({ number: 1 })
-vi.mock('@/bindings/gitura/internal/app/app', () => ({
+vi.mock('@/api/pr', () => ({
   LoadPR: (...a: unknown[]) => LoadPR(...a),
   GetCommentThreads: (...a: unknown[]) => GetCommentThreads(...a),
 }))
-vi.mock('@wailsio/runtime', () => ({ Events: { On: () => () => {} } }))
+vi.mock('@/lib/events', () => ({ onEvent: () => () => {} }))
 
 const { useCommentThreads } = await import('./useCommentThreads')
 

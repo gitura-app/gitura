@@ -4,24 +4,31 @@ package app
 import (
 	"context"
 	"fmt"
-	"os"
+	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/google/go-github/v93/github"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/wailsapp/wails/v3/pkg/application"
+	laravel "go.laravel.com"
+	"golang.org/x/oauth2"
 
-	"gitura/internal/db"
-	"gitura/internal/ghapi"
-	"gitura/internal/grill"
-	"gitura/internal/guide"
-	"gitura/internal/inbox"
-	"gitura/internal/logger"
-	"gitura/internal/model"
-	"gitura/internal/settings"
+	"app/internal/grill"
+	"app/internal/guide"
+	"app/internal/inbox"
+	"app/internal/logger"
+	"app/internal/model"
+	"app/internal/settings"
+	"app/models"
 )
+
+// UIPrefix starts the frontend's JSON routes, which the Laravel application answers; keep in step with
+// routes.UIPrefix.
+const UIPrefix = "/ui"
 
 // MainWindow names the app's only window.
 const MainWindow = "main"
@@ -44,13 +51,24 @@ func init() {
 
 // App is the main application struct exposed to Wails.
 type App struct {
+	// ctx carries the Laravel application web, whose database the stores use.
 	ctx context.Context
+	web *laravel.App
+	// user is the ID of the user whose data this App serves: the local user on the desktop.
+	user int64
+	// Emit, when set, delivers the frontend's events instead of Wails: the server build's event streams.
+	Emit func(name string, data any)
 
 	// clientID is the GitHub OAuth app client ID used for the device flow.
 	clientID string
 
 	// Authenticated GitHub client; nil until auth is complete.
 	ghClient *github.Client
+	// tokens is ghClient's token source, and tokenScope keeps its cached responses apart; see useToken.
+	tokens     oauth2.TokenSource
+	tokenScope string
+	// prefs keeps the server user's preferences; nil on the desktop, which keeps them in settings.toml.
+	prefs prefStore
 
 	// Cached PR data populated by LoadPR.
 	prOwner       string
@@ -130,9 +148,9 @@ type App struct {
 	runCancelsMu sync.Mutex
 	runCancels   map[string]context.CancelFunc
 
-	// queries is the sqlc-generated DB query interface for app-managed state.
-	// Opened during startup; nil if the DB could not be initialised.
-	queries *db.Queries
+	// assets serves the /__avatar and /__markdown-image proxies; see AssetProxy.
+	assetsOnce sync.Once
+	assets     http.Handler
 
 	// local is set while reviewing a local checkout instead of a PR; see StartLocalReview.
 	local atomic.Pointer[localReview]
@@ -144,16 +162,19 @@ type App struct {
 	// serveMCP is set by ConfigureLaunch on the window later launches hand off to, which alone serves agents.
 	serveMCP bool
 
-	// guides stores guided reviews; nil when the state database could not be opened.
+	// guides stores guided reviews; nil when the local user could not be loaded.
 	guides *guide.Store
 	// guideOpen is the guided review to show next; see TakeGuideOpen.
 	guideOpen atomic.Pointer[string]
-	// grills stores design grills; nil when the state database could not be opened.
+	// grills stores the user's design grills; nil when the local user could not be loaded.
 	grills *grill.Store
 	// grillOpen is the design grill to show next; see TakeGrillOpen.
 	grillOpen atomic.Pointer[string]
 	// inbox stores the decisions agents ask the user for; nil when the state database could not be opened.
 	inbox *inbox.Store
+	// agents is the server build's MCP server for this user's agents, built on first use; see AgentServer.
+	agents     *mcp.Server
+	agentsOnce sync.Once
 	// publishMu serializes PublishGuideReview from its duplicate check to recording the post.
 	publishMu sync.Mutex
 	// postReceipts holds, by review and PR key, the URL of a post GitHub confirmed but the store failed to
@@ -162,7 +183,6 @@ type App struct {
 
 	// Device-flow state, held in memory only during the OAuth flow.
 	deviceCode string
-	authToken  string
 	// login is the authenticated user's login, "" until viewerLogin or GetAuthState reads it.
 	login string
 }
@@ -175,37 +195,32 @@ func New(clientID string) *App {
 	}
 }
 
-// Configure wires a's asset proxy and settings.toml's [server] origins into opts; it is a function,
-// not a method, so Wails doesn't bind it.
-func Configure(opts *application.Options, a *App) {
-	opts.Assets.Middleware = assetProxyMiddleware(a)
-	cfg, err := settings.Load()
-	if err != nil {
-		logger.L.Warn("settings: [server] origins not applied", "err", err)
-		return
+// Configure wires a's asset proxy and the Laravel application web, which answers the frontend's JSON routes
+// under UIPrefix, into opts; it is a function, not a method, so Wails doesn't bind it.
+func Configure(opts *application.Options, a *App, web *laravel.App) {
+	a.web = web
+	proxy := assetProxyMiddleware(a)
+	opts.Assets.Middleware = func(next http.Handler) http.Handler {
+		assets := proxy(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.HasPrefix(r.URL.Path, UIPrefix+"/") {
+				web.ServeHTTP(w, r)
+				return
+			}
+			assets.ServeHTTP(w, r)
+		})
 	}
-	opts.Server.WebSocketOriginPatterns = cfg.Server.Origins
 }
 
 // ServiceStartup is called by Wails when the application starts; Wails does not bind it.
 // The context is cancelled on shutdown.
 func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
-	a.ctx = ctx
+	a.ctx = a.web.Context(ctx)
 	logger.L.Info("app started", "client_id", a.clientID)
-
-	// Open the SQLite state database.
-	// os.UserStateDir is not available in this build; use UserCacheDir instead.
-	cacheDir, err := os.UserCacheDir()
-	if err != nil {
-		logger.L.Warn("could not resolve cache dir; per-PR state will be unavailable", "err", err)
+	if err := a.startLocal(); err != nil {
+		logger.L.Warn("could not load the local user; the inbox, guided reviews and grills are unavailable", "err", err)
 	} else {
-		sqlDB, err := db.Open(cacheDir)
-		if err != nil {
-			logger.L.Warn("could not open state DB; per-PR state will be unavailable", "err", err)
-		} else {
-			a.queries = db.New(sqlDB)
-			a.startGuides(ctx, sqlDB)
-		}
+		a.serveAgents(a.ctx)
 	}
 
 	// Pre-warm config so the first LoadPR call is fast.
@@ -272,19 +287,6 @@ func (a *App) updateConfig(fn func(*settings.Config) error) (settings.Config, er
 	return cfg, nil
 }
 
-// initGHClient sets up the authenticated GitHub client from a token.
-func (a *App) initGHClient(token string) error {
-	client, err := ghapi.NewClient(token)
-	if err != nil {
-		return fmt.Errorf("github: %w", err)
-	}
-	a.authToken = token
-	a.ghClient = client
-	a.login = ""
-	logger.L.Debug("github client initialised")
-	return nil
-}
-
 // viewerLogin returns the authenticated user's login, fetched once per client.
 func (a *App) viewerLogin() (string, error) {
 	if a.login == "" {
@@ -297,9 +299,18 @@ func (a *App) viewerLogin() (string, error) {
 	return a.login, nil
 }
 
-// emit sends a named Wails event to the frontend; data must match the type registered in init.
+// emit sends a named event to the frontend, through Emit when set, else as a Wails event; data must match the
+// type registered in init.
 func (a *App) emit(name string, data ...any) {
 	logger.L.Debug("emitting event", "event", name)
+	if a.Emit != nil {
+		var payload any
+		if len(data) > 0 {
+			payload = data[0]
+		}
+		a.Emit(name, payload)
+		return
+	}
 	if wails := application.Get(); wails != nil {
 		wails.Event.Emit(name, data...)
 	}
@@ -312,4 +323,29 @@ func mainWindow() (application.Window, bool) {
 		return nil, false
 	}
 	return wails.Window.GetByName(MainWindow)
+}
+
+// Quotas cap what one server user stores; the desktop has none.
+type Quotas struct {
+	Inbox, Guides, Grills guide.Limits
+}
+
+// ForUser returns an App serving user's data in the server build; ctx carries the Laravel application and lasts
+// as long as the App, quotas cap what the user stores, and emit delivers its events to the user's event streams.
+// It is a function, not a method, so Wails doesn't bind it.
+func ForUser(ctx context.Context, clientID string, user *models.User, quotas Quotas, emit func(name string, data any)) *App {
+	a := New(clientID)
+	a.ctx = ctx
+	a.Emit = emit
+	a.prefs = userPrefs{ctx: ctx, user: user.ID}
+	a.openInbox(user.ID)
+	a.openGuides(user.ID)
+	a.openGrills(user.ID)
+	a.inbox.Limits, a.guides.Limits, a.grills.Limits = quotas.Inbox, quotas.Guides, quotas.Grills
+	if user.GitHubToken != nil {
+		if err := a.useToken(user.GitHubToken.Value); err != nil {
+			logger.L.Warn("auth: GitHub client unavailable", "user", user.ID, "err", err)
+		}
+	}
+	return a
 }

@@ -2,7 +2,6 @@ package grill
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -10,8 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"gitura/internal/db"
-	"gitura/internal/model"
+	"go.laravel.com/db"
+
+	"app/internal/model"
+	"app/models"
 )
 
 // Reply is the agent's message in a question's discussion, or the visual's when QuestionID is "".
@@ -49,28 +50,28 @@ type Update struct {
 
 // Update applies an agent's changes to an open grill.
 func (s *Store) Update(ctx context.Context, id string, u Update) error {
-	return s.openTx(ctx, id, func(q *db.Queries, _ db.GrillSession) error {
-		return s.update(ctx, q, id, u)
+	return s.openTx(ctx, id, func(ctx context.Context, _ models.GrillSession) error {
+		return s.update(ctx, id, u)
 	})
 }
 
-func (s *Store) update(ctx context.Context, q *db.Queries, id string, u Update) error {
-	r, err := s.row(ctx, q, id)
+func (s *Store) update(ctx context.Context, id string, u Update) error {
+	r, err := s.row(ctx, id)
 	if err != nil {
 		return err
 	}
 	// Reopened first, so a question reopened here takes a changed recommendation as updated.
-	rows, err := reopen(ctx, q, id, u.Reopen)
+	rows, err := s.reopen(ctx, id, u.Reopen)
 	if err != nil {
 		return err
 	}
 	for _, step := range []func() error{
-		func() error { return s.putQuestions(ctx, q, r, rows, u.Questions) },
-		func() error { return putAnswers(ctx, q, id, u.Answers) },
-		func() error { return s.putExplore(ctx, q, id, u.Explore) },
-		func() error { return s.putReplies(ctx, q, id, u.Replies) },
-		func() error { return putTerms(ctx, q, r, u.Terms) },
-		func() error { return putNote(ctx, q, id, u.Note) },
+		func() error { return s.putQuestions(ctx, r, rows, u.Questions) },
+		func() error { return s.putAnswers(ctx, id, u.Answers) },
+		func() error { return s.putExplore(ctx, id, u.Explore) },
+		func() error { return s.putReplies(ctx, id, u.Replies) },
+		func() error { return s.putTerms(ctx, r, u.Terms) },
+		func() error { return s.putNote(ctx, id, u.Note) },
 	} {
 		if err := step(); err != nil {
 			return err
@@ -79,24 +80,34 @@ func (s *Store) update(ctx context.Context, q *db.Queries, id string, u Update) 
 	return nil
 }
 
+// setAnswer sets a question's status and answer, nil for none, and clears its updated mark.
+func (s *Store) setAnswer(ctx context.Context, id, qid, status string, a *model.GrillAnswer) error {
+	values := db.Values{"status": status, "answer": nil, "updated": false}
+	if a != nil {
+		values["answer"] = db.JSON[model.GrillAnswer]{V: *a}
+	}
+	_, err := s.question(id, qid).Update(ctx, values)
+	return err
+}
+
 // reopen clears the answers of questions ids and returns the grill's questions as they then stand.
-func reopen(ctx context.Context, q *db.Queries, id string, ids []string) ([]db.ListGrillQuestionsRow, error) {
-	rows, err := q.ListGrillQuestions(ctx, id)
+func (s *Store) reopen(ctx context.Context, id string, ids []string) ([]models.GrillQuestion, error) {
+	rows, err := s.questions(id).OrderBy("position").Get(ctx)
 	if err != nil || len(ids) == 0 {
 		return rows, err
 	}
 	for _, qid := range ids {
-		if !slices.ContainsFunc(rows, func(r db.ListGrillQuestionsRow) bool { return r.ID == qid }) {
+		if !slices.ContainsFunc(rows, func(r models.GrillQuestion) bool { return r.Key == qid }) {
 			return nil, fmt.Errorf("%w: question %q", ErrNotFound, qid)
 		}
-		if err := q.SetGrillQuestionAnswer(ctx, db.SetGrillQuestionAnswerParams{Status: "reopened", Answer: "", SessionID: id, ID: qid}); err != nil {
+		if err := s.setAnswer(ctx, id, qid, "reopened", nil); err != nil {
 			return nil, err
 		}
 	}
-	return q.ListGrillQuestions(ctx, id)
+	return s.questions(id).OrderBy("position").Get(ctx)
 }
 
-func putNote(ctx context.Context, q *db.Queries, id string, note *string) error {
+func (s *Store) putNote(ctx context.Context, id string, note *string) error {
 	if note == nil {
 		return nil
 	}
@@ -104,30 +115,26 @@ func putNote(ctx context.Context, q *db.Queries, id string, note *string) error 
 	if err := checkLen("note", text, maxText); err != nil {
 		return err
 	}
-	return q.SetGrillNote(ctx, db.SetGrillNoteParams{Note: text, ID: id})
+	return s.setSession(ctx, id, db.Values{"note": text})
 }
 
 // putQuestions inserts new questions and replaces known ones. A changed recommendation on a question the
 // user has not answered is marked updated; an answer the new version no longer allows reopens it.
-func (s *Store) putQuestions(ctx context.Context, q *db.Queries, r db.GrillSession, rows []db.ListGrillQuestionsRow, specs []model.GrillQuestionSpec) error {
-	var axes []model.GrillAxis
-	if err := json.Unmarshal([]byte(r.Axes), &axes); err != nil {
-		return err
-	}
+func (s *Store) putQuestions(ctx context.Context, r models.GrillSession, rows []models.GrillQuestion, specs []model.GrillQuestionSpec) error {
 	byID, known, err := questionIndex(rows, specs)
 	if err != nil {
 		return err
 	}
 	position := len(rows)
 	for _, spec := range specs {
-		spec, err := normalizeQuestion(spec, axes, known)
+		spec, err := normalizeQuestion(spec, r.Axes.V, known)
 		if err != nil {
 			return err
 		}
 		if row, ok := byID[spec.ID]; ok {
-			err = replaceQuestion(ctx, q, r.ID, row, spec)
+			err = s.replaceQuestion(ctx, r.ID, row, spec)
 		} else {
-			err = insertQuestion(ctx, q, r.ID, spec, position)
+			err = s.insertQuestion(ctx, r.ID, spec, position)
 			position++
 		}
 		if err != nil {
@@ -142,10 +149,10 @@ func (s *Store) putQuestions(ctx context.Context, q *db.Queries, r db.GrillSessi
 
 // questionIndex returns the stored questions by ID and whether an ID is stored or among specs, for deps;
 // specs must not give an ID twice.
-func questionIndex(rows []db.ListGrillQuestionsRow, specs []model.GrillQuestionSpec) (map[string]db.ListGrillQuestionsRow, func(string) bool, error) {
-	byID := make(map[string]db.ListGrillQuestionsRow, len(rows))
+func questionIndex(rows []models.GrillQuestion, specs []model.GrillQuestionSpec) (map[string]models.GrillQuestion, func(string) bool, error) {
+	byID := make(map[string]models.GrillQuestion, len(rows))
 	for _, row := range rows {
-		byID[row.ID] = row
+		byID[row.Key] = row
 	}
 	batch := map[string]bool{}
 	for _, spec := range specs {
@@ -158,45 +165,22 @@ func questionIndex(rows []db.ListGrillQuestionsRow, specs []model.GrillQuestionS
 	return byID, known, nil
 }
 
-func insertQuestion(ctx context.Context, q *db.Queries, id string, spec model.GrillQuestionSpec, position int) error {
-	b, err := json.Marshal(spec)
-	if err != nil {
-		return err
-	}
-	return q.InsertGrillQuestion(ctx, db.InsertGrillQuestionParams{SessionID: id, ID: spec.ID, Position: int64(position), Spec: string(b)})
-}
-
-func replaceQuestion(ctx context.Context, q *db.Queries, id string, row db.ListGrillQuestionsRow, spec model.GrillQuestionSpec) error {
-	var was model.GrillQuestionSpec
-	if err := json.Unmarshal([]byte(row.Spec), &was); err != nil {
-		return err
-	}
-	b, err := json.Marshal(spec)
-	if err != nil {
-		return err
-	}
+func (s *Store) replaceQuestion(ctx context.Context, id string, row models.GrillQuestion, spec model.GrillQuestionSpec) error {
+	was := row.Spec.V
 	recChanged := !reflect.DeepEqual(was.Rec, spec.Rec)
 	updated := row.Updated || (row.Status != "answered" && recChanged)
-	if err := q.SetGrillQuestionSpec(ctx, db.SetGrillQuestionSpecParams{Spec: string(b), Updated: updated, SessionID: id, ID: spec.ID}); err != nil {
+	values := db.Values{"spec": db.JSON[model.GrillQuestionSpec]{V: spec}, "updated": updated}
+	// The comparison rows are per option, so they go when the option keys change; a pending request still stands.
+	if row.Explore != nil && !reflect.DeepEqual(optionKeys(was), optionKeys(spec)) {
+		values["explore"] = nil
+	}
+	if _, err := s.question(id, spec.ID).Update(ctx, values); err != nil {
 		return err
 	}
-	if err := dropStaleExplore(ctx, q, id, row, was, spec); err != nil {
-		return err
-	}
-	keep, err := answerStands(spec, row.Answer, recChanged)
-	if err != nil || keep {
-		return err
-	}
-	return q.SetGrillQuestionAnswer(ctx, db.SetGrillQuestionAnswerParams{Status: "reopened", Answer: "", SessionID: id, ID: spec.ID})
-}
-
-// dropStaleExplore clears the comparison rows when the option keys change, as the rows are per option. A pending
-// request still stands.
-func dropStaleExplore(ctx context.Context, q *db.Queries, id string, row db.ListGrillQuestionsRow, was, spec model.GrillQuestionSpec) error {
-	if row.Explore == "" || reflect.DeepEqual(optionKeys(was), optionKeys(spec)) {
+	if answerStands(spec, row.Answer, recChanged) {
 		return nil
 	}
-	return q.SetGrillQuestionExplore(ctx, db.SetGrillQuestionExploreParams{Explore: "", Exploring: row.Exploring, SessionID: id, ID: spec.ID})
+	return s.setAnswer(ctx, id, spec.ID, "reopened", nil)
 }
 
 func optionKeys(spec model.GrillQuestionSpec) []string {
@@ -209,58 +193,48 @@ func optionKeys(spec model.GrillQuestionSpec) []string {
 
 // answerStands reports whether a stored answer still fits the rewritten question. An accept means whatever the
 // recommendation was, so it lapses when the recommendation changes.
-func answerStands(spec model.GrillQuestionSpec, raw string, recChanged bool) (bool, error) {
-	if raw == "" {
-		return true, nil
+func answerStands(spec model.GrillQuestionSpec, stored *db.JSON[model.GrillAnswer], recChanged bool) bool {
+	if stored == nil {
+		return true
 	}
-	var a model.GrillAnswer
-	if err := json.Unmarshal([]byte(raw), &a); err != nil {
-		return false, err
-	}
-	return checkAnswer(spec, &a) == nil && (a.Kind != "accept" || !recChanged), nil
+	a := stored.V
+	return checkAnswer(spec, &a) == nil && (a.Kind != "accept" || !recChanged)
 }
 
-func putAnswers(ctx context.Context, q *db.Queries, id string, answers []Answered) error {
+func (s *Store) putAnswers(ctx context.Context, id string, answers []Answered) error {
 	for _, a := range answers {
-		spec, err := questionSpec(ctx, q, id, a.QuestionID)
+		spec, err := s.questionSpec(ctx, id, a.QuestionID)
 		if err != nil {
 			return err
 		}
 		if err := checkAnswer(spec, &a.Answer); err != nil {
 			return err
 		}
-		b, err := json.Marshal(a.Answer)
-		if err != nil {
-			return err
-		}
-		if err := q.SetGrillQuestionAnswer(ctx, db.SetGrillQuestionAnswerParams{Status: "answered", Answer: string(b), SessionID: id, ID: a.QuestionID}); err != nil {
+		if err := s.setAnswer(ctx, id, a.QuestionID, "answered", &a.Answer); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (s *Store) putExplore(ctx context.Context, q *db.Queries, id string, explored []Explored) error {
+func (s *Store) putExplore(ctx context.Context, id string, explored []Explored) error {
 	for _, e := range explored {
-		spec, err := questionSpec(ctx, q, id, e.QuestionID)
+		spec, err := s.questionSpec(ctx, id, e.QuestionID)
 		if err != nil {
 			return err
 		}
 		if err := checkExplore(spec, e.Rows); err != nil {
 			return err
 		}
-		b, err := json.Marshal(e.Rows)
-		if err != nil {
-			return err
-		}
-		if err := q.SetGrillQuestionExplore(ctx, db.SetGrillQuestionExploreParams{Explore: string(b), Exploring: false, SessionID: id, ID: e.QuestionID}); err != nil {
+		values := db.Values{"explore": db.JSON[[]model.GrillExploreRow]{V: e.Rows}, "exploring": false}
+		if _, err := s.question(id, e.QuestionID).Update(ctx, values); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (s *Store) putReplies(ctx context.Context, q *db.Queries, id string, replies []Reply) error {
+func (s *Store) putReplies(ctx context.Context, id string, replies []Reply) error {
 	now := s.stamp()
 	for i, r := range replies {
 		body := strings.TrimSpace(r.BodyMD)
@@ -271,60 +245,44 @@ func (s *Store) putReplies(ctx context.Context, q *db.Queries, id string, replie
 			return err
 		}
 		if r.QuestionID != "" {
-			if _, err := questionSpec(ctx, q, id, r.QuestionID); err != nil {
+			if _, err := s.questionSpec(ctx, id, r.QuestionID); err != nil {
 				return err
 			}
 		}
-		if _, err := appendEvent(ctx, q, id, r.QuestionID, KindMessage, messageData{Author: "agent", Body: body}, now); err != nil {
+		if _, err := s.appendEvent(ctx, id, r.QuestionID, KindMessage, models.GrillDetail{Author: "agent", Body: body}, now); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func putTerms(ctx context.Context, q *db.Queries, r db.GrillSession, terms []model.GrillTerm) error {
+func (s *Store) putTerms(ctx context.Context, r models.GrillSession, terms []model.GrillTerm) error {
 	if len(terms) == 0 {
 		return nil
 	}
-	var have []model.GrillTerm
-	if err := json.Unmarshal([]byte(r.Terms), &have); err != nil {
-		return err
-	}
-	merged, err := normalizeTerms(have, terms)
+	merged, err := normalizeTerms(r.Terms.V, terms)
 	if err != nil {
 		return err
 	}
-	b, err := json.Marshal(merged)
-	if err != nil {
-		return err
-	}
-	return q.SetGrillTerms(ctx, db.SetGrillTermsParams{Terms: string(b), ID: r.ID})
+	return s.setSession(ctx, r.ID, db.Values{"terms": db.JSON[[]model.GrillTerm]{V: merged}})
 }
 
-func questionSpec(ctx context.Context, q *db.Queries, id, qid string) (model.GrillQuestionSpec, error) {
-	specs, err := questionSpecs(ctx, q, id)
-	if err != nil {
-		return model.GrillQuestionSpec{}, err
+func (s *Store) questionSpec(ctx context.Context, id, qid string) (model.GrillQuestionSpec, error) {
+	r, err := s.question(id, qid).First(ctx)
+	if db.IsNotFound(err) {
+		return model.GrillQuestionSpec{}, fmt.Errorf("%w: question %q", ErrNotFound, qid)
 	}
-	spec, ok := specs[qid]
-	if !ok {
-		return spec, fmt.Errorf("%w: question %q", ErrNotFound, qid)
-	}
-	return spec, nil
+	return r.Spec.V, err
 }
 
-func questionSpecs(ctx context.Context, q *db.Queries, id string) (map[string]model.GrillQuestionSpec, error) {
-	rows, err := q.ListGrillQuestions(ctx, id)
+func (s *Store) questionSpecs(ctx context.Context, id string) (map[string]model.GrillQuestionSpec, error) {
+	rows, err := s.questions(id).Get(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := make(map[string]model.GrillQuestionSpec, len(rows))
 	for _, r := range rows {
-		var spec model.GrillQuestionSpec
-		if err := json.Unmarshal([]byte(r.Spec), &spec); err != nil {
-			return nil, fmt.Errorf("grill: question %q: %w", r.ID, err)
-		}
-		out[r.ID] = spec
+		out[r.Key] = r.Spec.V
 	}
 	return out, nil
 }
@@ -334,17 +292,17 @@ func (s *Store) SetVisual(ctx context.Context, id, kind, html, note string) erro
 	if strings.TrimSpace(html) == "" {
 		return errors.New("validation: the visual's HTML is empty")
 	}
-	if err := errors.Join(checkLen("html", html, maxVisual), checkLen("note", note, maxTitle)); err != nil {
+	if err := errors.Join(checkLen("html", html, maxVisual), s.Limits.CheckBytes("html", len(html)), checkLen("note", note, maxTitle)); err != nil {
 		return err
 	}
-	return s.editVisual(ctx, id, func(m *visualMeta) error {
+	return s.editVisual(ctx, id, func(m *models.GrillVisualMeta) error {
 		if kind == "" {
 			kind = m.Kind
 		}
 		if kind != "prototype" && kind != "diagram" {
 			return fmt.Errorf("validation: kind %q must be prototype or diagram", kind)
 		}
-		*m = visualMeta{Kind: kind, Version: m.Version + 1, Note: strings.TrimSpace(note)}
+		*m = models.GrillVisualMeta{Kind: kind, Version: m.Version + 1, Note: strings.TrimSpace(note)}
 		return nil
 	}, &html)
 }
@@ -356,57 +314,39 @@ func (s *Store) SetDrawing(ctx context.Context, id string, drawing bool, failed 
 	if err := checkLen("note", failed, maxMarkdown); err != nil {
 		return err
 	}
-	return s.editVisual(ctx, id, func(m *visualMeta) error {
+	return s.editVisual(ctx, id, func(m *models.GrillVisualMeta) error {
 		m.Drawing = drawing
 		return nil
 	}, nil, Reply{BodyMD: failed})
 }
 
 // editVisual changes the visual's metadata, its HTML when html is set, and adds the non-empty replies.
-func (s *Store) editVisual(ctx context.Context, id string, edit func(*visualMeta) error, html *string, replies ...Reply) error {
-	return s.tx(ctx, id, false, func(q *db.Queries) error {
-		r, err := s.row(ctx, q, id)
+func (s *Store) editVisual(ctx context.Context, id string, edit func(*models.GrillVisualMeta) error, html *string, replies ...Reply) error {
+	return s.edit(ctx, id, func(ctx context.Context) error {
+		r, err := s.row(ctx, id)
 		if err != nil {
 			return err
 		}
-		m, err := readVisual(r.Visual)
-		if err != nil {
-			return err
-		}
+		m := r.Visual.V
 		if err := edit(&m); err != nil {
 			return err
 		}
-		if html == nil {
-			html = &r.VisualHtml
+		values := db.Values{"visual": db.JSON[models.GrillVisualMeta]{V: m}}
+		if html != nil {
+			values["visual_html"] = *html
 		}
-		if err := writeVisual(ctx, q, id, m, *html); err != nil {
+		if err := s.setSession(ctx, id, values); err != nil {
 			return err
 		}
-		return s.putReplies(ctx, q, id, slices.DeleteFunc(replies, func(r Reply) bool { return r.BodyMD == "" }))
+		return s.putReplies(ctx, id, slices.DeleteFunc(replies, func(r Reply) bool { return r.BodyMD == "" }))
 	})
-}
-
-func readVisual(data string) (visualMeta, error) {
-	var m visualMeta
-	if data == "" {
-		return m, nil
-	}
-	return m, json.Unmarshal([]byte(data), &m)
-}
-
-func writeVisual(ctx context.Context, q *db.Queries, id string, m visualMeta, html string) error {
-	b, err := json.Marshal(m)
-	if err != nil {
-		return err
-	}
-	return q.SetGrillVisual(ctx, db.SetGrillVisualParams{Visual: string(b), VisualHtml: html, ID: id})
 }
 
 // Finish marks a grill finished with its design doc at doc, relative to the project or absolute inside it;
 // "" keeps the doc path the grill started with. Every send so far counts as handled.
 func (s *Store) Finish(ctx context.Context, id, doc string) error {
-	return s.tx(ctx, id, false, func(q *db.Queries) error {
-		r, err := s.row(ctx, q, id)
+	return s.edit(ctx, id, func(ctx context.Context) error {
+		r, err := s.row(ctx, id)
 		if err != nil {
 			return err
 		}
@@ -416,7 +356,15 @@ func (s *Store) Finish(ctx context.Context, id, doc string) error {
 		if doc, err = docPath(r.Project, doc); err != nil {
 			return err
 		}
-		return q.FinishGrill(ctx, db.FinishGrillParams{Doc: doc, ID: id})
+		last, err := s.events().WhereEq("session_id", id).Max[*int64](ctx, "id")
+		if err != nil {
+			return err
+		}
+		handled := r.HandledSeq
+		if last != nil {
+			handled = max(handled, *last)
+		}
+		return s.setSession(ctx, id, db.Values{"status": "finished", "doc": doc, "handled_seq": handled})
 	})
 }
 
@@ -439,9 +387,12 @@ func (s *Store) Wait(ctx context.Context, id string, after int64, timeout time.D
 }
 
 // listen bumps touched_at, not updated_at: an agent waiting is no edit, and mustn't lift the grill up the list.
+// It writes through db.Table, which leaves updated_at alone.
 func (s *Store) listen(ctx context.Context, id string, handled int64, until time.Time) error {
-	n, err := s.q.SetGrillListening(ctx, db.SetGrillListeningParams{
-		HandledSeq: handled, ListenUntil: until.UTC().Format(timeLayout), TouchedAt: s.stamp(), ID: id,
+	n, err := db.Table("grill_sessions").WhereEq("user_id", s.user).WhereEq("id", id).Update(ctx, db.Values{
+		"handled_seq":  db.Raw("CASE WHEN handled_seq < ? THEN ? ELSE handled_seq END", handled, handled),
+		"listen_until": until.UTC().Truncate(time.Millisecond),
+		"touched_at":   s.stamp(),
 	})
 	if err != nil {
 		return err
@@ -475,23 +426,16 @@ func (s *Store) wait(ctx context.Context, id string, after int64, timeout time.D
 
 // Sends returns a grill's sends after seq after.
 func (s *Store) Sends(ctx context.Context, id string, after int64) ([]Send, error) {
-	if _, err := s.row(ctx, s.q, id); err != nil {
+	if _, err := s.row(ctx, id); err != nil {
 		return nil, err
 	}
-	rows, err := s.q.ListGrillEvents(ctx, db.ListGrillEventsParams{SessionID: id, Seq: after})
+	rows, err := s.events().WhereEq("session_id", id).WhereEq("kind", KindSend).WhereGt("id", after).OrderBy("id").Get(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := []Send{}
-	for _, e := range rows {
-		if e.Kind != KindSend {
-			continue
-		}
-		var d sendData
-		if err := json.Unmarshal([]byte(e.Data), &d); err != nil {
-			return nil, err
-		}
-		out = append(out, Send{Seq: e.Seq, CreatedAt: e.CreatedAt, Actions: d.Actions, Subagent: d.Subagent})
+	out := make([]Send, len(rows))
+	for i, e := range rows {
+		out[i] = Send{Seq: e.ID, CreatedAt: format(e.CreatedAt), Actions: e.Data.V.Actions, Subagent: e.Data.V.Subagent}
 	}
 	return out, nil
 }

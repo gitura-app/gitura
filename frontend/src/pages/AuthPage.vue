@@ -9,8 +9,15 @@
         <div class="relative rounded-xl wow-tilt" :class="polling && 'wow-glow'">
           <Card class="relative" :class="shaking && 'wow-shake'" @animationend.self="shaking = false">
             <CardHeader class="wow-rise" :style="{ '--i': 2 }">
-              <CardTitle>Sign in with GitHub</CardTitle>
-              <CardDescription>
+              <CardTitle>{{ waitlisted ? "You're on the waitlist" : 'Sign in with GitHub' }}</CardTitle>
+              <CardDescription v-if="waitlisted">
+                gitura is full right now, so your GitHub account is on the waitlist. Sign in again later to check whether
+                you've been admitted.
+              </CardDescription>
+              <CardDescription v-else-if="server">
+                You sign in through the gitura GitHub App, which reaches only the repositories you install it on.
+              </CardDescription>
+              <CardDescription v-else>
                 Authenticate via GitHub OAuth Device Flow — no password required.
               </CardDescription>
             </CardHeader>
@@ -27,8 +34,12 @@
                 </div>
               </Transition>
 
+              <Button v-if="server" as="a" :href="GITHUB_SIGN_IN_URL" class="w-full wow-sheen">
+                Sign in with GitHub
+              </Button>
+
               <Transition v-bind="step">
-                <div v-if="!deviceFlowInfo" class="grid">
+                <div v-if="!server && !deviceFlowInfo" class="grid">
                   <div class="min-h-0 space-y-4 overflow-hidden">
                     <p class="text-sm text-muted-foreground">
                       Click the button below to generate a one-time code. You will be
@@ -119,11 +130,15 @@ import {
 import { Button } from '@/components/ui/button'
 import ThemeToggle from '@/components/shell/ThemeToggle.vue'
 import { openExternal } from '@/lib/openExternal'
-import { useAuth } from '@/composables/useAuth'
+import { GITHUB_SIGN_IN_URL, useAuth } from '@/composables/useAuth'
+import { serverBuild } from '@/lib/serverBuild'
 import { confetti, vPointer } from '@/components/motion/wow'
 
 const { authState, deviceFlowInfo, polling, error, startDeviceFlow, cancelDeviceFlow } = useAuth()
 const loading = ref(false)
+const server = serverBuild()
+// The server's sign-in sends a GitHub user it can't admit yet here; keep in step with signin.WaitlistURL.
+const waitlisted = server && new URLSearchParams(window.location.search).has('waitlisted')
 const stage = useTemplateRef('stage')
 
 const shaking = ref(false)

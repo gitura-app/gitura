@@ -2,16 +2,17 @@ package grill
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
+	"go.laravel.com/db"
 
-	"gitura/internal/db"
-	"gitura/internal/model"
+	"app/internal/model"
+	"app/models"
 )
 
 // Action types. Answers, notes, defers and visual feedback are staged and sent together; the others are
@@ -113,51 +114,41 @@ func (s *Store) Discard(ctx context.Context, id, questionID string) error {
 }
 
 func (s *Store) editStaged(ctx context.Context, id string, edit func(map[string]model.GrillQuestionSpec, []model.GrillAction) ([]model.GrillAction, error)) error {
-	return s.openTx(ctx, id, func(q *db.Queries, r db.GrillSession) error {
-		specs, err := questionSpecs(ctx, q, id)
+	return s.openTx(ctx, id, func(ctx context.Context, r models.GrillSession) error {
+		specs, err := s.questionSpecs(ctx, id)
 		if err != nil {
 			return err
 		}
-		var staged []model.GrillAction
-		if err := json.Unmarshal([]byte(r.Staged), &staged); err != nil {
+		staged, err := edit(specs, r.Staged.V)
+		if err != nil {
 			return err
 		}
-		if staged, err = edit(specs, staged); err != nil {
-			return err
-		}
-		return saveStaged(ctx, q, id, staged)
+		return s.saveStaged(ctx, id, staged)
 	})
 }
 
-func saveStaged(ctx context.Context, q *db.Queries, id string, staged []model.GrillAction) error {
+func (s *Store) saveStaged(ctx context.Context, id string, staged []model.GrillAction) error {
 	if staged == nil {
 		staged = []model.GrillAction{}
 	}
-	b, err := json.Marshal(staged)
-	if err != nil {
-		return err
-	}
-	return q.SetGrillStaged(ctx, db.SetGrillStagedParams{Staged: string(b), ID: id})
+	return s.setSession(ctx, id, db.Values{"staged": db.JSON[[]model.GrillAction]{V: staged}})
 }
 
 // Send sends every staged action to the agent, followed by a request to write the design doc and end the
 // grill when finish is set.
 func (s *Store) Send(ctx context.Context, id string, finish bool) error {
-	return s.openTx(ctx, id, func(q *db.Queries, r db.GrillSession) error {
-		var actions []model.GrillAction
-		if err := json.Unmarshal([]byte(r.Staged), &actions); err != nil {
-			return err
-		}
+	return s.openTx(ctx, id, func(ctx context.Context, r models.GrillSession) error {
+		actions := r.Staged.V
 		if finish {
 			actions = append(actions, model.GrillAction{Type: ActionFinish})
 		}
 		if len(actions) == 0 {
 			return errors.New("validation: there is nothing to send")
 		}
-		if err := s.send(ctx, q, r, actions); err != nil {
+		if err := s.send(ctx, r, actions); err != nil {
 			return err
 		}
-		return saveStaged(ctx, q, id, nil)
+		return s.saveStaged(ctx, id, nil)
 	})
 }
 
@@ -177,22 +168,19 @@ func (s *Store) Visualize(ctx context.Context, id string) error {
 }
 
 func (s *Store) sendNow(ctx context.Context, id string, a model.GrillAction) error {
-	return s.openTx(ctx, id, func(q *db.Queries, r db.GrillSession) error {
-		return s.send(ctx, q, r, []model.GrillAction{a})
+	return s.openTx(ctx, id, func(ctx context.Context, r models.GrillSession) error {
+		return s.send(ctx, r, []model.GrillAction{a})
 	})
 }
 
 // send logs actions as one send and applies them: answers, defers and draw requests take effect at once,
 // and notes join their discussion, so the user sees them before the agent replies.
-func (s *Store) send(ctx context.Context, q *db.Queries, r db.GrillSession, actions []model.GrillAction) error {
-	specs, err := questionSpecs(ctx, q, r.ID)
+func (s *Store) send(ctx context.Context, r models.GrillSession, actions []model.GrillAction) error {
+	specs, err := s.questionSpecs(ctx, r.ID)
 	if err != nil {
 		return err
 	}
-	visual, err := readVisual(r.Visual)
-	if err != nil {
-		return err
-	}
+	visual := r.Visual.V
 	now := s.stamp()
 	for i, a := range actions {
 		staged := a.ID != ""
@@ -205,37 +193,34 @@ func (s *Store) send(ctx context.Context, q *db.Queries, r db.GrillSession, acti
 		}
 		a.ID = ""
 		actions[i] = a
-		if err := s.apply(ctx, q, r.ID, a, &visual, now); err != nil {
+		if err := s.apply(ctx, r.ID, a, &visual, now); err != nil {
 			return err
 		}
 	}
-	if err := writeVisual(ctx, q, r.ID, visual, r.VisualHtml); err != nil {
+	if err := s.setSession(ctx, r.ID, db.Values{"visual": db.JSON[models.GrillVisualMeta]{V: visual}}); err != nil {
 		return err
 	}
-	_, err = appendEvent(ctx, q, r.ID, "", KindSend, sendData{Actions: actions, Subagent: r.UseSubagent}, now)
+	_, err = s.appendEvent(ctx, r.ID, "", KindSend, models.GrillDetail{Actions: actions, Subagent: r.UseSubagent}, now)
 	return err
 }
 
-func (s *Store) apply(ctx context.Context, q *db.Queries, id string, a model.GrillAction, visual *visualMeta, now string) error {
+func (s *Store) apply(ctx context.Context, id string, a model.GrillAction, visual *models.GrillVisualMeta, now time.Time) error {
 	switch a.Type {
 	case ActionAnswer:
-		b, err := json.Marshal(a.Answer)
-		if err != nil {
-			return err
-		}
 		visual.OutOfDate = visual.Version > 0
-		return q.SetGrillQuestionAnswer(ctx, db.SetGrillQuestionAnswerParams{Status: "answered", Answer: string(b), SessionID: id, ID: a.QuestionID})
+		return s.setAnswer(ctx, id, a.QuestionID, "answered", a.Answer)
 	case ActionDefer:
-		return q.SetGrillQuestionAnswer(ctx, db.SetGrillQuestionAnswerParams{Status: "deferred", Answer: "", SessionID: id, ID: a.QuestionID})
+		return s.setAnswer(ctx, id, a.QuestionID, "deferred", nil)
 	case ActionNote:
-		_, err := appendEvent(ctx, q, id, a.QuestionID, KindMessage, messageData{Author: "user", Body: a.Text}, now)
+		_, err := s.appendEvent(ctx, id, a.QuestionID, KindMessage, models.GrillDetail{Author: "user", Body: a.Text}, now)
 		return err
 	case ActionVisualFeedback:
 		visual.Drawing = true
-		_, err := appendEvent(ctx, q, id, "", KindMessage, messageData{Author: "user", Body: a.Text}, now)
+		_, err := s.appendEvent(ctx, id, "", KindMessage, models.GrillDetail{Author: "user", Body: a.Text}, now)
 		return err
 	case ActionExplore:
-		return q.SetGrillQuestionExploring(ctx, db.SetGrillQuestionExploringParams{SessionID: id, ID: a.QuestionID})
+		_, err := s.question(id, a.QuestionID).Update(ctx, db.Values{"exploring": true})
+		return err
 	case ActionVisualize:
 		visual.Drawing = true
 	}
@@ -244,7 +229,7 @@ func (s *Store) apply(ctx context.Context, q *db.Queries, id string, a model.Gri
 
 // SetUseSubagent records whether the agent should draw and research in a subagent.
 func (s *Store) SetUseSubagent(ctx context.Context, id string, on bool) error {
-	return s.tx(ctx, id, false, func(q *db.Queries) error {
-		return q.SetGrillUseSubagent(ctx, db.SetGrillUseSubagentParams{UseSubagent: on, ID: id})
+	return s.edit(ctx, id, func(ctx context.Context) error {
+		return s.setSession(ctx, id, db.Values{"use_subagent": on})
 	})
 }

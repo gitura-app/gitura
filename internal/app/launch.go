@@ -11,10 +11,10 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"gitura/internal/ghapi"
-	"gitura/internal/gitlocal"
-	"gitura/internal/logger"
-	"gitura/internal/model"
+	"app/internal/ghapi"
+	"app/internal/gitlocal"
+	"app/internal/logger"
+	"app/internal/model"
 )
 
 type launchTarget struct {
@@ -53,7 +53,7 @@ func parseArgs(args []string, dir string, usage io.Writer) (launchArgs, error) {
 	openGuide := fs.String("open-guide", "", "show the stored guided review `id` (gitura mcp uses it while the app is closed)")
 	openGrill := fs.String("open-grill", "", "show the stored design grill `id` (gitura mcp uses it while the app is closed)")
 	fs.Usage = func() {
-		if _, err := fmt.Fprintln(fs.Output(), "Usage: gitura [--new-window | --focus] [--repo owner/repo] [PR number | branch]\n       gitura [--new-window | --focus] --local [path]\n       gitura [--new-window | --focus] --tour file\n       gitura mcp   (MCP server for agents, on stdio)\n       gitura inbox post|close|list   (the inbox, for scripts; gitura inbox --help)"); err == nil {
+		if _, err := fmt.Fprintln(fs.Output(), "Usage: gitura [--new-window | --focus] [--repo owner/repo] [PR number | branch]\n       gitura [--new-window | --focus] --local [path]\n       gitura [--new-window | --focus] --tour file\n       gitura mcp [--server URL]   (MCP server for agents, on stdio; --server relays to a gitura server)\n       gitura inbox post|close|list   (the inbox, for scripts; gitura inbox --help)"); err == nil {
 			fs.PrintDefaults()
 		}
 	}

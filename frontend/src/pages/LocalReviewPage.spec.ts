@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { defineComponent } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
-import { StartLocalReview } from '@/bindings/gitura/internal/app/app'
+import { StartLocalReview } from '@/bindings/app/internal/app/app'
 import LocalReviewPage from './LocalReviewPage.vue'
 
 const reloads = vi.hoisted(() => [] as Array<() => void>)
-vi.mock('@/bindings/gitura/internal/app/app', () => ({
+vi.mock('@/bindings/app/internal/app/app', () => ({
   StartLocalReview: vi.fn(async () => 1),
   StopLocalReview: vi.fn(async () => {}),
 }))
@@ -61,6 +61,7 @@ describe('LocalReviewPage', () => {
       props: { path: '/repo', base: 'HEAD', stopId: 'a' },
       global: { stubs: { DiffReviewView, RunPanel: true, teleport: true } },
     })
+    await flushPromises()
     await w.setProps({ base: 'merge-base', stopId: 'b' })
     finish(1)
     await flushPromises()

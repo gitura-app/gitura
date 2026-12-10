@@ -2,15 +2,15 @@ import { describe, it, expect, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 
 const run = vi.fn(async (_names: string[], input: string) => [{ input }])
-vi.mock('@/bindings/gitura/internal/app/app', () => ({
+vi.mock('@/bindings/app/internal/app/app', () => ({
   RunCommands: (...a: [string[], string]) => run(...a),
-  SetToggles: vi.fn(async () => {}),
 }))
+vi.mock('@/api/preferences', () => ({ SetToggles: vi.fn(async () => {}) }))
 
 import InlineCommentForm from './InlineCommentForm.vue'
 import { commands } from '@/composables/useCommands'
 import { setToggle } from '@/composables/useToggles'
-import type * as model from '@/bindings/gitura/internal/model'
+import type * as model from '@/types/model'
 
 const target = { path: 'a.ts', line: 3, side: 'RIGHT' }
 const text = (w: ReturnType<typeof mount>) => (w.find('textarea').element as HTMLTextAreaElement).value

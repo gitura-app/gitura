@@ -8,9 +8,8 @@ import GuideMessageList from '@/components/guide/GuideMessageList.vue'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import GlideList from '@/components/motion/GlideList.vue'
 import { ROW_GLIDE, SWAP } from '@/components/motion/motion'
-import { StageGrillAction, UnstageGrillAction } from '@/bindings/gitura/internal/app/app'
-import { GrillAction } from '@/bindings/gitura/internal/model'
-import type * as model from '@/bindings/gitura/internal/model'
+import { StageGrillAction, UnstageGrillAction } from '@/api/grill'
+import type * as model from '@/types/model'
 import GrillStagedNote from './GrillStagedNote.vue'
 import { act, onEnter, pending } from './act'
 
@@ -23,10 +22,10 @@ const draft = ref('')
 const { busy: adding, start: addFeedback } = pending(async () => {
   const text = draft.value.trim()
   if (!text) return
-  if (await act(() => StageGrillAction(props.grill.id, new GrillAction({ type: 'visual_feedback', text })), 'add the feedback') && draft.value.trim() === text) draft.value = ''
+  if (await act(() => StageGrillAction(props.grill.id, { type: 'visual_feedback', text }), 'add the feedback') && draft.value.trim() === text) draft.value = ''
 })
 
-const unstage = (a: GrillAction) => act(() => UnstageGrillAction(props.grill.id, a.id ?? ''), 'remove the feedback')
+const unstage = (a: model.GrillAction) => act(() => UnstageGrillAction(props.grill.id, a.id ?? ''), 'remove the feedback')
 </script>
 
 <template>

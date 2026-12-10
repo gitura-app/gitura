@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode"
 
-	"gitura/internal/model"
+	"app/internal/model"
 )
 
 // instructionsToken is the literal string the user places in a command template

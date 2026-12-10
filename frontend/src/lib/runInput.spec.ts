@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import type * as model from '@/bindings/gitura/internal/model'
+import type * as model from '@/bindings/app/internal/model'
 import { prInput, reviewInput, threadInput } from './runInput'
 
 const thread = (review_id: number, path: string, ...bodies: string[]) =>

@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"gitura/internal/model"
-	"gitura/internal/settings"
+	"app/internal/model"
+	"app/internal/settings"
 )
 
 func TestGetPROverview_ResolvedAndEmptyReviews_FiltersThemOut(t *testing.T) {

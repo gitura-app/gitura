@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"gitura/internal/gitlocal"
-	"gitura/internal/model"
+	"app/internal/gitlocal"
+	"app/internal/model"
 )
 
 type localReview struct {

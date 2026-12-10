@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"gitura/internal/model"
+	"app/internal/model"
 )
 
 func TestAddBranchRefs_ManyItems_BatchesAndFillsRefs(t *testing.T) {

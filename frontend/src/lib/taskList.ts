@@ -1,6 +1,6 @@
 import { nextTick } from 'vue'
 import { toast } from 'vue-sonner'
-import { UpdateBodyIfUnchanged } from '@/bindings/gitura/internal/app/app'
+import { UpdateBodyIfUnchanged } from '@/api/pr'
 import { setTaskListItem } from '@/lib/markdown'
 import { errorMessage } from '@/lib/utils'
 

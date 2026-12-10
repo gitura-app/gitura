@@ -16,8 +16,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { GetCommandVariables } from '@/bindings/gitura/internal/app/app'
-import type * as model from '@/bindings/gitura/internal/model'
+import { desktop } from '@/lib/desktop'
+import type * as model from '@/bindings/app/internal/model'
 
 const props = defineProps<{
   /** The command being edited; null composes a new one. */
@@ -60,7 +60,7 @@ const BUILT_INS: model.CommandVariableDTO[] = [
 const variables = ref<model.CommandVariableDTO[]>(BUILT_INS)
 onMounted(async () => {
   try {
-    variables.value = [...BUILT_INS, ...(await GetCommandVariables())]
+    variables.value = [...BUILT_INS, ...(await (await desktop()).GetCommandVariables())]
   } catch {
     // the built-ins still work
   }

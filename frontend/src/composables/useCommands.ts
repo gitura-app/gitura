@@ -1,6 +1,7 @@
 import { ref } from 'vue'
-import { GetCommands, GetDefaultCommands } from '@/bindings/gitura/internal/app/app'
-import type * as model from '@/bindings/gitura/internal/model'
+import { desktop } from '@/lib/desktop'
+import type * as model from '@/bindings/app/internal/model'
+import { serverBuild } from '@/lib/serverBuild'
 
 /** What a run button sends; each kind can have its own default command. */
 export const RUN_KINDS = [
@@ -23,18 +24,21 @@ export function defaultCommandFor(kind: RunKind): string {
   return defaultCommands.value[kind] || defaultCommands.value.all || ''
 }
 
+// The server build runs nothing for a user, so its tab loads no commands and shows no run buttons.
 export async function loadDefaultCommands(): Promise<void> {
+  if (serverBuild()) return
   try {
     // A nil Go map arrives as null.
-    defaultCommands.value = ((await GetDefaultCommands()) ?? {}) as Record<string, string>
+    defaultCommands.value = ((await (await desktop()).GetDefaultCommands()) ?? {}) as Record<string, string>
   } catch {
     // Non-fatal: run buttons fall back to the first command
   }
 }
 
 export async function loadCommands(): Promise<void> {
+  if (serverBuild()) return
   try {
-    commands.value = await GetCommands()
+    commands.value = await (await desktop()).GetCommands()
   } catch {
     // Non-fatal: no run buttons are shown
   }

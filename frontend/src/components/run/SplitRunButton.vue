@@ -18,8 +18,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuLabel,
 } from '@/components/ui/dropdown-menu'
-import { RunCommands } from '@/bindings/gitura/internal/app/app'
-import type * as model from '@/bindings/gitura/internal/model'
+import { desktop } from '@/lib/desktop'
+import type * as model from '@/bindings/app/internal/model'
 import { defaultCommandFor, type RunKind } from '@/composables/useCommands'
 
 const props = defineProps<{
@@ -66,7 +66,7 @@ async function runCommand(cmd: model.CommandDTO): Promise<void> {
   emit('start')
   burst.value++
   try {
-    const runs = await RunCommands([cmd.name], props.input, {
+    const runs = await (await desktop()).RunCommands([cmd.name], props.input, {
       thread_root_id: props.threadRootId ?? 0,
       comment_id: props.commentId ?? 0,
       path: props.path ?? '',

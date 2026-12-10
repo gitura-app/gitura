@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
-import type * as model from '@/bindings/gitura/internal/model'
+import type * as model from '@/types/model'
 import GrillPage from './GrillPage.vue'
 
 const api = vi.hoisted(() => ({
@@ -11,12 +11,12 @@ const api = vi.hoisted(() => ({
   OpenGrillDoc: vi.fn(async (..._: unknown[]) => {}),
 }))
 
-vi.mock('@/bindings/gitura/internal/app/app', () => ({
+vi.mock('@/bindings/app/internal/app/app', () => ({ OpenGrillDoc: api.OpenGrillDoc }))
+vi.mock('@/api/grill', () => ({
   GetGrill: api.GetGrill,
   SendGrill: api.SendGrill,
   AskGrill: api.AskGrill,
   StageGrillAction: api.StageGrillAction,
-  OpenGrillDoc: api.OpenGrillDoc,
   UnstageGrillAction: vi.fn(async () => {}),
   DiscardGrillQuestion: vi.fn(async () => {}),
   ExploreGrill: vi.fn(async () => {}),
@@ -156,6 +156,7 @@ describe('GrillPage', () => {
   it('opens the design doc once finished', async () => {
     const w = await open(session({ status: 'finished' }))
     await buttonNamed('Open design doc')?.trigger('click')
+    await flushPromises()
     expect(api.OpenGrillDoc).toHaveBeenCalledWith('g')
     w.unmount()
   })

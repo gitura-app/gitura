@@ -14,7 +14,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"gitura/internal/model"
+	"app/internal/model"
 )
 
 // TourVersion is the tour.json format version this build reads and writes.

@@ -1,0 +1,7 @@
+# Generates the frontend's types from the Go structs its JSON routes return: `just types`.
+packages:
+  - path: "app/internal/model"
+    output_path: "frontend/src/types/model.ts"
+    flavor: "default"
+    type_mappings:
+      time.Time: "string"

@@ -1,7 +1,7 @@
 import { ref, computed, watch } from 'vue'
-import { Events } from '@wailsio/runtime'
-import * as App from '@/bindings/gitura/internal/app/app'
-import type * as model from '@/bindings/gitura/internal/model'
+import { onEvent } from '@/lib/events'
+import * as App from '@/api/pr'
+import type * as model from '@/types/model'
 import type { PRRef } from '@/types/pr'
 import { toast } from 'vue-sonner'
 import { errorMessage } from '@/lib/utils'
@@ -65,7 +65,7 @@ export function useCommentThreads(prItem: PRRef) {
     const progressHandler = (progress: LoadProgress) => {
       loadProgress.value = progress
     }
-    const unsubscribeProgress = Events.On('pr:load-progress', (ev) => progressHandler(ev.data))
+    const unsubscribeProgress = onEvent<LoadProgress>('pr:load-progress', progressHandler)
 
     try {
       const summary = await App.LoadPR(prItem.owner, prItem.repo, prItem.number)

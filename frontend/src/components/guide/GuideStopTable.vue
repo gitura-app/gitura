@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { FolderGit2, GitPullRequest } from '@lucide/vue'
-import type * as model from '@/bindings/gitura/internal/model'
+import type * as model from '@/types/model'
 import { groupStops } from '@/lib/guide'
 import { ROW_PAD, rowTone } from '@/lib/listRow'
 import GuideVerdictIcon from './GuideVerdictIcon.vue'

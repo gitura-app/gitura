@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"gitura/internal/model"
+	"app/internal/model"
 )
 
 // TestConfigDir_Default_ReturnsNonEmptyPath verifies ConfigDir returns a non-empty OS path.
@@ -57,31 +57,6 @@ func TestSave_RoundTrip_PreservesAllFields(t *testing.T) {
 	assert.Equal(t, input.Appearance, got.Appearance)
 	assert.Equal(t, input.Keybindings, got.Keybindings)
 	assert.Equal(t, input.Toggles, got.Toggles)
-}
-
-// TestUpdate_ServerOrigins_KeptAcrossOtherChanges verifies that a hand-written [server] table
-// survives a change the app saves, and that a config without one writes no empty table.
-func TestUpdate_ServerOrigins_KeptAcrossOtherChanges(t *testing.T) {
-	tmp := t.TempDir()
-	overrideConfigDir(t, tmp)
-	path := filepath.Join(tmp, "gitura", fileName)
-
-	require.NoError(t, Save(Config{}))
-	data, err := os.ReadFile(path)
-	require.NoError(t, err)
-	assert.NotContains(t, string(data), "[server]")
-
-	require.NoError(t, os.WriteFile(path, []byte("[server]\norigins = [\"https://gitura.example.ts.net\"]\n"), 0o600))
-	_, err = Update(func(c *Config) error {
-		c.ProjectDirs = []string{"/src"}
-		return nil
-	})
-	require.NoError(t, err)
-
-	got, err := Load()
-	require.NoError(t, err)
-	assert.Equal(t, []string{"https://gitura.example.ts.net"}, got.Server.Origins)
-	assert.Equal(t, []string{"/src"}, got.ProjectDirs)
 }
 
 // TestSave_EmptySlice_WritesEmptyConfig verifies that saving a Config with nil

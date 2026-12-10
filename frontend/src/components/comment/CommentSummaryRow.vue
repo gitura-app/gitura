@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // One row per component, so selecting a thread re-renders two rows and not the whole list.
 import { computed, ref, watch } from 'vue'
-import type * as model from '@/bindings/gitura/internal/model'
+import type * as model from '@/types/model'
 import { Badge } from '@/components/ui/badge'
 import { Loader2, CheckCircle2, XCircle, MinusCircle } from '@lucide/vue'
 import { useRuns } from '@/composables/useRuns'

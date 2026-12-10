@@ -2,8 +2,6 @@ package grill
 
 import (
 	"context"
-	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -12,11 +10,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
+	"go.laravel.com/db"
+	"go.laravel.com/model"
 
-	"gitura/internal/db"
-	"gitura/internal/guide"
-	"gitura/internal/model"
+	"app/internal/guide"
+	imodel "app/internal/model"
+	"app/models"
 )
 
 // Event kinds in a grill's log.
@@ -27,7 +26,7 @@ const (
 	KindMessage = "message"
 )
 
-// timeLayout has a fixed width so stored timestamps sort as text.
+// timeLayout has a fixed width so timestamps sort as text.
 const timeLayout = "2006-01-02T15:04:05.000Z"
 
 // listenGrace is how long an agent counts as listening after a wait returns, for it to call the next one.
@@ -38,51 +37,50 @@ var ErrNotFound = errors.New("notfound: no such design grill or question")
 
 // Send is one batch of actions the user sent to the agent.
 type Send struct {
-	Seq       int64               `json:"seq"`
-	CreatedAt string              `json:"created_at"`
-	Actions   []model.GrillAction `json:"actions"`
+	Seq       int64                `json:"seq"`
+	CreatedAt string               `json:"created_at"`
+	Actions   []imodel.GrillAction `json:"actions"`
 	// Subagent is the user's Use subagent choice when sending: draw and research in a subagent.
 	Subagent bool `json:"subagent"`
 }
 
-type sendData struct {
-	Actions  []model.GrillAction `json:"actions"`
-	Subagent bool                `json:"subagent"`
-}
-
-type messageData struct {
-	Author string `json:"author"`
-	Body   string `json:"body"`
-}
-
-// visualMeta is what the grill_session.visual column holds; the HTML has its own column.
-type visualMeta struct {
-	Kind      string `json:"kind"`
-	Version   int    `json:"version"`
-	Note      string `json:"note"`
-	OutOfDate bool   `json:"out_of_date"`
-	Drawing   bool   `json:"drawing"`
-}
-
-// Store keeps design grills in the app's SQLite database and wakes waiters when one changes.
+// Store keeps one user's design grills and wakes waiters when one changes. Its methods take a context carrying
+// the Laravel application (see laravel.App.Context).
 type Store struct {
-	sql *sql.DB
-	q   *db.Queries
-	now func() time.Time
+	user int64
+	now  func() time.Time
 
 	mu       sync.Mutex
 	watchers map[string]chan struct{}
 	// OnChange, when set, is called after every change to a grill, outside any lock; "" is the list changing.
 	OnChange func(sessionID string)
+	// Limits caps the grills not finished and the size of a visual's HTML.
+	Limits guide.Limits
 }
 
-// NewStore returns a Store over sqlDB, which must have the schema applied (see db.Open).
-func NewStore(sqlDB *sql.DB) *Store {
-	return &Store{sql: sqlDB, q: db.New(sqlDB), now: time.Now, watchers: map[string]chan struct{}{}}
+// NewStore returns the design grill store of the user with ID user.
+func NewStore(user int64) *Store {
+	return &Store{user: user, now: time.Now, watchers: map[string]chan struct{}{}}
 }
 
-func (s *Store) stamp() string {
-	return s.now().UTC().Format(timeLayout)
+func (s *Store) stamp() time.Time {
+	return s.now().UTC().Truncate(time.Millisecond)
+}
+
+func (s *Store) sessions() *model.Builder[models.GrillSession] {
+	return model.Query[models.GrillSession]().WhereEq("user_id", s.user)
+}
+
+func (s *Store) questions(id string) *model.Builder[models.GrillQuestion] {
+	return model.Query[models.GrillQuestion]().WhereEq("user_id", s.user).WhereEq("session_id", id)
+}
+
+func (s *Store) question(id, qid string) *model.Builder[models.GrillQuestion] {
+	return s.questions(id).WhereEq("key", qid)
+}
+
+func (s *Store) events() *model.Builder[models.GrillEvent] {
+	return model.Query[models.GrillEvent]().WhereEq("user_id", s.user)
 }
 
 // Start is what an agent starts a grill with.
@@ -91,47 +89,52 @@ type Start struct {
 	Intent    string
 	Doc       string
 	Project   string
-	Axes      []model.GrillAxis
-	Terms     []model.GrillTerm
-	Questions []model.GrillQuestionSpec
+	Axes      []imodel.GrillAxis
+	Terms     []imodel.GrillTerm
+	Questions []imodel.GrillQuestionSpec
 	Note      string
 }
 
 // Create stores a new grill with its first round of questions.
-func (s *Store) Create(ctx context.Context, in Start) (model.GrillSession, error) {
+func (s *Store) Create(ctx context.Context, in Start) (imodel.GrillSession, error) {
 	in.Topic, in.Intent = strings.TrimSpace(in.Topic), strings.TrimSpace(in.Intent)
 	if in.Topic == "" {
-		return model.GrillSession{}, errors.New("validation: topic is required")
+		return imodel.GrillSession{}, errors.New("validation: topic is required")
 	}
 	if err := errors.Join(checkLen("topic", in.Topic, maxTitle), checkLen("intent", in.Intent, maxText)); err != nil {
-		return model.GrillSession{}, err
+		return imodel.GrillSession{}, err
 	}
 	doc, err := docPath(in.Project, in.Doc)
 	if err != nil {
-		return model.GrillSession{}, err
+		return imodel.GrillSession{}, err
 	}
 	axes, err := normalizeAxes(in.Axes)
 	if err != nil {
-		return model.GrillSession{}, err
+		return imodel.GrillSession{}, err
 	}
-	axesJSON, err := json.Marshal(axes)
-	if err != nil {
-		return model.GrillSession{}, err
-	}
-	id := uuid.NewString()
 	now := s.stamp()
-	err = s.tx(ctx, id, true, func(q *db.Queries) error {
-		if err := q.InsertGrillSession(ctx, db.InsertGrillSessionParams{
-			ID: id, Topic: in.Topic, Intent: in.Intent, Doc: doc, Project: in.Project, Axes: string(axesJSON), CreatedAt: now, UpdatedAt: now,
-		}); err != nil {
-			return err
+	g := models.GrillSession{
+		UserID: s.user, Topic: in.Topic, Intent: in.Intent, Doc: doc, Project: in.Project, Status: "open", UseSubagent: true,
+		Axes: db.JSON[[]imodel.GrillAxis]{V: axes}, Terms: db.JSON[[]imodel.GrillTerm]{V: []imodel.GrillTerm{}},
+		Staged: db.JSON[[]imodel.GrillAction]{V: []imodel.GrillAction{}}, CreatedAt: now, UpdatedAt: now, TouchedAt: now,
+	}
+	err = s.tx(ctx, "", func(ctx context.Context) (string, error) {
+		open, err := s.sessions().WhereNe("status", "finished").Count(ctx)
+		if err != nil {
+			return "", err
 		}
-		return s.update(ctx, q, id, Update{Questions: in.Questions, Terms: in.Terms, Note: &in.Note})
+		if err := s.Limits.CheckOpen(open, "design grills that aren't finished", "Finish or delete some first."); err != nil {
+			return "", err
+		}
+		if err := model.Create(ctx, &g); err != nil {
+			return "", err
+		}
+		return g.ID, s.update(ctx, g.ID, Update{Questions: in.Questions, Terms: in.Terms, Note: &in.Note})
 	})
 	if err != nil {
-		return model.GrillSession{}, err
+		return imodel.GrillSession{}, err
 	}
-	return s.Get(ctx, id)
+	return s.Get(ctx, g.ID)
 }
 
 // docPath returns doc relative to project, which must be absolute; doc defaults to docs/design.md and may
@@ -162,156 +165,141 @@ func docPath(project, doc string) (string, error) {
 
 // DocPath returns the absolute path of a grill's design doc.
 func (s *Store) DocPath(ctx context.Context, id string) (string, error) {
-	r, err := s.row(ctx, s.q, id)
+	r, err := s.row(ctx, id)
 	if err != nil {
 		return "", err
 	}
 	return filepath.Join(r.Project, filepath.FromSlash(r.Doc)), nil
 }
 
-func (s *Store) row(ctx context.Context, q *db.Queries, id string) (db.GrillSession, error) {
-	r, err := q.GetGrillSession(ctx, id)
-	if errors.Is(err, sql.ErrNoRows) {
+func (s *Store) row(ctx context.Context, id string) (models.GrillSession, error) {
+	r, err := s.sessions().WhereEq("id", id).First(ctx)
+	if db.IsNotFound(err) {
 		return r, ErrNotFound
 	}
 	return r, err
 }
 
 // Get returns a grill with its questions, discussions, visual and what waits to be sent.
-func (s *Store) Get(ctx context.Context, id string) (model.GrillSession, error) {
-	// One read transaction, so last_seq never runs ahead of the rows it is read with. A plain BEGIN on its
-	// own connection: BeginTx takes the write lock (the DSN's _txlock=immediate), which a read needn't wait on.
-	conn, err := s.sql.Conn(ctx)
+func (s *Store) Get(ctx context.Context, id string) (imodel.GrillSession, error) {
+	// The log is read before the rows, with no transaction (each one on SQLite takes the write lock): every
+	// write saves its rows and its event together, so the rows read after are at least as new as last_seq.
+	events, err := s.events().WhereEq("session_id", id).OrderBy("id").Get(ctx)
 	if err != nil {
-		return model.GrillSession{}, err
+		return imodel.GrillSession{}, err
 	}
-	defer func() { _ = conn.Close() }()
-	if _, err := conn.ExecContext(ctx, "BEGIN"); err != nil {
-		return model.GrillSession{}, err
-	}
-	defer func() { _, _ = conn.ExecContext(context.WithoutCancel(ctx), "ROLLBACK") }()
-	return s.get(ctx, db.New(conn), id)
-}
-
-func (s *Store) get(ctx context.Context, q *db.Queries, id string) (model.GrillSession, error) {
-	r, err := s.row(ctx, q, id)
+	r, err := s.row(ctx, id)
 	if err != nil {
-		return model.GrillSession{}, err
+		return imodel.GrillSession{}, err
 	}
-	out := model.GrillSession{
-		ID: r.ID, Topic: r.Topic, Intent: r.Intent, Doc: r.Doc, Project: r.Project, Status: r.Status, Note: r.Note,
-		UseSubagent: r.UseSubagent, ListenUntil: r.ListenUntil, HandledSeq: r.HandledSeq, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
-		Pending: []model.GrillAction{},
+	out := toSession(r)
+	if out.Questions, err = s.listQuestions(ctx, id); err != nil {
+		return imodel.GrillSession{}, err
 	}
-	if err := decodeSession(r, &out); err != nil {
-		return model.GrillSession{}, err
-	}
-	if out.Questions, err = questions(ctx, q, id); err != nil {
-		return model.GrillSession{}, err
-	}
-	rows, err := q.ListGrillEvents(ctx, db.ListGrillEventsParams{SessionID: id, Seq: 0})
-	if err != nil {
-		return model.GrillSession{}, err
-	}
-	for _, e := range rows {
-		out.LastSeq = e.Seq
-		if err := addEvent(&out, e, r.HandledSeq); err != nil {
-			return model.GrillSession{}, err
-		}
+	for _, e := range events {
+		out.LastSeq = e.ID
+		addEvent(&out, e, r.HandledSeq)
 	}
 	return out, nil
 }
 
-func decodeSession(r db.GrillSession, out *model.GrillSession) error {
-	var meta visualMeta
-	if r.Visual != "" {
-		if err := json.Unmarshal([]byte(r.Visual), &meta); err != nil {
-			return fmt.Errorf("grill: visual: %w", err)
-		}
+func toSession(r models.GrillSession) imodel.GrillSession {
+	m := r.Visual.V
+	out := imodel.GrillSession{
+		ID: r.ID, Topic: r.Topic, Intent: r.Intent, Doc: r.Doc, Project: r.Project, Status: r.Status, Note: r.Note,
+		UseSubagent: r.UseSubagent, Axes: r.Axes.V, Terms: r.Terms.V, Staged: r.Staged.V, HandledSeq: r.HandledSeq,
+		CreatedAt: format(r.CreatedAt), UpdatedAt: format(r.UpdatedAt), Pending: []imodel.GrillAction{},
+		Visual: imodel.GrillVisual{
+			Kind: m.Kind, Version: m.Version, Note: m.Note, HTML: r.VisualHTML, OutOfDate: m.OutOfDate, Drawing: m.Drawing,
+			Messages: []imodel.GrillMessage{},
+		},
 	}
-	out.Visual = model.GrillVisual{
-		Kind: meta.Kind, Version: meta.Version, Note: meta.Note, HTML: r.VisualHtml, OutOfDate: meta.OutOfDate, Drawing: meta.Drawing,
-		Messages: []model.GrillMessage{},
+	if r.ListenUntil != nil {
+		out.ListenUntil = format(*r.ListenUntil)
 	}
-	for _, f := range []struct {
-		data string
-		into any
-	}{{r.Axes, &out.Axes}, {r.Terms, &out.Terms}, {r.Staged, &out.Staged}} {
-		if err := json.Unmarshal([]byte(f.data), f.into); err != nil {
-			return fmt.Errorf("grill: %w", err)
-		}
-	}
-	return nil
+	return out
+}
+
+func format(t time.Time) string {
+	return t.UTC().Format(timeLayout)
 }
 
 // addEvent adds e to the grill it belongs to: a message to its thread, a send not yet handled to Pending.
-func addEvent(out *model.GrillSession, e db.ListGrillEventsRow, handled int64) error {
+func addEvent(out *imodel.GrillSession, e models.GrillEvent, handled int64) {
+	d := e.Data.V
 	switch e.Kind {
 	case KindMessage:
-		var m messageData
-		if err := json.Unmarshal([]byte(e.Data), &m); err != nil {
-			return err
-		}
-		msg := model.GrillMessage{Seq: e.Seq, Author: m.Author, Body: m.Body, CreatedAt: e.CreatedAt}
+		msg := imodel.GrillMessage{Seq: e.ID, Author: d.Author, Body: d.Body, CreatedAt: format(e.CreatedAt)}
 		if e.Thread == "" {
 			out.Visual.Messages = append(out.Visual.Messages, msg)
-			return nil
+			return
 		}
-		if i := slices.IndexFunc(out.Questions, func(q model.GrillQuestion) bool { return q.ID == e.Thread }); i >= 0 {
+		if i := slices.IndexFunc(out.Questions, func(q imodel.GrillQuestion) bool { return q.ID == e.Thread }); i >= 0 {
 			out.Questions[i].Messages = append(out.Questions[i].Messages, msg)
 		}
 	case KindSend:
-		if e.Seq <= handled {
-			return nil
-		}
-		var d sendData
-		if err := json.Unmarshal([]byte(e.Data), &d); err != nil {
-			return err
+		if e.ID <= handled {
+			return
 		}
 		if !out.Working {
-			out.Working, out.WorkingSince = true, e.CreatedAt
+			out.Working, out.WorkingSince = true, format(e.CreatedAt)
 		}
 		out.Pending = append(out.Pending, d.Actions...)
 	}
-	return nil
 }
 
-func questions(ctx context.Context, q *db.Queries, id string) ([]model.GrillQuestion, error) {
-	rows, err := q.ListGrillQuestions(ctx, id)
+func (s *Store) listQuestions(ctx context.Context, id string) ([]imodel.GrillQuestion, error) {
+	rows, err := s.questions(id).OrderBy("position").Get(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]model.GrillQuestion, len(rows))
+	out := make([]imodel.GrillQuestion, len(rows))
 	for i, r := range rows {
-		gq := model.GrillQuestion{Status: r.Status, Updated: r.Updated, Exploring: r.Exploring, Explore: []model.GrillExploreRow{}, Messages: []model.GrillMessage{}}
-		if err := json.Unmarshal([]byte(r.Spec), &gq.GrillQuestionSpec); err != nil {
-			return nil, fmt.Errorf("grill: question %q: %w", r.ID, err)
+		gq := imodel.GrillQuestion{
+			GrillQuestionSpec: r.Spec.V, Status: r.Status, Updated: r.Updated, Exploring: r.Exploring,
+			Explore: []imodel.GrillExploreRow{}, Messages: []imodel.GrillMessage{},
 		}
-		if r.Answer != "" {
-			if err := json.Unmarshal([]byte(r.Answer), &gq.Answer); err != nil {
-				return nil, fmt.Errorf("grill: question %q answer: %w", r.ID, err)
-			}
+		if r.Answer != nil {
+			a := r.Answer.V
+			gq.Answer = &a
 		}
-		if r.Explore != "" {
-			if err := json.Unmarshal([]byte(r.Explore), &gq.Explore); err != nil {
-				return nil, fmt.Errorf("grill: question %q explore: %w", r.ID, err)
-			}
+		if r.Explore != nil {
+			gq.Explore = r.Explore.V
 		}
 		out[i] = gq
 	}
 	return out, nil
 }
 
+// summaryRow is a grill as List reads it.
+type summaryRow struct {
+	ID        string
+	Topic     string
+	Intent    string
+	Status    string
+	UpdatedAt time.Time
+	Questions int
+	Answered  int
+}
+
 // List returns every grill, most recently changed first.
-func (s *Store) List(ctx context.Context) ([]model.GrillSummary, error) {
-	rows, err := s.q.ListGrillSessions(ctx)
+func (s *Store) List(ctx context.Context) ([]imodel.GrillSummary, error) {
+	rows, err := db.Table("grill_sessions").
+		Select("grill_sessions.id", "grill_sessions.topic", "grill_sessions.intent", "grill_sessions.status", "grill_sessions.updated_at").
+		SelectRaw("count(grill_questions.id) as questions").
+		SelectRaw("count(case when grill_questions.status = 'answered' then 1 end) as answered").
+		LeftJoin("grill_questions", "grill_questions.session_id", "=", "grill_sessions.id").
+		WhereEq("grill_sessions.user_id", s.user).
+		GroupBy("grill_sessions.id").
+		OrderByDesc("grill_sessions.updated_at").
+		Get[summaryRow](ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]model.GrillSummary, len(rows))
+	out := make([]imodel.GrillSummary, len(rows))
 	for i, r := range rows {
-		out[i] = model.GrillSummary{
-			ID: r.ID, Topic: r.Topic, Intent: r.Intent, Status: r.Status, Questions: int(r.Questions), Answered: int(r.Answered), UpdatedAt: r.UpdatedAt,
+		out[i] = imodel.GrillSummary{
+			ID: r.ID, Topic: r.Topic, Intent: r.Intent, Status: r.Status, Questions: r.Questions, Answered: r.Answered, UpdatedAt: format(r.UpdatedAt),
 		}
 	}
 	return out, nil
@@ -319,34 +307,32 @@ func (s *Store) List(ctx context.Context) ([]model.GrillSummary, error) {
 
 // Delete removes a grill and everything recorded on it.
 func (s *Store) Delete(ctx context.Context, id string) error {
-	if err := s.q.DeleteGrillSession(ctx, id); err != nil {
+	if _, err := s.sessions().WhereEq("id", id).Delete(ctx); err != nil {
 		return err
 	}
 	s.changed("")
 	return nil
 }
 
-// tx runs fn in a transaction on grill id, then bumps its updated_at and touched_at and wakes its waiters. The grill must
-// exist beforehand unless create is set, since fn creates it.
-func (s *Store) tx(ctx context.Context, id string, create bool, fn func(*db.Queries) error) error {
-	tx, err := s.sql.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	q := s.q.WithTx(tx)
-	if !create {
-		if _, err := s.row(ctx, q, id); err != nil {
+// tx runs fn in a transaction on grill id, which must exist, then bumps its updated_at and touched_at and wakes
+// its waiters. With id "", fn creates the grill and returns its ID.
+func (s *Store) tx(ctx context.Context, id string, fn func(ctx context.Context) (string, error)) error {
+	create := id == ""
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		if !create {
+			if _, err := s.row(ctx, id); err != nil {
+				return err
+			}
+		}
+		var err error
+		if id, err = fn(ctx); err != nil {
 			return err
 		}
-	}
-	if err := fn(q); err != nil {
+		now := s.stamp()
+		_, err = s.sessions().WhereEq("id", id).Update(ctx, db.Values{"updated_at": now, "touched_at": now})
 		return err
-	}
-	if err := q.TouchGrillSession(ctx, db.TouchGrillSessionParams{Stamp: s.stamp(), ID: id}); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
+	})
+	if err != nil {
 		return err
 	}
 	if create {
@@ -356,26 +342,44 @@ func (s *Store) tx(ctx context.Context, id string, create bool, fn func(*db.Quer
 	return nil
 }
 
-// openTx is tx on a grill that is not finished.
-func (s *Store) openTx(ctx context.Context, id string, fn func(*db.Queries, db.GrillSession) error) error {
-	return s.tx(ctx, id, false, func(q *db.Queries) error {
-		r, err := s.row(ctx, q, id)
+// edit is tx on an existing grill.
+func (s *Store) edit(ctx context.Context, id string, fn func(ctx context.Context) error) error {
+	return s.tx(ctx, id, func(ctx context.Context) (string, error) { return id, fn(ctx) })
+}
+
+// openTx is edit on a grill that is not finished.
+func (s *Store) openTx(ctx context.Context, id string, fn func(context.Context, models.GrillSession) error) error {
+	return s.edit(ctx, id, func(ctx context.Context) error {
+		r, err := s.row(ctx, id)
 		if err != nil {
 			return err
 		}
 		if r.Status == "finished" {
 			return errors.New("validation: the grill is finished")
 		}
-		return fn(q, r)
+		return fn(ctx, r)
 	})
 }
 
-func appendEvent(ctx context.Context, q *db.Queries, id, thread, kind string, data any, now string) (int64, error) {
-	b, err := json.Marshal(data)
-	if err != nil {
+// setSession sets values on grill id; tx bumps its updated_at.
+func (s *Store) setSession(ctx context.Context, id string, values db.Values) error {
+	_, err := s.sessions().WhereEq("id", id).Update(ctx, values)
+	return err
+}
+
+func (s *Store) insertQuestion(ctx context.Context, id string, spec imodel.GrillQuestionSpec, position int) error {
+	q := models.GrillQuestion{
+		UserID: s.user, SessionID: id, Key: spec.ID, Position: position, Spec: db.JSON[imodel.GrillQuestionSpec]{V: spec}, Status: "open",
+	}
+	return model.Create(ctx, &q)
+}
+
+func (s *Store) appendEvent(ctx context.Context, id, thread, kind string, d models.GrillDetail, now time.Time) (int64, error) {
+	e := models.GrillEvent{UserID: s.user, SessionID: id, Thread: thread, Kind: kind, Data: db.JSON[models.GrillDetail]{V: d}, CreatedAt: now}
+	if err := model.Create(ctx, &e); err != nil {
 		return 0, err
 	}
-	return q.InsertGrillEvent(ctx, db.InsertGrillEventParams{SessionID: id, Thread: thread, Kind: kind, Data: string(b), CreatedAt: now})
+	return e.ID, nil
 }
 
 func (s *Store) watch(id string) <-chan struct{} {
@@ -409,17 +413,37 @@ func (s *Store) changed(id string) {
 func (s *Store) Follow(ctx context.Context, every time.Duration) {
 	guide.FollowTables(ctx, every, "grill", guide.Tables{
 		Fingerprint: func(ctx context.Context) (string, string, error) {
-			fp, err := s.q.GrillSessionFingerprint(ctx)
-			return fp.Ids, fp.Updated, err
+			ids, err := s.sessions().OrderBy("id").Pluck[string](ctx, "id")
+			if err != nil {
+				return "", "", err
+			}
+			latest, err := s.sessions().Max[*time.Time](ctx, "touched_at")
+			if err != nil || latest == nil {
+				return strings.Join(ids, ","), "", err
+			}
+			return strings.Join(ids, ","), format(*latest), nil
 		},
-		UpdatedAfter: s.q.ListGrillSessionsTouchedAfter,
+		UpdatedAfter: func(ctx context.Context, after string) ([]string, error) {
+			t, err := parseStamp(after)
+			if err != nil {
+				return nil, err
+			}
+			return s.sessions().WhereGt("touched_at", t).Pluck[string](ctx, "id")
+		},
 		ChangesAfter: func(ctx context.Context, seq int64) ([]guide.Change, error) {
-			rows, err := s.q.ListGrillChangesAfter(ctx, seq)
+			rows, err := s.events().WhereGt("id", seq).OrderBy("id").Get(ctx)
 			out := make([]guide.Change, len(rows))
 			for i, r := range rows {
-				out[i] = guide.Change{ID: r.SessionID, Seq: r.Seq}
+				out[i] = guide.Change{ID: r.SessionID, Seq: r.ID}
 			}
 			return out, err
 		},
 	}, s.changed)
+}
+
+func parseStamp(s string) (time.Time, error) {
+	if s == "" {
+		return time.Time{}, nil
+	}
+	return time.Parse(timeLayout, s)
 }

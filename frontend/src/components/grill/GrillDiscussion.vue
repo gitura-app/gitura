@@ -8,9 +8,8 @@ import GuideMessageList from '@/components/guide/GuideMessageList.vue'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import GlideList from '@/components/motion/GlideList.vue'
 import { ROW_GLIDE } from '@/components/motion/motion'
-import { AskGrill, ExploreGrill, StageGrillAction, UnstageGrillAction } from '@/bindings/gitura/internal/app/app'
-import { GrillAction } from '@/bindings/gitura/internal/model'
-import type * as model from '@/bindings/gitura/internal/model'
+import { AskGrill, ExploreGrill, StageGrillAction, UnstageGrillAction } from '@/api/grill'
+import type * as model from '@/types/model'
 import { replying, stagedFor } from '@/lib/grill'
 import GrillStagedNote from './GrillStagedNote.vue'
 import { act, onEnter, pending } from './act'
@@ -31,7 +30,7 @@ const { busy: adding, start: addToSend } = pending(async () => {
   const text = draft.value
   if (!text) return
   const id = q.value.id
-  if (await act(() => StageGrillAction(props.grill.id, new GrillAction({ type: 'note', question_id: id, text })), 'add the note')) clearDraft(id, text)
+  if (await act(() => StageGrillAction(props.grill.id, { type: 'note', question_id: id, text }), 'add the note')) clearDraft(id, text)
 })
 
 const { busy: asking, start: askNow } = pending(async () => {
@@ -46,7 +45,7 @@ function clearDraft(id: string, sent: string) {
   if (drafts[id]?.trim() === sent) drafts[id] = ''
 }
 
-const unstage = (a: GrillAction) => act(() => UnstageGrillAction(props.grill.id, a.id ?? ''), 'remove the note')
+const unstage = (a: model.GrillAction) => act(() => UnstageGrillAction(props.grill.id, a.id ?? ''), 'remove the note')
 const { busy: comparing, start: explore } = pending(() => act(() => ExploreGrill(props.grill.id, q.value.id), 'ask for a comparison'))
 </script>
 

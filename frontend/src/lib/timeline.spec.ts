@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { buildTimeline } from './timeline'
-import type * as model from '@/bindings/gitura/internal/model'
+import type * as model from '@/types/model'
 
 const commit = (sha: string, at: string) => ({ sha, committed_at: at }) as model.CommitDTO
 const review = (id: number, at: string) => ({ review_id: id, submitted_at: at }) as model.ReviewDTO

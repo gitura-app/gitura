@@ -9,7 +9,7 @@ import SplitRunButton from '@/components/run/SplitRunButton.vue'
 import { commands } from '@/composables/useCommands'
 import { useToggles } from '@/composables/useToggles'
 import { errorMessage } from '@/lib/utils'
-import type * as model from '@/bindings/gitura/internal/model'
+import type * as model from '@/types/model'
 
 export type DraftActions = {
   indexOf: (draft: model.DraftCommentDTO) => number

@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { GrillAction, GrillQuestion, GrillRecommendation, GrillSession } from '@/bindings/gitura/internal/model'
+import type { GrillQuestion, GrillSession } from '@/types/model'
 import { answerLabel, busy, level, listening, mainAction, pickAnswer, picked, preview, replying, rounds, shownAnswer, sortQuestions, unsettled } from './grill'
 
-const question = (q: Partial<GrillQuestion>) =>
-  new GrillQuestion({ id: 'q1', round: 1, title: 'T', level: 'check', rec: new GrillRecommendation({ option: 'A', why: 'w' }), status: 'open', messages: [], ...q })
+const question = (q: Partial<GrillQuestion>): GrillQuestion => ({
+  id: 'q1', round: 1, title: 'T', level: 'check', level_reason: '', rec: { option: 'A', why: 'w' }, status: 'open', answer: null,
+  updated: false, explore: [], exploring: false, messages: [], ...q,
+})
+
+const session = (g: Partial<GrillSession>): GrillSession => ({
+  id: 'g', topic: '', intent: '', doc: '', project: '', status: 'open', note: '', use_subagent: true, axes: [], terms: [], questions: [],
+  visual: { kind: '', version: 0, note: '', html: '', out_of_date: false, drawing: false, messages: [] }, staged: [], listen_until: '',
+  working: false, working_since: '', pending: [], handled_seq: 0, last_seq: 0, created_at: '', updated_at: '', ...g,
+})
 
 describe('sortQuestions', () => {
   it('orders by round, then level, then id', () => {
@@ -30,8 +38,8 @@ describe('pickAnswer', () => {
   })
 
   it('toggles options on a multi question, and an exact recommended set is an accept', () => {
-    const q = question({ multi: true, rec: new GrillRecommendation({ options: ['A', 'C'], why: 'w' }) })
-    const staged = [new GrillAction({ type: 'answer', question_id: 'q1', answer: { kind: 'option', options: ['A'] } })]
+    const q = question({ multi: true, rec: { options: ['A', 'C'], why: 'w' } })
+    const staged = [{ type: 'answer', question_id: 'q1', answer: { kind: 'option', options: ['A'] } }]
     expect(pickAnswer(q, staged, 'C')).toEqual({ kind: 'accept' })
     expect(pickAnswer(q, staged, 'B')).toEqual({ kind: 'option', options: ['A', 'B'] })
     expect(pickAnswer(q, staged, 'A')).toBeNull()
@@ -42,15 +50,15 @@ describe('shownAnswer', () => {
   it('prefers a staged answer or deferral over the recorded answer', () => {
     const q = question({ status: 'answered', answer: { kind: 'option', option: 'B' } })
     expect(picked(q, [])).toEqual(['B'])
-    expect(picked(q, [new GrillAction({ type: 'answer', question_id: 'q1', answer: { kind: 'accept' } })])).toEqual(['A'])
-    expect(shownAnswer(q, [new GrillAction({ type: 'defer', question_id: 'q1' })])).toBeNull()
+    expect(picked(q, [{ type: 'answer', question_id: 'q1', answer: { kind: 'accept' } }])).toEqual(['A'])
+    expect(shownAnswer(q, [{ type: 'defer', question_id: 'q1' }])).toBeNull()
   })
 
   it('counts questions without an answer, recorded or staged, as unsettled', () => {
     const qs = [question({ id: 'q1', status: 'answered', answer: { kind: 'accept' } }), question({ id: 'q2' }), question({ id: 'q3', status: 'deferred' })]
     expect(unsettled(qs, [])).toBe(2)
-    expect(unsettled(qs, [new GrillAction({ type: 'answer', question_id: 'q2', answer: { kind: 'accept' } })])).toBe(1)
-    expect(unsettled(qs, [new GrillAction({ type: 'defer', question_id: 'q1' })])).toBe(3)
+    expect(unsettled(qs, [{ type: 'answer', question_id: 'q2', answer: { kind: 'accept' } }])).toBe(1)
+    expect(unsettled(qs, [{ type: 'defer', question_id: 'q1' }])).toBe(3)
   })
 })
 
@@ -77,7 +85,7 @@ describe('mainAction', () => {
 
 describe('agent state', () => {
   it('reads listening from listen_until and replying from pending notes', () => {
-    const g = new GrillSession({ listen_until: '2026-01-01T00:00:10.000Z', pending: [new GrillAction({ type: 'note', question_id: 'q2', text: 'why' })] })
+    const g = session({ listen_until: '2026-01-01T00:00:10.000Z', pending: [{ type: 'note', question_id: 'q2', text: 'why' }] })
     expect(listening(g, Date.parse('2026-01-01T00:00:05Z'))).toBe(true)
     expect(listening(g, Date.parse('2026-01-01T00:00:15Z'))).toBe(false)
     expect(replying(g, 'q2')).toBe(true)
@@ -85,9 +93,9 @@ describe('agent state', () => {
   })
 
   it('is busy only when an agent listened as the oldest unhandled send arrived', () => {
-    const g = new GrillSession({ working: true, working_since: '2026-01-01T00:00:05.000Z', listen_until: '2026-01-01T00:00:10.000Z' })
+    const g = session({ working: true, working_since: '2026-01-01T00:00:05.000Z', listen_until: '2026-01-01T00:00:10.000Z' })
     expect(busy(g)).toBe(true)
-    expect(busy(new GrillSession({ ...g, listen_until: '2026-01-01T00:00:01.000Z' }))).toBe(false)
-    expect(busy(new GrillSession({ ...g, working: false }))).toBe(false)
+    expect(busy(session({ ...g, listen_until: '2026-01-01T00:00:01.000Z' }))).toBe(false)
+    expect(busy(session({ ...g, working: false }))).toBe(false)
   })
 })

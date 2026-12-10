@@ -12,9 +12,9 @@ import (
 
 	"github.com/google/go-github/v93/github"
 
-	"gitura/internal/ghapi"
-	"gitura/internal/logger"
-	"gitura/internal/model"
+	"app/internal/ghapi"
+	"app/internal/logger"
+	"app/internal/model"
 )
 
 // pendingReviewState returns the current in-memory pending review state.
@@ -72,7 +72,7 @@ func (a *App) restorePendingReview() (model.PendingReviewDTO, error) {
 	reviewID, reviewCommit := pending.GetID(), pending.GetCommitID()
 
 	drafts, err := ghapi.FetchPendingReviewDrafts(
-		a.ctx, ghapi.NewHTTPClient(a.authToken), a.prOwner, a.prRepo, a.prNumber, reviewID,
+		a.ctx, a.gitHubHTTP(), a.prOwner, a.prRepo, a.prNumber, reviewID,
 	)
 	if err != nil {
 		// Adopting the review without its comments would let the next submit delete them.
@@ -771,7 +771,7 @@ func (a *App) postSubmoduleFileReview(s *prSubmodule, req *github.PullRequestRev
 }
 
 func (a *App) finishSubmoduleReview(s *prSubmodule, pending *github.PullRequestReview, files []model.DraftCommentDTO, body, verdict string) (*github.PullRequestReview, error) {
-	httpClient := ghapi.NewHTTPClient(a.authToken)
+	httpClient := a.gitHubHTTP()
 	for _, c := range files {
 		if err := ghapi.AddFileReviewThread(a.ctx, httpClient, pending.GetNodeID(), c.Path, c.Body); err != nil {
 			return nil, err
@@ -851,7 +851,7 @@ func (a *App) submitReviewWithFileComments(req *github.PullRequestReviewRequest,
 	// Should a step below fail, a retry deletes this half-built review before starting over.
 	a.pendingReviewID = pending.GetID()
 
-	httpClient := ghapi.NewHTTPClient(a.authToken)
+	httpClient := a.gitHubHTTP()
 	for _, c := range files {
 		if err := ghapi.AddFileReviewThread(a.ctx, httpClient, pending.GetNodeID(), c.Path, c.Body); err != nil {
 			return nil, err

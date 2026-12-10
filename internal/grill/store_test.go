@@ -3,22 +3,41 @@ package grill
 import (
 	"context"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"gitura/internal/db"
-	"gitura/internal/model"
+	"app/internal/model"
+	"app/internal/testdb"
 )
 
+// testCtxs holds each test's context, which carries its stores' database.
+var testCtxs sync.Map
+
+// testCtx returns the context of t's stores.
+func testCtx(t *testing.T) context.Context {
+	ctx, ok := testCtxs.Load(t)
+	require.True(t, ok, "newTestStore not called")
+	return ctx.(context.Context)
+}
+
+// newTestStore returns a store over a fresh database.
 func newTestStore(t *testing.T) *Store {
 	t.Helper()
-	sqlDB, err := db.Open(t.TempDir())
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = sqlDB.Close() })
-	return NewStore(sqlDB)
+	ctx, user := testdb.Context(t)
+	testCtxs.Store(t, ctx)
+	t.Cleanup(func() { testCtxs.Delete(t) })
+	return NewStore(user)
+}
+
+// twoStores returns two stores of one user over one fresh database, as two processes would have.
+func twoStores(t *testing.T) (*Store, *Store) {
+	t.Helper()
+	s := newTestStore(t)
+	return s, NewStore(s.user)
 }
 
 func question(id string, round int, rec string) model.GrillQuestionSpec {
@@ -32,7 +51,7 @@ func question(id string, round int, rec string) model.GrillQuestionSpec {
 
 func newGrill(t *testing.T, s *Store, qs ...model.GrillQuestionSpec) model.GrillSession {
 	t.Helper()
-	g, err := s.Create(context.Background(), Start{Topic: "Habits", Intent: "Track habits.", Project: t.TempDir(), Questions: qs})
+	g, err := s.Create(testCtx(t), Start{Topic: "Habits", Intent: "Track habits.", Project: t.TempDir(), Questions: qs})
 	require.NoError(t, err)
 	return g
 }
@@ -58,7 +77,7 @@ func TestStoreCreate_FirstRound_StoresQuestionsAndDefaults(t *testing.T) {
 	assert.Nil(t, g.Questions[0].Answer)
 	assert.False(t, g.Working)
 
-	list, err := s.List(context.Background())
+	list, err := s.List(testCtx(t))
 	require.NoError(t, err)
 	require.Len(t, list, 1)
 	assert.Equal(t, 2, list[0].Questions)
@@ -66,7 +85,7 @@ func TestStoreCreate_FirstRound_StoresQuestionsAndDefaults(t *testing.T) {
 
 func TestStoreCreate_InvalidInput_ReturnsValidationError(t *testing.T) {
 	s := newTestStore(t)
-	ctx := context.Background()
+	ctx := testCtx(t)
 	project := t.TempDir()
 	yours := question("q1", 1, "A")
 	yours.Level = "yours"
@@ -93,7 +112,7 @@ func TestDocPath_AbsoluteInsideProject_ReturnsRelative(t *testing.T) {
 
 func TestStoreStage_SecondAnswer_ReplacesFirst(t *testing.T) {
 	s := newTestStore(t)
-	ctx := context.Background()
+	ctx := testCtx(t)
 	g := newGrill(t, s, question("q1", 1, "A"))
 	require.NoError(t, s.Stage(ctx, g.ID, model.GrillAction{Type: ActionAnswer, QuestionID: "q1", Answer: &model.GrillAnswer{Kind: "accept"}}))
 	require.NoError(t, s.Stage(ctx, g.ID, model.GrillAction{Type: ActionNote, QuestionID: "q1", Text: " why A? "}))
@@ -116,7 +135,7 @@ func TestStoreStage_SecondAnswer_ReplacesFirst(t *testing.T) {
 
 func TestStoreStage_InvalidAction_ReturnsError(t *testing.T) {
 	s := newTestStore(t)
-	ctx := context.Background()
+	ctx := testCtx(t)
 	g := newGrill(t, s, question("q1", 1, "A"))
 	cases := map[string]model.GrillAction{
 		"unknown option":  {Type: ActionAnswer, QuestionID: "q1", Answer: &model.GrillAnswer{Kind: "option", Option: "Z"}},
@@ -132,7 +151,7 @@ func TestStoreStage_InvalidAction_ReturnsError(t *testing.T) {
 
 func TestStoreSend_StagedChanges_AppliesThemAndLogsOneSend(t *testing.T) {
 	s := newTestStore(t)
-	ctx := context.Background()
+	ctx := testCtx(t)
 	g := newGrill(t, s, question("q1", 1, "A"), question("q2", 1, "A"))
 	require.NoError(t, s.SetVisual(ctx, g.ID, "prototype", "<p>v1</p>", "first"))
 	require.NoError(t, s.Stage(ctx, g.ID, model.GrillAction{Type: ActionAnswer, QuestionID: "q1", Answer: &model.GrillAnswer{Kind: "option", Option: "B"}}))
@@ -163,12 +182,12 @@ func TestStoreSend_StagedChanges_AppliesThemAndLogsOneSend(t *testing.T) {
 func TestStoreSend_NothingStaged_ReturnsValidationError(t *testing.T) {
 	s := newTestStore(t)
 	g := newGrill(t, s, question("q1", 1, "A"))
-	assert.ErrorContains(t, s.Send(context.Background(), g.ID, false), "validation:")
+	assert.ErrorContains(t, s.Send(testCtx(t), g.ID, false), "validation:")
 }
 
 func TestStoreSend_Finish_SendsFinishAfterStaged(t *testing.T) {
 	s := newTestStore(t)
-	ctx := context.Background()
+	ctx := testCtx(t)
 	g := newGrill(t, s, question("q1", 1, "A"))
 	require.NoError(t, s.Stage(ctx, g.ID, model.GrillAction{Type: ActionAnswer, QuestionID: "q1", Answer: &model.GrillAnswer{Kind: "accept"}}))
 	require.NoError(t, s.Send(ctx, g.ID, true))
@@ -181,7 +200,7 @@ func TestStoreSend_Finish_SendsFinishAfterStaged(t *testing.T) {
 
 func TestStoreSendNow_AskExploreVisualize_LeaveStagedAlone(t *testing.T) {
 	s := newTestStore(t)
-	ctx := context.Background()
+	ctx := testCtx(t)
 	g := newGrill(t, s, question("q1", 1, "A"))
 	require.NoError(t, s.SetUseSubagent(ctx, g.ID, false))
 	require.NoError(t, s.Stage(ctx, g.ID, model.GrillAction{Type: ActionDefer, QuestionID: "q1"}))
@@ -203,7 +222,7 @@ func TestStoreSendNow_AskExploreVisualize_LeaveStagedAlone(t *testing.T) {
 
 func TestStoreUpdate_ChangedRec_MarksUpdatedUntilAnswered(t *testing.T) {
 	s := newTestStore(t)
-	ctx := context.Background()
+	ctx := testCtx(t)
 	g := newGrill(t, s, question("q1", 1, "A"))
 	note := "Round 2 is up."
 	require.NoError(t, s.Update(ctx, g.ID, Update{
@@ -238,7 +257,7 @@ func withDeps(q model.GrillQuestionSpec, deps ...string) model.GrillQuestionSpec
 
 func TestStoreUpdate_ReopenWithNewRec_MarksUpdated(t *testing.T) {
 	s := newTestStore(t)
-	ctx := context.Background()
+	ctx := testCtx(t)
 	g := newGrill(t, s, question("q1", 1, "A"))
 	require.NoError(t, s.Update(ctx, g.ID, Update{Answers: []Answered{{QuestionID: "q1", Answer: model.GrillAnswer{Kind: "accept"}}}}))
 	g, err := s.Get(ctx, g.ID)
@@ -254,7 +273,7 @@ func TestStoreUpdate_ReopenWithNewRec_MarksUpdated(t *testing.T) {
 
 func TestStoreUpdate_OptionsDropAnswer_ReopensQuestion(t *testing.T) {
 	s := newTestStore(t)
-	ctx := context.Background()
+	ctx := testCtx(t)
 	g := newGrill(t, s, question("q1", 1, "A"))
 	require.NoError(t, s.Stage(ctx, g.ID, model.GrillAction{Type: ActionAnswer, QuestionID: "q1", Answer: &model.GrillAnswer{Kind: "option", Option: "B"}}))
 	require.NoError(t, s.Send(ctx, g.ID, false))
@@ -269,7 +288,7 @@ func TestStoreUpdate_OptionsDropAnswer_ReopensQuestion(t *testing.T) {
 
 func TestStoreUpdate_AcceptedRecChanges_ReopensQuestion(t *testing.T) {
 	s := newTestStore(t)
-	ctx := context.Background()
+	ctx := testCtx(t)
 	g := newGrill(t, s, question("q1", 1, "A"), question("q2", 1, "A"))
 	accept := model.GrillAnswer{Kind: "accept"}
 	require.NoError(t, s.Update(ctx, g.ID, Update{Answers: []Answered{{QuestionID: "q1", Answer: accept}, {QuestionID: "q2", Answer: accept}}}))
@@ -282,7 +301,7 @@ func TestStoreUpdate_AcceptedRecChanges_ReopensQuestion(t *testing.T) {
 
 func TestStoreUpdate_OptionKeysChange_ClearsComparison(t *testing.T) {
 	s := newTestStore(t)
-	ctx := context.Background()
+	ctx := testCtx(t)
 	g := newGrill(t, s, question("q1", 1, "A"), question("q2", 1, "A"))
 	rows := []model.GrillExploreRow{{Option: "A", Pros: []string{"p"}, Cons: []string{"c"}}, {Option: "B", Pros: []string{"p"}, Cons: []string{"c"}}}
 	require.NoError(t, s.Update(ctx, g.ID, Update{Explore: []Explored{{QuestionID: "q1", Rows: rows}, {QuestionID: "q2", Rows: rows}}}))
@@ -299,7 +318,7 @@ func TestStoreUpdate_OptionKeysChange_ClearsComparison(t *testing.T) {
 
 func TestStoreUpdate_BadInput_ReturnsError(t *testing.T) {
 	s := newTestStore(t)
-	ctx := context.Background()
+	ctx := testCtx(t)
 	g := newGrill(t, s, question("q1", 1, "A"))
 	cases := map[string]Update{
 		"unknown dep":    {Questions: []model.GrillQuestionSpec{withDeps(question("q2", 2, "A"), "q9")}},
@@ -325,7 +344,7 @@ func withRating(q model.GrillQuestionSpec, axis string) model.GrillQuestionSpec 
 
 func TestStoreVisual_SetAndFail_TracksVersionAndDrawing(t *testing.T) {
 	s := newTestStore(t)
-	ctx := context.Background()
+	ctx := testCtx(t)
 	g := newGrill(t, s, question("q1", 1, "A"))
 	assert.Error(t, s.SetVisual(ctx, g.ID, "", "<p/>", "no kind yet"))
 	require.NoError(t, s.Visualize(ctx, g.ID))
@@ -346,7 +365,7 @@ func TestStoreVisual_SetAndFail_TracksVersionAndDrawing(t *testing.T) {
 
 func TestStoreWait_SendArrives_ReturnsItAndAcknowledges(t *testing.T) {
 	s := newTestStore(t)
-	ctx := context.Background()
+	ctx := testCtx(t)
 	g := newGrill(t, s, question("q1", 1, "A"))
 	got := make(chan []Send, 1)
 	go func() {
@@ -375,18 +394,18 @@ func TestStoreWait_SendArrives_ReturnsItAndAcknowledges(t *testing.T) {
 func TestStoreWait_ContextCancelled_StopsListening(t *testing.T) {
 	s := newTestStore(t)
 	g := newGrill(t, s, question("q1", 1, "A"))
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	ctx, cancel := context.WithTimeout(testCtx(t), 50*time.Millisecond)
 	defer cancel()
 	_, err := s.Wait(ctx, g.ID, 0, time.Minute)
 	assert.ErrorIs(t, err, context.DeadlineExceeded)
-	g, err = s.Get(context.Background(), g.ID)
+	g, err = s.Get(testCtx(t), g.ID)
 	require.NoError(t, err)
 	assert.LessOrEqual(t, g.ListenUntil, time.Now().UTC().Format(timeLayout))
 }
 
 func TestStoreFinish_Finished_RefusesChangesAndHandlesSends(t *testing.T) {
 	s := newTestStore(t)
-	ctx := context.Background()
+	ctx := testCtx(t)
 	g := newGrill(t, s, question("q1", 1, "A"))
 	require.NoError(t, s.Send(ctx, g.ID, true))
 	require.NoError(t, s.Finish(ctx, g.ID, "docs/habits.md"))
@@ -405,7 +424,7 @@ func TestStoreFinish_Finished_RefusesChangesAndHandlesSends(t *testing.T) {
 
 func TestStoreDelete_Grill_RemovesIt(t *testing.T) {
 	s := newTestStore(t)
-	ctx := context.Background()
+	ctx := testCtx(t)
 	g := newGrill(t, s, question("q1", 1, "A"))
 	require.NoError(t, s.Delete(ctx, g.ID))
 	_, err := s.Get(ctx, g.ID)
@@ -413,15 +432,8 @@ func TestStoreDelete_Grill_RemovesIt(t *testing.T) {
 }
 
 func TestStoreFollow_ChangeFromAnotherProcess_Reports(t *testing.T) {
-	dir := t.TempDir()
-	open := func() *Store {
-		sqlDB, err := db.Open(dir)
-		require.NoError(t, err)
-		t.Cleanup(func() { _ = sqlDB.Close() })
-		return NewStore(sqlDB)
-	}
-	writer, follower := open(), open()
-	ctx, cancel := context.WithCancel(context.Background())
+	writer, follower := twoStores(t)
+	ctx, cancel := context.WithCancel(testCtx(t))
 	defer cancel()
 	reported := make(chan string, 16)
 	follower.OnChange = func(id string) { reported <- id }
@@ -442,17 +454,10 @@ func TestStoreFollow_ChangeFromAnotherProcess_Reports(t *testing.T) {
 }
 
 func TestStoreWait_IdleGrill_KeepsUpdatedAtAndReportsToFollower(t *testing.T) {
-	dir := t.TempDir()
-	open := func() *Store {
-		sqlDB, err := db.Open(dir)
-		require.NoError(t, err)
-		t.Cleanup(func() { _ = sqlDB.Close() })
-		return NewStore(sqlDB)
-	}
-	writer, follower := open(), open()
+	writer, follower := twoStores(t)
 	clock := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	writer.now = func() time.Time { clock = clock.Add(time.Second); return clock }
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(testCtx(t))
 	defer cancel()
 
 	idle := newGrill(t, writer, question("q1", 1, "A"))

@@ -43,7 +43,7 @@ Then run `python3 video.py voice <work-dir>`. It voices every line with [Chatter
 
 ### 3. Set up the tab
 
-1. Run `just demo-server` in the background. It serves Vite on port 9246 and the app in Wails server mode at **http://localhost:9311**, with an isolated config dir and keyring signed in as `gitura-dev`. Never record `just dev` or your own config: it shows your account and repos.
+1. Run `just demo-server` in the background. It runs the server build (`gitura serve`, port 9312) with its own database and `APP_KEY` under `$GITURA_DEMO_HOME`, behind Vite at **http://localhost:9311**, which serves `frontend/public/` live. Sign in there as `gitura-dev` once; the session survives restarts. It needs `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` in `.env`: a GitHub App with `http://localhost:9311/auth/github/callback` as its callback URL. Never record `just dev` or your own account: it shows your repos.
 2. Copy `overlay.js`, your scenes file and `<work-dir>/__voice.js` (demo only) into `frontend/public/` as `__demo.js`, `__scenes.js` and `__voice.js`. `frontend/public/` must be gitignored: check with `git check-ignore frontend/public/__demo.js`, and stop and tell the user if it prints nothing. Copy `__voice.js` again after every `voice` run that changed a line.
 3. `preview_open` http://localhost:9311 at a 1280×800 viewport and reuse that one tab throughout. Pick the theme in Settings once and keep it for every clip of a video.
 4. After every full page load, inject the files and wait for fonts (drop `'__voice.js'` for feature clips):

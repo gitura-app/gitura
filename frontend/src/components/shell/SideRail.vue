@@ -6,9 +6,12 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import logoUrl from '@/assets/images/logo.svg'
 import UserMenu from './UserMenu.vue'
 import { useReviewTabs } from '@/composables/useReviewTabs'
+import { serverBuild } from '@/lib/serverBuild'
 import type { PRRef } from '@/types/pr'
 
 const { reviewTab, tabBadges } = useReviewTabs()
+// The server build never reads its own disk for a user, so it has no local reviews.
+const local = !serverBuild()
 
 const props = defineProps<{
   meta: PRRef | null
@@ -72,8 +75,8 @@ const idle = 'text-muted-foreground hover:bg-accent hover:text-foreground'
         <Plus :class="icon" />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="right" align="start" class="w-52">
-        <DropdownMenuItem class="wow-rise" @click="emit('local')"><FolderGit2 />Review local changes…</DropdownMenuItem>
-        <DropdownMenuItem class="wow-rise" :style="{ '--i': 1 }" @click="emit('tour')"><FileUp />Open tour…</DropdownMenuItem>
+        <DropdownMenuItem v-if="local" class="wow-rise" @click="emit('local')"><FolderGit2 />Review local changes…</DropdownMenuItem>
+        <DropdownMenuItem class="wow-rise" :style="{ '--i': local ? 1 : 0 }" @click="emit('tour')"><FileUp />Open tour…</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
     <button

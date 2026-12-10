@@ -2,7 +2,6 @@ package guide
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,9 +11,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.laravel.com/db"
+	"go.laravel.com/model"
 
-	"gitura/internal/db"
-	"gitura/internal/model"
+	imodel "app/internal/model"
+	"app/models"
 )
 
 // Event kinds in a review's log.
@@ -30,7 +31,7 @@ const (
 	KindAgentAttached = "agent_attached"
 )
 
-// timeLayout has a fixed width so stored timestamps sort as text.
+// timeLayout has a fixed width so timestamps sort as text.
 const timeLayout = "2006-01-02T15:04:05.000Z"
 
 // Event is one entry of a review's log, in the order it happened; agents wait on these.
@@ -45,40 +46,62 @@ type Event struct {
 // ErrNotFound is returned for a review or stop that does not exist.
 var ErrNotFound = errors.New("notfound: no such guided review or stop")
 
-// Store keeps guided reviews in the app's SQLite database and wakes waiters when one changes.
+// Store keeps one user's guided reviews and wakes waiters when one changes. Its methods take a context
+// carrying the Laravel application (see laravel.App.Context).
 type Store struct {
-	sql *sql.DB
-	q   *db.Queries
-	now func() time.Time
+	user int64
+	now  func() time.Time
 
 	mu       sync.Mutex
 	watchers map[string]chan struct{}
 	// OnChange, when set, is called after every change to a review, outside any lock.
 	OnChange func(reviewID string)
+	// Limits caps the reviews not finished and the size of a tour, or of the stops an agent adds at once.
+	Limits Limits
 }
 
-// NewStore returns a Store over sqlDB, which must have the schema applied (see db.Open).
-func NewStore(sqlDB *sql.DB) *Store {
-	return &Store{sql: sqlDB, q: db.New(sqlDB), now: time.Now, watchers: map[string]chan struct{}{}}
+// NewStore returns the guided review store of the user with ID user.
+func NewStore(user int64) *Store {
+	return &Store{user: user, now: time.Now, watchers: map[string]chan struct{}{}}
 }
 
-func (s *Store) stamp() string {
-	return s.now().UTC().Format(timeLayout)
+func (s *Store) stamp() time.Time {
+	return s.now().UTC().Truncate(time.Millisecond)
+}
+
+func (s *Store) reviews() *model.Builder[models.GuideReview] {
+	return model.Query[models.GuideReview]().WhereEq("user_id", s.user)
+}
+
+func (s *Store) stopsOf(id string) *model.Builder[models.GuideStop] {
+	return model.Query[models.GuideStop]().WhereEq("user_id", s.user).WhereEq("review_id", id)
+}
+
+func (s *Store) events() *model.Builder[models.GuideEvent] {
+	return model.Query[models.GuideEvent]().WhereEq("user_id", s.user)
 }
 
 // Create stores a new review from a normalized tour; agent marks one an agent started, imported one read
 // from a tour.json file, whose local paths someone else may have chosen. Verdicts, comments and messages a
 // saved tour carries are kept, except from an agent: those are the user's to give.
-func (s *Store) Create(ctx context.Context, t model.GuideTour, agent, imported bool) (model.GuideReview, error) {
+func (s *Store) Create(ctx context.Context, t imodel.GuideTour, agent, imported bool) (imodel.GuideReview, error) {
+	if err := s.checkSize("the tour", t); err != nil {
+		return imodel.GuideReview{}, err
+	}
 	id := uuid.NewString()
 	now := s.stamp()
-	err := s.tx(ctx, id, true, func(q *db.Queries) error {
-		if err := q.InsertGuideReview(ctx, db.InsertGuideReviewParams{
-			ID: id, Title: t.Title, IntroMd: t.IntroMD, OutroMd: t.OutroMD, Agent: agent, Imported: imported, CreatedAt: now, UpdatedAt: now,
-		}); err != nil {
+	err := s.tx(ctx, id, true, func(ctx context.Context) error {
+		if err := s.checkRoom(ctx); err != nil {
 			return err
 		}
-		if err := insertStops(ctx, q, id, t.Stops, 0, !agent); err != nil {
+		r := models.GuideReview{
+			ID: id, UserID: s.user, Title: t.Title, IntroMD: t.IntroMD, OutroMD: t.OutroMD, Status: "open",
+			Agent: agent, Imported: imported, CreatedAt: now, UpdatedAt: now,
+		}
+		if err := model.Create(ctx, &r); err != nil {
+			return err
+		}
+		if err := s.insertStops(ctx, id, t.Stops, 0, !agent); err != nil {
 			return err
 		}
 		if agent {
@@ -89,32 +112,30 @@ func (s *Store) Create(ctx context.Context, t model.GuideTour, agent, imported b
 			if m.Author == "agent" {
 				kind = KindAgentMessage
 			}
-			if _, err := appendEvent(ctx, q, id, m.StopID, kind, map[string]any{"body": m.Body, "imported": true}, now); err != nil {
+			if _, err := s.appendEvent(ctx, id, m.StopID, kind, map[string]any{"body": m.Body, "imported": true}, now); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
 	if err != nil {
-		return model.GuideReview{}, err
+		return imodel.GuideReview{}, err
 	}
 	return s.Get(ctx, id)
 }
 
-func insertStops(ctx context.Context, q *db.Queries, id string, stops []model.GuideStop, from int, keepResults bool) error {
+func (s *Store) insertStops(ctx context.Context, id string, stops []imodel.GuideStop, from int, keepResults bool) error {
 	for i, st := range stops {
 		verdict, comment := st.Verdict, st.Comment
 		if !keepResults {
 			verdict, comment = "", ""
 		}
 		st.Verdict, st.Comment = "", ""
-		spec, err := json.Marshal(st)
-		if err != nil {
-			return err
+		row := models.GuideStop{
+			UserID: s.user, ReviewID: id, StopID: st.ID, Position: from + i, Spec: db.JSON[imodel.GuideStop]{V: st},
+			Verdict: verdict, Comment: comment,
 		}
-		if err := q.InsertGuideStop(ctx, db.InsertGuideStopParams{
-			ReviewID: id, ID: st.ID, Position: int64(from + i), Spec: string(spec), Verdict: verdict, Comment: comment,
-		}); err != nil {
+		if err := model.Create(ctx, &row); err != nil {
 			return err
 		}
 	}
@@ -123,46 +144,75 @@ func insertStops(ctx context.Context, q *db.Queries, id string, stops []model.Gu
 
 // AddStops inserts an agent's stops after the stop afterID, or at the end when afterID is "". Their
 // verdicts and comments are dropped, and a finished review takes no more stops.
-func (s *Store) AddStops(ctx context.Context, id string, stops []model.GuideStop, afterID string) (model.GuideReview, error) {
-	err := s.tx(ctx, id, false, func(q *db.Queries) error {
-		if err := checkOpen(ctx, q, id); err != nil {
-			return err
-		}
-		rows, err := q.ListGuideStops(ctx, id)
-		if err != nil {
-			return err
-		}
-		taken, at, err := insertionPoint(rows, afterID)
-		if err != nil {
-			return err
-		}
-		if stops, err = NormalizeStops(stops, taken); err != nil {
-			return err
-		}
-		for i, r := range rows[at:] {
-			if err := q.SetGuideStopPosition(ctx, db.SetGuideStopPositionParams{Position: int64(at + len(stops) + i), ReviewID: id, ID: r.ID}); err != nil {
-				return err
-			}
-		}
-		if err := insertStops(ctx, q, id, stops, at, false); err != nil {
-			return err
-		}
-		ids := make([]string, len(stops))
-		for i, st := range stops {
-			ids[i] = st.ID
-		}
-		_, err = appendEvent(ctx, q, id, "", KindStopsAdded, map[string]any{"stop_ids": ids, "after": afterID}, s.stamp())
-		return err
+func (s *Store) AddStops(ctx context.Context, id string, stops []imodel.GuideStop, afterID string) (imodel.GuideReview, error) {
+	if err := s.checkSize("this batch of stops", stops); err != nil {
+		return imodel.GuideReview{}, err
+	}
+	err := s.tx(ctx, id, false, func(ctx context.Context) error {
+		return s.insertAfter(ctx, id, stops, afterID)
 	})
 	if err != nil {
-		return model.GuideReview{}, err
+		return imodel.GuideReview{}, err
 	}
 	return s.Get(ctx, id)
 }
 
+// insertAfter inserts stops into open review id after the stop afterID, moving the stops behind them along.
+func (s *Store) insertAfter(ctx context.Context, id string, stops []imodel.GuideStop, afterID string) error {
+	if err := s.checkOpen(ctx, id); err != nil {
+		return err
+	}
+	rows, err := s.stopRows(ctx, id)
+	if err != nil {
+		return err
+	}
+	taken, at, err := insertionPoint(rows, afterID)
+	if err != nil {
+		return err
+	}
+	if stops, err = NormalizeStops(stops, taken); err != nil {
+		return err
+	}
+	for i, r := range rows[at:] {
+		if _, err := s.stopsOf(id).WhereEq("stop_id", r.StopID).Update(ctx, db.Values{"position": at + len(stops) + i}); err != nil {
+			return err
+		}
+	}
+	if err := s.insertStops(ctx, id, stops, at, false); err != nil {
+		return err
+	}
+	ids := make([]string, len(stops))
+	for i, st := range stops {
+		ids[i] = st.ID
+	}
+	_, err = s.appendEvent(ctx, id, "", KindStopsAdded, map[string]any{"stop_ids": ids, "after": afterID}, s.stamp())
+	return err
+}
+
+// checkRoom refuses a new review when the user has as many open ones as the limit allows.
+func (s *Store) checkRoom(ctx context.Context) error {
+	open, err := s.reviews().WhereNe("status", "finished").Count(ctx)
+	if err != nil {
+		return err
+	}
+	return s.Limits.CheckOpen(open, "guided reviews that aren't finished", "Finish or delete some first.")
+}
+
+// checkSize refuses v, name, when its JSON is larger than the limit.
+func (s *Store) checkSize(name string, v any) error {
+	if s.Limits.Bytes == 0 {
+		return nil
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	return s.Limits.CheckBytes(name, len(b))
+}
+
 // checkOpen refuses changes to review id once it is finished.
-func checkOpen(ctx context.Context, q *db.Queries, id string) error {
-	r, err := q.GetGuideReview(ctx, id)
+func (s *Store) checkOpen(ctx context.Context, id string) error {
+	r, err := s.review(ctx, id)
 	if err == nil && r.Status == "finished" {
 		return fmt.Errorf("validation: review is finished; start a new review")
 	}
@@ -170,12 +220,12 @@ func checkOpen(ctx context.Context, q *db.Queries, id string) error {
 }
 
 // insertionPoint returns the stop IDs in rows and the position just after afterID, or the end when it is "".
-func insertionPoint(rows []db.ListGuideStopsRow, afterID string) (map[string]bool, int, error) {
+func insertionPoint(rows []models.GuideStop, afterID string) (map[string]bool, int, error) {
 	taken := make(map[string]bool, len(rows))
 	at := len(rows)
 	for i, r := range rows {
-		taken[r.ID] = true
-		if r.ID == afterID {
+		taken[r.StopID] = true
+		if r.StopID == afterID {
 			at = i + 1
 		}
 	}
@@ -185,91 +235,120 @@ func insertionPoint(rows []db.ListGuideStopsRow, afterID string) (map[string]boo
 	return taken, at, nil
 }
 
-// Get returns a review with its stops, conversation and published review links.
-func (s *Store) Get(ctx context.Context, id string) (model.GuideReview, error) {
-	// One read transaction, so last_seq never runs ahead of the stops it is read with. A plain BEGIN on its
-	// own connection: BeginTx takes the write lock (the DSN's _txlock=immediate), which a read needn't wait on.
-	conn, err := s.sql.Conn(ctx)
-	if err != nil {
-		return model.GuideReview{}, err
+func (s *Store) review(ctx context.Context, id string) (models.GuideReview, error) {
+	r, err := s.reviews().WhereEq("id", id).First(ctx)
+	if db.IsNotFound(err) {
+		return r, ErrNotFound
 	}
-	defer func() { _ = conn.Close() }()
-	if _, err := conn.ExecContext(ctx, "BEGIN"); err != nil {
-		return model.GuideReview{}, err
-	}
-	defer func() { _, _ = conn.ExecContext(context.WithoutCancel(ctx), "ROLLBACK") }()
-	return get(ctx, db.New(conn), id)
+	return r, err
 }
 
-func get(ctx context.Context, q *db.Queries, id string) (model.GuideReview, error) {
-	r, err := q.GetGuideReview(ctx, id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return model.GuideReview{}, ErrNotFound
-	}
+func (s *Store) stopRows(ctx context.Context, id string) ([]models.GuideStop, error) {
+	return s.stopsOf(id).OrderBy("position").Get(ctx)
+}
+
+// Get returns a review with its stops, conversation and published review links.
+func (s *Store) Get(ctx context.Context, id string) (imodel.GuideReview, error) {
+	// The log is read first, so last_seq never runs ahead of the review and stops read after it: every write
+	// commits its row changes with its event.
+	log, err := s.Events(ctx, id, 0)
 	if err != nil {
-		return model.GuideReview{}, err
+		return imodel.GuideReview{}, err
 	}
-	out := model.GuideReview{
-		ID: r.ID, Title: r.Title, IntroMD: r.IntroMd, OutroMD: r.OutroMd, Status: r.Status, Agent: r.Agent,
-		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Stops: []model.GuideStop{}, Messages: []model.GuideMessage{}, Published: []string{},
-	}
-	if out.Stops, err = stops(ctx, q, id); err != nil {
-		return model.GuideReview{}, err
-	}
-	log, err := events(ctx, q, id, 0)
+	r, err := s.review(ctx, id)
 	if err != nil {
-		return model.GuideReview{}, err
+		return imodel.GuideReview{}, err
+	}
+	out := imodel.GuideReview{
+		ID: r.ID, Title: r.Title, IntroMD: r.IntroMD, OutroMD: r.OutroMD, Status: r.Status, Agent: r.Agent,
+		CreatedAt: format(r.CreatedAt), UpdatedAt: format(r.UpdatedAt),
+		Stops: []imodel.GuideStop{}, Messages: []imodel.GuideMessage{}, Published: []string{},
+	}
+	if out.Stops, err = s.stops(ctx, id); err != nil {
+		return imodel.GuideReview{}, err
 	}
 	for _, e := range log {
 		out.LastSeq = e.Seq
-		switch e.Kind {
-		case KindUserMessage, KindAgentMessage:
-			var m struct {
-				Body     string
-				Imported bool
-			}
-			if err := json.Unmarshal(e.Data, &m); err != nil {
-				return model.GuideReview{}, err
-			}
-			out.Messages = append(out.Messages, model.GuideMessage{
-				Seq: e.Seq, StopID: e.StopID, Author: strings.TrimSuffix(e.Kind, "_message"), Body: m.Body, CreatedAt: e.CreatedAt, Imported: m.Imported,
-			})
-		case KindPublished:
-			var p struct{ URLs []string }
-			if err := json.Unmarshal(e.Data, &p); err != nil {
-				return model.GuideReview{}, err
-			}
-			out.Published = append(out.Published, p.URLs...)
+		if err := addLogged(&out, e); err != nil {
+			return imodel.GuideReview{}, err
 		}
 	}
 	return out, nil
 }
 
-func stops(ctx context.Context, q *db.Queries, id string) ([]model.GuideStop, error) {
-	rows, err := q.ListGuideStops(ctx, id)
+// addLogged adds what e records to r's conversation or published links.
+func addLogged(r *imodel.GuideReview, e Event) error {
+	switch e.Kind {
+	case KindUserMessage, KindAgentMessage:
+		var m struct {
+			Body     string
+			Imported bool
+		}
+		if err := json.Unmarshal(e.Data, &m); err != nil {
+			return err
+		}
+		r.Messages = append(r.Messages, imodel.GuideMessage{
+			Seq: e.Seq, StopID: e.StopID, Author: strings.TrimSuffix(e.Kind, "_message"), Body: m.Body, CreatedAt: e.CreatedAt, Imported: m.Imported,
+		})
+	case KindPublished:
+		var p struct{ URLs []string }
+		if err := json.Unmarshal(e.Data, &p); err != nil {
+			return err
+		}
+		r.Published = append(r.Published, p.URLs...)
+	}
+	return nil
+}
+
+func format(t time.Time) string {
+	return t.UTC().Format(timeLayout)
+}
+
+func (s *Store) stops(ctx context.Context, id string) ([]imodel.GuideStop, error) {
+	rows, err := s.stopRows(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	stops := make([]model.GuideStop, len(rows))
+	stops := make([]imodel.GuideStop, len(rows))
 	for i, r := range rows {
-		if err := json.Unmarshal([]byte(r.Spec), &stops[i]); err != nil {
-			return nil, fmt.Errorf("guide: stop %q: %w", r.ID, err)
-		}
+		stops[i] = r.Spec.V
 		stops[i].Verdict, stops[i].Comment = r.Verdict, r.Comment
 	}
 	return stops, nil
 }
 
+// stopCount is how many stops a review has, and how many of them have a verdict.
+type stopCount struct {
+	ReviewID string
+	Stops    int
+	Decided  int
+}
+
 // List returns every review, most recently changed first.
-func (s *Store) List(ctx context.Context) ([]model.GuideReviewSummary, error) {
-	rows, err := s.q.ListGuideReviews(ctx)
+func (s *Store) List(ctx context.Context) ([]imodel.GuideReviewSummary, error) {
+	rows, err := s.reviews().OrderByDesc("updated_at").Get(ctx)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]model.GuideReviewSummary, len(rows))
+	counts, err := db.Table("guide_stops").
+		Select("review_id").
+		SelectRaw("count(*) as stops").
+		SelectRaw("count(case when verdict <> '' then 1 end) as decided").
+		WhereEq("user_id", s.user).
+		GroupBy("review_id").
+		Get[stopCount](ctx)
+	if err != nil {
+		return nil, err
+	}
+	byReview := make(map[string]stopCount, len(counts))
+	for _, c := range counts {
+		byReview[c.ReviewID] = c
+	}
+	out := make([]imodel.GuideReviewSummary, len(rows))
 	for i, r := range rows {
-		out[i] = model.GuideReviewSummary{
-			ID: r.ID, Title: r.Title, Status: r.Status, Agent: r.Agent, Stops: int(r.Stops), Decided: int(r.Decided), UpdatedAt: r.UpdatedAt,
+		c := byReview[r.ID]
+		out[i] = imodel.GuideReviewSummary{
+			ID: r.ID, Title: r.Title, Status: r.Status, Agent: r.Agent, Stops: c.Stops, Decided: c.Decided, UpdatedAt: format(r.UpdatedAt),
 		}
 	}
 	return out, nil
@@ -277,7 +356,7 @@ func (s *Store) List(ctx context.Context) ([]model.GuideReviewSummary, error) {
 
 // Delete removes a review and everything recorded on it.
 func (s *Store) Delete(ctx context.Context, id string) error {
-	if err := s.q.DeleteGuideReview(ctx, id); err != nil {
+	if _, err := s.reviews().WhereEq("id", id).Delete(ctx); err != nil {
 		return err
 	}
 	s.changed(id)
@@ -291,47 +370,46 @@ func (s *Store) SetVerdict(ctx context.Context, id, stopID, verdict, comment, re
 	if err := ValidVerdict(verdict); err != nil {
 		return err
 	}
-	return s.saveStop(ctx, id, stopID, comment, func(r db.ListGuideStopsRow) (string, string) {
+	return s.saveStop(ctx, id, stopID, comment, func(r models.GuideStop) (string, string) {
 		if r.Verdict != verdict {
 			return verdict, reviewedSHA
 		}
-		return verdict, r.ReviewedSha
+		return verdict, r.ReviewedSHA
 	})
 }
 
 // SetComment records the reviewer's comment on a stop, keeping its verdict and the head that was given at:
 // another window may have changed the verdict since this one last saw it.
 func (s *Store) SetComment(ctx context.Context, id, stopID, comment string) error {
-	return s.saveStop(ctx, id, stopID, comment, func(r db.ListGuideStopsRow) (string, string) {
-		return r.Verdict, r.ReviewedSha
+	return s.saveStop(ctx, id, stopID, comment, func(r models.GuideStop) (string, string) {
+		return r.Verdict, r.ReviewedSHA
 	})
 }
 
 // saveStop stores comment and the verdict and head pick chooses from the stop's row, logging a verdict
 // event when either changed.
-func (s *Store) saveStop(ctx context.Context, id, stopID, comment string, pick func(db.ListGuideStopsRow) (string, string)) error {
+func (s *Store) saveStop(ctx context.Context, id, stopID, comment string, pick func(models.GuideStop) (string, string)) error {
 	if err := checkLen("comment", comment, maxMarkdown); err != nil {
 		return err
 	}
-	return s.tx(ctx, id, false, func(q *db.Queries) error {
-		rows, err := q.ListGuideStops(ctx, id)
+	return s.tx(ctx, id, false, func(ctx context.Context) error {
+		r, err := s.stopsOf(id).WhereEq("stop_id", stopID).First(ctx)
+		if db.IsNotFound(err) {
+			return fmt.Errorf("%w: stop %q", ErrNotFound, stopID)
+		}
 		if err != nil {
 			return err
 		}
-		i := slices.IndexFunc(rows, func(r db.ListGuideStopsRow) bool { return r.ID == stopID })
-		if i < 0 {
-			return fmt.Errorf("%w: stop %q", ErrNotFound, stopID)
-		}
-		verdict, sha := pick(rows[i])
-		if rows[i].Verdict == verdict && rows[i].Comment == comment {
+		verdict, sha := pick(r)
+		if r.Verdict == verdict && r.Comment == comment {
 			return nil
 		}
-		if _, err := q.SetGuideStopVerdict(ctx, db.SetGuideStopVerdictParams{
-			Verdict: verdict, Comment: comment, ReviewedSha: sha, ReviewID: id, ID: stopID,
+		if _, err := s.stopsOf(id).WhereEq("stop_id", stopID).Update(ctx, db.Values{
+			"verdict": verdict, "comment": comment, "reviewed_sha": sha,
 		}); err != nil {
 			return err
 		}
-		_, err = appendEvent(ctx, q, id, stopID, KindVerdict, map[string]string{"verdict": verdict, "comment": comment}, s.stamp())
+		_, err = s.appendEvent(ctx, id, stopID, KindVerdict, map[string]string{"verdict": verdict, "comment": comment}, s.stamp())
 		return err
 	})
 }
@@ -339,83 +417,76 @@ func (s *Store) saveStop(ctx context.Context, id, stopID, comment string, pick f
 // ReviewedSHAs returns, per stop ID, the PR head the reviewer saw when recording its verdict; "" when unknown,
 // as for results a shared tour carried.
 func (s *Store) ReviewedSHAs(ctx context.Context, id string) (map[string]string, error) {
-	return reviewedSHAs(ctx, s.q, id)
-}
-
-func reviewedSHAs(ctx context.Context, q *db.Queries, id string) (map[string]string, error) {
-	rows, err := q.ListGuideStops(ctx, id)
+	rows, err := s.stopRows(ctx, id)
 	if err != nil {
 		return nil, err
 	}
 	out := make(map[string]string, len(rows))
 	for _, r := range rows {
-		out[r.ID] = r.ReviewedSha
+		out[r.StopID] = r.ReviewedSHA
 	}
 	return out, nil
 }
 
 // Imported reports whether review id was loaded from a tour.json file, whose local paths someone else chose.
 func (s *Store) Imported(ctx context.Context, id string) (bool, error) {
-	r, err := s.q.GetGuideReview(ctx, id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return false, ErrNotFound
-	}
+	r, err := s.review(ctx, id)
 	return r.Imported, err
 }
 
 // AddMessage appends a message from author ("user" or "agent") to a stop's conversation, or the
 // review's when stopID is "".
-func (s *Store) AddMessage(ctx context.Context, id, stopID, author, body string) (model.GuideMessage, error) {
+func (s *Store) AddMessage(ctx context.Context, id, stopID, author, body string) (imodel.GuideMessage, error) {
 	kind := map[string]string{"user": KindUserMessage, "agent": KindAgentMessage}[author]
 	if kind == "" {
-		return model.GuideMessage{}, fmt.Errorf("validation: author %q must be user or agent", author)
+		return imodel.GuideMessage{}, fmt.Errorf("validation: author %q must be user or agent", author)
 	}
 	body = strings.TrimSpace(body)
 	if body == "" {
-		return model.GuideMessage{}, errors.New("validation: message is empty")
+		return imodel.GuideMessage{}, errors.New("validation: message is empty")
 	}
 	if err := checkLen("body", body, maxMarkdown); err != nil {
-		return model.GuideMessage{}, err
+		return imodel.GuideMessage{}, err
 	}
 	now := s.stamp()
 	var seq int64
-	err := s.tx(ctx, id, false, func(q *db.Queries) error {
-		if err := s.checkStop(ctx, q, id, stopID); err != nil {
+	err := s.tx(ctx, id, false, func(ctx context.Context) error {
+		if err := s.checkStop(ctx, id, stopID); err != nil {
 			return err
 		}
 		var err error
-		seq, err = appendEvent(ctx, q, id, stopID, kind, map[string]string{"body": body}, now)
+		seq, err = s.appendEvent(ctx, id, stopID, kind, map[string]string{"body": body}, now)
 		return err
 	})
-	return model.GuideMessage{Seq: seq, StopID: stopID, Author: author, Body: body, CreatedAt: now}, err
+	return imodel.GuideMessage{Seq: seq, StopID: stopID, Author: author, Body: body, CreatedAt: format(now)}, err
 }
 
 // AddInlineComments reports diff comments the reviewer left at a stop.
-func (s *Store) AddInlineComments(ctx context.Context, id, stopID string, comments []model.GuideInlineComment) error {
+func (s *Store) AddInlineComments(ctx context.Context, id, stopID string, comments []imodel.GuideInlineComment) error {
 	if len(comments) == 0 {
 		return nil
 	}
-	return s.tx(ctx, id, false, func(q *db.Queries) error {
-		if err := s.checkStop(ctx, q, id, stopID); err != nil {
+	return s.tx(ctx, id, false, func(ctx context.Context) error {
+		if err := s.checkStop(ctx, id, stopID); err != nil {
 			return err
 		}
-		_, err := appendEvent(ctx, q, id, stopID, KindInlineComments, map[string]any{"comments": comments}, s.stamp())
+		_, err := s.appendEvent(ctx, id, stopID, KindInlineComments, map[string]any{"comments": comments}, s.stamp())
 		return err
 	})
 }
 
 // Finish marks a review finished and logs the reviewer's verdicts for the agent.
 func (s *Store) Finish(ctx context.Context, id string) error {
-	return s.tx(ctx, id, false, func(q *db.Queries) error {
+	return s.tx(ctx, id, false, func(ctx context.Context) error {
 		// Another window may have finished it already; the agent has its summary then.
-		if r, err := q.GetGuideReview(ctx, id); err != nil || r.Status == "finished" {
+		if r, err := s.review(ctx, id); err != nil || r.Status == "finished" {
 			return err
 		}
 		now := s.stamp()
-		if err := q.SetGuideReviewStatus(ctx, db.SetGuideReviewStatusParams{Status: "finished", UpdatedAt: now, ID: id}); err != nil {
+		if _, err := s.reviews().WhereEq("id", id).Update(ctx, db.Values{"status": "finished", "updated_at": now}); err != nil {
 			return err
 		}
-		rows, err := q.ListGuideStops(ctx, id)
+		rows, err := s.stopRows(ctx, id)
 		if err != nil {
 			return err
 		}
@@ -426,49 +497,42 @@ func (s *Store) Finish(ctx context.Context, id string) error {
 		}
 		results := make([]result, len(rows))
 		for i, r := range rows {
-			results[i] = result{ID: r.ID, Verdict: r.Verdict, Comment: r.Comment}
+			results[i] = result{ID: r.StopID, Verdict: r.Verdict, Comment: r.Comment}
 		}
-		_, err = appendEvent(ctx, q, id, "", KindFinished, map[string]any{"stops": results}, now)
+		_, err = s.appendEvent(ctx, id, "", KindFinished, map[string]any{"stops": results}, now)
 		return err
 	})
 }
 
 // AttachAgent marks that an agent is following the review, so the reviewer can talk to it.
 func (s *Store) AttachAgent(ctx context.Context, id string) error {
-	r, err := s.q.GetGuideReview(ctx, id)
-	if errors.Is(err, sql.ErrNoRows) {
-		return ErrNotFound
-	}
+	r, err := s.review(ctx, id)
 	if err != nil || r.Agent {
 		return err
 	}
-	return s.tx(ctx, id, false, func(q *db.Queries) error {
-		if r, err := q.GetGuideReview(ctx, id); err != nil || r.Agent {
+	return s.tx(ctx, id, false, func(ctx context.Context) error {
+		if r, err := s.review(ctx, id); err != nil || r.Agent {
 			return err
 		}
 		now := s.stamp()
-		if err := q.SetGuideReviewAgent(ctx, db.SetGuideReviewAgentParams{UpdatedAt: now, ID: id}); err != nil {
+		if _, err := s.reviews().WhereEq("id", id).Update(ctx, db.Values{"agent": true, "updated_at": now}); err != nil {
 			return err
 		}
 		// Logged so other windows' Follow sees it: a row update in the millisecond it last saw would slip past.
-		_, err := appendEvent(ctx, q, id, "", KindAgentAttached, struct{}{}, now)
+		_, err := s.appendEvent(ctx, id, "", KindAgentAttached, struct{}{}, now)
 		return err
 	})
 }
 
 // Events returns a review's log entries after seq.
 func (s *Store) Events(ctx context.Context, id string, after int64) ([]Event, error) {
-	return events(ctx, s.q, id, after)
-}
-
-func events(ctx context.Context, q *db.Queries, id string, after int64) ([]Event, error) {
-	rows, err := q.ListGuideEvents(ctx, db.ListGuideEventsParams{ReviewID: id, Seq: after})
+	rows, err := s.events().WhereEq("review_id", id).WhereGt("id", after).OrderBy("id").Get(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]Event, len(rows))
 	for i, r := range rows {
-		out[i] = Event{Seq: r.Seq, StopID: r.StopID, Kind: r.Kind, Data: json.RawMessage(r.Data), CreatedAt: r.CreatedAt}
+		out[i] = Event{Seq: r.ID, StopID: r.StopID, Kind: r.Kind, Data: r.Data.V, CreatedAt: format(r.CreatedAt)}
 	}
 	return out, nil
 }
@@ -481,8 +545,8 @@ func (s *Store) Wait(ctx context.Context, id string, after int64, timeout time.D
 	for {
 		// Watch before reading, so an event logged between the read and the wait still wakes it.
 		woke := s.watch(id)
-		if _, err := s.q.GetGuideReview(ctx, id); errors.Is(err, sql.ErrNoRows) {
-			return nil, ErrNotFound
+		if _, err := s.review(ctx, id); err != nil {
+			return nil, err
 		}
 		events, err := s.Events(ctx, id, after)
 		if err != nil {
@@ -502,12 +566,12 @@ func (s *Store) Wait(ctx context.Context, id string, after int64, timeout time.D
 }
 
 // Export returns a review as a tour; withResults keeps the verdicts, comments and conversation.
-func (s *Store) Export(ctx context.Context, id string, withResults bool) (model.GuideTour, error) {
+func (s *Store) Export(ctx context.Context, id string, withResults bool) (imodel.GuideTour, error) {
 	r, err := s.Get(ctx, id)
 	if err != nil {
-		return model.GuideTour{}, err
+		return imodel.GuideTour{}, err
 	}
-	t := model.GuideTour{Version: TourVersion, Title: r.Title, IntroMD: r.IntroMD, OutroMD: r.OutroMD, Stops: r.Stops}
+	t := imodel.GuideTour{Version: TourVersion, Title: r.Title, IntroMD: r.IntroMD, OutroMD: r.OutroMD, Stops: r.Stops}
 	if !withResults {
 		for i := range t.Stops {
 			t.Stops[i].Verdict, t.Stops[i].Comment = "", ""
@@ -522,52 +586,53 @@ func (s *Store) Export(ctx context.Context, id string, withResults bool) (model.
 	return t, nil
 }
 
-func (s *Store) checkStop(ctx context.Context, q *db.Queries, id, stopID string) error {
-	rows, err := q.ListGuideStops(ctx, id)
-	if err != nil {
-		return err
+func (s *Store) checkStop(ctx context.Context, id, stopID string) error {
+	if stopID == "" {
+		return nil
 	}
-	if stopID != "" && !slices.ContainsFunc(rows, func(r db.ListGuideStopsRow) bool { return r.ID == stopID }) {
+	ok, err := s.stopsOf(id).WhereEq("stop_id", stopID).Exists(ctx)
+	if err == nil && !ok {
 		return fmt.Errorf("%w: stop %q", ErrNotFound, stopID)
 	}
-	return nil
+	return err
 }
 
 // tx runs fn in a transaction on review id, then bumps its updated_at and wakes its waiters. The
 // review must exist beforehand unless create is set, since fn creates it.
-func (s *Store) tx(ctx context.Context, id string, create bool, fn func(*db.Queries) error) error {
-	tx, err := s.sql.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	q := s.q.WithTx(tx)
-	if !create {
-		if _, err := q.GetGuideReview(ctx, id); errors.Is(err, sql.ErrNoRows) {
-			return ErrNotFound
-		} else if err != nil {
+func (s *Store) tx(ctx context.Context, id string, create bool, fn func(context.Context) error) error {
+	err := db.Transaction(ctx, func(ctx context.Context) error {
+		if !create {
+			if _, err := s.review(ctx, id); err != nil {
+				return err
+			}
+		}
+		if err := fn(ctx); err != nil {
 			return err
 		}
-	}
-	if err := fn(q); err != nil {
-		return err
-	}
-	if err := q.TouchGuideReview(ctx, db.TouchGuideReviewParams{UpdatedAt: s.stamp(), ID: id}); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
+		return s.touch(ctx, id)
+	})
+	if err != nil {
 		return err
 	}
 	s.changed(id)
 	return nil
 }
 
-func appendEvent(ctx context.Context, q *db.Queries, id, stopID, kind string, data any, now string) (int64, error) {
+func (s *Store) touch(ctx context.Context, id string) error {
+	_, err := s.reviews().WhereEq("id", id).Update(ctx, db.Values{"updated_at": s.stamp()})
+	return err
+}
+
+func (s *Store) appendEvent(ctx context.Context, id, stopID, kind string, data any, now time.Time) (int64, error) {
 	b, err := json.Marshal(data)
 	if err != nil {
 		return 0, err
 	}
-	return q.InsertGuideEvent(ctx, db.InsertGuideEventParams{ReviewID: id, StopID: stopID, Kind: kind, Data: string(b), CreatedAt: now})
+	e := models.GuideEvent{UserID: s.user, ReviewID: id, StopID: stopID, Kind: kind, Data: db.JSON[json.RawMessage]{V: b}, CreatedAt: now}
+	if err := model.Create(ctx, &e); err != nil {
+		return 0, err
+	}
+	return e.ID, nil
 }
 
 func (s *Store) watch(id string) <-chan struct{} {

@@ -4,6 +4,9 @@ import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
 import wails from '@wailsio/runtime/plugins/vite'
 
+// press/demo-server.sh points this at `gitura serve`, so the dev server fronts the server build.
+const backend = process.env.GITURA_BACKEND
+
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [vue(), tailwindcss(), wails('./src/bindings')],
@@ -18,5 +21,8 @@ export default defineConfig({
     // `wails3 dev` points the app at this port.
     port: Number(process.env.WAILS_VITE_PORT) || 9245,
     strictPort: true,
+    proxy: backend
+      ? { '^/(ui|auth|mcp|oauth|\\.well-known|__avatar|__markdown-image)(/|\\?|$)': { target: backend } }
+      : undefined,
   },
 })

@@ -1,31 +1,25 @@
 <script setup lang="ts">
 import { cn, errorMessage } from '@/lib/utils'
-import { pickFolder } from '@/lib/pickFolder'
 import { rowTone } from '@/lib/listRow'
 import { computed, reactive, ref, onMounted, watch } from 'vue'
 import { toast } from 'vue-sonner'
-import {
-  GetIgnoredCommenters,
-  AddIgnoredCommenter,
-  RemoveIgnoredCommenter,
-  GetCommands,
-  AddCommand,
-  UpdateCommand,
-  RemoveCommand,
-  SetDefaultCommand,
-  GetProjectDirs,
-  SetProjectDirs,
-} from '@/bindings/gitura/internal/app/app'
-import type * as model from '@/bindings/gitura/internal/model'
+import { GetIgnoredCommenters, AddIgnoredCommenter, RemoveIgnoredCommenter } from '@/api/preferences'
+import { ListMCPSignIns, RevokeMCPSignIn } from '@/api/mcp'
+import { serverBuild } from '@/lib/serverBuild'
+import type { MCPSignIn } from '@/types/model'
+import { desktop } from '@/lib/desktop'
+import type * as model from '@/bindings/app/internal/model'
 import { Button } from '@/components/ui/button'
 import { PageState, PageToolbar, SidePane } from '@/components/layout'
 import { Input } from '@/components/ui/input'
-import { DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import BusyLabel from '@/components/motion/BusyLabel.vue'
+import { DeleteAccount } from '@/api/account'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import Reveal from '@/components/motion/Reveal.vue'
 import { Switch } from '@/components/ui/switch'
 import CommandComposer from '@/components/run/CommandComposer.vue'
-import { Trash2, UserX, Terminal, Plus, Pencil, ChevronDown, Palette, Keyboard, RotateCcw, GitMerge, FileDiff, List, FolderGit2 } from '@lucide/vue'
+import { Trash2, UserX, Terminal, Plus, Pencil, ChevronDown, Palette, Keyboard, RotateCcw, GitMerge, FileDiff, List, FolderGit2, CircleUser, Bot } from '@lucide/vue'
 import { TOGGLES, TOGGLE_SECTIONS, setToggle, toggleLock, useToggles, type ToggleId } from '@/composables/useToggles'
 import {
   useAppearance,
@@ -41,7 +35,7 @@ import { KEYBINDING_ACTIONS, SEQUENCE_WAIT, bindKey, keyFor, keyLabel, kindOf, s
 import { reducedMotion } from '@/components/motion/wow'
 import { createReusableTemplate } from '@vueuse/core'
 
-const SECTIONS = [
+const ALL_SECTIONS = [
   { value: 'appearance', label: 'Appearance', icon: Palette },
   { value: 'review', label: TOGGLE_SECTIONS.review, icon: GitMerge },
   { value: 'diff', label: TOGGLE_SECTIONS.diff, icon: FileDiff },
@@ -50,9 +44,17 @@ const SECTIONS = [
   { value: 'commands', label: 'Commands', icon: Terminal },
   { value: 'projects', label: 'Project folders', icon: FolderGit2 },
   { value: 'keybindings', label: 'Keybindings', icon: Keyboard },
+  { value: 'agents', label: 'Agents', icon: Bot },
 ] as const
+// Agents sign in over MCP only to the server build, and only it has accounts; the desktop's user is whoever runs it.
+// Commands and project folders are the desktop's: the server build never runs anything or reads its disk for a user.
+const DESKTOP_ONLY = ['commands', 'projects']
+const onDesktop = !serverBuild()
+const sections = onDesktop
+  ? ALL_SECTIONS.filter((s) => s.value !== 'agents')
+  : [...ALL_SECTIONS.filter((s) => !DESKTOP_ONLY.includes(s.value)), { value: 'account', label: 'Account', icon: CircleUser } as const]
 const section = ref<string>('appearance')
-const sectionIndex = (value: string): number => SECTIONS.findIndex((s) => s.value === value)
+const sectionIndex = (value: string): number => sections.findIndex((s) => s.value === value)
 // A section further down the nav comes up from below and one further up comes down from above.
 const down = ref(true)
 watch(section, (to, from) => {
@@ -135,15 +137,16 @@ onMounted(async () => {
   } catch (e: unknown) {
     loadError.value = errorMessage(e)
   }
+  if (!onDesktop) return loadSignIns()
   try {
-    commands.value = await GetCommands()
+    commands.value = await (await desktop()).GetCommands()
   } catch (e: unknown) {
     loadCmdError.value = errorMessage(e)
   }
   await loadDefaultCommands()
   perKindOpen.value = overrideCount.value > 0
   try {
-    projectDirs.value = await GetProjectDirs()
+    projectDirs.value = await (await desktop()).GetProjectDirs()
   } catch (e: unknown) {
     projectError.value = errorMessage(e)
   }
@@ -155,7 +158,7 @@ const projectError = ref('')
 
 async function saveProjectDirs(dirs: string[]) {
   try {
-    await SetProjectDirs(dirs)
+    await (await desktop()).SetProjectDirs(dirs)
     projectDirs.value = dirs
     projectError.value = ''
   } catch (e: unknown) {
@@ -165,7 +168,7 @@ async function saveProjectDirs(dirs: string[]) {
 
 async function handleAddProjectDir() {
   try {
-    const dir = await pickFolder('Select a folder with your projects', '')
+    const dir = await (await desktop()).OpenFolderPicker('Select a folder with your projects', '')
     const dirs = projectDirs.value ?? []
     if (dir && !dirs.includes(dir)) await saveProjectDirs([...dirs, dir])
   } catch (e: unknown) {
@@ -200,6 +203,31 @@ async function handleRemove(login: string) {
   } catch {
     // ignore — list will be stale at worst
   }
+}
+
+// ── Agents ─────────────────────────────────────────────────────────────────
+// null until loaded, so the empty state is never painted before the list arrives.
+const signIns = ref<MCPSignIn[] | null>(null)
+const signInError = ref('')
+const origin = window.location.origin
+const signInDate = (at: string) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+
+async function loadSignIns(): Promise<void> {
+  try {
+    signIns.value = await ListMCPSignIns()
+    signInError.value = ''
+  } catch (e: unknown) {
+    signInError.value = errorMessage(e)
+  }
+}
+
+async function handleRevokeSignIn(id: number): Promise<void> {
+  try {
+    await RevokeMCPSignIn(id)
+  } catch (e: unknown) {
+    signInError.value = errorMessage(e)
+  }
+  await loadSignIns()
 }
 
 // ── Keyboard ───────────────────────────────────────────────────────────────
@@ -305,7 +333,7 @@ const [DefineDefaultRow, ReuseDefaultRow] = createReusableTemplate<{ kind: 'all'
 
 async function handleSetDefault(kind: 'all' | RunKind, name: string): Promise<void> {
   try {
-    await SetDefaultCommand(kind, name)
+    await (await desktop()).SetDefaultCommand(kind, name)
     const next = { ...defaultCommands.value, [kind]: name }
     if (!name) delete next[kind]
     defaultCommands.value = next
@@ -319,7 +347,7 @@ async function saveCommand(cmd: model.CommandDTO): Promise<void> {
   const editing = editingCmd.value
   const session = composerSession
   try {
-    commands.value = editing ? await UpdateCommand(editing.name, cmd) : await AddCommand(cmd)
+    commands.value = editing ? await (await desktop()).UpdateCommand(editing.name, cmd) : await (await desktop()).AddCommand(cmd)
     if (editing) void loadDefaultCommands()
     if (session === composerSession) closeComposer()
   } catch (e: unknown) {
@@ -331,11 +359,26 @@ async function saveCommand(cmd: model.CommandDTO): Promise<void> {
 
 async function handleRemoveCommand(name: string) {
   try {
-    commands.value = await RemoveCommand(name)
+    commands.value = await (await desktop()).RemoveCommand(name)
     if (editingCmd.value?.name === name) closeComposer()
     void loadDefaultCommands()
   } catch {
     // ignore
+  }
+}
+
+const deleteOpen = ref(false)
+const deleting = ref(false)
+
+async function deleteAccount() {
+  deleting.value = true
+  try {
+    await DeleteAccount()
+    // The session is gone, so a fresh load opens the sign-in page.
+    window.location.assign('/')
+  } catch (e) {
+    deleting.value = false
+    toast.error(errorMessage(e))
   }
 }
 
@@ -353,7 +396,7 @@ const headerActions = computed(() => [
     <SidePane as="nav" aria-label="Settings sections" :style="{ width: '12rem' }">
       <TabsList class="isolate h-full w-full flex-col items-stretch justify-start gap-0.5 overflow-hidden rounded-none bg-transparent p-2 *:data-[slot=tabs-indicator]:bg-accent *:data-[slot=tabs-indicator]:shadow-none">
         <TabsTrigger
-          v-for="(s, i) in SECTIONS"
+          v-for="(s, i) in sections"
           :key="s.value"
           :value="s.value"
           :class="cn('wow-rise h-8 flex-none justify-start gap-2 px-2 font-normal text-muted-foreground transition-none hover:text-foreground data-[state=active]:text-foreground', rowTone())"
@@ -372,7 +415,7 @@ const headerActions = computed(() => [
         <span class="text-muted-foreground" aria-hidden="true">/</span>
         <span class="grid font-medium">
           <Transition v-bind="fade">
-            <span :key="section" class="col-start-1 row-start-1 justify-self-start">{{ SECTIONS.find((s) => s.value === section)?.label }}</span>
+            <span :key="section" class="col-start-1 row-start-1 justify-self-start">{{ sections.find((s) => s.value === section)?.label }}</span>
           </Transition>
         </span>
         <span class="ml-auto grid justify-items-end *:col-start-1 *:row-start-1">
@@ -519,7 +562,7 @@ const headerActions = computed(() => [
           </Transition>
         </TabsContent>
 
-        <TabsContent value="commands" class="space-y-3">
+        <TabsContent v-if="onDesktop" value="commands" class="space-y-3">
           <p class="text-xs text-muted-foreground">
             CLI commands to run on a comment.
             <code v-pre class="rounded bg-muted px-1 font-mono">{{instructions}}</code>
@@ -642,7 +685,7 @@ const headerActions = computed(() => [
           <ReuseToggles section="commands" />
         </TabsContent>
 
-        <TabsContent value="projects" class="space-y-3">
+        <TabsContent v-if="onDesktop" value="projects" class="space-y-3">
           <p class="text-xs text-muted-foreground">
             When a pull request has no local path, gitura looks for its clone up to three levels deep in these
             folders, preferring a worktree on the PR's branch.
@@ -674,6 +717,76 @@ const headerActions = computed(() => [
           </div>
           <Transition v-bind="alarm">
             <p v-if="projectError" class="text-xs text-destructive" role="alert">{{ projectError }}</p>
+          </Transition>
+        </TabsContent>
+
+        <TabsContent v-if="!onDesktop" value="account">
+          <div :class="card">
+            <div :class="[row, 'wow-rise']">
+              <div class="min-w-0 flex-1">
+                <p class="text-sm font-medium">Delete my account</p>
+                <p class="text-xs text-muted-foreground">Deletes everything gitura keeps for you and revokes its access to your GitHub account.</p>
+              </div>
+              <Button variant="destructive" size="sm" @click="deleteOpen = true">Delete account</Button>
+            </div>
+          </div>
+          <Dialog v-model:open="deleteOpen">
+            <DialogContent class="max-w-sm">
+              <DialogHeader>
+                <DialogTitle>Delete your account?</DialogTitle>
+                <DialogDescription>
+                  This deletes your inbox, guided reviews, design grills, pull request review state and preferences. gitura
+                  also revokes its access to your GitHub account and signs you out. You can't undo this.
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter>
+                <Button variant="ghost" :disabled="deleting" @click="deleteOpen = false">Cancel</Button>
+                <Button variant="destructive" :disabled="deleting" @click="deleteAccount"><BusyLabel :busy="deleting">Delete my account</BusyLabel></Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </TabsContent>
+
+        <TabsContent value="agents" class="space-y-3">
+          <p class="text-xs text-muted-foreground">
+            Agents you allowed to use gitura through MCP sign-in. Connect one to
+            <code class="font-mono">{{ origin }}/mcp</code>, or run
+            <code class="font-mono">gitura mcp --server {{ origin }}</code>
+            on your computer. Signing an agent out stops its access at once.
+          </p>
+          <div :class="box">
+            <TransitionGroup tag="ul" v-bind="rows" class="divide-y divide-border" aria-label="Signed-in agents">
+              <li v-if="signIns?.length === 0" key="empty" class="grid">
+                <div class="min-h-0 overflow-hidden">
+                  <PageState :icon="Bot">No agents signed in.</PageState>
+                </div>
+              </li>
+              <li v-for="(s, i) in signIns ?? []" :key="`signin:${s.id}`" class="grid">
+                <div class="min-h-0 overflow-hidden">
+                  <div :class="[row, 'group wow-rise py-2']" :style="{ '--i': rowDelay(i) }">
+                    <div class="min-w-0 flex-1">
+                      <p class="truncate text-sm font-medium">{{ s.client_name }}</p>
+                      <p class="text-xs text-muted-foreground">
+                        Signed in {{ signInDate(s.created_at) }} ·
+                        {{ s.last_used_at ? `last used ${signInDate(s.last_used_at)}` : 'not used yet' }}
+                      </p>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="icon-2xs"
+                      class="text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
+                      :aria-label="`Sign out ${s.client_name}`"
+                      @click="handleRevokeSignIn(s.id)"
+                    >
+                      <Trash2 class="size-3.5" aria-hidden="true" />
+                    </Button>
+                  </div>
+                </div>
+              </li>
+            </TransitionGroup>
+          </div>
+          <Transition v-bind="alarm">
+            <p v-if="signInError" class="text-xs text-destructive" role="alert">{{ signInError }}</p>
           </Transition>
         </TabsContent>
 

@@ -7,8 +7,8 @@ import (
 
 	"github.com/google/go-github/v93/github"
 
-	"gitura/internal/ghapi"
-	"gitura/internal/model"
+	"app/internal/ghapi"
+	"app/internal/model"
 )
 
 // GetPRFiles returns the list of files changed in the currently loaded PR.
@@ -90,7 +90,7 @@ func (a *App) loadViewed() error {
 		}
 		return nil
 	}
-	viewed, err := ghapi.FetchViewedFiles(a.ctx, ghapi.NewHTTPClient(a.authToken), a.prOwner, a.prRepo, a.prNumber)
+	viewed, err := ghapi.FetchViewedFiles(a.ctx, a.gitHubHTTP(), a.prOwner, a.prRepo, a.prNumber)
 	if err != nil {
 		return err
 	}
@@ -131,7 +131,7 @@ func (a *App) SetFileViewed(submodule, path string, pointer, viewed bool) (rerou
 		}
 		return a.setSubmoduleFileViewed(s, f, viewed)
 	}
-	if err := ghapi.SetFileViewed(a.ctx, ghapi.NewHTTPClient(a.authToken), a.prCache.NodeID, path, viewed); err != nil {
+	if err := ghapi.SetFileViewed(a.ctx, a.gitHubHTTP(), a.prCache.NodeID, path, viewed); err != nil {
 		return false, err
 	}
 	if a.viewedFiles != nil {

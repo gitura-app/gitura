@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"gitura/internal/model"
+	"app/internal/model"
 )
 
 type graphQLReviewData struct {

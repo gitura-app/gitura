@@ -7,7 +7,7 @@ import (
 
 	"github.com/google/go-github/v93/github"
 
-	"gitura/internal/model"
+	"app/internal/model"
 )
 
 // FetchPR fetches a single pull request from GitHub using the REST API.

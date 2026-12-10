@@ -9,9 +9,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"gitura/internal/logger"
-	"gitura/internal/model"
-	"gitura/internal/runner"
+	"app/internal/logger"
+	"app/internal/model"
+	"app/internal/runner"
 )
 
 // RunCommands launches one or more commands in parallel against

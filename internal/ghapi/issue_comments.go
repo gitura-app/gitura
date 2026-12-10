@@ -7,7 +7,7 @@ import (
 
 	"github.com/google/go-github/v93/github"
 
-	"gitura/internal/model"
+	"app/internal/model"
 )
 
 // FetchIssueComments fetches all general pull request comments (issue comments).

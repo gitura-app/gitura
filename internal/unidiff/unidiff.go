@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"gitura/internal/model"
+	"app/internal/model"
 )
 
 // ParseHunks parses a raw unified diff patch string into a slice of

@@ -6,11 +6,12 @@ import (
 	"slices"
 	"strings"
 
-	"gitura/internal/fonts"
-	"gitura/internal/logger"
-	"gitura/internal/model"
-	"gitura/internal/runner"
-	"gitura/internal/settings"
+	"app/internal/fonts"
+	"app/internal/logger"
+	"app/internal/model"
+	"app/internal/runner"
+	"app/internal/settings"
+	"app/models"
 )
 
 // GetCommands returns the current list of configured commands.
@@ -101,21 +102,15 @@ func (a *App) GetCommandVariables() []model.CommandVariableDTO {
 //
 // Error prefix: "settings:" — load failure.
 func (a *App) GetKeybindings() (map[string]string, error) {
-	if err := a.loadConfig(); err != nil {
-		return nil, fmt.Errorf("settings: load: %w", err)
-	}
-	return maps.Clone(a.conf().Keybindings), nil
+	p, err := a.preferences().load()
+	return maps.Clone(p.Keybindings), err
 }
 
 // SetKeybindings replaces the user's shortcut overrides.
 //
 // Error prefix: "settings:" — load or save failure.
 func (a *App) SetKeybindings(bindings map[string]string) error {
-	_, err := a.updateConfig(func(cfg *settings.Config) error {
-		cfg.Keybindings = maps.Clone(bindings)
-		return nil
-	})
-	return err
+	return a.preferences().update(func(p *models.Preferences) { p.Keybindings = maps.Clone(bindings) })
 }
 
 // GetDefaultCommands returns the default command name for each run target kind
@@ -173,21 +168,15 @@ func renameDefaults(defaults map[string]string, from, to string) map[string]stri
 //
 // Error prefix: "settings:" — load failure.
 func (a *App) GetAppearance() (model.AppearanceDTO, error) {
-	if err := a.loadConfig(); err != nil {
-		return model.AppearanceDTO{}, fmt.Errorf("settings: load: %w", err)
-	}
-	return a.conf().Appearance, nil
+	p, err := a.preferences().load()
+	return p.Appearance, err
 }
 
 // SetAppearance persists the font and text-size choices.
 //
 // Error prefix: "settings:" — load or save failure.
 func (a *App) SetAppearance(appearance model.AppearanceDTO) error {
-	_, err := a.updateConfig(func(cfg *settings.Config) error {
-		cfg.Appearance = appearance
-		return nil
-	})
-	return err
+	return a.preferences().update(func(p *models.Preferences) { p.Appearance = appearance })
 }
 
 // ListSystemFonts returns the font families installed on the system.
@@ -201,19 +190,13 @@ func (a *App) ListSystemFonts() ([]string, error) {
 //
 // Error prefix: "settings:" — load failure.
 func (a *App) GetToggles() (map[string]bool, error) {
-	if err := a.loadConfig(); err != nil {
-		return nil, fmt.Errorf("settings: load: %w", err)
-	}
-	return maps.Clone(a.conf().Toggles), nil
+	p, err := a.preferences().load()
+	return maps.Clone(p.Toggles), err
 }
 
 // SetToggles replaces the user's on/off preferences.
 //
 // Error prefix: "settings:" — load or save failure.
 func (a *App) SetToggles(toggles map[string]bool) error {
-	_, err := a.updateConfig(func(cfg *settings.Config) error {
-		cfg.Toggles = maps.Clone(toggles)
-		return nil
-	})
-	return err
+	return a.preferences().update(func(p *models.Preferences) { p.Toggles = maps.Clone(toggles) })
 }

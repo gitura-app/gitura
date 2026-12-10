@@ -11,7 +11,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { isTestFile } from '@/lib/testFiles'
-import type * as model from '@/bindings/gitura/internal/model'
+import type * as model from '@/types/model'
 import Reveal from '@/components/motion/Reveal.vue'
 
 /** What the Files view shows: which files the list hides, and how each diff is drawn. */

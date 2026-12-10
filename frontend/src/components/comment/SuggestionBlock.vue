@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { errorMessage } from '@/lib/utils'
 import { ref } from 'vue'
-import type * as model from '@/bindings/gitura/internal/model'
-import { CommitSuggestion } from '@/bindings/gitura/internal/app/app'
+import type * as model from '@/types/model'
+import { CommitSuggestion } from '@/api/pr'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { CheckCircle2, GitCommit } from '@lucide/vue'

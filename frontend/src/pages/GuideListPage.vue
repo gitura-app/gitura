@@ -2,12 +2,12 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import { Bot, Route, Trash2 } from '@lucide/vue'
 import { toast } from 'vue-sonner'
-import { Events } from '@wailsio/runtime'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { EmptyNote, IndexPage } from '@/components/layout'
-import { DeleteGuide, ListGuides } from '@/bindings/gitura/internal/app/app'
-import type * as model from '@/bindings/gitura/internal/model'
+import { DeleteGuide, ListGuides } from '@/api/guide'
+import type * as model from '@/types/model'
+import { onEvent } from '@/lib/events'
 import CountUp from '@/components/motion/CountUp.vue'
 import GlideList from '@/components/motion/GlideList.vue'
 import { scaleIn } from '@/components/motion/motion'
@@ -53,7 +53,7 @@ async function remove(g: model.GuideReviewSummary): Promise<void> {
 
 const when = (at: string) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
-const off = Events.On('guide:updated', () => void load())
+const off = onEvent('guide:updated', () => void load())
 onMounted(load)
 onUnmounted(off)
 </script>

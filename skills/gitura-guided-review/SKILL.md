@@ -23,6 +23,14 @@ claude mcp add gitura -- gitura mcp
 { "mcpServers": { "gitura": { "command": "gitura", "args": ["mcp"] } } }
 ```
 
+**On a gitura server** (the user's gitura runs in a browser at a URL): connect the agent to `<URL>/mcp` directly, if its client supports MCP sign-in (OAuth), or through the remote bridge:
+
+```sh
+claude mcp add gitura -- gitura mcp --server https://gitura.example.com
+```
+
+The bridge opens the browser to sign in once and keeps the token in the system keyring. A server never reads files or runs commands for you, so it refuses `tour_path` unless you go through the bridge, which sends the file for you; connected directly, pass the file's content in `tour_json`.
+
 If the user would rather not, use the **offline** branch: build the same tour (steps 2 and 3), write it to a `tour.json` file, and tell the user to run `gitura --tour <file>`. A file needs `"version": 1`, which `start_review` doesn't take; gitura rejects unknown fields:
 
 ```json

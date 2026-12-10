@@ -6,18 +6,26 @@ import (
 	_ "embed"
 	"errors"
 	"flag"
+	"fmt"
+	"io/fs"
 	"log"
 	"os"
 	"os/signal"
+	"slices"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	laravel "go.laravel.com"
 
-	"gitura/internal/app"
-	"gitura/internal/db"
-	"gitura/internal/guide"
-	"gitura/internal/inbox"
+	"app/bootstrap"
+	"app/internal/app"
+	"app/internal/guide"
+	"app/internal/inbox"
+	"app/internal/keyring"
+	"app/internal/remote"
+	"app/models"
 )
 
 // githubClientID is gitura's GitHub OAuth app. Client IDs are public, so every build can sign in;
@@ -28,6 +36,10 @@ var githubClientID = "Ov23li230n2XsI07KBVy"
 var appIcon []byte
 
 func main() {
+	if laravelCommand(os.Args[1:]) {
+		laravel.Run(bootstrap.Options(spa()))
+		return
+	}
 	if runSubcommand(os.Args[1:]) {
 		return
 	}
@@ -47,7 +59,12 @@ func main() {
 		}
 		os.Exit(2)
 	}
-	app.Configure(&opts, a)
+	web, err := bootstrap.NewDesktop(context.Background(), a)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	app.Configure(&opts, a, web)
 
 	// Wails turns WebKitGTK's DMA-BUF renderer off on NVIDIA; the page then drops what that costs (main.ts).
 	url := "/"
@@ -73,17 +90,41 @@ func main() {
 		Linux:            application.LinuxWindow{Icon: appIcon, WebviewGpuPolicy: application.WebviewGpuPolicyAlways},
 	})
 
-	if err := wailsApp.Run(); err != nil {
+	runErr := wailsApp.Run()
+	if err := web.Close(); err != nil {
+		log.Print(err)
+	}
+	if runErr != nil {
+		log.Fatal(runErr)
+	}
+}
+
+// laravelCommand reports whether args name a Laravel console command, such as `gitura serve` (the server
+// build), `gitura migrate` or the `make:*` generators. Git refuses ":" in branch names, so a launch argument
+// never contains one.
+func laravelCommand(args []string) bool {
+	return len(args) > 0 && (strings.Contains(args[0], ":") || slices.Contains([]string{"serve", "migrate"}, args[0]))
+}
+
+// spa is the built frontend the server build serves.
+func spa() fs.FS {
+	dist, err := fs.Sub(assets, "frontend/dist")
+	if err != nil {
 		log.Fatal(err)
 	}
+	return dist
 }
 
 // runSubcommand runs the window-less subcommands and reports whether args named one.
 func runSubcommand(args []string) bool {
 	switch {
-	// `gitura mcp` is the stdio MCP server agents start; it relays to the running app.
-	case len(args) == 1 && args[0] == "mcp":
-		if err := runMCPBridge(); err != nil {
+	// `gitura mcp` is the stdio MCP server agents start; it relays to the running app, or with --server to a
+	// gitura server.
+	case len(args) >= 1 && args[0] == "mcp":
+		if err := runMCP(args[1:]); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				return true
+			}
 			log.Fatal(err)
 		}
 		return true
@@ -92,6 +133,28 @@ func runSubcommand(args []string) bool {
 		os.Exit(runInbox(args[1:]))
 	}
 	return false
+}
+
+// runMCP runs `gitura mcp [--server URL]`.
+func runMCP(args []string) error {
+	fs := flag.NewFlagSet("gitura mcp", flag.ContinueOnError)
+	server := fs.String("server", "", "relay to the gitura server at `URL`, signing in through the browser on first use")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("gitura mcp: unexpected argument %q", fs.Arg(0))
+	}
+	if *server == "" {
+		return runMCPBridge()
+	}
+	endpoint, err := remote.Endpoint(*server)
+	if err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	return remote.Run(ctx, endpoint, os.Stdin, os.Stdout, keyring.System, remote.OpenBrowser)
 }
 
 // runMCPBridge relays to the running app, or, with none running, serves agents itself, so posting to the inbox
@@ -106,7 +169,12 @@ func runMCPBridge() error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	return app.ServeLocalMCP(ctx, os.Stdin, os.Stdout, func(args ...string) error {
+	web, err := bootstrap.NewDesktop(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = web.Close() }()
+	return app.ServeLocalMCP(ctx, web, os.Stdin, os.Stdout, func(args ...string) error {
 		_, err := guide.StartApp(args...)
 		return err
 	})
@@ -114,16 +182,17 @@ func runMCPBridge() error {
 
 // runInbox runs `gitura inbox` against the state database directly; a running app picks the change up within a second.
 func runInbox(args []string) int {
-	cacheDir, err := os.UserCacheDir()
+	web, err := bootstrap.NewDesktop(context.Background(), nil)
 	if err != nil {
 		log.Print(err)
 		return 1
 	}
-	sqlDB, err := db.Open(cacheDir)
+	defer func() { _ = web.Close() }()
+	ctx := web.Context(context.Background())
+	u, err := models.LocalUser(ctx)
 	if err != nil {
 		log.Print(err)
 		return 1
 	}
-	defer func() { _ = sqlDB.Close() }()
-	return inbox.RunCLI(context.Background(), inbox.NewStore(sqlDB), args, os.Stdin, os.Stdout, os.Stderr)
+	return inbox.RunCLI(ctx, inbox.NewStore(u.ID), args, os.Stdin, os.Stdout, os.Stderr)
 }

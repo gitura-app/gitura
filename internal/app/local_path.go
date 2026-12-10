@@ -10,10 +10,9 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"gitura/internal/db"
-	"gitura/internal/gitlocal"
-	"gitura/internal/logger"
-	"gitura/internal/settings"
+	"app/internal/gitlocal"
+	"app/internal/logger"
+	"app/internal/settings"
 )
 
 // validatePRIdentity checks whether owner/repo/number can uniquely identify a PR.
@@ -48,11 +47,8 @@ func (a *App) GetPRLocalPath(owner, repo string, number int) (string, error) {
 // repository or finds one in the project folders, prefers its worktree on the PR's head branch, and
 // saves that for the PR.
 func (a *App) prLocalPath(owner, repo string, number int) string {
-	if a.queries != nil {
-		state, err := a.queries.GetPRState(a.ctx, db.GetPRStateParams{Owner: owner, Repo: repo, Number: int64(number)})
-		if err == nil && state.LocalPath != "" {
-			return state.LocalPath
-		}
+	if p, err := a.savedLocalPath(owner, repo, number); err == nil && p != "" {
+		return p
 	}
 	clone := a.repoClone(owner, repo)
 	if clone == "" {
@@ -63,22 +59,16 @@ func (a *App) prLocalPath(owner, repo string, number int) string {
 		head = a.prCache.HeadBranch
 	}
 	path := gitlocal.WorktreeFor(a.ctx, clone, head)
-	if a.queries != nil {
-		err := a.queries.UpsertPRLocalPath(a.ctx, db.UpsertPRLocalPathParams{Owner: owner, Repo: repo, Number: int64(number), LocalPath: path})
-		if err != nil {
-			logger.L.Warn("save found local path", "path", path, "err", err)
-		}
+	if err := a.saveLocalPath(owner, repo, number, path); err != nil {
+		logger.L.Warn("save found local path", "path", path, "err", err)
 	}
 	return path
 }
 
 // repoClone returns a local clone of owner/repo, or an empty string when none is known.
 func (a *App) repoClone(owner, repo string) string {
-	if a.queries != nil {
-		p, err := a.queries.GetRepoLocalPath(a.ctx, db.GetRepoLocalPathParams{Owner: owner, Repo: repo})
-		if err == nil && isDir(p) {
-			return p
-		}
+	if p, err := a.savedRepoPath(owner, repo); err == nil && p != "" && isDir(p) {
+		return p
 	}
 	if err := a.loadConfig(); err != nil {
 		return ""
@@ -152,15 +142,7 @@ func (a *App) SetPRLocalPath(owner, repo string, number int, localPath string) e
 	if err := validatePRIdentity(owner, repo, number); err != nil {
 		return err
 	}
-	if a.queries == nil {
-		return fmt.Errorf("db: state database is not available")
-	}
-	return a.queries.UpsertPRLocalPath(a.ctx, db.UpsertPRLocalPathParams{
-		Owner:     owner,
-		Repo:      repo,
-		Number:    int64(number),
-		LocalPath: localPath,
-	})
+	return a.saveLocalPath(owner, repo, number, localPath)
 }
 
 // OpenFolderPicker opens a native OS folder picker dialog and returns the

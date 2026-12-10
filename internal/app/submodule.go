@@ -13,10 +13,9 @@ import (
 
 	"github.com/google/go-github/v93/github"
 
-	"gitura/internal/db"
-	"gitura/internal/ghapi"
-	"gitura/internal/logger"
-	"gitura/internal/model"
+	"app/internal/ghapi"
+	"app/internal/logger"
+	"app/internal/model"
 )
 
 // prSubmodule is one submodule pointer the loaded PR moves.
@@ -554,10 +553,10 @@ func (s *prSubmodule) modeChange(f *github.CommitFile) string {
 // or is no longer listed. Failures leave the marks unread: they only decorate the file list.
 func (a *App) loadSubViewed() {
 	a.subViewed = map[fileID]string{}
-	if a.queries == nil {
+	if a.user == 0 {
 		return
 	}
-	rows, err := a.queries.ListSubmoduleViewed(a.ctx, db.ListSubmoduleViewedParams{Owner: a.prOwner, Repo: a.prRepo, Number: int64(a.prNumber)})
+	rows, err := a.listSubViewed()
 	if err != nil {
 		logger.L.Warn("submodule viewed marks unavailable", "err", err)
 		return
@@ -622,7 +621,7 @@ func (a *App) migrateSubViewed(s *prSubmodule) {
 			a.dropStaleSubViewed(s, id)
 			continue
 		}
-		if err := ghapi.SetFileViewed(a.ctx, ghapi.NewHTTPClient(a.authToken), s.pr.GetNodeID(), s.rel(path), true); err != nil {
+		if err := ghapi.SetFileViewed(a.ctx, a.gitHubHTTP(), s.pr.GetNodeID(), s.rel(path), true); err != nil {
 			logger.L.Warn("could not move a viewed mark to the submodule PR", "path", path, "err", err)
 			continue
 		}
@@ -650,10 +649,6 @@ func (a *App) dropStaleSubViewed(s *prSubmodule, id fileID) {
 	delete(a.subViewed, id)
 }
 
-func (a *App) deleteSubViewed(id fileID) error {
-	return a.queries.DeleteSubmoduleViewed(a.ctx, db.DeleteSubmoduleViewedParams{Owner: a.prOwner, Repo: a.prRepo, Number: int64(a.prNumber), Submodule: id.repo, Path: id.path, Pointer: id.pointer})
-}
-
 // addSubmoduleViewed reads the viewed marks on s's PR into those already fetched, if any.
 func (a *App) addSubmoduleViewed(s *prSubmodule) {
 	if a.viewedFiles != nil {
@@ -668,7 +663,7 @@ func (a *App) fetchViewedOf(s *prSubmodule) {
 	if s.pr == nil {
 		return
 	}
-	marks, err := ghapi.FetchViewedFiles(a.ctx, ghapi.NewHTTPClient(a.authToken), s.Owner, s.Repo, s.pr.GetNumber())
+	marks, err := ghapi.FetchViewedFiles(a.ctx, a.gitHubHTTP(), s.Owner, s.Repo, s.pr.GetNumber())
 	if err != nil {
 		logger.L.Warn("submodule viewed marks unavailable", "path", s.path, "err", err)
 		s.viewedUnknown = true
@@ -693,13 +688,13 @@ func (a *App) setSubmoduleFileViewed(s *prSubmodule, f *github.CommitFile, viewe
 	if s.prFileLike(f) == nil {
 		return rerouted, a.setAppViewed(s, f, viewed)
 	}
-	if err := ghapi.SetFileViewed(a.ctx, ghapi.NewHTTPClient(a.authToken), s.pr.GetNodeID(), s.rel(path), viewed); err != nil {
+	if err := ghapi.SetFileViewed(a.ctx, a.gitHubHTTP(), s.pr.GetNodeID(), s.rel(path), viewed); err != nil {
 		return false, err
 	}
 	if a.viewedFiles != nil {
 		a.viewedFiles[fileID{repo: s.path, path: path}] = viewed
 	}
-	if viewed || a.queries == nil {
+	if viewed || a.user == 0 {
 		return rerouted, nil
 	}
 	// A mark that failed to move to the PR would show again once the PR's is gone.
@@ -748,7 +743,7 @@ func (a *App) githubMarks(s *prSubmodule) []bool {
 
 // setAppViewed stores a viewed mark on f, a file of s, in the app's database.
 func (a *App) setAppViewed(s *prSubmodule, f *github.CommitFile, viewed bool) error {
-	if a.queries == nil {
+	if a.user == 0 {
 		return fmt.Errorf("db: state database unavailable; viewed marks on %s can't be kept", s.path)
 	}
 	id := a.idOf(s, f)
@@ -760,8 +755,7 @@ func (a *App) setAppViewed(s *prSubmodule, f *github.CommitFile, viewed bool) er
 		return nil
 	}
 	fp := s.fingerprint(f)
-	err := a.queries.UpsertSubmoduleViewed(a.ctx, db.UpsertSubmoduleViewedParams{Owner: a.prOwner, Repo: a.prRepo, Number: int64(a.prNumber), Submodule: id.repo, Path: id.path, Pointer: id.pointer, Fingerprint: fp})
-	if err != nil {
+	if err := a.saveSubViewed(id, fp); err != nil {
 		return fmt.Errorf("db: %w", err)
 	}
 	a.subViewed[id] = fp

@@ -1,0 +1,223 @@
+package remote
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/auth"
+	"github.com/modelcontextprotocol/go-sdk/oauthex"
+	"golang.org/x/oauth2"
+
+	"app/internal/keyring"
+)
+
+// signInWait is how long the bridge waits for the user to finish signing in in the browser.
+const signInWait = 5 * time.Minute
+
+// callbackPath is the loopback redirect URI's path; the server accepts any port for it (RFC 8252).
+const callbackPath = "/callback"
+
+// saved is the sign-in kept in the keyring: enough to refresh the token in a later run.
+type saved struct {
+	ClientID string        `json:"client_id"`
+	TokenURL string        `json:"token_url"`
+	Token    *oauth2.Token `json:"token"`
+}
+
+// signIn is the bridge's [auth.OAuthHandler]: it runs MCP sign-in in the browser when the server answers 401,
+// and refreshes and saves the token in the keyring.
+type signIn struct {
+	endpoint string
+	keys     keyring.Store
+	open     func(url string) error
+	http     *http.Client
+
+	mu    sync.Mutex
+	saved *saved
+}
+
+func newSignIn(endpoint string, keys keyring.Store, open func(string) error, client *http.Client) (*signIn, error) {
+	s := &signIn{endpoint: endpoint, keys: keys, open: open, http: client}
+	v, err := keyring.ServerSignIn(keys, endpoint)
+	if err != nil || v == "" {
+		return s, err
+	}
+	var sv saved
+	if json.Unmarshal([]byte(v), &sv) == nil && sv.Token != nil {
+		s.saved = &sv
+	}
+	return s, nil
+}
+
+// TokenSource returns the saved token, refreshed when it has expired; none when there is no usable sign-in,
+// so the server's 401 starts a new one.
+func (s *signIn) TokenSource(ctx context.Context) (oauth2.TokenSource, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.saved == nil {
+		return nil, nil
+	}
+	cfg := oauth2.Config{ClientID: s.saved.ClientID, Endpoint: oauth2.Endpoint{TokenURL: s.saved.TokenURL, AuthStyle: oauth2.AuthStyleInParams}}
+	tok, err := cfg.TokenSource(context.WithValue(ctx, oauth2.HTTPClient, s.http), s.saved.Token).Token()
+	if err != nil {
+		// The refresh token expired or was revoked in Settings: sign in again.
+		s.saved = nil
+		return nil, s.persist()
+	}
+	if tok.AccessToken != s.saved.Token.AccessToken {
+		s.saved.Token = tok
+		if err := s.persist(); err != nil {
+			return nil, err
+		}
+	}
+	return oauth2.StaticTokenSource(tok), nil
+}
+
+func (s *signIn) persist() error {
+	v := ""
+	if s.saved != nil {
+		b, err := json.Marshal(s.saved)
+		if err != nil {
+			return err
+		}
+		v = string(b)
+	}
+	return keyring.SaveServerSignIn(s.keys, s.endpoint, v)
+}
+
+// Authorize runs MCP sign-in: it registers the bridge with the server's authorization server, has the user
+// allow it in the browser, and saves the tokens it gets.
+func (s *signIn) Authorize(ctx context.Context, _ *http.Request, resp *http.Response) error {
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusUnauthorized {
+		return nil
+	}
+	prm, asm, err := s.discover(ctx, resp)
+	if err != nil {
+		return err
+	}
+	host, err := os.Hostname()
+	if err != nil {
+		host = "this computer"
+	}
+	reg, err := oauthex.RegisterClient(ctx, asm.RegistrationEndpoint, &oauthex.ClientRegistrationMetadata{
+		RedirectURIs: []string{"http://127.0.0.1" + callbackPath}, ClientName: "gitura mcp on " + host,
+		TokenEndpointAuthMethod: "none", GrantTypes: []string{"authorization_code", "refresh_token"}, ResponseTypes: []string{"code"},
+	}, s.http)
+	if err != nil {
+		return fmt.Errorf("sign-in: register: %w", err)
+	}
+	tok, err := s.authorizeCode(ctx, asm, reg.ClientID, prm.Resource)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.saved = &saved{ClientID: reg.ClientID, TokenURL: asm.TokenEndpoint, Token: tok}
+	return s.persist()
+}
+
+// discover finds the endpoint's resource metadata from the 401 resp, and its authorization server's metadata.
+func (s *signIn) discover(ctx context.Context, resp *http.Response) (*oauthex.ProtectedResourceMetadata, *oauthex.AuthServerMeta, error) {
+	challenges, err := oauthex.ParseWWWAuthenticate(resp.Header.Values("WWW-Authenticate"))
+	if err != nil {
+		return nil, nil, fmt.Errorf("sign-in: %w", err)
+	}
+	prm, err := oauthex.GetProtectedResourceMetadata(ctx, resourceMetadataURL(challenges), s.endpoint, s.http)
+	if err != nil || prm == nil || len(prm.AuthorizationServers) == 0 {
+		return nil, nil, fmt.Errorf("sign-in: %s has no MCP sign-in: %w", s.endpoint, err)
+	}
+	asm, err := auth.GetAuthServerMetadata(ctx, prm.AuthorizationServers[0], s.http)
+	if err != nil || asm == nil || asm.RegistrationEndpoint == "" {
+		return nil, nil, fmt.Errorf("sign-in: %s's authorization server can't register the bridge: %w", s.endpoint, err)
+	}
+	return prm, asm, nil
+}
+
+func resourceMetadataURL(challenges []oauthex.Challenge) string {
+	for _, c := range challenges {
+		if u := c.Params["resource_metadata"]; c.Scheme == "bearer" && u != "" {
+			return u
+		}
+	}
+	return ""
+}
+
+// authorizeCode opens the consent page in the browser, waits for the code on a loopback port and exchanges it.
+func (s *signIn) authorizeCode(ctx context.Context, asm *oauthex.AuthServerMeta, clientID, resource string) (*oauth2.Token, error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, fmt.Errorf("sign-in: %w", err)
+	}
+	cfg := oauth2.Config{
+		ClientID:    clientID,
+		Endpoint:    oauth2.Endpoint{AuthURL: asm.AuthorizationEndpoint, TokenURL: asm.TokenEndpoint, AuthStyle: oauth2.AuthStyleInParams},
+		RedirectURL: fmt.Sprintf("http://%s%s", ln.Addr(), callbackPath),
+	}
+	verifier, state := oauth2.GenerateVerifier(), rand.Text()
+	link := cfg.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oauth2.SetAuthURLParam("resource", resource))
+	fmt.Fprintf(os.Stderr, "gitura: sign in to %s in your browser:\n  %s\n", s.endpoint, link)
+	if err := s.open(link); err != nil {
+		fmt.Fprintf(os.Stderr, "gitura: could not open the browser (%v); open the link above.\n", err)
+	}
+	code, err := waitForCode(ctx, ln, state)
+	if err != nil {
+		return nil, err
+	}
+	ctx = context.WithValue(ctx, oauth2.HTTPClient, s.http)
+	return cfg.Exchange(ctx, code, oauth2.VerifierOption(verifier), oauth2.SetAuthURLParam("resource", resource))
+}
+
+// waitForCode serves the loopback redirect on ln until it brings a code for state, or the wait ends.
+func waitForCode(ctx context.Context, ln net.Listener, state string) (string, error) {
+	type result struct {
+		code string
+		err  error
+	}
+	got := make(chan result, 1)
+	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != callbackPath {
+			http.NotFound(w, r)
+			return
+		}
+		q := r.URL.Query()
+		var res result
+		switch {
+		case q.Get("state") != state:
+			http.Error(w, "This sign-in is out of date. Try again from your agent.", http.StatusBadRequest)
+			return
+		case q.Get("error") != "":
+			res.err = fmt.Errorf("sign-in: the server answered %s", q.Get("error"))
+			http.Error(w, "You didn't allow the agent. You can close this tab.", http.StatusOK)
+		default:
+			res.code = q.Get("code")
+			http.Error(w, "You're signed in. You can close this tab.", http.StatusOK)
+		}
+		select {
+		case got <- res:
+		default:
+		}
+	})}
+	go func() { _ = srv.Serve(ln) }()
+	defer func() { _ = srv.Close() }()
+	ctx, cancel := context.WithTimeout(ctx, signInWait)
+	defer cancel()
+	select {
+	case res := <-got:
+		if res.err == nil && strings.TrimSpace(res.code) == "" {
+			res.err = errors.New("sign-in: the server sent no code")
+		}
+		return res.code, res.err
+	case <-ctx.Done():
+		return "", fmt.Errorf("sign-in: no answer from the browser: %w", ctx.Err())
+	}
+}

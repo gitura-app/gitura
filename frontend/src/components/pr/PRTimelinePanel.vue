@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Check, CornerDownRight, Eye, GitCommitHorizontal, MessageSquare, MessageSquareCode, X } from '@lucide/vue'
-import type * as model from '@/bindings/gitura/internal/model'
+import type * as model from '@/types/model'
 import { Badge } from '@/components/ui/badge'
 import { EmptyNote, PageState } from '@/components/layout'
 import { buildTimeline, type TimelineEntry } from '@/lib/timeline'

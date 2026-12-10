@@ -7,9 +7,9 @@ import (
 
 	"github.com/google/go-github/v93/github"
 
-	"gitura/internal/ghapi"
-	"gitura/internal/logger"
-	"gitura/internal/model"
+	"app/internal/ghapi"
+	"app/internal/logger"
+	"app/internal/model"
 )
 
 // GetCommentThreads returns the cached review threads for the loaded PR.
@@ -43,7 +43,7 @@ func (a *App) ReloadReviewActivity() ([]model.CommentThreadDTO, error) {
 	}
 	owner, repo, number := a.prOwner, a.prRepo, a.prNumber
 	threads, err := ghapi.FetchReviewThreads(
-		a.ctx, ghapi.NewHTTPClient(a.authToken), owner, repo, number, nil,
+		a.ctx, a.gitHubHTTP(), owner, repo, number, nil,
 	)
 	if err != nil {
 		return nil, err
@@ -55,11 +55,7 @@ func (a *App) ReloadReviewActivity() ([]model.CommentThreadDTO, error) {
 	if !a.isLoadedPR(owner, repo, number) {
 		return nil, fmt.Errorf("notfound: pull request changed during reload")
 	}
-	ignored := a.conf().IgnoredCommenters
-	ignoredSet := make(map[string]struct{}, len(ignored))
-	for _, ic := range ignored {
-		ignoredSet[ic.Login] = struct{}{}
-	}
+	ignoredSet := a.ignoredLogins()
 	a.threads = filterIgnoredThreads(threads, ignoredSet)
 	a.reviews = ghapi.DecorateReviewsWithThreadStatus(filterIgnoredReviews(reviews, ignoredSet), a.threads)
 	return a.threads, nil
@@ -273,7 +269,7 @@ func (a *App) ResolveThread(threadRootID int64) error {
 	}
 
 	nodeID := a.threads[threadIdx].NodeID
-	httpClient := ghapi.NewHTTPClient(a.authToken)
+	httpClient := a.gitHubHTTP()
 	if err := ghapi.ResolveThread(a.ctx, httpClient, nodeID); err != nil {
 		return err
 	}
@@ -306,7 +302,7 @@ func (a *App) UnresolveThread(threadRootID int64) error {
 	}
 
 	nodeID := a.threads[threadIdx].NodeID
-	httpClient := ghapi.NewHTTPClient(a.authToken)
+	httpClient := a.gitHubHTTP()
 	if err := ghapi.UnresolveThread(a.ctx, httpClient, nodeID); err != nil {
 		return err
 	}

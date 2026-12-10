@@ -1,17 +1,21 @@
 import { describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import PROverviewPanel from './PROverviewPanel.vue'
-import * as model from '@/bindings/gitura/internal/model'
+import type * as model from '@/types/model'
 
 const setText = vi.hoisted(() => vi.fn(() => Promise.resolve()))
 vi.mock('@wailsio/runtime', async (importOriginal) => ({ ...(await importOriginal<object>()), Clipboard: { SetText: setText } }))
 
 function overview(review: Partial<model.ReviewDTO>): model.PROverviewDTO {
-  return model.PROverviewDTO.createFrom({
-    summary: { body: '' },
-    general_comments: [],
-    reviews: [{ review_id: 1, author_login: 'a', state: 'COMMENTED', body: 'x', ...review }],
-  })
+  const summary: model.PullRequestSummary = {
+    id: 0, number: 0, title: '', state: '', is_draft: false, body: '', head_branch: '', head_owner: '', head_repo: '', base_branch: '',
+    head_sha: '', node_id: '', html_url: '', author_login: '', owner: '', repo: '', comment_count: 0, unresolved_count: 0, labels: [],
+  }
+  const base: model.ReviewDTO = {
+    review_id: 1, author_login: 'a', state: 'COMMENTED', body: 'x', author_avatar: '', submitted_at: '', html_url: '',
+    all_threads_resolved: false, has_threads: false, resolved_thread_count: 0, total_thread_count: 0,
+  }
+  return { summary, general_comments: [], reviews: [{ ...base, ...review }], review_numbers: {} }
 }
 
 function sectionHeadings(o: model.PROverviewDTO): string[] {
@@ -46,7 +50,8 @@ describe('PROverviewPanel branches', () => {
 
     await buttons[0].trigger('click')
     await buttons[1].trigger('click')
-    expect(setText.mock.calls).toEqual([['main'], ['fix/x']])
+    // The runtime loads on first use, which takes longer than a microtask under vitest.
+    await vi.waitFor(() => expect(setText.mock.calls).toEqual([['main'], ['fix/x']]))
   })
 
   it('omits the owner when the head is in the same repository, whatever casing the PR was opened with', () => {
