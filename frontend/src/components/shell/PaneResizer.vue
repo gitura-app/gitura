@@ -23,7 +23,7 @@ const stop = () => (from = null)
     :aria-valuemin="min"
     :aria-valuemax="max"
     tabindex="0"
-    class="-ml-1 w-1 shrink-0 cursor-col-resize touch-none outline-none transition-[background-color] duration-fast hover:bg-primary/40 focus-visible:bg-primary/40"
+    class="-ml-1 w-1 shrink-0 max-md:hidden cursor-col-resize touch-none outline-none transition-[background-color] duration-fast hover:bg-primary/40 focus-visible:bg-primary/40"
     @pointerdown.prevent="start"
     @pointermove="move"
     @pointerup="stop"

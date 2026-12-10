@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTheme } from '@/composables/useTheme'
 
-defineProps<{ login: string; avatarSrc?: string }>()
+withDefaults(defineProps<{ login: string; avatarSrc?: string; side?: 'right' | 'top' }>(), { avatarSrc: undefined, side: 'right' })
 const emit = defineEmits<{ (e: 'settings'): void; (e: 'logout'): void }>()
 const { mode } = useTheme()
 
@@ -37,7 +37,9 @@ function setMode(value: unknown): void {
       <img v-if="avatarSrc" :src="avatarSrc" :alt="login" class="h-7 w-7 rounded-full" />
       <span v-else class="grid h-7 w-7 place-items-center rounded-full bg-muted text-xs">{{ login.slice(0, 1) }}</span>
     </DropdownMenuTrigger>
-    <DropdownMenuContent side="right" align="end" class="w-52">
+    <DropdownMenuContent :side="side" align="end" class="w-52">
+      <!-- Extra items above the theme row, such as the actions the rail has and the bottom tab bar has no room for. -->
+      <slot />
       <DropdownMenuRadioGroup :model-value="mode" class="relative flex gap-1 p-1 wow-rise" aria-label="Theme" @update:model-value="setMode">
         <!-- One third of the row inside p-1 and two gap-1 gaps, slid onto the checked theme. -->
         <span

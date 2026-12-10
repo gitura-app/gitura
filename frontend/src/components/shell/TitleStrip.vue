@@ -5,10 +5,17 @@ import { computed, ref, useTemplateRef, watch } from 'vue'
 import { ArrowLeft, ExternalLink } from '@lucide/vue'
 import PRStateBadge from './PRStateBadge.vue'
 import WindowControls from './WindowControls.vue'
+import { paneBack } from '@/composables/useMobile'
 import type { PRRef } from '@/types/pr'
 
-const props = defineProps<{ meta: PRRef | null; fallback: string; localLabel?: string; focused?: boolean }>()
+/** `backLabel` shows the back arrow on a page without a PR or checkout, such as a guided review or grill on a phone. */
+const props = defineProps<{ meta: PRRef | null; fallback: string; localLabel?: string; focused?: boolean; backLabel?: string }>()
 const emit = defineEmits<{ (e: 'open-pr'): void; (e: 'back'): void }>()
+
+// A page's open detail pane on a phone takes the arrow first, so it leaves the innermost view.
+const back = computed(() =>
+  paneBack.value ?? (!props.focused && (props.meta || props.localLabel || props.backLabel) ? { label: props.backLabel ?? 'Back to pull requests', go: () => emit('back') } : null),
+)
 
 const content = useTemplateRef('content')
 const shown = computed(() => (props.meta ? `${props.meta.owner}/${props.meta.repo}#${props.meta.number}` : props.localLabel ?? props.fallback))
@@ -51,16 +58,16 @@ watch(
           :css="false"
           move-class="transition-transform ease-in-out"
           class="flex-1 min-w-[8.5rem] flex items-center gap-2 pr-2"
-          :class="meta || localLabel ? 'pl-2' : 'pl-4'"
+          :class="meta || localLabel || back ? 'pl-2' : 'pl-4'"
         >
           <button
-            v-if="(meta || localLabel) && !focused"
+            v-if="back"
             key="back"
             class="group h-7 w-7 shrink-0 grid place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
             style="--wails-draggable: no-drag"
-            aria-label="Back to pull requests"
-            title="Back to pull requests"
-            @click="emit('back')"
+            :aria-label="back.label"
+            :title="back.label"
+            @click="back.go()"
           ><ArrowLeft class="h-4 w-4 transition-transform duration-slow ease-spring group-hover:-translate-x-1 group-active:scale-75" /></button>
           <template v-if="meta">
             <span :key="shown" class="text-sm truncate min-w-[4rem]" :title="`${meta.owner}/${meta.repo}#${meta.number} ${meta.title}`">
