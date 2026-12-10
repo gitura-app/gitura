@@ -42,10 +42,7 @@ func Endpoint(server string) (string, error) {
 // run signs in through open (the browser), and later runs use the token saved in keys. The browser comes back
 // to callbackPort on 127.0.0.1, or to a free port when it is 0.
 func Run(ctx, runs context.Context, endpoint string, in io.ReadCloser, out io.WriteCloser, keys keyring.Store, open func(url string) error, callbackPort int) error {
-	version := "dev"
-	if bi, ok := debug.ReadBuildInfo(); ok {
-		version = bi.Main.Version
-	}
+	version := version()
 	signIn, err := newSignIn(endpoint, keys, open, http.DefaultClient, callbackPort)
 	if err != nil {
 		return err
@@ -79,6 +76,13 @@ func Run(ctx, runs context.Context, endpoint string, in io.ReadCloser, out io.Wr
 	<-polled
 	rep.runs.Wait()
 	return err
+}
+
+func version() string {
+	if bi, ok := debug.ReadBuildInfo(); ok {
+		return bi.Main.Version
+	}
+	return "dev"
 }
 
 // relay forwards a call of tool to the server, with local files inlined and a post's reply command kept here.
@@ -177,16 +181,12 @@ func liveItems(session *mcp.ClientSession) func(context.Context) (map[string]boo
 			if res.IsError {
 				return nil, fmt.Errorf("list_inbox_items: %v", res.Content)
 			}
-			b, err := json.Marshal(res.StructuredContent)
-			if err != nil {
-				return nil, err
-			}
 			var out struct {
 				Items []struct {
 					ID string `json:"id"`
 				} `json:"items"`
 			}
-			if err := json.Unmarshal(b, &out); err != nil {
+			if err := decodeResult(res, &out); err != nil {
 				return nil, err
 			}
 			for _, it := range out.Items {

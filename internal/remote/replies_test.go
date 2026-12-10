@@ -184,18 +184,18 @@ func TestHandle_UnknownItem_ReportsWhy(t *testing.T) {
 	assert.Contains(t, srv.got[0]["stderr"], "keeps no reply command for item item-9")
 }
 
-func TestTryLock_SecondHolder_Refused(t *testing.T) {
+func TestLockFile_NoWaitWhileHeld_Refused(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "poll.lock")
-	unlock, held, err := tryLock(path)
+	unlock, held, err := lockFile(path, false)
 	require.NoError(t, err)
 	require.True(t, held)
 
-	_, held, err = tryLock(path)
+	_, held, err = lockFile(path, false)
 	require.NoError(t, err)
 	assert.False(t, held)
 
 	unlock()
-	again, held, err := tryLock(path)
+	again, held, err := lockFile(path, false)
 	require.NoError(t, err)
 	assert.True(t, held)
 	again()

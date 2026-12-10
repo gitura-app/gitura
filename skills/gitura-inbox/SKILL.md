@@ -33,7 +33,7 @@ claude mcp add gitura -- gitura mcp --server https://gitura.example.com
 
 The bridge opens the browser to sign in once and keeps the token in the system keyring. On a host with no keyring or browser (over SSH, WSL), sign in once from a terminal there with `gitura mcp login --server <url> --callback-port 8765` after `ssh -L 8765:127.0.0.1:8765 <host>`; the sign-in then lives in `~/.local/state/gitura/` (see the README). A server never reads files or runs commands for you, so `reply_command` works only through the bridge: the bridge keeps the command on your machine (the server never sees the argv), and when the user responds in the browser, the server queues the response for that bridge, which runs the command there and sends back its exit code and output. Another bridge on the same machine and user may run it, never one on another machine. The response waits on the server while no bridge is running and runs once one starts. Connected straight to `<URL>/mcp`, the server refuses `reply_command`: get the answer with `wait_for_inbox_events`, or `list_inbox_items` on your next run.
 
-The **CLI** does the same without MCP, from any script:
+The **CLI** posts, closes and lists without MCP, from any script. It has no `wait_for_inbox_events`: get the answer through `reply_command`, or `gitura inbox list` on a later run.
 
 | Command | Does |
 | --- | --- |
@@ -42,6 +42,13 @@ The **CLI** does the same without MCP, from any script:
 | `gitura inbox list [--json] [--status open\|actioned\|done] [--source name]` | Lists items, newest first. |
 
 A `validation:` error names the field to fix; exit code 2 is bad usage.
+
+By default the CLI works on the **desktop app's** database on this machine. When the user's agents use a gitura server (their MCP config runs `gitura mcp --server <url>`), post there instead, or the user never sees the item:
+
+- `gitura inbox --server <url> post < item.json` (the flag goes before the command), or `GITURA_SERVER=<url>` in the environment. `--server` wins over `GITURA_SERVER`; `--local` forces the desktop database.
+- It signs in as the bridge on this host does. If it says `not signed in`, ask the user to run `gitura mcp login --server <url>` there; the CLI never opens a browser.
+- A `reply_command` stays on this machine, and the `gitura mcp --server <url>` bridge running here runs it when the user responds, exactly as for a post through MCP. While no bridge runs, the server keeps the response until one starts.
+- The headless `bridge` build runs only this server mode.
 
 ### 2. Write the item
 

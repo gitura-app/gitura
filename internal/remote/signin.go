@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -30,6 +31,9 @@ const callbackPath = "/callback"
 
 // errInvalidClient is the server not knowing the saved client, after its database was reset.
 var errInvalidClient = errors.New("sign-in: the server doesn't know this bridge's client")
+
+// ErrSignInNeeded is a server there is no usable sign-in to, for a caller that can't open a browser.
+var ErrSignInNeeded = errors.New("not signed in")
 
 // saved is the sign-in kept in the keyring: enough to refresh the token in a later run. ClientID outlives a
 // lost token, so the bridge signs in again as the same client, which the server queues inbox replies for.
@@ -55,15 +59,34 @@ type signIn struct {
 
 func newSignIn(endpoint string, keys keyring.Store, open func(string) error, client *http.Client, port int) (*signIn, error) {
 	s := &signIn{endpoint: endpoint, keys: keys, open: open, http: client, port: port}
-	v, err := keyring.ServerSignIn(keys, endpoint)
-	if err != nil || v == "" {
-		return s, err
+	return s, s.load()
+}
+
+// load reads the sign-in from keys, where another process on this machine may have refreshed it: a refresh
+// rotates both tokens, so a copy kept in memory stops working.
+func (s *signIn) load() error {
+	v, err := keyring.ServerSignIn(s.keys, s.endpoint)
+	if err != nil {
+		return err
 	}
 	var sv saved
-	if json.Unmarshal([]byte(v), &sv) == nil && sv.ClientID != "" {
+	if v != "" && json.Unmarshal([]byte(v), &sv) == nil && sv.ClientID != "" {
 		s.saved = &sv
 	}
-	return s, nil
+	return nil
+}
+
+// lock holds the machine-wide sign-in lock, so one process at a time reads, refreshes and saves the token.
+func (s *signIn) lock() (func(), error) {
+	dir, err := keyring.StateDir()
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	unlock, _, err := lockFile(filepath.Join(dir, "sign-in.lock"), true)
+	return unlock, err
 }
 
 // TokenSource returns the saved token, refreshed when it has expired; none when there is no usable sign-in,
@@ -71,15 +94,26 @@ func newSignIn(endpoint string, keys keyring.Store, open func(string) error, cli
 func (s *signIn) TokenSource(ctx context.Context) (oauth2.TokenSource, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	unlock, err := s.lock()
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	if err := s.load(); err != nil {
+		return nil, err
+	}
 	if s.saved == nil || s.saved.Token == nil {
 		return nil, nil
 	}
 	cfg := oauth2.Config{ClientID: s.saved.ClientID, Endpoint: oauth2.Endpoint{TokenURL: s.saved.TokenURL, AuthStyle: oauth2.AuthStyleInParams}}
 	tok, err := cfg.TokenSource(context.WithValue(ctx, oauth2.HTTPClient, s.http), s.saved.Token).Token()
-	if err != nil {
+	if re, ok := errors.AsType[*oauth2.RetrieveError](err); ok && re.ErrorCode == "invalid_grant" {
 		// The refresh token expired or was revoked in Settings: sign in again, as the same client.
 		s.saved.Token = nil
 		return nil, s.persist()
+	}
+	if err != nil {
+		return nil, err
 	}
 	if tok.AccessToken != s.saved.Token.AccessToken {
 		s.saved.Token = tok
@@ -88,6 +122,23 @@ func (s *signIn) TokenSource(ctx context.Context) (oauth2.TokenSource, error) {
 		}
 	}
 	return oauth2.StaticTokenSource(tok), nil
+}
+
+// refreshedElsewhere reports whether keys holds another token than the one req was sent with: another process
+// signed in or refreshed it meanwhile, so retrying req is enough.
+func (s *signIn) refreshedElsewhere(req *http.Request) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	unlock, err := s.lock()
+	if err != nil {
+		return false, err
+	}
+	defer unlock()
+	if err := s.load(); err != nil {
+		return false, err
+	}
+	sent := strings.TrimPrefix(req.Header.Get("Authorization"), "Bearer ")
+	return s.saved != nil && s.saved.Token != nil && s.saved.Token.AccessToken != sent, nil
 }
 
 // accessToken is the current access token, for the bridge's own requests beside MCP.
@@ -118,12 +169,29 @@ func (s *signIn) persist() error {
 	return keyring.SaveServerSignIn(s.keys, s.endpoint, v)
 }
 
+// retryWithoutSignIn reports whether the request that got a 401 only needs retrying, as another process
+// refreshed the token meanwhile; ErrSignInNeeded when it needs a sign-in but there is no browser to open.
+func (s *signIn) retryWithoutSignIn(req *http.Request) (bool, error) {
+	newer, err := s.refreshedElsewhere(req)
+	if err != nil || newer {
+		return newer, err
+	}
+	if s.open == nil {
+		return false, ErrSignInNeeded
+	}
+	return false, nil
+}
+
 // Authorize runs MCP sign-in: it registers the bridge with the server's authorization server unless it kept
-// a client from an earlier sign-in, has the user allow it in the browser, and saves the tokens it gets.
-func (s *signIn) Authorize(ctx context.Context, _ *http.Request, resp *http.Response) error {
+// a client from an earlier sign-in, has the user allow it in the browser, and saves the tokens it gets. With no
+// browser to open it returns ErrSignInNeeded instead.
+func (s *signIn) Authorize(ctx context.Context, req *http.Request, resp *http.Response) error {
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusUnauthorized {
 		return nil
+	}
+	if retry, err := s.retryWithoutSignIn(req); retry || err != nil {
+		return err
 	}
 	prm, asm, err := s.discover(ctx, resp)
 	if err != nil {

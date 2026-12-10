@@ -23,6 +23,7 @@ import (
 
 	"app/bootstrap"
 	"app/internal/inbox"
+	"app/internal/keyring"
 	"app/internal/remote"
 	"app/models"
 	"app/services"
@@ -60,11 +61,9 @@ var testEnvVars = map[string]string{
 	"OTEL_SDK_DISABLED": "true",
 }
 
-// connectBridge runs the bridge against srv, signed in as user, and returns the agent's session with it.
-func connectBridge(t *testing.T, srv *httptest.Server, ctx context.Context, user *models.User) *mcp.ClientSession {
-	t.Helper()
-	// The browser: user, signed in, allows the agent on the consent page.
-	consent := func(link string) error {
+// consentAs is the browser: user, signed in, allows the agent on the consent page.
+func consentAs(ctx context.Context, user *models.User) func(string) error {
+	return func(link string) error {
 		u, err := url.Parse(link)
 		if err != nil {
 			return err
@@ -82,13 +81,23 @@ func connectBridge(t *testing.T, srv *httptest.Server, ctx context.Context, user
 		}()
 		return nil
 	}
+}
 
+// connectBridge runs the bridge against srv, signed in as user, and returns the agent's session with it.
+func connectBridge(t *testing.T, srv *httptest.Server, ctx context.Context, user *models.User) *mcp.ClientSession {
+	return connectBridgeWith(t, srv, ctx, user, memKeyring{})
+}
+
+// connectBridgeWith is connectBridge keeping its sign-in in keys.
+func connectBridgeWith(t *testing.T, srv *httptest.Server, ctx context.Context, user *models.User, keys keyring.Store) *mcp.ClientSession {
+	t.Helper()
+	consent := consentAs(ctx, user)
 	runCtx, cancel := context.WithCancel(context.Background())
 	agentIn, bridgeOut := io.Pipe()
 	bridgeIn, agentOut := io.Pipe()
 	done := make(chan error, 1)
 	go func() {
-		err := remote.Run(runCtx, context.Background(), srv.URL+"/mcp", bridgeIn, bridgeOut, memKeyring{}, consent, 0)
+		err := remote.Run(runCtx, context.Background(), srv.URL+"/mcp", bridgeIn, bridgeOut, keys, consent, 0)
 		_ = bridgeOut.CloseWithError(err)
 		done <- err
 	}()

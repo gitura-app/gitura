@@ -127,9 +127,9 @@ func runSubcommand(args []string) bool {
 			log.Fatal(err)
 		}
 		return true
-	// `gitura inbox` lets scripts post to and read the inbox without the app.
+	// `gitura inbox` lets scripts post to and read the inbox without the app, or a gitura server's.
 	case len(args) >= 1 && args[0] == "inbox":
-		os.Exit(runInbox(args[1:]))
+		os.Exit(runInbox(args[1:], localInbox))
 	}
 	return false
 }
@@ -157,19 +157,17 @@ func runMCPBridge() error {
 	})
 }
 
-// runInbox runs `gitura inbox` against the state database directly; a running app picks the change up within a second.
-func runInbox(args []string) int {
-	web, err := bootstrap.NewDesktop(context.Background(), nil)
+// localInbox opens the state database for `gitura inbox`; a running app picks a change up within a second.
+func localInbox(ctx context.Context) (context.Context, inbox.Backend, func(), error) {
+	web, err := bootstrap.NewDesktop(ctx, nil)
 	if err != nil {
-		log.Print(err)
-		return 1
+		return nil, nil, nil, err
 	}
-	defer func() { _ = web.Close() }()
-	ctx := web.Context(context.Background())
+	ctx = web.Context(ctx)
 	u, err := models.LocalUser(ctx)
 	if err != nil {
-		log.Print(err)
-		return 1
+		_ = web.Close()
+		return nil, nil, nil, err
 	}
-	return inbox.RunCLI(ctx, inbox.NewStore(u.ID), args, os.Stdin, os.Stdout, os.Stderr)
+	return ctx, inbox.Local(inbox.NewStore(u.ID)), func() { _ = web.Close() }, nil
 }

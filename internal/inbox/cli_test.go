@@ -19,7 +19,7 @@ type cliOut struct {
 
 func runCLI(t *testing.T, s *Store, stdin string, args ...string) cliOut {
 	var stdout, stderr bytes.Buffer
-	code := RunCLI(testCtx(t), s, args, strings.NewReader(stdin), &stdout, &stderr)
+	code := RunCLI(testCtx(t), Local(s), args, strings.NewReader(stdin), &stdout, &stderr)
 	return cliOut{code, stdout.String(), stderr.String()}
 }
 
@@ -138,6 +138,39 @@ func TestRunCLI_UsageAndHelp_ExitCodes(t *testing.T) {
 	for _, h := range []string{"help", "-h", "--help"} {
 		out := runCLI(t, s, "", h)
 		assert.Equal(t, 0, out.code, h)
-		assert.Contains(t, out.stdout, "Usage: gitura inbox post", h)
+		assert.Contains(t, out.stdout, "Usage: gitura inbox [--server URL | --local] post", h)
+	}
+}
+
+func TestTarget_Precedence_FlagThenEnvThenLocal(t *testing.T) {
+	for name, tc := range map[string]struct {
+		args   []string
+		env    string
+		server string
+		rest   []string
+	}{
+		"nothing":            {args: []string{"list"}, rest: []string{"list"}},
+		"env":                {args: []string{"list"}, env: "https://env", server: "https://env", rest: []string{"list"}},
+		"flag beats env":     {args: []string{"--server", "https://flag", "list", "--json"}, env: "https://env", server: "https://flag", rest: []string{"list", "--json"}},
+		"local beats env":    {args: []string{"--local", "post"}, env: "https://env", rest: []string{"post"}},
+		"help":               {args: []string{"--help"}, env: "https://env", server: "", rest: []string{"--help"}},
+		"command flags stay": {args: []string{"close", "k", "--note", "x"}, env: "https://env", server: "https://env", rest: []string{"close", "k", "--note", "x"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var stderr bytes.Buffer
+			server, rest, code := Target(tc.args, tc.env, &stderr)
+			assert.Equal(t, -1, code, stderr.String())
+			assert.Equal(t, tc.server, server)
+			assert.Equal(t, tc.rest, rest)
+		})
+	}
+}
+
+func TestTarget_BadSelection_ExitsTwo(t *testing.T) {
+	for _, args := range [][]string{{"--server", "https://a", "--local", "list"}, {"--bogus", "list"}, {"--server"}} {
+		var stderr bytes.Buffer
+		_, _, code := Target(args, "", &stderr)
+		assert.Equal(t, 2, code, args)
+		assert.Contains(t, stderr.String(), "Usage:", args)
 	}
 }

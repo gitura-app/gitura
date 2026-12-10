@@ -88,20 +88,30 @@ type journal struct {
 }
 
 func newReplies(kill context.Context, endpoint string, token func(context.Context) (string, error), live func(context.Context) (map[string]bool, error), client *http.Client) (*replies, error) {
-	state, err := keyring.StateDir()
+	dir, err := replyDir(endpoint)
 	if err != nil {
 		return nil, err
 	}
-	sum := sha256.Sum256([]byte(endpoint))
 	u, err := url.Parse(endpoint)
 	if err != nil {
 		return nil, err
 	}
 	u.Path += "/replies"
 	return &replies{
-		dir: filepath.Join(state, "bridge", hex.EncodeToString(sum[:8])), endpoint: u.String(),
+		dir: dir, endpoint: u.String(),
 		kill: kill, token: token, live: live, http: client, running: map[int64]context.CancelFunc{},
 	}, nil
+}
+
+// replyDir is where this machine keeps the reply commands of the items posted to endpoint, by bridges and
+// `gitura inbox --server` alike.
+func replyDir(endpoint string) (string, error) {
+	state, err := keyring.StateDir()
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256([]byte(endpoint))
+	return filepath.Join(state, "bridge", hex.EncodeToString(sum[:8])), nil
 }
 
 // StripReply returns post_inbox_item's arguments with their reply_command taken out, and bridge_reply set in
@@ -131,18 +141,14 @@ func StripReply(args json.RawMessage) (json.RawMessage, *model.InboxReplyCommand
 // keep saves cmd as the reply command of the item res posted, or forgets the item's command when cmd is nil
 // (a re-post without one).
 func (r *replies) keep(res *mcp.CallToolResult, cmd *model.InboxReplyCommand) error {
-	b, err := json.Marshal(res.StructuredContent)
-	if err != nil {
-		return err
-	}
 	var posted struct {
 		ID string `json:"id"`
 	}
-	if err := json.Unmarshal(b, &posted); err != nil || !itemID.MatchString(posted.ID) {
+	if err := decodeResult(res, &posted); err != nil || !itemID.MatchString(posted.ID) {
 		if cmd == nil {
 			return nil
 		}
-		return fmt.Errorf("the server answered no usable item id (%s)", b)
+		return fmt.Errorf("the server answered no usable item id (%v)", res.StructuredContent)
 	}
 	path := filepath.Join(r.dir, "items", posted.ID+".json")
 	if cmd == nil {
@@ -206,7 +212,7 @@ func readFile(path string, v any) error {
 func (r *replies) poll(ctx context.Context) {
 	for {
 		if err := os.MkdirAll(r.dir, 0o700); err == nil {
-			unlock, held, err := tryLock(filepath.Join(r.dir, "poll.lock"))
+			unlock, held, err := lockFile(filepath.Join(r.dir, "poll.lock"), false)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "gitura: bridge replies: %v\n", err)
 			}
