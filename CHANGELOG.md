@@ -1,5 +1,60 @@
 # Changelog
 
+## [2.1.0](https://github.com/gitura-app/gitura/compare/v2.0.0...v2.1.0) (2026-12-10)
+
+
+### ⚠ BREAKING CHANGES
+
+* **server:** sign users in with an OAuth App and the repo scope ([#164](https://github.com/gitura-app/gitura/issues/164))
+* **server:** point GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET at a GitHub OAuth App; users signed in through the GitHub App sign in again once their token expires.
+
+### Features
+
+* **inbox:** let agents behind the remote bridge get answers through reply_command ([#172](https://github.com/gitura-app/gitura/issues/172)) ([7b30b5f](https://github.com/gitura-app/gitura/commit/7b30b5f4b3bd5bd1bf3d456d2a195a6744b7f282))
+* **inbox:** run reply commands on the bridge's machine for server items ([1d20237](https://github.com/gitura-app/gitura/commit/1d202375b8d531b39edc551bf4c0b998bf5b90db))
+* **inbox:** stop bridge reply commands from the server tab ([1e032a4](https://github.com/gitura-app/gitura/commit/1e032a42a9e5c6bec15ca2026839dfb82ab43823))
+* **mcp:** find a file sign-in without --sign-in-file ([10828e8](https://github.com/gitura-app/gitura/commit/10828e8d72e9f0de7762460c56ddc37020f7253b))
+* **mcp:** sign the remote bridge in on headless hosts ([50b5499](https://github.com/gitura-app/gitura/commit/50b549933ae73d26fe9496dcf54920b3e551e71e))
+* **mcp:** sign the remote bridge in on headless hosts over SSH and WSL ([#173](https://github.com/gitura-app/gitura/issues/173)) ([7f9c01e](https://github.com/gitura-app/gitura/commit/7f9c01e428c4e9b9aa90768d2f54e8995184ea07))
+* **mobile:** bottom tab bar and one-pane back arrow on phones ([835b674](https://github.com/gitura-app/gitura/commit/835b6742f0337c743162b1b78ecf06e0253cfeb0))
+* **mobile:** design grills one question at a time on phones ([633981e](https://github.com/gitura-app/gitura/commit/633981ef8b4f42d30018a72660724877939cb9ec))
+* **mobile:** finger-sized controls and the whole PR title on phones ([#165](https://github.com/gitura-app/gitura/issues/165)) ([262edc3](https://github.com/gitura-app/gitura/commit/262edc358cf1df090a32204421fa17170fc8a501))
+* **mobile:** guided reviews show the stop list, then one stop, on phones ([12eb2af](https://github.com/gitura-app/gitura/commit/12eb2af4c8cca70f2ec0c784e238757ab45e067b))
+* **mobile:** inbox list, then the item full width on phones ([6130b22](https://github.com/gitura-app/gitura/commit/6130b227178b070a86378ffae59aebe6cd1206d7))
+* **mobile:** one-column diff and file list first in PR review on phones ([3345a72](https://github.com/gitura-app/gitura/commit/3345a72cdcbd92e8f9c71a62acd1c1c7fc08e6da))
+* **mobile:** PR list first on phones, filters behind a button ([1127ee2](https://github.com/gitura-app/gitura/commit/1127ee2d46e03e24bdf0fece9d8215ba0e145464))
+* **mobile:** settings sections one at a time on phones ([e3d655c](https://github.com/gitura-app/gitura/commit/e3d655c71fb875be28762b9fcfa1869fd3cb74ec))
+* **mobile:** touch-size controls and the full PR title on phones ([b0455f4](https://github.com/gitura-app/gitura/commit/b0455f40b8aa9ee2742c3c7c2ee4f88ac418c96d))
+* **mobile:** use gitura from a phone, with a bottom tab bar and one pane at a time ([#160](https://github.com/gitura-app/gitura/issues/160)) ([c060496](https://github.com/gitura-app/gitura/commit/c0604963915e926b41b841b3b25b90ebf2373476))
+* **remote:** stop running reply commands on a second signal ([44481c8](https://github.com/gitura-app/gitura/commit/44481c8e0e365637978cf4d96d9091496e2b2d2e))
+* **server:** greet signed-out visitors with the gitura landing page ([#159](https://github.com/gitura-app/gitura/issues/159)) ([7ec6c5e](https://github.com/gitura-app/gitura/commit/7ec6c5ed3ad786cfda76c0fba16f4c780181d0ee))
+* **server:** show signed-out visitors the website's landing page ([64d8c3d](https://github.com/gitura-app/gitura/commit/64d8c3d058af0f9ac53d96b98b56c01e89a0ae60))
+* **server:** sign users in with an OAuth App and the repo scope ([3d141f5](https://github.com/gitura-app/gitura/commit/3d141f5de938e9680ac98e294fa1d44697864448))
+* **server:** sign users in with an OAuth App and the repo scope ([#164](https://github.com/gitura-app/gitura/issues/164)) ([84ebe9d](https://github.com/gitura-app/gitura/commit/84ebe9d93102329af8d85076162fb3cc9ad7205e))
+* **shell:** hide the guided reviews button until one exists ([a8c87b5](https://github.com/gitura-app/gitura/commit/a8c87b5d600a081761cf2ed109d78e983d465593))
+
+
+### Bug Fixes
+
+* **remote:** delete the kept reply commands of items that are done ([36cdeae](https://github.com/gitura-app/gitura/commit/36cdeae8b7c1cdbb317d3c6ac286198815c25c5a))
+* **remote:** sign the bridge in again as the same OAuth client ([dc0751e](https://github.com/gitura-app/gitura/commit/dc0751e0c648b06c039412b224957e729bc3da7b))
+* **server:** answer GitHub errors with 424 so their message reaches the tab ([62fdd72](https://github.com/gitura-app/gitura/commit/62fdd7271638807731a894bc8d99b4822eb82bb2))
+* **server:** answer GitHub errors with 424 so their message reaches the tab ([#163](https://github.com/gitura-app/gitura/issues/163)) ([550f4c2](https://github.com/gitura-app/gitura/commit/550f4c291cf037683cef0ed589faf37cde57e4b5))
+* **server:** revoke only the server's GitHub token when deleting an account ([c45d96b](https://github.com/gitura-app/gitura/commit/c45d96b78ea60289a3996408e0c0b78036356c03))
+* **server:** show the gitura logo as the tab icon in the app ([ef6ff51](https://github.com/gitura-app/gitura/commit/ef6ff510db9daedf0e03292a4c219307abe9af78))
+* **server:** show the gitura logo as the tab icon in the app ([#174](https://github.com/gitura-app/gitura/issues/174)) ([a75aa3c](https://github.com/gitura-app/gitura/commit/a75aa3c208bdc77e2af0e9a4b0756f094fc285df))
+* **shell:** line the title strip's actions up with the toolbar below ([07611af](https://github.com/gitura-app/gitura/commit/07611afa3cc22ae7db95945f6e2a3f43d58dd1e1))
+* **shell:** line up the title strip's buttons with the toolbar below ([#175](https://github.com/gitura-app/gitura/issues/175)) ([8bfe167](https://github.com/gitura-app/gitura/commit/8bfe167fea357cec457f06fc583bd84f699f5a19))
+* **shell:** stop the rail and account menus flashing a scrollbar as they open ([6ef47d2](https://github.com/gitura-app/gitura/commit/6ef47d2b6ac7027f7c10607f6366b736dbf567e6))
+* **shell:** stop the rail and account menus flashing a scrollbar as they open ([#166](https://github.com/gitura-app/gitura/issues/166)) ([a776d25](https://github.com/gitura-app/gitura/commit/a776d255a37bc72eef9475d3551d7ede03613871))
+* **ui:** keep the menus' rise-in without flashing a scrollbar ([7f0c7f2](https://github.com/gitura-app/gitura/commit/7f0c7f2a3bf29bf8411b3974198fd77b7d31cb7d))
+* **ui:** keep the menus' rise-in without flashing a scrollbar ([#169](https://github.com/gitura-app/gitura/issues/169)) ([f44c225](https://github.com/gitura-app/gitura/commit/f44c2258f1f360cccaca0e25f2580c992b524fc9))
+
+
+### Miscellaneous Chores
+
+* release 2.1.0 ([accf098](https://github.com/gitura-app/gitura/commit/accf09843c39dce089ecb59fb08895bc9595a84a))
+
 ## [2.0.0](https://github.com/gitura-app/gitura/compare/v1.21.0...v2.0.0) (2026-12-10)
 
 
