@@ -25,6 +25,8 @@ jobs:
   gosec:
     name: GoSec
     runs-on: ubuntu-24.04
+    # Takes minutes and never fails the build (-no-fail), so PRs skip it; main and the weekly run report to code scanning.
+    if: github.event_name != 'pull_request'
     # The dev tag skips embedding frontend/dist, which isn't built here.
     env:
       CGO_ENABLED: 1
@@ -37,6 +39,20 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+          cache: false
+
+      # Own key: setup-go's shared one is owned by whichever job saved first.
+      - name: Restore Go cache
+        id: go-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ github.job }}-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.run_id }}
+          restore-keys: |
+            go-${{ github.job }}-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}-
+            go-${{ github.job }}-${{ runner.os }}-
 
       # Loading the Go packages links Wails, which links GTK4 and WebKitGTK 6.0 on Linux.
       - name: Install system dependencies
@@ -44,9 +60,24 @@ jobs:
 
       # Runs natively: the gosec container action has no GTK/WebKit libraries.
       - name: Run Gosec Security Scanner
+        env:
+          GOSEC_VERSION: 2.30.0
+          GOSEC_SHA256: 3fcce2c4e802ff4169217874602a7df355e9a37bcb6ffaa34b08f3d5f336cdfb
         run: |
-          go install github.com/securego/gosec/v2/cmd/gosec@v2.30.0
-          gosec -no-fail -fmt sarif -out results.sarif ./...
+          cd "$RUNNER_TEMP"
+          curl -sSfLo gosec.tar.gz "https://github.com/securego/gosec/releases/download/v${GOSEC_VERSION}/gosec_${GOSEC_VERSION}_linux_amd64.tar.gz"
+          echo "${GOSEC_SHA256}  gosec.tar.gz" | sha256sum -c -
+          tar -xzf gosec.tar.gz gosec
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/gosec" -no-fail -fmt sarif -out results.sarif ./...
+
+      - name: Save Go cache
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.go-cache.outputs.cache-primary-key }}
 
       - name: Upload SARIF file
         uses: github/codeql-action/upload-sarif@v4
