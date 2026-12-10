@@ -33,7 +33,22 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
+
+      # Per-job key: setup-go's shared one is owned by whichever job saves first.
+      # Saved from main only, to stay under the 10 GB cache limit.
+      - &go-cache
+        name: Restore Go cache
+        id: go-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ github.job }}-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.run_id }}
+          restore-keys: |
+            go-${{ github.job }}-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}-
+            go-${{ github.job }}-${{ runner.os }}-
 
       # internal/app links Wails, which links GTK4 and WebKitGTK 6.0 on Linux.
       - name: Install system dependencies
@@ -56,6 +71,16 @@ jobs:
           path: coverage.out
           retention-days: 7
 
+      - &go-cache-save
+        name: Save Go cache
+        if: github.event_name == 'push'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ steps.go-cache.outputs.cache-primary-key }}
+
   lint:
     name: Go Lint
     runs-on: ubuntu-24.04
@@ -66,7 +91,9 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache: false  # golangci-lint manages its own cache
+          cache: false
+
+      - *go-cache
 
       - name: Install system dependencies
         uses: ./.github/actions/linux-deps
@@ -78,3 +105,5 @@ jobs:
         env:
           CGO_ENABLED: 1
           GOFLAGS: -tags=dev
+
+      - *go-cache-save
