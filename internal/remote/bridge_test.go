@@ -53,9 +53,10 @@ func (k *memKeys) Delete(svc, acct string) error {
 // fakeServer is a gitura server's MCP sign-in and /mcp, with set_visual recording the html it gets.
 type fakeServer struct {
 	*httptest.Server
-	mu        sync.Mutex
-	html      string
-	approvals int
+	mu            sync.Mutex
+	html          string
+	approvals     int
+	registrations int
 }
 
 func newFakeServer(t *testing.T) *fakeServer {
@@ -78,6 +79,9 @@ func newFakeServer(t *testing.T) *fakeServer {
 		})
 	})
 	mux.HandleFunc("/register", func(w http.ResponseWriter, _ *http.Request) {
+		f.mu.Lock()
+		f.registrations++
+		f.mu.Unlock()
 		w.WriteHeader(http.StatusCreated)
 		writeJSON(w, map[string]any{"client_id": "c1", "redirect_uris": []string{"http://127.0.0.1/callback"}})
 	})
@@ -87,6 +91,10 @@ func newFakeServer(t *testing.T) *fakeServer {
 		f.approvals++
 		f.mu.Unlock()
 		q := r.URL.Query()
+		if q.Get("client_id") != "c1" {
+			http.Redirect(w, r, q.Get("redirect_uri")+"?error=invalid_client&state="+url.QueryEscape(q.Get("state")), http.StatusFound)
+			return
+		}
 		http.Redirect(w, r, q.Get("redirect_uri")+"?code=the-code&state="+url.QueryEscape(q.Get("state")), http.StatusFound)
 	})
 	mux.HandleFunc("/token", func(w http.ResponseWriter, r *http.Request) {
@@ -190,4 +198,30 @@ func TestRun_SavedToken_NoBrowser(t *testing.T) {
 
 	runBridge(t, f, keys, func(string) error { return errors.New("the browser must not open") })
 	assert.Equal(t, 1, f.approvals)
+}
+
+func TestRun_TokenLost_SignsInAgainAsTheSameClient(t *testing.T) {
+	f := newFakeServer(t)
+	keys := &memKeys{m: map[string]string{}}
+	runBridge(t, f, keys, openWith(t))
+	// The refresh token stops working, as when it expires or the user signs the bridge out in Settings.
+	require.NoError(t, keys.Set("com.gitura.app", "mcp-sign-in:"+f.URL+"/mcp",
+		`{"client_id":"c1","token_url":"`+f.URL+`/token","token":{"access_token":"old","refresh_token":"revoked","expiry":"2000-01-01T00:00:00Z"}}`))
+
+	runBridge(t, f, keys, openWith(t))
+
+	assert.Equal(t, 1, f.registrations)
+	assert.Equal(t, 2, f.approvals)
+}
+
+func TestRun_ServerLostTheClient_RegistersAgain(t *testing.T) {
+	f := newFakeServer(t)
+	keys := &memKeys{m: map[string]string{"com.gitura.app/mcp-sign-in:" + f.URL + "/mcp": `{"client_id":"gone","token_url":"` + f.URL + `/token"}`}}
+
+	runBridge(t, f, keys, openWith(t))
+
+	assert.Equal(t, 1, f.registrations)
+	v, err := keys.Get("com.gitura.app", "mcp-sign-in:"+f.URL+"/mcp")
+	require.NoError(t, err)
+	assert.Contains(t, v, `"client_id":"c1"`)
 }

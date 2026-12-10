@@ -35,14 +35,13 @@ type checked struct {
 }
 
 // check validates in. A bad client or redirect URI is shown to the user (errPage), since redirecting to an
-// unverified URI would make gitura an open redirector; anything else goes back to the client (errCode).
+// unverified URI would make gitura an open redirector; anything else goes back to the client (errCode). An
+// unknown client on a loopback redirect URI is told so (invalid_client), so a native agent that kept its client
+// ID across a server's reset can register again: a loopback URI leaves the user's own machine for no one.
 func check(r *web.Request, in authorizeRequest) (c checked, errPage *web.Response, errCode string) {
-	client, err := models.FindOAuthClient(r, in.ClientID)
-	if db.IsNotFound(err) {
-		return c, page(http.StatusBadRequest, "This sign-in link has an unknown agent. Start the sign-in again from your agent."), ""
-	}
-	if err != nil {
-		return c, web.Fail(err), ""
+	client, errPage, errCode := findClient(r, in)
+	if errPage != nil || errCode != "" {
+		return checked{in: in}, errPage, errCode
 	}
 	if !redirectAllowed(client.RedirectURIs.V, in.RedirectURI) {
 		return c, page(http.StatusBadRequest, "This sign-in link sends you to an address the agent didn't register. Start the sign-in again from your agent."), ""
@@ -57,6 +56,20 @@ func check(r *web.Request, in authorizeRequest) (c checked, errPage *web.Respons
 		return c, nil, "invalid_target"
 	}
 	return c, nil, ""
+}
+
+// findClient returns in's client, or what to answer when there is none.
+func findClient(r *web.Request, in authorizeRequest) (models.OAuthClient, *web.Response, string) {
+	client, err := models.FindOAuthClient(r, in.ClientID)
+	switch {
+	case db.IsNotFound(err) && loopbackHTTP(in.RedirectURI):
+		return client, nil, "invalid_client"
+	case db.IsNotFound(err):
+		return client, page(http.StatusBadRequest, "This sign-in link has an unknown agent. Start the sign-in again from your agent."), ""
+	case err != nil:
+		return client, web.Fail(err), ""
+	}
+	return client, nil, ""
 }
 
 // back redirects to the client's redirect URI with params and the request's state.
