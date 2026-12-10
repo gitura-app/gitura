@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type * as model from '@/types/model'
-import { age, awaitingCommand, eventLabel, lastCommandError, shellQuote, snippet, sourceHue } from './inbox'
+import { age, awaitingCommand, eventLabel, lastCommandError, replyStatus, shellQuote, snippet, sourceHue } from './inbox'
 
 const event = (over: Partial<model.InboxEvent>): model.InboxEvent => ({ seq: 1, item_id: 'i', kind: 'posted', created_at: '', ...over }) as model.InboxEvent
 const item = (events: Partial<model.InboxEvent>[], command = true) =>
@@ -54,8 +54,19 @@ describe('event labels and command state', () => {
     expect(awaitingCommand(item([{ kind: 'response' }, { kind: 'command' }]))).toBe(false)
     expect(awaitingCommand(item([{ kind: 'response' }], false))).toBe(false)
     const bridged = { ...item([{ kind: 'response' }], false), reply_host: 'gitura mcp on devbox' }
-    expect(awaitingCommand(bridged)).toBe(true)
+    expect(awaitingCommand({ ...bridged, reply_state: 'queued' })).toBe(true)
+    expect(awaitingCommand(bridged)).toBe(false)
     expect(lastCommandError(item([{ kind: 'response' }, { kind: 'command', error: 'boom' }]))).toBe('boom')
     expect(lastCommandError(item([{ kind: 'command', error: 'boom' }, { kind: 'response' }]))).toBe('')
+  })
+})
+
+describe('replyStatus', () => {
+  const bridged = { ...item([], false), reply_host: 'gitura mcp on devbox' }
+  it('names the machine and where the response stands', () => {
+    expect(replyStatus({ ...bridged, reply_state: 'queued' })).toBe('Waiting for devbox to collect your response…')
+    expect(replyStatus({ ...bridged, reply_state: 'running' })).toBe('Running the reply command on devbox…')
+    expect(replyStatus({ ...bridged, reply_state: 'stopping' })).toBe('Stopping the reply command on devbox…')
+    expect(replyStatus(bridged)).toBe('')
   })
 })

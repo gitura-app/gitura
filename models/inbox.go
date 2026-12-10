@@ -55,14 +55,17 @@ type InboxDetail struct {
 }
 
 // InboxReply is a response waiting for the bridge that keeps its item's reply command: the bridge's OAuth
-// client takes it, runs the command on its machine and reports back, which deletes it.
+// client takes it, marks it started, runs the command on its machine and reports back, which deletes it.
+// Stopping is the user asking the bridge to stop a started run.
 type InboxReply struct {
-	ID        int64     `json:"id"`
-	UserID    int64     `json:"user_id"`
-	ItemID    string    `json:"item_id"`
-	ClientID  string    `json:"client_id"`
-	Message   string    `json:"message"`
-	CreatedAt time.Time `json:"created_at"`
+	ID        int64      `json:"id"`
+	UserID    int64      `json:"user_id"`
+	ItemID    string     `json:"item_id"`
+	ClientID  string     `json:"client_id"`
+	Message   string     `json:"message"`
+	StartedAt *time.Time `json:"started_at"`
+	Stopping  bool       `json:"stopping"`
+	CreatedAt time.Time  `json:"created_at"`
 }
 
 // TableName names InboxReply's table.

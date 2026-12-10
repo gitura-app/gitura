@@ -496,6 +496,12 @@ export interface InboxItem {
    */
   reply_host?: string;
   /**
+   * ReplyState is where the latest response stands with that machine: queued (not collected yet), running
+   * or stopping; "" when none is waiting. ReplyStartedAt is when it started running. Only Get fills them.
+   */
+  reply_state?: string;
+  reply_started_at?: string;
+  /**
    * Status is open, actioned (the response reached the agent) or done; CreatedAt moves to a re-post's time.
    */
   status: string;

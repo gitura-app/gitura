@@ -9,7 +9,7 @@ import RunPanel from '@/components/run/RunPanel.vue'
 import InboxItemView from '@/components/inbox/InboxItemView.vue'
 import InboxSourceChip from '@/components/inbox/InboxSourceChip.vue'
 import InboxStatusDot from '@/components/inbox/InboxStatusDot.vue'
-import { DismissInboxItem, GetInboxItem, ListInboxItems, RespondInboxItem } from '@/api/inbox'
+import { DismissInboxItem, GetInboxItem, ListInboxItems, RespondInboxItem, StopInboxReply } from '@/api/inbox'
 import type * as model from '@/types/model'
 import { onEvent } from '@/lib/events'
 import { useMobile, usePaneBack } from '@/composables/useMobile'
@@ -98,6 +98,19 @@ async function dismiss(it: Pick<model.InboxItem, 'id' | 'title'>): Promise<void>
   }
 }
 
+async function stop(): Promise<void> {
+  const it = selected.value
+  if (!it) return
+  sending.value = 'stop'
+  try {
+    await StopInboxReply(it.id)
+  } catch (err) {
+    toast.error('Could not stop the reply command: ' + errorMessage(err))
+  } finally {
+    sending.value = null
+  }
+}
+
 function dismissSelected(): void {
   if (selected.value) void dismiss(selected.value)
 }
@@ -181,6 +194,7 @@ onUnmounted(off)
         :sending="sending"
         @respond="respond"
         @dismiss="dismissSelected"
+        @stop="stop"
         @filter="filter"
       />
       <PageState v-else-if="items && !items.length" :icon="Inbox" title="No decisions waiting.">

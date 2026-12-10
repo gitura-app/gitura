@@ -71,10 +71,28 @@ export function lastCommandError(it: model.InboxItem): string {
 
 /** Whether the item waits on a reply command it started: a response after the last command result. */
 export function awaitingCommand(it: model.InboxItem): boolean {
-  if (!it.reply_command && !it.reply_host) return false
+  if (it.reply_host) return !!it.reply_state
+  if (!it.reply_command) return false
   for (let i = it.events.length - 1; i >= 0; i--) {
     if (it.events[i].kind === 'command') return false
     if (it.events[i].kind === 'response') return true
   }
   return false
+}
+
+/** Where a response stands with the agent's machine that runs the item's reply command, as one line; "" when none waits. */
+export function replyStatus(it: model.InboxItem): string {
+  const host = (it.reply_host ?? '').replace(/^gitura mcp on /, '')
+  switch (it.reply_state) {
+    case 'queued':
+      return `Waiting for ${host} to collect your response…`
+    case 'running': {
+      const since = it.reply_started_at ? new Date(it.reply_started_at).toLocaleTimeString(undefined, { timeStyle: 'short' }) : ''
+      return since ? `Running the reply command on ${host} since ${since}…` : `Running the reply command on ${host}…`
+    }
+    case 'stopping':
+      return `Stopping the reply command on ${host}…`
+    default:
+      return ''
+  }
 }

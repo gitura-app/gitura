@@ -91,7 +91,7 @@ Pick one way per item.
 
 - `argv` runs as is, **no shell**: no `~`, `$VAR`, globs, pipes or quoting. Each argument is one array entry. Name the program by absolute path when it may not be on the app's `PATH`.
 - `cwd` is absolute; default gitura's own working directory.
-- The output streams to gitura's run panel (through a server's bridge: the end of it shows in the item's history, and a run stops after 10 minutes). Exit 0 moves the item to `actioned` (or `done` with `done_on_response`). Any other exit keeps it open with the error in its history, and the user can respond again.
+- The output streams to gitura's run panel (through a server's bridge: the end of it shows in the item's history, the user can stop the run from the item, and the bridge stops it after 1 hour). Exit 0 moves the item to `actioned` (or `done` with `done_on_response`). Any other exit keeps it open with the error in its history, and the user can respond again.
 
 | Reaches | `argv` |
 | --- | --- |

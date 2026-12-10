@@ -15,8 +15,12 @@ import (
 	"app/services"
 )
 
-// RepliesPath is where a bridge collects the responses to items whose reply command it keeps.
-const RepliesPath = "/mcp/replies"
+// RepliesPath is where a bridge collects the responses to items whose reply command it keeps, and
+// RepliesStartPath where it marks one started before running it.
+const (
+	RepliesPath      = "/mcp/replies"
+	RepliesStartPath = "/mcp/replies/start"
+)
 
 // defaultReplyWait is how long a bridge's GET waits for a response when it names no wait.
 const defaultReplyWait = 50
@@ -31,8 +35,9 @@ type Finished struct {
 }
 
 // Replies serves the bridges (`gitura mcp --server`) that keep reply commands on their machines, to their
-// tokens: GET waits up to ?wait= seconds (capped like wait_for_*) for the responses queued for the token's
-// client, and POST reports how one's command ended, which takes it off the queue.
+// tokens. GET waits up to ?wait= seconds (capped like wait_for_*) for the replies the token's client has to
+// act on, or with ?all=1 returns at once every reply it hasn't finished. POST to RepliesStartPath marks one
+// started ({"id"}), and POST to RepliesPath reports how its command ended, which takes it off the queue.
 func Replies() http.Handler {
 	return requireToken(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		a := workspace(req)
@@ -54,7 +59,7 @@ func Replies() http.Handler {
 		case http.MethodGet:
 			waitReplies(w, req, store, client)
 		case http.MethodPost:
-			finishReply(w, req, store, client)
+			finishReply(w, req, store, client, req.URL.Path == RepliesStartPath)
 		default:
 			w.Header().Set("Allow", "GET, POST")
 			fail(w, http.StatusMethodNotAllowed, errors.New("method not allowed"))
@@ -63,7 +68,13 @@ func Replies() http.Handler {
 }
 
 func waitReplies(w http.ResponseWriter, req *http.Request, store *inbox.Store, client string) {
-	replies, err := store.WaitReplies(req.Context(), client, replyWait(req))
+	var replies []inbox.Reply
+	var err error
+	if req.URL.Query().Get("all") == "1" {
+		replies, err = store.Replies(req.Context(), client, true)
+	} else {
+		replies, err = store.WaitReplies(req.Context(), client, replyWait(req))
+	}
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err)
 		return
@@ -72,14 +83,21 @@ func waitReplies(w http.ResponseWriter, req *http.Request, store *inbox.Store, c
 	_ = json.NewEncoder(w).Encode(map[string]any{"replies": replies})
 }
 
-func finishReply(w http.ResponseWriter, req *http.Request, store *inbox.Store, client string) {
+// finishReply marks a reply started (start) or records how its command ended.
+func finishReply(w http.ResponseWriter, req *http.Request, store *inbox.Store, client string, start bool) {
 	var in Finished
 	if err := json.NewDecoder(req.Body).Decode(&in); err != nil {
 		fail(w, http.StatusBadRequest, err)
 		return
 	}
 	r := model.RunResult{ExitCode: in.ExitCode, Cancelled: in.Cancelled, Stdout: in.Stdout, Stderr: in.Stderr}
-	switch err := store.FinishReply(req.Context(), client, in.ID, r); {
+	var err error
+	if start {
+		err = store.StartReply(req.Context(), client, in.ID)
+	} else {
+		err = store.FinishReply(req.Context(), client, in.ID, r)
+	}
+	switch {
 	case errors.Is(err, inbox.ErrNoReply):
 		fail(w, http.StatusNotFound, err)
 	case err != nil:

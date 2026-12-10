@@ -879,6 +879,16 @@ export function StartLocalReview(path: string, base: string): $CancellablePromis
 }
 
 /**
+ * StopInboxReply stops the reply command an agent's machine runs for the item through its bridge: one
+ * queued never runs, and one running is stopped when the bridge next checks in.
+ * 
+ * Error prefixes: "db:", "notfound:".
+ */
+export function StopInboxReply(id: string): $CancellablePromise<void> {
+    return $Call.ByID(4209378005, id);
+}
+
+/**
  * StopLocalReview leaves the local review session StartLocalReview returned, unless another session has
  * replaced it: a page closing late must not stop the one that followed it. Its drafts are dropped on the next load.
  */

@@ -1869,6 +1869,13 @@ export class InboxItem {
     "reply_host"?: string;
 
     /**
+     * ReplyState is where the latest response stands with that machine: queued (not collected yet), running
+     * or stopping; "" when none is waiting. ReplyStartedAt is when it started running. Only Get fills them.
+     */
+    "reply_state"?: string;
+    "reply_started_at"?: string;
+
+    /**
      * Status is open, actioned (the response reached the agent) or done; CreatedAt moves to a re-post's time.
      */
     "status": string;
@@ -1922,7 +1929,7 @@ export class InboxItem {
         const $$createField6_0 = $$createType33;
         const $$createField7_0 = $$createType35;
         const $$createField9_0 = $$createType37;
-        const $$createField15_0 = $$createType39;
+        const $$createField17_0 = $$createType39;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("links" in $$parsedSource) {
             $$parsedSource["links"] = $$createField6_0($$parsedSource["links"]);
@@ -1934,7 +1941,7 @@ export class InboxItem {
             $$parsedSource["reply_command"] = $$createField9_0($$parsedSource["reply_command"]);
         }
         if ("events" in $$parsedSource) {
-            $$parsedSource["events"] = $$createField15_0($$parsedSource["events"]);
+            $$parsedSource["events"] = $$createField17_0($$parsedSource["events"]);
         }
         return new InboxItem($$parsedSource as Partial<InboxItem>);
     }

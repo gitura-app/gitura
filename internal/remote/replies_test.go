@@ -38,12 +38,15 @@ func TestStripReply_InvalidCommand_ValidationError(t *testing.T) {
 	assert.ErrorContains(t, err, "validation: reply_command.cwd")
 }
 
-// reportServer records the results a bridge reports.
+// reportServer records the results a bridge reports, and the runs it starts; stopped refuses starts as for
+// a reply the user stopped while it was queued.
 type reportServer struct {
 	*httptest.Server
-	mu   sync.Mutex
-	got  []map[string]any
-	gone bool
+	mu      sync.Mutex
+	got     []map[string]any
+	starts  int
+	stopped bool
+	down    bool
 }
 
 func newReportServer(t *testing.T) *reportServer {
@@ -54,10 +57,18 @@ func newReportServer(t *testing.T) *reportServer {
 		assert.NoError(t, json.NewDecoder(r.Body).Decode(&body))
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		s.got = append(s.got, body)
-		if s.gone {
-			w.WriteHeader(http.StatusNotFound)
-			return
+		if r.URL.Path == "/mcp/replies/start" {
+			s.starts++
+			if s.stopped {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+		} else {
+			s.got = append(s.got, body)
+			if s.down {
+				w.WriteHeader(http.StatusServiceUnavailable)
+				return
+			}
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
@@ -152,7 +163,7 @@ func TestHandle_BridgeDiedMidRun_ReportsFailureWithoutRunning(t *testing.T) {
 func TestHandle_ReportFails_KeepsTheResultForTheNextDelivery(t *testing.T) {
 	srv := newReportServer(t)
 	r := newTestReplies(t, srv)
-	r.endpoint = "http://127.0.0.1:1/mcp/replies"
+	srv.down = true
 	require.NoError(t, r.keep(posted("item-1"), &model.InboxReplyCommand{Argv: []string{"true"}}))
 
 	r.handle(context.Background(), reply{ID: 7, ItemID: "item-1"})
@@ -208,4 +219,52 @@ func TestSweep_DoneItems_CommandsDeletedLiveAndNewOnesKept(t *testing.T) {
 	assert.FileExists(t, filepath.Join(r.dir, "items", "item-1.json"), "a live item keeps its command")
 	assert.NoFileExists(t, filepath.Join(r.dir, "items", "item-2.json"), "a done item's command goes")
 	assert.FileExists(t, filepath.Join(r.dir, "items", "item-3.json"), "a command kept after the list was read stays")
+}
+
+func TestHandle_StoppedWhileQueued_NeitherRunsNorReports(t *testing.T) {
+	srv := newReportServer(t)
+	srv.stopped = true
+	r := newTestReplies(t, srv)
+	out := filepath.Join(t.TempDir(), "out")
+	require.NoError(t, r.keep(posted("item-1"), &model.InboxReplyCommand{Argv: []string{"touch", out}}))
+
+	r.handle(context.Background(), reply{ID: 7, ItemID: "item-1"})
+
+	assert.Equal(t, 1, srv.starts)
+	assert.NoFileExists(t, out)
+	assert.Empty(t, srv.got)
+	assert.NoFileExists(t, filepath.Join(r.dir, "runs", "7.json"))
+}
+
+func TestHandle_StartedByADeadBridgeWithoutJournal_ReportsWithoutRunning(t *testing.T) {
+	srv := newReportServer(t)
+	r := newTestReplies(t, srv)
+	out := filepath.Join(t.TempDir(), "out")
+	require.NoError(t, r.keep(posted("item-1"), &model.InboxReplyCommand{Argv: []string{"touch", out}}))
+
+	r.handle(context.Background(), reply{ID: 7, ItemID: "item-1", Started: true})
+
+	assert.Zero(t, srv.starts)
+	assert.NoFileExists(t, out)
+	require.Len(t, srv.got, 1)
+	assert.Contains(t, srv.got[0]["stderr"], "respond again to run it")
+}
+
+func TestStart_StopForARunningReply_StopsTheCommand(t *testing.T) {
+	srv := newReportServer(t)
+	r := newTestReplies(t, srv)
+	require.NoError(t, r.keep(posted("item-1"), &model.InboxReplyCommand{Argv: []string{"sleep", "30"}}))
+	ctx := context.Background()
+
+	require.True(t, r.start(ctx, reply{ID: 7, ItemID: "item-1"}))
+	require.Eventually(t, func() bool {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return r.running[7] != nil
+	}, 5*time.Second, 10*time.Millisecond)
+	assert.False(t, r.start(ctx, reply{ID: 7, ItemID: "item-1", Started: true, Stop: true}))
+	r.runs.Wait()
+
+	require.Len(t, srv.got, 1)
+	assert.Equal(t, true, srv.got[0]["cancelled"])
 }

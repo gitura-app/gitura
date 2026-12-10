@@ -116,3 +116,15 @@ func (a *App) DismissInboxItem(id string) error {
 	}
 	return s.Dismiss(a.ctx, id)
 }
+
+// StopInboxReply stops the reply command an agent's machine runs for the item through its bridge: one
+// queued never runs, and one running is stopped when the bridge next checks in.
+//
+// Error prefixes: "db:", "notfound:".
+func (a *App) StopInboxReply(id string) error {
+	s, err := a.inboxStore()
+	if err != nil {
+		return err
+	}
+	return s.StopReplies(a.ctx, id)
+}

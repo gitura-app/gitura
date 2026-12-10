@@ -30,16 +30,22 @@ const (
 	replyWait = 50
 	// replyRetry is how long the bridge waits after a failed GET, or to take over polling from another bridge.
 	replyRetry = 15 * time.Second
-	// runTimeout stops a reply command that hangs; the server tab has no Stop button.
-	runTimeout = 10 * time.Minute
+	// runTimeout stops a reply command nobody stops from the server tab.
+	runTimeout = time.Hour
 	// maxReport caps each of stdout and stderr sent back; the server keeps less.
 	maxReport = 16 << 10
 	// sweepEvery is how often the polling bridge deletes the commands of items that are done.
 	sweepEvery = 24 * time.Hour
 )
 
-// errNoReplies is a server that predates bridge replies.
-var errNoReplies = errors.New("the server has no bridge replies")
+// errNoReplies is a server that predates bridge replies, and errGone a reply the server no longer has.
+var (
+	errNoReplies = errors.New("the server has no bridge replies")
+	errGone      = errors.New("the server has no such reply")
+)
+
+// interrupted is the result of a run a bridge died in, reported instead of running it again.
+var interrupted = model.RunResult{ExitCode: -1, Stderr: "The bridge stopped while the command ran, so it may have run in part. It was not run again: respond again to run it."}
 
 // itemID guards the file names the server's item IDs become.
 var itemID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -56,16 +62,20 @@ type replies struct {
 	// live returns the IDs of the user's items that are not done.
 	live func(context.Context) (map[string]bool, error)
 
-	mu      sync.Mutex
-	running map[int64]bool
+	mu sync.Mutex
+	// running has the replies this bridge is handling, with the stop of each one's run once it started.
+	running map[int64]context.CancelFunc
 	runs    sync.WaitGroup
 }
 
-// reply is a response the server hands over.
+// reply is a response the server hands over: one to run, or with Started one a bridge ran, and with Stop one
+// the user wants stopped.
 type reply struct {
 	ID      int64  `json:"id"`
 	ItemID  string `json:"item_id"`
 	Message string `json:"message"`
+	Started bool   `json:"started"`
+	Stop    bool   `json:"stop"`
 }
 
 // journal is a reply's run, written before it starts and again with its result: a reply that comes back
@@ -87,7 +97,7 @@ func newReplies(endpoint string, token func(context.Context) (string, error), li
 	u.Path += "/replies"
 	return &replies{
 		dir: filepath.Join(state, "bridge", hex.EncodeToString(sum[:8])), endpoint: u.String(),
-		token: token, live: live, http: client, running: map[int64]bool{},
+		token: token, live: live, http: client, running: map[int64]context.CancelFunc{},
 	}, nil
 }
 
@@ -211,6 +221,8 @@ func (r *replies) poll(ctx context.Context) {
 			}
 			if held {
 				err := r.serve(ctx)
+				// Holds the lock until its runs end, or the next holder would take them for a dead bridge's.
+				r.runs.Wait()
 				unlock()
 				if errors.Is(err, errNoReplies) {
 					return
@@ -225,9 +237,11 @@ func (r *replies) poll(ctx context.Context) {
 	}
 }
 
-// serve fetches responses and runs each once, until ctx ends or the server turns out to have no replies.
+// serve fetches responses and runs each once, until ctx ends or the server turns out to have no replies. It
+// starts with every unfinished reply, to report those a bridge that held the lock before ran or died in.
 func (r *replies) serve(ctx context.Context) error {
 	var swept time.Time
+	all := true
 	for ctx.Err() == nil {
 		if time.Since(swept) >= sweepEvery {
 			swept = time.Now()
@@ -235,10 +249,11 @@ func (r *replies) serve(ctx context.Context) error {
 				fmt.Fprintf(os.Stderr, "gitura: bridge replies: sweep: %v\n", err)
 			}
 		}
-		list, err := r.fetch(ctx)
+		list, err := r.fetch(ctx, all)
 		if errors.Is(err, errNoReplies) || ctx.Err() != nil {
 			return err
 		}
+		all = all && err != nil
 		select {
 		case <-ctx.Done():
 		case <-time.After(r.startAll(ctx, list, err)):
@@ -258,15 +273,20 @@ func (r *replies) startAll(ctx context.Context, list []reply, err error) time.Du
 		started = r.start(ctx, rep) || started
 	}
 	if len(list) > 0 && !started {
-		// Only responses still running came back: the server answers those at once, so don't spin on it.
+		// Only runs being stopped came back: the server answers those at once, so don't spin on it.
 		return 2 * time.Second
 	}
 	return 0
 }
 
-// fetch waits on the server for the responses queued for this bridge's client.
-func (r *replies) fetch(ctx context.Context) ([]reply, error) {
-	req, err := r.request(ctx, http.MethodGet, r.endpoint+"?wait="+strconv.Itoa(replyWait), nil)
+// fetch waits on the server for the replies this bridge's client has to act on, or with all gets every reply
+// it hasn't finished at once.
+func (r *replies) fetch(ctx context.Context, all bool) ([]reply, error) {
+	query := "?wait=" + strconv.Itoa(replyWait)
+	if all {
+		query = "?all=1"
+	}
+	req, err := r.request(ctx, http.MethodGet, r.endpoint+query, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -303,15 +323,18 @@ func (r *replies) request(ctx context.Context, method, target string, body []byt
 	return req, nil
 }
 
-// start runs rep in the background unless it is running already, and reports whether it started it. The run
-// outlives ctx, so a bridge that is shutting down still reports it.
+// start handles rep in the background unless it is handled already, and reports whether it started it; a
+// stop for a run in progress stops it. The run outlives ctx, so a bridge that is shutting down still reports it.
 func (r *replies) start(ctx context.Context, rep reply) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.running[rep.ID] {
+	if stop, busy := r.running[rep.ID]; busy {
+		if rep.Stop && stop != nil {
+			stop()
+		}
 		return false
 	}
-	r.running[rep.ID] = true
+	r.running[rep.ID] = nil
 	r.runs.Add(1)
 	go func() {
 		defer r.runs.Done()
@@ -323,16 +346,20 @@ func (r *replies) start(ctx context.Context, rep reply) bool {
 	return true
 }
 
-// handle runs rep's reply command, unless its journal shows a run already, and reports how it ended.
+// handle runs rep's reply command, unless its journal or the server shows a run already, and reports how it
+// ended.
 func (r *replies) handle(ctx context.Context, rep reply) {
 	path := filepath.Join(r.dir, "runs", strconv.FormatInt(rep.ID, 10)+".json")
 	var j journal
 	switch err := readFile(path, &j); {
-	case errors.Is(err, os.ErrNotExist):
-		result := r.run(ctx, rep, path)
+	case errors.Is(err, os.ErrNotExist) && !rep.Started:
+		result, ran := r.run(ctx, rep, path)
+		if !ran {
+			return
+		}
 		j.Result = &result
 	case err != nil || j.Result == nil:
-		j.Result = &model.RunResult{ExitCode: -1, Stderr: "The bridge stopped while the command ran, so it may have run in part. It was not run again."}
+		j.Result = &interrupted
 	}
 	if err := writeFile(path, j); err != nil {
 		fmt.Fprintf(os.Stderr, "gitura: bridge replies: %v\n", err)
@@ -344,42 +371,71 @@ func (r *replies) handle(ctx context.Context, rep reply) {
 	_ = os.Remove(path)
 }
 
-// run runs rep's reply command with its message on stdin, once its journal is written.
-func (r *replies) run(ctx context.Context, rep reply, journalPath string) model.RunResult {
+// run runs rep's reply command with its message on stdin, once its journal is written and the server has it
+// started, and reports whether it ran: not when the server no longer waits for it, as when the user stopped it.
+func (r *replies) run(ctx context.Context, rep reply, journalPath string) (model.RunResult, bool) {
 	cmd, err := r.command(rep.ItemID)
 	if err == nil {
 		err = writeFile(journalPath, journal{})
 	}
 	if err != nil {
-		return model.RunResult{ExitCode: -1, Stderr: err.Error()}
+		return model.RunResult{ExitCode: -1, Stderr: err.Error()}, true
+	}
+	if err := r.post(ctx, r.endpoint+"/start", map[string]any{"id": rep.ID}); err != nil {
+		// Not started: no journal, so a later delivery runs it.
+		_ = os.Remove(journalPath)
+		if !errors.Is(err, errGone) {
+			fmt.Fprintf(os.Stderr, "gitura: bridge replies: start %d: %v\n", rep.ID, err)
+		}
+		return model.RunResult{}, false
 	}
 	ctx, cancel := context.WithTimeout(ctx, runTimeout)
 	defer cancel()
-	return runner.RunArgv(ctx, "Inbox reply", cmd.Argv, cmd.Cwd, rep.Message, nil)
+	r.mu.Lock()
+	r.running[rep.ID] = cancel
+	r.mu.Unlock()
+	res := runner.RunArgv(ctx, "Inbox reply", cmd.Argv, cmd.Cwd, rep.Message, nil)
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		res.Cancelled, res.ExitCode = false, -1
+		res.Stderr = strings.TrimSpace(res.Stderr + "\nThe bridge stopped the command after 1 hour.")
+	}
+	return res, true
 }
 
 // report tells the server how rep's command ended; a reply the server no longer has needs no report.
 func (r *replies) report(ctx context.Context, id int64, res model.RunResult) error {
-	body, err := json.Marshal(map[string]any{
+	err := r.post(ctx, r.endpoint, map[string]any{
 		"id": id, "exit_code": res.ExitCode, "cancelled": res.Cancelled,
 		"stdout": tailBytes(res.Stdout, maxReport), "stderr": tailBytes(res.Stderr, maxReport),
 	})
+	if errors.Is(err, errGone) {
+		return nil
+	}
+	return err
+}
+
+// post sends body to target; errGone when the server has no such reply.
+func (r *replies) post(ctx context.Context, target string, body map[string]any) error {
+	b, err := json.Marshal(body)
 	if err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	req, err := r.request(ctx, http.MethodPost, r.endpoint, body)
+	req, err := r.request(ctx, http.MethodPost, target, b)
 	if err != nil {
 		return err
 	}
-	res2, err := r.http.Do(req)
+	res, err := r.http.Do(req)
 	if err != nil {
 		return err
 	}
-	_ = res2.Body.Close()
-	if res2.StatusCode/100 != 2 && res2.StatusCode != http.StatusNotFound {
-		return fmt.Errorf("POST %s: %s", r.endpoint, res2.Status)
+	_ = res.Body.Close()
+	switch {
+	case res.StatusCode == http.StatusNotFound:
+		return errGone
+	case res.StatusCode/100 != 2:
+		return fmt.Errorf("POST %s: %s", target, res.Status)
 	}
 	return nil
 }

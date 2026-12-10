@@ -21,6 +21,8 @@ func addBridgeReplies(ctx context.Context) error {
 		table.Foreign("item_id").References("inbox_items", "id").CascadeOnDelete()
 		table.String("client_id")
 		table.Text("message")
+		table.Timestamp("started_at").Nullable()
+		table.Boolean("stopping").Default(false)
 		table.Timestamp("created_at")
 
 		table.Index("user_id", "client_id", "id")

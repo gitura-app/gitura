@@ -7,7 +7,7 @@ import { Composer, SectionHeading } from '@/components/layout'
 import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import type * as model from '@/types/model'
-import { age, awaitingCommand, lastCommandError, sourceHue } from '@/lib/inbox'
+import { age, awaitingCommand, lastCommandError, replyStatus, sourceHue } from '@/lib/inbox'
 import InboxSourceChip from './InboxSourceChip.vue'
 import InboxHistory from './InboxHistory.vue'
 import InboxReplyCommand from './InboxReplyCommand.vue'
@@ -15,12 +15,13 @@ import InboxReplyCommand from './InboxReplyCommand.vue'
 /** One inbox item in the reading pane: its body in full, links, history, and the response composer at its end. */
 const props = defineProps<{
   item: model.InboxItem
-  /** The response or dismissal being sent: "" for a reply, an action id, or "dismiss". */
+  /** The response, dismissal or stop being sent: "" for a reply, an action id, "dismiss" or "stop". */
   sending: string | null
 }>()
 const emit = defineEmits<{
   (e: 'respond', actionId: string, text: string): void
   (e: 'dismiss'): void
+  (e: 'stop'): void
   (e: 'filter', source: string): void
 }>()
 
@@ -94,9 +95,13 @@ function onKeydown(e: KeyboardEvent): void {
             role="alert"
             class="rounded-md bg-destructive/10 px-2 py-1.5 text-xs text-destructive animate-in fade-in-0 slide-in-from-bottom-1 animation-duration-base"
           >The reply command failed, so the agent didn’t get your response. Its error is in the history.</p>
-          <p v-else-if="waiting" role="status" class="text-xs text-muted-foreground">
-            {{ item.reply_host ? 'Waiting for the agent’s machine to run the reply command…' : 'Running the reply command…' }}
-          </p>
+          <div v-else-if="waiting && item.reply_host" class="flex items-center gap-2">
+            <p role="status" class="min-w-0 flex-1 text-xs text-muted-foreground">{{ replyStatus(item) }}</p>
+            <Button v-if="item.reply_state !== 'stopping'" size="xs" variant="outline" :disabled="busy" @click="emit('stop')">
+              <BusyLabel :busy="sending === 'stop'">Stop</BusyLabel>
+            </Button>
+          </div>
+          <p v-else-if="waiting" role="status" class="text-xs text-muted-foreground">Running the reply command…</p>
           <p v-else-if="item.status === 'actioned'" class="text-xs text-muted-foreground">Sent to the agent. You can still send another response.</p>
           <Textarea
             v-if="item.allow_reply"

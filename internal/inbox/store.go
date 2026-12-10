@@ -393,6 +393,11 @@ func (s *Store) Get(ctx context.Context, id string) (imodel.InboxItem, error) {
 	if err != nil {
 		return it, err
 	}
+	if it.ReplyHost != "" {
+		if err := s.replyState(ctx, &it); err != nil {
+			return imodel.InboxItem{}, err
+		}
+	}
 	rows, err := s.events().WhereEq("item_id", id).OrderBy("id").Get(ctx)
 	if err != nil {
 		return imodel.InboxItem{}, err
