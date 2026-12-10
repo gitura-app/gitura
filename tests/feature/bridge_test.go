@@ -34,7 +34,7 @@ func serveOverHTTP(t *testing.T) (*httptest.Server, context.Context) {
 	for k, v := range testEnvVars {
 		vars[k] = v
 	}
-	opts := bootstrap.Options(fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}})
+	opts := bootstrap.Options(fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}}, nil)
 	opts.Env = config.NewEnv(vars)
 	a, err := laravel.New(opts)
 	require.NoError(t, err)

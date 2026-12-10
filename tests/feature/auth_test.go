@@ -142,3 +142,17 @@ func (failingKeyring) Set(string, string, string) error { return errors.New("loc
 func (failingKeyring) Get(string, string) (string, error) { return "", errors.New("locked") }
 
 func (failingKeyring) Delete(string, string) error { return errors.New("locked") }
+
+func TestLanding_GuestAtRoot_SeesLandingWithRemoteMedia(t *testing.T) {
+	c := newSignIn(t)
+
+	c.Get("/").AssertOK().AssertSee(`data-server`).AssertSee(`src="https://gitura-app.github.io/media/brand/gitura-mark.svg"`)
+	c.Get("/?waitlisted").AssertOK().AssertSee("<title>gitura</title>")
+}
+
+func TestLanding_SignedInAtRoot_GetsTheApp(t *testing.T) {
+	c := newSignIn(t)
+
+	c.FakeSocial(social.GitHub, octocat("ghu_first")).Get("/auth/github/callback").AssertRedirect("/")
+	c.Get("/").AssertOK().AssertSee("<title>gitura</title>")
+}

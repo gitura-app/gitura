@@ -26,9 +26,12 @@ var testEnv = map[string]string{
 // build's routes, without the desktop-only ones.
 var spa = fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>gitura</title>")}}
 
+// landing stands in for the landing page the server build shows guests.
+var landing = []byte(`<html lang="en"><img src="media/brand/gitura-mark.svg">`)
+
 // New builds the server build's application.
 func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
-	return build(t, bootstrap.Options(spa), with)
+	return build(t, bootstrap.Options(spa, landing), with)
 }
 
 // NewDesktop builds the desktop window's application.

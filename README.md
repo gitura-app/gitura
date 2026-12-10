@@ -157,7 +157,7 @@ An item has a title, a markdown body, links, up to eight action buttons and a re
 
 ## Server build
 
-`just build-server` builds `bin/gitura-server`, which needs no GTK or WebKit. `gitura-server serve` serves gitura to browser tabs for many GitHub users, each signed in with their own account (see [Authentication](#authentication)). Set at least these in its environment or in a `.env` beside it:
+`just build-server` builds `bin/gitura-server`, which needs no GTK or WebKit. `gitura-server serve` serves gitura to browser tabs for many GitHub users, each signed in with their own account (see [Authentication](#authentication)). Signed-out visitors see the [website](https://gitura-app.github.io)'s landing page, with Sign In With GitHub in place of the downloads; it comes from the `landing` submodule, which `just build-server` checks out. Set at least these in its environment or in a `.env` beside it:
 
 | Variable | Value |
 | --- | --- |

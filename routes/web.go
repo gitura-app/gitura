@@ -4,6 +4,7 @@ package routes
 import (
 	"io/fs"
 	"net/http"
+	"strings"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
@@ -14,6 +15,7 @@ import (
 	"app/handlers/events"
 	"app/handlers/inbox"
 	"app/handlers/me"
+	"app/models"
 )
 
 // UIPrefix starts every JSON route the frontend calls.
@@ -26,8 +28,8 @@ type Build struct {
 }
 
 // Web returns the web routes: the frontend's JSON routes under UIPrefix and, in the server build (spa is not
-// nil), the frontend itself for every other GET.
-func Web(spa fs.FS) func(*routing.Router, *config.Config) {
+// nil), the frontend itself for every other GET, with the landing page, when given, for guests at /.
+func Web(spa fs.FS, landing []byte) func(*routing.Router, *config.Config) {
 	return func(route *routing.Router, _ *config.Config) {
 		route.Get(UIPrefix+"/build", func(*web.Request) *web.Response {
 			return web.JSON(Build{Server: spa != nil})
@@ -60,6 +62,29 @@ func Web(spa fs.FS) func(*routing.Router, *config.Config) {
 			route.Fallback(func(*web.Request) *web.Response { return web.Abort(http.StatusNotFound) })
 			return
 		}
-		route.Fallback(web.WrapHandler(http.FileServerFS(spa)))
+		files := web.WrapHandler(http.FileServerFS(spa))
+		if landing != nil {
+			page := landingPage(landing)
+			route.Get("/", func(r *web.Request) *web.Response {
+				// The SPA tells a waitlisted guest so (signin.WaitlistURL).
+				if r.User[models.User]() == nil && !r.URL.Query().Has("waitlisted") {
+					return web.HTML(page)
+				}
+				return files(r)
+			})
+		}
+		route.Fallback(files)
 	}
+}
+
+// landingSite hosts the landing page's media, which the server build doesn't embed.
+const landingSite = "https://gitura-app.github.io/"
+
+// landingPage marks the landing page as served by a gitura server, which swaps its downloads for sign-in, and
+// points its media at landingSite.
+func landingPage(html []byte) string {
+	return strings.NewReplacer(
+		`<html lang="en">`, `<html lang="en" data-server>`,
+		`="media/`, `="`+landingSite+`media/`,
+	).Replace(string(html))
 }

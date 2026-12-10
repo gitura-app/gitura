@@ -22,6 +22,7 @@ build client_id=client_id:
 
 # Build bin/gitura-server, the multi-user server build (`gitura-server serve`); needs no GTK or WebKit, which purego keeps out.
 build-server:
+    git submodule update --init landing
     cd frontend && bun install --frozen-lockfile && bun run build
     go build -tags purego -o bin/gitura-server .
 
