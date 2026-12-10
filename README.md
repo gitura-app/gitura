@@ -283,7 +283,7 @@ ssh -L 8765:127.0.0.1:8765 host                                                 
 gitura mcp login --server https://gitura.example.com --callback-port 8765        # in that session, on host
 ```
 
-Open the link it prints, allow the bridge, and it says it's signed in. The agent's `gitura mcp --server …` then finds the sign-in on its own, whatever its environment; if you signed in with `--sign-in-file`, pass it there too.
+Open the link it prints, allow the bridge, and it says it's signed in. The agent's `gitura mcp --server …` then finds the sign-in on its own, whatever its environment: once a server's sign-in file exists, every bridge uses it, so `--sign-in-file` is needed only at sign-in.
 
 ## Development
 

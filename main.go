@@ -169,7 +169,7 @@ func runRemoteMCP(server string, port int, signInFile, login bool) error {
 	if err != nil {
 		return err
 	}
-	keys, err := keyring.SignInStore(signInFile)
+	keys, err := keyring.SignInStore(endpoint, signInFile)
 	if err != nil {
 		return err
 	}

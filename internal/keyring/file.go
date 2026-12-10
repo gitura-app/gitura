@@ -114,25 +114,38 @@ var probeSecretService = func() error {
 	return nil
 }
 
-// SignInStore returns where `gitura mcp --server` keeps its sign-ins: the system keyring, or a File in
-// StateDir when forceFile is set or no Secret Service is reachable. A keyring that is there but locked or
-// refuses its prompt stays the store, so its error surfaces instead of sign-ins splitting between the two.
-func SignInStore(forceFile bool) (Store, error) {
-	reason := "--sign-in-file"
-	if !forceFile {
-		if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
-			return System, nil
-		}
-		err := probeSecretService()
-		if !errors.Is(err, errNoSessionBus) && !errors.Is(err, errNoSecretService) {
-			return System, nil
-		}
-		reason = err.Error()
-	}
+// SignInStore returns where `gitura mcp --server` keeps its sign-in to endpoint: a File in StateDir when
+// forceFile is set, a file for endpoint is already there, or no Secret Service is reachable; otherwise the
+// system keyring. An existing file wins so every bridge on the host finds the sign-in `--sign-in-file` made. A
+// keyring that is there but locked or refuses its prompt stays the store, so its error surfaces instead of
+// sign-ins splitting between the two.
+func SignInStore(endpoint string, forceFile bool) (Store, error) {
 	dir, err := StateDir()
 	if err != nil {
 		return nil, err
 	}
+	file := File{Dir: dir}
+	reason := fileStoreReason(file, endpoint, forceFile)
+	if reason == "" {
+		return System, nil
+	}
 	fmt.Fprintf(os.Stderr, "gitura: keeping the sign-in in %s (%s)\n", dir, reason)
-	return File{Dir: dir}, nil
+	return file, nil
+}
+
+// fileStoreReason says why the sign-in to endpoint belongs in file, or "" when it belongs in the keyring.
+func fileStoreReason(file File, endpoint string, forceFile bool) string {
+	if forceFile {
+		return "--sign-in-file"
+	}
+	if _, err := os.Stat(file.path(serverSignInPrefix + endpoint)); err == nil {
+		return "signed in there before"
+	}
+	if runtime.GOOS == "darwin" || runtime.GOOS == "windows" {
+		return ""
+	}
+	if err := probeSecretService(); errors.Is(err, errNoSessionBus) || errors.Is(err, errNoSecretService) {
+		return err.Error()
+	}
+	return ""
 }

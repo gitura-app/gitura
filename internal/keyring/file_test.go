@@ -33,7 +33,7 @@ func TestSignInStore_ProbeOutcome_PicksStore(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			stubProbe(t, func() error { return c.probe })
-			got, err := SignInStore(false)
+			got, err := SignInStore("https://g.example/mcp", false)
 			require.NoError(t, err)
 			_, isFile := got.(File)
 			assert.Equal(t, c.wantFile, isFile)
@@ -47,11 +47,27 @@ func stubProbe(t *testing.T, probe func() error) {
 	t.Cleanup(func() { probeSecretService = orig })
 }
 
+func TestSignInStore_FileSavedBefore_UsesFileWithKeyringThere(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", dir)
+	stubProbe(t, func() error { return nil })
+	file := File{Dir: filepath.Join(dir, "gitura")}
+	require.NoError(t, SaveServerSignIn(file, "https://g.example/mcp", `{"client_id":"c1"}`))
+
+	got, err := SignInStore("https://g.example/mcp", false)
+	require.NoError(t, err)
+	assert.Equal(t, file, got)
+
+	got, err = SignInStore("https://other.example/mcp", false)
+	require.NoError(t, err)
+	assert.Equal(t, System, got, "another server's sign-in stays in the keyring")
+}
+
 func TestSignInStore_Forced_UsesFileWithoutProbing(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("XDG_STATE_HOME", dir)
 	stubProbe(t, func() error { panic("probed") })
-	got, err := SignInStore(true)
+	got, err := SignInStore("https://g.example/mcp", true)
 	require.NoError(t, err)
 	assert.Equal(t, File{Dir: filepath.Join(dir, "gitura")}, got)
 }
