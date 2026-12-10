@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
@@ -66,7 +67,8 @@ func newReportServer(t *testing.T) *reportServer {
 
 func newTestReplies(t *testing.T, srv *reportServer) *replies {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	r, err := newReplies(srv.URL+"/mcp", func(context.Context) (string, error) { return "at", nil }, srv.Client())
+	live := func(context.Context) (map[string]bool, error) { return map[string]bool{"item-1": true}, nil }
+	r, err := newReplies(srv.URL+"/mcp", func(context.Context) (string, error) { return "at", nil }, live, srv.Client())
 	require.NoError(t, err)
 	return r
 }
@@ -186,4 +188,24 @@ func TestTryLock_SecondHolder_Refused(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, held)
 	again()
+}
+
+func TestSweep_DoneItems_CommandsDeletedLiveAndNewOnesKept(t *testing.T) {
+	r := newTestReplies(t, newReportServer(t))
+	cmd := &model.InboxReplyCommand{Argv: []string{"cat"}}
+	require.NoError(t, r.keep(posted("item-1"), cmd))
+	require.NoError(t, r.keep(posted("item-2"), cmd))
+	old := time.Now().Add(-time.Hour)
+	for _, id := range []string{"item-1", "item-2"} {
+		require.NoError(t, os.Chtimes(filepath.Join(r.dir, "items", id+".json"), old, old))
+	}
+	require.NoError(t, r.keep(posted("item-3"), cmd))
+	future := time.Now().Add(time.Hour)
+	require.NoError(t, os.Chtimes(filepath.Join(r.dir, "items", "item-3.json"), future, future))
+
+	require.NoError(t, r.sweep(context.Background()))
+
+	assert.FileExists(t, filepath.Join(r.dir, "items", "item-1.json"), "a live item keeps its command")
+	assert.NoFileExists(t, filepath.Join(r.dir, "items", "item-2.json"), "a done item's command goes")
+	assert.FileExists(t, filepath.Join(r.dir, "items", "item-3.json"), "a command kept after the list was read stays")
 }

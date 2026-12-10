@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -33,6 +34,8 @@ const (
 	runTimeout = 10 * time.Minute
 	// maxReport caps each of stdout and stderr sent back; the server keeps less.
 	maxReport = 16 << 10
+	// sweepEvery is how often the polling bridge deletes the commands of items that are done.
+	sweepEvery = 24 * time.Hour
 )
 
 // errNoReplies is a server that predates bridge replies.
@@ -50,6 +53,8 @@ type replies struct {
 	endpoint string
 	token    func(context.Context) (string, error)
 	http     *http.Client
+	// live returns the IDs of the user's items that are not done.
+	live func(context.Context) (map[string]bool, error)
 
 	mu      sync.Mutex
 	running map[int64]bool
@@ -69,7 +74,7 @@ type journal struct {
 	Result *model.RunResult `json:"result,omitempty"`
 }
 
-func newReplies(endpoint string, token func(context.Context) (string, error), client *http.Client) (*replies, error) {
+func newReplies(endpoint string, token func(context.Context) (string, error), live func(context.Context) (map[string]bool, error), client *http.Client) (*replies, error) {
 	state, err := stateDir()
 	if err != nil {
 		return nil, err
@@ -82,7 +87,7 @@ func newReplies(endpoint string, token func(context.Context) (string, error), cl
 	u.Path += "/replies"
 	return &replies{
 		dir: filepath.Join(state, "bridge", hex.EncodeToString(sum[:8])), endpoint: u.String(),
-		token: token, http: client, running: map[int64]bool{},
+		token: token, live: live, http: client, running: map[int64]bool{},
 	}, nil
 }
 
@@ -222,7 +227,14 @@ func (r *replies) poll(ctx context.Context) {
 
 // serve fetches responses and runs each once, until ctx ends or the server turns out to have no replies.
 func (r *replies) serve(ctx context.Context) error {
+	var swept time.Time
 	for ctx.Err() == nil {
+		if time.Since(swept) >= sweepEvery {
+			swept = time.Now()
+			if err := r.sweep(ctx); err != nil {
+				fmt.Fprintf(os.Stderr, "gitura: bridge replies: sweep: %v\n", err)
+			}
+		}
 		list, err := r.fetch(ctx)
 		if errors.Is(err, errNoReplies) || ctx.Err() != nil {
 			return err
@@ -377,4 +389,41 @@ func tailBytes(s string, limit int) string {
 		return s
 	}
 	return s[len(s)-limit:]
+}
+
+// sweep deletes the kept commands of items that are done or gone. A command kept after the list was read
+// stays: its item may be too new to be on the list.
+func (r *replies) sweep(ctx context.Context) error {
+	read := time.Now()
+	live, err := r.live(ctx)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(r.dir, "items")
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if !stale(e, live, read) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, e.Name())); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
+// stale reports whether e keeps the command of an item not in live, written before the list was read.
+func stale(e os.DirEntry, live map[string]bool, read time.Time) bool {
+	id, ok := strings.CutSuffix(e.Name(), ".json")
+	if !ok || live[id] {
+		return false
+	}
+	info, err := e.Info()
+	return err == nil && !info.ModTime().After(read)
 }

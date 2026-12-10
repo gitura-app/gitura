@@ -55,7 +55,7 @@ func Run(ctx context.Context, endpoint string, in io.ReadCloser, out io.WriteClo
 	}
 	defer func() { _ = session.Close() }()
 
-	rep, err := newReplies(endpoint, signIn.accessToken, &http.Client{Timeout: (replyWait + 20) * time.Second})
+	rep, err := newReplies(endpoint, signIn.accessToken, liveItems(session), &http.Client{Timeout: (replyWait + 20) * time.Second})
 	if err != nil {
 		return err
 	}
@@ -161,4 +161,36 @@ func readLocal(param, path string) (string, error) {
 		return "", fmt.Errorf("validation: %s is larger than %d MiB", path, maxInline>>20)
 	}
 	return string(b), nil
+}
+
+// liveItems returns the IDs of the user's inbox items that are not done, through session's list_inbox_items.
+func liveItems(session *mcp.ClientSession) func(context.Context) (map[string]bool, error) {
+	return func(ctx context.Context) (map[string]bool, error) {
+		live := map[string]bool{}
+		for _, status := range []string{"open", "actioned"} {
+			res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "list_inbox_items", Arguments: map[string]any{"status": status}})
+			if err != nil {
+				return nil, err
+			}
+			if res.IsError {
+				return nil, fmt.Errorf("list_inbox_items: %v", res.Content)
+			}
+			b, err := json.Marshal(res.StructuredContent)
+			if err != nil {
+				return nil, err
+			}
+			var out struct {
+				Items []struct {
+					ID string `json:"id"`
+				} `json:"items"`
+			}
+			if err := json.Unmarshal(b, &out); err != nil {
+				return nil, err
+			}
+			for _, it := range out.Items {
+				live[it.ID] = true
+			}
+		}
+		return live, nil
+	}
 }
