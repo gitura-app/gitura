@@ -40,3 +40,22 @@ describe('SettingsPage keybindings', () => {
     wrapper.unmount()
   })
 })
+
+describe('SettingsPage on a phone', () => {
+  it('shows the section list or one section, and the back button returns to the list', async () => {
+    const wrapper = mount(SettingsPage, { attachTo: document.body, global: { stubs: { DialogTitle: true } } })
+    await flushPromises()
+    const nav = () => wrapper.get('nav[aria-label="Settings sections"]')
+    const content = () => wrapper.get('[aria-label="Back to settings"]').element.closest('.flex-col')
+    expect(nav().classes()).not.toContain('max-md:hidden')
+    expect(content()?.classList).toContain('max-md:hidden')
+
+    await wrapper.get('[role="tab"][id$="keybindings"]').trigger('click')
+    expect(nav().classes()).toContain('max-md:hidden')
+    expect(content()?.classList).not.toContain('max-md:hidden')
+
+    await wrapper.get('[aria-label="Back to settings"]').trigger('click')
+    expect(nav().classes()).not.toContain('max-md:hidden')
+    wrapper.unmount()
+  })
+})

@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import Reveal from '@/components/motion/Reveal.vue'
 import { Switch } from '@/components/ui/switch'
 import CommandComposer from '@/components/run/CommandComposer.vue'
-import { Trash2, UserX, Terminal, Plus, Pencil, ChevronDown, Palette, Keyboard, RotateCcw, GitMerge, FileDiff, List, FolderGit2, CircleUser, Bot } from '@lucide/vue'
+import { Trash2, UserX, Terminal, Plus, Pencil, ChevronDown, ChevronLeft, Palette, Keyboard, RotateCcw, GitMerge, FileDiff, List, FolderGit2, CircleUser, Bot } from '@lucide/vue'
 import { TOGGLES, TOGGLE_SECTIONS, setToggle, toggleLock, useToggles, type ToggleId } from '@/composables/useToggles'
 import {
   useAppearance,
@@ -54,6 +54,8 @@ const sections = onDesktop
   ? ALL_SECTIONS.filter((s) => s.value !== 'agents')
   : [...ALL_SECTIONS.filter((s) => !DESKTOP_ONLY.includes(s.value)), { value: 'account', label: 'Account', icon: CircleUser } as const]
 const section = ref<string>('appearance')
+// On a phone the section list and a section's content take turns filling the dialog.
+const sectionOpen = ref(false)
 const sectionIndex = (value: string): number => sections.findIndex((s) => s.value === value)
 // A section further down the nav comes up from below and one further up comes down from above.
 const down = ref(true)
@@ -393,14 +395,16 @@ const headerActions = computed(() => [
 
 <template>
   <Tabs v-model="section" orientation="vertical" class="h-full min-h-0 w-full flex-row gap-0">
-    <SidePane as="nav" aria-label="Settings sections" :style="{ width: '12rem' }">
+    <SidePane as="nav" aria-label="Settings sections" :style="{ width: '12rem' }" :mobile-hidden="sectionOpen">
+      <PageToolbar class="pr-12 font-medium md:hidden">Settings</PageToolbar>
       <TabsList class="isolate h-full w-full flex-col items-stretch justify-start gap-0.5 overflow-hidden rounded-none bg-transparent p-2 *:data-[slot=tabs-indicator]:bg-accent *:data-[slot=tabs-indicator]:shadow-none">
         <TabsTrigger
           v-for="(s, i) in sections"
           :key="s.value"
           :value="s.value"
-          :class="cn('wow-rise h-8 flex-none justify-start gap-2 px-2 font-normal text-muted-foreground transition-none hover:text-foreground data-[state=active]:text-foreground', rowTone())"
+          :class="cn('wow-rise h-8 flex-none max-md:h-10 justify-start gap-2 px-2 font-normal text-muted-foreground transition-none hover:text-foreground data-[state=active]:text-foreground', rowTone())"
           :style="{ '--i': i }"
+          @click="sectionOpen = true"
         >
           <component :is="s.icon" aria-hidden="true" />
           {{ s.label }}
@@ -408,11 +412,14 @@ const headerActions = computed(() => [
       </TabsList>
     </SidePane>
 
-    <div class="flex min-w-0 flex-1 flex-col">
+    <div class="flex min-w-0 flex-1 flex-col" :class="!sectionOpen && 'max-md:hidden'">
       <!-- pr-12 leaves room for the dialog's close button. -->
       <PageToolbar class="pr-12">
-        <DialogTitle class="text-xs font-normal text-muted-foreground">Settings</DialogTitle>
-        <span class="text-muted-foreground" aria-hidden="true">/</span>
+        <Button variant="ghost" size="icon-xs" class="md:hidden" aria-label="Back to settings" @click="sectionOpen = false">
+          <ChevronLeft aria-hidden="true" />
+        </Button>
+        <DialogTitle class="text-xs font-normal text-muted-foreground max-md:sr-only">Settings</DialogTitle>
+        <span class="text-muted-foreground max-md:hidden" aria-hidden="true">/</span>
         <span class="grid font-medium">
           <Transition v-bind="fade">
             <span :key="section" class="col-start-1 row-start-1 justify-self-start">{{ sections.find((s) => s.value === section)?.label }}</span>
@@ -436,7 +443,7 @@ const headerActions = computed(() => [
 
       <div class="relative min-h-0 flex-1 overflow-hidden">
       <Transition v-bind="turn">
-      <div :key="section" data-vim-pane class="absolute inset-0 overflow-y-auto overflow-x-hidden px-6 py-5">
+      <div :key="section" data-vim-pane class="absolute inset-0 overflow-y-auto overflow-x-hidden px-6 py-5 max-md:px-4">
         <TabsContent value="appearance">
           <div :class="card">
             <div v-for="(r, i) in appearanceRows" :key="r.key" :class="[row, 'wow-rise']" :style="{ '--i': i }">
@@ -546,7 +553,7 @@ const headerActions = computed(() => [
                     <Button
                       variant="ghost"
                       size="icon-2xs"
-                      class="text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
+                      class="text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 max-md:opacity-100 focus-visible:opacity-100"
                       :aria-label="`Remove ${item.login} from ignored commenters`"
                       @click="handleRemove(item.login)"
                     >
@@ -603,7 +610,7 @@ const headerActions = computed(() => [
                     <Button
                       variant="ghost"
                       size="icon-2xs"
-                      class="shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100"
+                      class="shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 max-md:opacity-100 focus-visible:opacity-100"
                       :aria-label="`Edit command ${cmd.name}`"
                       title="Edit"
                       @click="openComposer(cmd)"
@@ -613,7 +620,7 @@ const headerActions = computed(() => [
                     <Button
                       variant="ghost"
                       size="icon-2xs"
-                      class="shrink-0 text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
+                      class="shrink-0 text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 max-md:opacity-100 focus-visible:opacity-100"
                       :aria-label="`Remove command ${cmd.name}`"
                       @click="handleRemoveCommand(cmd.name)"
                     >
@@ -704,7 +711,7 @@ const headerActions = computed(() => [
                     <Button
                       variant="ghost"
                       size="icon-2xs"
-                      class="text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
+                      class="text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 max-md:opacity-100 focus-visible:opacity-100"
                       :aria-label="`Remove ${dir} from project folders`"
                       @click="saveProjectDirs((projectDirs ?? []).filter((d) => d !== dir))"
                     >
@@ -731,7 +738,7 @@ const headerActions = computed(() => [
             </div>
           </div>
           <Dialog v-model:open="deleteOpen">
-            <DialogContent class="max-w-sm">
+            <DialogContent class="max-w-sm max-md:max-w-[calc(100%-2rem)]">
               <DialogHeader>
                 <DialogTitle>Delete your account?</DialogTitle>
                 <DialogDescription>
@@ -750,8 +757,8 @@ const headerActions = computed(() => [
         <TabsContent value="agents" class="space-y-3">
           <p class="text-xs text-muted-foreground">
             Agents you allowed to use gitura through MCP sign-in. Connect one to
-            <code class="font-mono">{{ origin }}/mcp</code>, or run
-            <code class="font-mono">gitura mcp --server {{ origin }}</code>
+            <code class="font-mono max-md:break-all">{{ origin }}/mcp</code>, or run
+            <code class="font-mono max-md:break-all">gitura mcp --server {{ origin }}</code>
             on your computer. Signing an agent out stops its access at once.
           </p>
           <div :class="box">
@@ -774,7 +781,7 @@ const headerActions = computed(() => [
                     <Button
                       variant="ghost"
                       size="icon-2xs"
-                      class="text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
+                      class="text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 max-md:opacity-100 focus-visible:opacity-100"
                       :aria-label="`Sign out ${s.client_name}`"
                       @click="handleRevokeSignIn(s.id)"
                     >
