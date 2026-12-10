@@ -23,6 +23,8 @@ const shown = computed(() => (props.meta ? `${props.meta.owner}/${props.meta.rep
 const badge = computed(() => (props.meta?.state === 'merged' || props.meta?.state === 'closed' ? props.meta.state : props.meta?.is_draft ? 'draft' : 'open'))
 // The badge the open pull request last changed to: that one bursts, and shines if it is the merge.
 const burst = ref<string | null>(null)
+// A phone has no width to spare beside the actions, so the title wraps onto rows of its own under them.
+const ownRow = 'max-md:order-last max-md:basis-full max-md:whitespace-normal max-md:line-clamp-2 max-md:leading-snug max-md:pb-0.5'
 
 // Teleported actions are removed the instant their page unmounts, so what fades out is a copy of the strip taken before the
 // change, laid over the live strip while that restarts its own fade-in.
@@ -49,7 +51,7 @@ watch(
 </script>
 
 <template>
-  <div class="h-10 flex items-stretch shrink-0 border-b border-border select-none" style="--wails-draggable: drag">
+  <div class="h-10 max-md:h-auto max-md:min-h-12 flex items-stretch shrink-0 border-b border-border select-none" style="--wails-draggable: drag">
     <div class="relative flex min-w-0 flex-1">
       <div ref="content" class="flex min-w-0 flex-1 items-stretch animate-in fade-in-0">
         <!-- Only moves what stays: when the state badge changes width, the actions after it glide. -->
@@ -57,20 +59,20 @@ watch(
           tag="div"
           :css="false"
           move-class="transition-transform ease-in-out"
-          class="flex-1 min-w-[8.5rem] flex items-center gap-2 pr-2"
+          class="flex-1 min-w-[8.5rem] flex items-center gap-2 pr-2 max-md:flex-wrap max-md:gap-y-0.5 max-md:py-1.5"
           :class="meta || localLabel || back ? 'pl-2' : 'pl-4'"
         >
           <button
             v-if="back"
             key="back"
-            class="group h-7 w-7 shrink-0 grid place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+            class="group h-7 w-7 max-md:size-9 shrink-0 grid place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
             style="--wails-draggable: no-drag"
             :aria-label="back.label"
             :title="back.label"
             @click="back.go()"
           ><ArrowLeft class="h-4 w-4 transition-transform duration-slow ease-spring group-hover:-translate-x-1 group-active:scale-75" /></button>
           <template v-if="meta">
-            <span :key="shown" class="text-sm truncate min-w-[4rem]" :title="`${meta.owner}/${meta.repo}#${meta.number} ${meta.title}`">
+            <span :key="shown" :class="['text-sm truncate min-w-[4rem]', ownRow]" :title="`${meta.owner}/${meta.repo}#${meta.number} ${meta.title}`">
               <span class="text-muted-foreground">{{ meta.repo }} #{{ meta.number }}</span>
               <span class="font-medium ml-1.5" data-vt-title>{{ meta.title }}</span>
             </span>
@@ -97,7 +99,7 @@ watch(
             </span>
             <div key="actions" class="flex shrink-0 items-center gap-2">
               <button
-                class="h-7 w-7 shrink-0 grid place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+                class="h-7 w-7 max-md:size-9 shrink-0 grid place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
                 style="--wails-draggable: no-drag"
                 aria-label="Open on GitHub"
                 title="Open on GitHub"
@@ -106,10 +108,10 @@ watch(
               <div id="title-strip-pr-actions" class="contents *:animate-in *:fade-in-0" style="--wails-draggable: no-drag" />
             </div>
           </template>
-          <span v-else-if="localLabel" :key="shown" class="text-sm font-medium truncate min-w-[4rem]" :title="localLabel">{{ localLabel }}</span>
+          <span v-else-if="localLabel" :key="shown" :class="['text-sm font-medium truncate min-w-[4rem]', ownRow]" :title="localLabel">{{ localLabel }}</span>
           <span v-else :key="shown" class="text-sm text-muted-foreground">{{ fallback }}</span>
         </TransitionGroup>
-        <div class="flex items-center gap-0.5 pr-2" style="--wails-draggable: no-drag">
+        <div class="flex items-center gap-0.5 pr-2 max-md:h-12 max-md:self-start" style="--wails-draggable: no-drag">
           <div id="title-strip-actions" class="contents *:animate-in *:fade-in-0" />
         </div>
       </div>
