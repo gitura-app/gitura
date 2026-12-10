@@ -222,17 +222,18 @@ onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick)
   background: var(--color-muted);
   border: 1px solid var(--color-border);
   border-radius: 6px;
-  padding: 0.75rem 1rem;
   overflow-x: auto;
   font-size: 0.9em;
   margin: 0;
+}
+.markdown-body :deep(pre:not(:has(> code))) {
+  padding: 0.75rem 1rem;
 }
 .markdown-body :deep(pre code) {
   font-size: inherit;
   background: transparent;
   border: none;
-  padding: 0;
-  /* override hljs theme's own padding — pre already has padding */
+  padding: 0.75rem 1rem;
   display: block;
   overflow-x: auto;
 }
