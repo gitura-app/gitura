@@ -111,7 +111,7 @@ watch(
           <span v-else-if="localLabel" :key="shown" :class="['text-sm font-medium truncate min-w-[4rem]', ownRow]" :title="localLabel">{{ localLabel }}</span>
           <span v-else :key="shown" class="text-sm text-muted-foreground">{{ fallback }}</span>
         </TransitionGroup>
-        <div class="flex items-center gap-0.5 pr-2 max-md:h-12 max-md:self-start" style="--wails-draggable: no-drag">
+        <div class="flex items-center gap-0.5 pr-3 max-md:h-12 max-md:self-start" style="--wails-draggable: no-drag">
           <div id="title-strip-actions" class="contents *:animate-in *:fade-in-0" />
         </div>
       </div>
