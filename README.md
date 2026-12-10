@@ -285,6 +285,12 @@ gitura mcp login --server https://gitura.example.com --callback-port 8765       
 
 Open the link it prints, allow the bridge, and it says it's signed in. The agent's `gitura mcp --server …` then finds the sign-in on its own, whatever its environment: once a server's sign-in file exists, every bridge uses it, so `--sign-in-file` is needed only at sign-in.
 
+On NixOS, such a host needs only the flake's `bridge` package: a `gitura` that runs `gitura mcp [login] --server …` and nothing else, with no GTK, WebKit or frontend in its closure.
+
+```sh
+nix profile install github:gitura-app/gitura#bridge
+```
+
 ## Development
 
 ### Prerequisites

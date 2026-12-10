@@ -64,6 +64,11 @@ jobs:
         env:
           CGO_ENABLED: 1
 
+      - name: Vet the bridge build
+        run: go vet -tags bridge .
+        env:
+          CGO_ENABLED: 0
+
       - name: Upload coverage
         uses: actions/upload-artifact@v7
         with:

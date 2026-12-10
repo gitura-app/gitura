@@ -56,6 +56,15 @@
           '';
         };
 
+        # Shared by every package's Go modules derivation, so a dependency bump is one hash update.
+        # Compute by running: nix build .#packages.<system>.default 2>&1 | grep "got:"
+        vendorHash = "sha256-TgaJdvmWmVE9U46NoyrDiCm5ikaIsZsRSrF7rHQHTsU=";
+
+        # Go names the binary after the module, `app`.
+        renameBinary = ''
+          mv $out/bin/app $out/bin/gitura
+        '';
+
         # Native build inputs required for CGO compilation.
         nativeBuildInputs = [ pkgs.pkg-config ]
           ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
@@ -84,9 +93,7 @@
             inherit version;
 
             src = ./.;
-
-            # Compute by running: nix build .#packages.<system>.default 2>&1 | grep "got:"
-            vendorHash = "sha256-TgaJdvmWmVE9U46NoyrDiCm5ikaIsZsRSrF7rHQHTsU=";
+            inherit vendorHash;
 
             inherit buildInputs;
             nativeBuildInputs = nativeBuildInputs
@@ -117,12 +124,37 @@
             ];
 
             # 1024px has no hicolor size dir; pixmaps is the loaders' fallback.
-            postInstall = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+            postInstall = renameBinary + pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
               install -Dm644 build/appicon.png $out/share/pixmaps/gitura.png
             '';
 
             meta = with pkgs.lib; {
               description = "GitHub PR review desktop application built with Wails v3 + Vue 3";
+              homepage = "https://github.com/gitura-app/gitura";
+              mainProgram = "gitura";
+              platforms = platforms.linux ++ platforms.darwin;
+            };
+          };
+
+          # `gitura mcp [login] --server URL` only, for headless hosts: no Wails, GTK, frontend or landing page.
+          bridge = pkgs.buildGo127Module {
+            pname = "gitura-bridge";
+            inherit version vendorHash;
+
+            src = ./.;
+            subPackages = [ "." ];
+
+            env.CGO_ENABLED = "0";
+            tags = [ "bridge" ];
+            ldflags = [ "-s" "-w" ];
+
+            # default runs the test suite.
+            doCheck = false;
+
+            postInstall = renameBinary;
+
+            meta = with pkgs.lib; {
+              description = "gitura's remote MCP bridge for headless hosts";
               homepage = "https://github.com/gitura-app/gitura";
               mainProgram = "gitura";
               platforms = platforms.linux ++ platforms.darwin;
