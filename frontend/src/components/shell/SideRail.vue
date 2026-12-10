@@ -78,8 +78,8 @@ const idle = 'text-muted-foreground hover:bg-accent hover:text-foreground'
         <Plus :class="icon" />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="right" align="start" class="w-52">
-        <DropdownMenuItem v-if="local" class="wow-rise" @click="emit('local')"><FolderGit2 />Review local changes…</DropdownMenuItem>
-        <DropdownMenuItem class="wow-rise" :style="{ '--i': local ? 1 : 0 }" @click="emit('tour')"><FileUp />Open tour…</DropdownMenuItem>
+        <DropdownMenuItem v-if="local" @click="emit('local')"><FolderGit2 />Review local changes…</DropdownMenuItem>
+        <DropdownMenuItem @click="emit('tour')"><FileUp />Open tour…</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
     <button
