@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent } from 'vue'
+import { defineComponent, nextTick } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import type * as model from '@/types/model'
 import GuidePage from './GuidePage.vue'
 import { ResolveGuideLocal } from '@/bindings/app/internal/app/app'
 import { GetGuide } from '@/api/guide'
+import { useReviewTabs } from '@/composables/useReviewTabs'
 
 const build = vi.hoisted(() => ({ server: false }))
 vi.mock('@/lib/serverBuild', () => ({ serverBuild: () => build.server }))
@@ -22,6 +23,11 @@ vi.mock('@/api/guide', () => ({
   })),
   SetGuideVerdict: vi.fn(async () => {}),
 }))
+const phone = vi.hoisted(() => ({ on: false }))
+vi.mock('@/composables/useMobile', async (importOriginal) => {
+  const { ref } = await import('vue')
+  return { ...(await importOriginal<object>()), useMobile: () => ref(phone.on) }
+})
 vi.mock('@/api/preferences', () => ({ GetKeybindings: vi.fn(async () => ({})) }))
 vi.mock('@/bindings/app/internal/app/app', () => ({ ResolveGuideLocal: vi.fn(async () => ''), SaveGuideFile: vi.fn(), OpenFolderPicker: vi.fn() }))
 vi.mock('@wailsio/runtime', () => ({ Events: { On: () => () => {} }, Browser: { OpenURL: vi.fn() } }))
@@ -44,7 +50,10 @@ async function at(step: number) {
 }
 
 describe('GuidePage', () => {
-  beforeEach(() => localStorage.clear())
+  beforeEach(() => {
+    localStorage.clear()
+    phone.on = false
+  })
 
   it('moves to the next stop on approve, and to the summary from the last', async () => {
     const { decide, shown } = await at(0)
@@ -91,5 +100,29 @@ describe('GuidePage', () => {
     const desktop = await at(0)
     expect(ResolveGuideLocal).toHaveBeenCalledWith('g', 'c')
     expect(desktop.w.text()).toContain('Choose folder')
+  })
+
+  it("shows a stop's notes or its PR one at a time on a phone, the notes first", async () => {
+    phone.on = true
+    const { reviewTab } = useReviewTabs()
+    const { w, shown } = await at(0)
+    expect(shown()).toBe('a')
+    reviewTab.value = reviewTab.value === 'files' ? 'overview' : 'files'
+    await nextTick()
+    expect(w.findComponent(GuideStopPanel).exists()).toBe(false)
+    await w.get('[aria-label="Stop notes"]').trigger('click')
+    expect(shown()).toBe('a')
+    await w.get('[aria-label="Stop notes"]').trigger('click')
+    await w.get('[aria-label="Next stop"]').trigger('click')
+    await flushPromises()
+    expect(shown()).toBe('b')
+  })
+
+  it('keeps the notes beside the PR on the desktop when the review view changes', async () => {
+    const { reviewTab } = useReviewTabs()
+    const { shown } = await at(0)
+    reviewTab.value = reviewTab.value === 'files' ? 'overview' : 'files'
+    await nextTick()
+    expect(shown()).toBe('a')
   })
 })

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ChevronDown, ChevronLeft, ChevronRight, Ellipsis, FolderOpen, PanelLeft, Save, Trash2 } from '@lucide/vue'
 import { useEventListener, useLocalStorage } from '@vueuse/core'
 import { toast } from 'vue-sonner'
@@ -42,6 +42,8 @@ import type * as model from '@/types/model'
 import { onEvent } from '@/lib/events'
 import { chordOf, keyLabel, useKeybindings } from '@/composables/useKeybindings'
 import { usePaneWidth } from '@/composables/usePaneWidth'
+import { useMobile, usePaneBack } from '@/composables/useMobile'
+import { useReviewTabs } from '@/composables/useReviewTabs'
 import { currentChoice, draftIdentity, draftsFor, forgetGuide, groupStops, moveDraft, parsePRRef, postedThisSession, readOrder, saveChain, sentByStop, targetKey, withPosted, type StopVerdict, type UnsavedComment } from '@/lib/guide'
 import { errorMessage } from '@/lib/utils'
 import { openExternal } from '@/lib/openExternal'
@@ -467,6 +469,29 @@ async function remove(): Promise<void> {
 }
 
 const panelOpen = useLocalStorage('gitura.guidePanel', true)
+// A phone shows the stop's notes or its PR, one at a time: the notes first at each stop, the PR from a bottom-bar view.
+const mobile = useMobile()
+const phoneNotes = ref(true)
+watch(step, () => (phoneNotes.value = true))
+// Opening a PR, or moving its focus, sets the view itself; only the reviewer's own switch shows the PR.
+let pageSetTab = false
+watch(active, () => {
+  pageSetTab = true
+  void nextTick(() => (pageSetTab = false))
+}, { flush: 'sync' })
+watch(useReviewTabs().reviewTab, () => {
+  if (!pageSetTab) phoneNotes.value = false
+})
+const notesShown = computed(() => (mobile.value ? phoneNotes.value : panelOpen.value))
+function toggleNotes(): void {
+  if (mobile.value) phoneNotes.value = !phoneNotes.value
+  else panelOpen.value = !panelOpen.value
+}
+function showFocus(f: model.GuideFocus): void {
+  phoneNotes.value = false
+  void pane.value?.showFocus(f)
+}
+usePaneBack(() => step.value >= 0, 'Back to stops', () => void go(-1))
 const { width: panelWidth, min: panelMin, max: panelMax } = usePaneWidth('gitura.guidePanelWidth', 384, 280, 0.35, 640)
 
 const off = onEvent<model.GuideUpdate>('guide:updated', (data) => {
@@ -493,25 +518,25 @@ onUnmounted(() => {
 
 <template>
   <div class="flex h-full flex-col">
-    <PageToolbar class="gap-1 pl-0">
+    <PageToolbar class="gap-1 pl-0 max-md:flex-wrap">
       <!-- As wide as the notes panel, so the Files controls after it line up with the file list. -->
-      <div class="flex min-w-0 shrink-0 items-center gap-1 pr-2 pl-3" :style="stop && panelOpen ? { width: `${panelWidth}px` } : undefined">
+      <div class="flex min-w-0 shrink-0 items-center gap-1 pr-2 pl-3" :style="stop && notesShown && !mobile ? { width: `${panelWidth}px` } : undefined">
         <Button
           variant="ghost"
           size="icon-xs"
-          :class="panelOpen ? 'text-foreground' : 'text-muted-foreground'"
+          :class="notesShown ? 'text-foreground' : 'text-muted-foreground'"
           :disabled="!stop"
-          :aria-pressed="panelOpen"
+          :aria-pressed="notesShown"
           aria-label="Stop notes"
           title="Stop notes"
-          @click="panelOpen = !panelOpen"
+          @click="toggleNotes"
         ><PanelLeft class="size-4" /></Button>
         <Button variant="ghost" size="icon-xs" :disabled="step <= -1" aria-label="Previous stop" :title="`Previous stop (${keyLabel(bindings.prevStop)})`" @click="go(step - 1)">
           <ChevronLeft class="size-4" />
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
-            <Button variant="ghost" size="xs" class="min-w-0 max-w-sm shrink gap-1.5 px-2" aria-label="Go to a stop">
+            <Button variant="ghost" size="xs" class="min-w-0 max-w-sm shrink gap-1.5 px-2 max-md:max-w-40" aria-label="Go to a stop">
               <GuideVerdictIcon v-if="stop" :verdict="stop.verdict" />
               <span class="truncate">{{ stepLabel }}</span>
               <ChevronDown class="size-3.5 shrink-0 text-muted-foreground" />
@@ -544,13 +569,13 @@ onUnmounted(() => {
         </DropdownMenu>
       </div>
       <!-- The shown PR's or checkout's Files toolbar moves in here, so a stop has one bar. -->
-      <div id="guide-diff-toolbar" class="flex min-w-0 flex-1 items-center" />
+      <div id="guide-diff-toolbar" class="flex min-w-0 flex-1 items-center max-md:flex-auto" :class="stop && notesShown && 'max-md:hidden'" />
     </PageToolbar>
 
     <PageState v-if="loadError" :error="loadError" @retry="load" />
 
     <div v-else-if="review" class="flex min-h-0 flex-1">
-      <template v-if="stop && panelOpen">
+      <template v-if="stop && notesShown">
         <SidePane class="overflow-hidden" :style="{ width: `${panelWidth}px` }">
           <GuideStopPanel
             :key="stop.id"
@@ -565,7 +590,7 @@ onUnmounted(() => {
             @decide="decide"
             @comment="saveComment"
             @message="message"
-            @focus="(f) => pane?.showFocus(f)"
+            @focus="showFocus"
             @open-pr="activePR && openExternal(`https://github.com/${activePR.owner}/${activePR.repo}/pull/${activePR.number}`)"
             @pick-folder="chooseCheckout"
           />
@@ -573,7 +598,7 @@ onUnmounted(() => {
         <PaneResizer v-model="panelWidth" label="Resize stop notes" :min="panelMin" :max="panelMax" />
       </template>
 
-      <div class="relative min-w-0 flex-1">
+      <div class="relative min-w-0 flex-1" :class="stop && notesShown && 'max-md:hidden'">
         <div v-show="stop" class="absolute inset-0 flex flex-col">
           <PRReviewPage
             v-if="activePR"

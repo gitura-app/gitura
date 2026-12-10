@@ -63,7 +63,7 @@ onUnmounted(off)
     <ul v-if="guides?.length" class="divide-y divide-border rounded-md border border-border">
       <GlideList v-slot="{ item: g }" :items="guides" :item-key="(g) => g.id">
         <li class="grid" :class="arriving && guides.indexOf(g) < 15 && 'wow-rise'" :style="arriving ? { '--i': guides.indexOf(g) } : undefined">
-          <div class="min-h-0">
+          <div class="min-h-0 min-w-0">
             <div class="group flex items-center gap-3 transition-colors duration-fast" :class="[ROW_PAD, rowTone()]">
               <button type="button" data-vim-item class="flex min-w-0 flex-1 items-center gap-3 text-left" @click="emit('open', g.id)">
                 <Route class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -77,7 +77,7 @@ onUnmounted(off)
               <Button
                 variant="ghost"
                 size="icon-xs"
-                class="text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-destructive"
+                class="text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-md:opacity-100 hover:text-destructive"
                 :aria-label="`Delete ${g.title}`"
                 title="Delete"
                 @click="remove(g)"
