@@ -43,20 +43,23 @@ function resetInvolvement(): void {
   includeDrafts.value = d.drafts
 }
 
-/** True when any filter deviates from its default value. */
-const hasActiveFilters = computed(() => {
+/** How many filters deviate from their default values. */
+const activeFilterCount = computed(() => {
   const d = involvementDefaults()
-  return (
-    includeAuthor.value !== d.author ||
-    includeAssignee.value !== d.assignee ||
-    includeReviewer.value !== d.reviewer ||
-    includeDrafts.value !== d.drafts ||
-    repo.value.trim() !== '' ||
-    org.value.trim() !== '' ||
-    author.value.trim() !== '' ||
-    updatedAfter.value.trim() !== ''
-  )
+  return [
+    includeAuthor.value !== d.author,
+    includeAssignee.value !== d.assignee,
+    includeReviewer.value !== d.reviewer,
+    includeDrafts.value !== d.drafts,
+    repo.value.trim() !== '',
+    org.value.trim() !== '',
+    author.value.trim() !== '',
+    updatedAfter.value.trim() !== '',
+  ].filter(Boolean).length
 })
+
+/** True when any filter deviates from its default value. */
+const hasActiveFilters = computed(() => activeFilterCount.value > 0)
 
 // ── Constraint helper ─────────────────────────────────────────────────────────
 
@@ -261,6 +264,7 @@ export function usePRFilters(onFilterChange: () => void | Promise<void>) {
     updatedAfter, // writable
 
     // Derived
+    activeFilterCount,
     hasActiveFilters,
 
     // Request-ID counter for stale-response detection (CHK010/CHK011)

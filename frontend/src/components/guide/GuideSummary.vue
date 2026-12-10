@@ -150,7 +150,7 @@ const undecided = computed(() => props.review.stops.filter((s) => !s.verdict).le
       </section>
     </Reveal>
 
-    <div class="flex items-center gap-3 border-t border-border pt-4">
+    <div class="flex items-center gap-3 border-t border-border pt-4 max-md:flex-col max-md:items-start">
       <Button :disabled="busy || review.status === 'finished'" class="gap-1.5" @click="emit('finish')">
         <CheckCheck class="size-4" />{{ review.status === 'finished' ? 'Finished' : 'Finish review' }}
       </Button>

@@ -3,7 +3,7 @@
     <div class="absolute top-2 right-4">
       <ThemeToggle />
     </div>
-    <div class="relative flex items-center justify-center min-h-[60vh]">
+    <div class="relative flex items-center justify-center min-h-[60vh] max-md:px-4">
       <!-- The pointer is read on a box that stays put; the one inside it tilts. -->
       <div ref="stage" v-pointer class="w-full max-w-md wow-focus-in">
         <div class="relative rounded-xl wow-tilt" :class="polling && 'wow-glow'">

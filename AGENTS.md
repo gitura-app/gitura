@@ -102,6 +102,12 @@ content (no bottom padding on the scroller, or it floats short of the edge). Two
 `SegmentedSwitch`, small uppercase headings a `SectionHeading`, and key hints a `ShortcutHint`. Never hand-set
 a Button's height or a Badge's text size: use their size variants.
 
+Phones (below Tailwind `md`, `useMobile()` in `composables/useMobile.ts`): `BottomNav` replaces the rail, and a list
+pane beside a detail pane shows one at a time. Hide the list with `SidePane`'s `mobile-hidden` and the detail with
+`max-md:hidden` while nothing is selected, don't auto-select on a phone, and call `usePaneBack(open, 'Back to …', close)`
+so the title strip's arrow closes the detail (nested views stack, innermost first). Use `useMobile()` for behaviour and
+`max-md:` classes for layout; hover-only controls get `max-md:opacity-100`. Desktop must not change.
+
 Colour: success, warning and diff colours are the `success`, `warning`, `diff-add|del` (text) and
 `diff-add-bg|del-bg` (tints, with an opacity) tokens in `style.css`, never palette classes such as
 `text-green-600`.

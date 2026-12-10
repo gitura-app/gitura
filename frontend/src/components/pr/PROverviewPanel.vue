@@ -29,7 +29,7 @@ const props = defineProps<{
 const emit = defineEmits<{ (e: 'ran'): void }>()
 const cmds = computed(() => commands.value ?? [])
 // Stays visible while its own menu is open, when the pointer has left the card.
-const hoverRunClass = 'opacity-0 transition-opacity duration-faster group-hover/edit:opacity-100 group-hover/edit:duration-0 focus-within:opacity-100 focus-within:duration-0 has-[[data-state=open]]:opacity-100'
+const hoverRunClass = 'opacity-0 transition-opacity duration-faster group-hover/edit:opacity-100 max-md:opacity-100 group-hover/edit:duration-0 focus-within:opacity-100 focus-within:duration-0 has-[[data-state=open]]:opacity-100'
 const showResolvedReviews = defineModel<boolean>('showResolvedReviews', { default: false })
 const mode = defineModel<'details' | 'timeline'>('mode', { default: 'details' })
 const MODES = [{ value: 'details', label: 'Details' }, { value: 'timeline', label: 'Timeline' }] as const
@@ -155,7 +155,7 @@ async function copyBranch(name: string): Promise<void> {
 
       <div v-else class="[grid-area:1/1] min-h-0 overflow-y-auto" @animationstart.once="cascadeStarted">
         <!-- The two sections trade places when the last open conversation is resolved; they glide instead of jumping. -->
-        <TransitionGroup tag="div" class="mx-auto flex w-full max-w-4xl flex-col gap-4 p-4" move-class="transition-transform duration-slow ease-in-out">
+        <TransitionGroup tag="div" class="mx-auto flex w-full max-w-4xl flex-col gap-4 p-4 max-md:break-words" move-class="transition-transform duration-slow ease-in-out">
           <Card key="description" class="relative shadow-none" :class="cascade && 'card-in'">
             <CardContent>
               <div v-if="hasBranches || overview.summary.labels?.length || cmds.length" class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">

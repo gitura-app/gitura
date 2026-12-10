@@ -12,6 +12,7 @@ import InboxStatusDot from '@/components/inbox/InboxStatusDot.vue'
 import { DismissInboxItem, GetInboxItem, ListInboxItems, RespondInboxItem } from '@/api/inbox'
 import type * as model from '@/types/model'
 import { onEvent } from '@/lib/events'
+import { useMobile, usePaneBack } from '@/composables/useMobile'
 import { age, snippet, sourceHue } from '@/lib/inbox'
 import { ROW_PAD, rowTone } from '@/lib/listRow'
 import { errorMessage } from '@/lib/utils'
@@ -24,6 +25,9 @@ const selected = ref<model.InboxItem | null>(null)
 const sending = ref<string | null>(null)
 const runPanelOpen = ref(false)
 const view = useTemplateRef<InstanceType<typeof InboxItemView>>('view')
+const mobile = useMobile()
+
+usePaneBack(() => selectedId.value !== undefined, 'Back to inbox', () => (selectedId.value = undefined))
 
 const rows = computed(() => (items.value ?? []).filter((i) => (showDone.value || i.status !== 'done') && (!source.value || i.source === source.value)))
 const openCount = computed(() => (items.value ?? []).filter((i) => i.status === 'open').length)
@@ -36,7 +40,8 @@ async function load(): Promise<void> {
     const list = await ListInboxItems()
     if (seq !== latestList) return
     items.value = list
-    if (!selectedId.value || !list.some((i) => i.id === selectedId.value)) selectedId.value = list.find((i) => i.status !== 'done')?.id
+    // A phone starts on the list, and goes back to it when the open item goes away.
+    if (!selectedId.value || !list.some((i) => i.id === selectedId.value)) selectedId.value = mobile.value ? undefined : list.find((i) => i.status !== 'done')?.id
   } catch (err) {
     if (seq !== latestList) return
     items.value ??= []
@@ -63,7 +68,7 @@ watch(selectedId, () => void loadItem())
 
 // A filter that hides the open item moves the selection to the first item still shown, so the pane never shows a hidden one.
 watch(rows, (shown) => {
-  if (selectedId.value && !shown.some((i) => i.id === selectedId.value)) selectedId.value = shown[0]?.id
+  if (selectedId.value && !shown.some((i) => i.id === selectedId.value)) selectedId.value = mobile.value ? undefined : shown[0]?.id
 })
 
 async function respond(actionId: string, text: string): Promise<void> {
@@ -110,8 +115,8 @@ onUnmounted(off)
 </script>
 
 <template>
-  <div class="grid h-full grid-cols-[20rem_minmax(0,1fr)]">
-    <SidePane aria-label="Inbox items">
+  <div class="grid h-full grid-cols-[20rem_minmax(0,1fr)] max-md:grid-cols-[minmax(0,1fr)]">
+    <SidePane aria-label="Inbox items" :mobile-hidden="selectedId !== undefined || items?.length === 0">
       <template #header>
         <InboxSourceChip v-if="source" :source="source" :hue="sourceHue(source)" active clearable @pick="filter(undefined)" />
         <span v-else class="tabular-nums text-muted-foreground">{{ openCount }} open</span>
@@ -166,7 +171,7 @@ onUnmounted(off)
       </div>
     </SidePane>
 
-    <div class="flex min-h-0 min-w-0 flex-col">
+    <div class="flex min-h-0 min-w-0 flex-col" :class="selectedId === undefined && items?.length !== 0 && 'max-md:hidden'">
       <InboxItemView
         v-if="selected && selected.id === selectedId"
         ref="view"

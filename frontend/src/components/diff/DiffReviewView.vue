@@ -37,6 +37,7 @@ import { until, useLocalStorage } from '@vueuse/core'
 import PaneResizer from '@/components/shell/PaneResizer.vue'
 import { usePaneWidth } from '@/composables/usePaneWidth'
 import { toggleRef } from '@/composables/useToggles'
+import { useMobile, usePaneBack } from '@/composables/useMobile'
 import { desktop } from '@/lib/desktop'
 import { SubmoduleDrafts } from '@/api/pr'
 import { defaultCommandFor, loadDefaultCommands } from '@/composables/useCommands'
@@ -257,7 +258,15 @@ const { width: sidebarWidth, min: sidebarMin, max: sidebarMax } = usePaneWidth('
 // A guided stop already points at its files, so there the list starts hidden and keeps its own setting.
 const fileListOpen = props.toolbarTarget ? useLocalStorage('gitura.guideFileList', false) : useLocalStorage('gitura.diffFileList', true)
 // A guided review's bar doesn't line up with the file list, so there the count and filter stay in the list.
-const listHeaderInToolbar = computed(() => fileListOpen.value && !props.toolbarTarget && !(filesError.value && !files.value.length))
+const listHeaderInToolbar = computed(() => (fileListOpen.value || mobile.value) && !props.toolbarTarget && !(filesError.value && !files.value.length))
+// A phone shows the file list or one file's diff, never both.
+const mobile = useMobile()
+const diffOpen = ref(false)
+usePaneBack(() => props.active && diffOpen.value, 'Back to files', () => (diffOpen.value = false))
+function openFile(key: string): void {
+  diffOpen.value = true
+  void selectFile(key)
+}
 const wrapLines = toggleRef('wrap_lines')
 const hideWhitespace = toggleRef('hide_whitespace')
 const shownDiff = computed(() =>
@@ -421,6 +430,7 @@ async function showFocus(f: model.GuideFocus): Promise<boolean> {
   if (!row) return false
   const key = fileKey(row)
   activeFocus.value = f
+  diffOpen.value = true
   focusOpening = true
   try {
     await selectFile(key)
@@ -673,12 +683,16 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
         <!-- Open, it spans the file list's width, so the file's controls line up with its diff. -->
         <div
           class="flex shrink-0 items-center gap-2"
-          :class="listHeaderInToolbar && 'relative -ml-3 self-stretch border-r border-border px-3'"
+          :class="[
+            listHeaderInToolbar && 'relative -ml-3 self-stretch border-r border-border px-3 max-md:mx-0 max-md:w-auto! max-md:border-r-0 max-md:px-0',
+            !diffOpen && 'max-md:flex-1',
+          ]"
           :style="listHeaderInToolbar ? { width: `${sidebarWidth}px` } : undefined"
         >
           <Button
             variant="ghost"
             size="icon-xs"
+            class="max-md:hidden"
             :class="fileListOpen ? 'text-foreground' : 'text-muted-foreground'"
             :aria-pressed="fileListOpen"
             aria-label="File list"
@@ -687,6 +701,7 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
           ><ListTree class="size-4" /></Button>
           <DiffFileListHeader
             v-if="listHeaderInToolbar"
+            :class="diffOpen && 'max-md:hidden'"
             :files="files"
             :viewed-error="viewedError"
             :loading="filesLoading && !files.length"
@@ -705,7 +720,7 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
           />
         </div>
         <!-- The step buttons lead, so they stay put while the path's length changes from file to file. -->
-        <div class="flex min-w-0 flex-1 items-center gap-1">
+        <div class="flex min-w-0 flex-1 items-center gap-1" :class="!diffOpen && 'max-md:hidden'">
           <Button variant="ghost" size="icon-xs" :disabled="!canGoPrev" aria-label="Previous file" :title="`Previous file (${keyLabel(bindings.prevFile)})`" @click="prevFile">
             <ChevronLeft class="h-4 w-4" />
           </Button>
@@ -713,7 +728,7 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
             <ChevronRight class="h-4 w-4" />
           </Button>
           <template v-if="shownFile">
-            <Badge :variant="statusVariant(shownFile.status)" size="sm" class="ml-1">
+            <Badge :variant="statusVariant(shownFile.status)" size="sm" class="ml-1 max-md:hidden">
               {{ statusLabel(shownFile.status) }}
             </Badge>
             <!-- The directory truncates from its start, so the base name and the end of its folder stay. Re-keyed so the sheen plays for each file. -->
@@ -750,7 +765,7 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
           </Button>
         </Reveal>
         <template v-if="shownFile">
-          <span v-if="!shownFile.is_binary && shownFile.changes > 0" class="flex shrink-0 gap-2 px-1 tabular-nums">
+          <span v-if="!shownFile.is_binary && shownFile.changes > 0" class="flex shrink-0 gap-2 px-1 tabular-nums max-md:hidden">
             <span class="text-diff-add">+{{ shownFile.additions }}</span>
             <span class="text-diff-del">-{{ shownFile.deletions }}</span>
           </span>
@@ -758,6 +773,7 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
             variant="ghost"
             size="icon-xs"
             class="text-muted-foreground"
+            :class="!diffOpen && 'max-md:hidden'"
             title="Comment on this file"
             aria-label="Comment on this file"
             :disabled="shownSending"
@@ -767,6 +783,7 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
           </Button>
           <label
             class="flex shrink-0 cursor-pointer select-none items-center gap-1.5 border-l border-border pl-2 text-muted-foreground"
+            :class="!diffOpen && 'max-md:hidden'"
             :title="`${shownFile.viewed ? 'Mark as not viewed' : 'Mark as viewed and go to the next file'} (${keyLabel(bindings.toggleViewed)})`"
           >
             <span class="relative flex rounded-sm" :class="{ 'wow-ring': justViewed.has(fileKey(shownFile)) }">
@@ -819,10 +836,11 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
 
         <!-- ── Main split ─────────────────────────────────────────────────────── -->
         <div v-else class="flex flex-1 min-h-0 overflow-hidden">
-          <template v-if="fileListOpen">
-            <div class="shrink-0 overflow-hidden" :style="{ width: `${sidebarWidth}px` }">
+          <template v-if="fileListOpen || mobile">
+            <div class="shrink-0 overflow-hidden" :class="diffOpen ? 'max-md:hidden' : 'max-md:w-full!'" :style="{ width: `${sidebarWidth}px` }">
               <DiffFileSidebar
                 data-vim-pane
+                class="max-md:border-r-0"
                 :headerless="!toolbarTarget"
                 v-model:hide-viewed="hideViewed"
                 v-model:hide-tests="hideTests"
@@ -832,11 +850,11 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
                 :local="local"
                 @retry-viewed="loadViewed"
                 :comment-counts="unresolvedCounts"
-                :selected-key="currentFileKey"
+                :selected-key="diffOpen || !mobile ? currentFileKey : null"
                 :active="active"
                 :loading="filesLoading && !files.length"
                 :just-viewed="justViewed"
-                @select="selectFile"
+                @select="openFile"
                 @set-viewed="(paths, viewed) => markViewed(paths, viewed, true)"
               />
             </div>
@@ -844,7 +862,7 @@ defineExpose({ canGoPrev, canGoNext, prevFile, nextFile, files, reload, showFocu
           </template>
 
           <!-- Diff panel: what it shows stays until the next file's diff is here, then the two trade places. -->
-          <div class="relative flex-1 flex flex-col min-h-0 overflow-hidden">
+          <div class="relative flex-1 flex flex-col min-h-0 overflow-hidden" :class="!diffOpen && 'max-md:hidden'">
             <Transition v-bind="fileSwap" @before-leave="(el) => el.setAttribute('inert', '')">
               <!-- Diff error -->
               <PageState v-if="diffError" :error="diffError" :busy="diffLoading" @retry="currentFileKey && selectFile(currentFileKey)" />

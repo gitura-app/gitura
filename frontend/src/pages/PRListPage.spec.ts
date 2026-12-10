@@ -163,4 +163,22 @@ describe('PRListPage org filter', () => {
     await body().get('[aria-label="PR list layout"] button[aria-pressed="false"]').trigger('click')
     expect(order()).toEqual(['FmTod/app#2', 'FmTod/app#9'])
   })
+  it('swaps the list for the filters on a phone, counting the filters that differ from the defaults', async () => {
+    const wrapper = mount(PRListPage, { attachTo: document.body })
+    await flushPromises()
+    const filtersButton = () => body().get('button[aria-pressed][aria-label^="Filters"]')
+    const pane = () => wrapper.get('aside[aria-label="PR filters"]')
+    const list = () => wrapper.get('main[aria-label="Pull request list"]')
+    expect(pane().classes()).toContain('max-md:hidden')
+    expect(list().classes()).not.toContain('max-md:hidden')
+    expect(filtersButton().attributes('aria-label')).toBe('Filters')
+
+    await filtersButton().trigger('click')
+    expect(pane().classes()).not.toContain('max-md:hidden')
+    expect(list().classes()).toContain('max-md:hidden')
+
+    await wrapper.get('input[aria-label="Filter by PR author"]').setValue('me')
+    await wrapper.get('button[aria-label="Include draft pull requests"]').trigger('click')
+    expect(filtersButton().attributes('aria-label')).toBe('Filters, 2 changed')
+  })
 })

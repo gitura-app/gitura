@@ -196,7 +196,7 @@ const target = computed(() => props.stop.pr || props.localPath || props.stop.loc
           <Button v-if="agent" size="sm" :disabled="!draft.trim() || sending" title="Ask the agent (Ctrl+Enter)" @click="send">
             <Send class="size-4" aria-hidden="true" /><BusyLabel :busy="sending">Ask</BusyLabel>
           </Button>
-          <ShortcutHint v-if="agent" keys="Ctrl+Enter">to ask</ShortcutHint>
+          <ShortcutHint v-if="agent" keys="Ctrl+Enter" class="max-md:hidden">to ask</ShortcutHint>
         </template>
         <template #end>
           <div class="flex gap-2" role="group" aria-label="Verdict">

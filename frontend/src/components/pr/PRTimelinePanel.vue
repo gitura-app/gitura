@@ -65,8 +65,8 @@ function formatTimestamp(iso: string): string {
           <component :is="icon(e)" class="size-3.5" />
         </span>
         <div class="min-w-0 flex-1 pt-1">
-          <div class="flex items-center gap-2 text-sm">
-            <span class="font-medium">{{ author(e) }}</span>
+          <div class="flex items-center gap-2 text-sm max-md:flex-wrap max-md:gap-y-0.5">
+            <span class="font-medium max-md:min-w-0 max-md:truncate">{{ author(e) }}</span>
             <span class="min-w-0 truncate text-muted-foreground">{{ action(e) }}</span>
             <template v-if="e.kind === 'thread' && !e.reply">
               <Badge v-if="e.thread.resolved" variant="secondary" class="shrink-0">Resolved</Badge>

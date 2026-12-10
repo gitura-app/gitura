@@ -37,7 +37,7 @@ const unstage = (a: model.GrillAction) => act(() => UnstageGrillAction(props.gri
       <PageState v-else key="none">No visual yet.</PageState>
     </Transition>
   </section>
-  <aside data-vim-pane class="flex w-80 shrink-0 flex-col border-l border-border" aria-label="Feedback on the visual">
+  <aside data-vim-pane class="flex w-80 shrink-0 flex-col border-l border-border max-md:h-2/5 max-md:w-full max-md:border-t max-md:border-l-0" aria-label="Feedback on the visual">
     <ScrollArea class="min-h-0 flex-1">
       <div class="px-4 pt-4 text-sm">
         <Transition v-bind="ROW_GLIDE">

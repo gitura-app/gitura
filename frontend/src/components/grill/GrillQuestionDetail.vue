@@ -68,13 +68,13 @@ const { busy: using, start: useOwn } = pending(async () => {
   ownOpen.value = false
 })
 
-const row = 'flex w-full items-start gap-3 px-3 py-2.5 text-left transition-[background-color] duration-fast enabled:hover:bg-muted/50'
+const row = 'flex w-full items-start gap-3 max-md:flex-wrap max-md:gap-y-1.5 px-3 py-2.5 text-left transition-[background-color] duration-fast enabled:hover:bg-muted/50'
 const mark = (on: boolean, dashed = false) =>
   on ? 'border-primary bg-primary text-primary-foreground' : dashed ? 'border-dashed border-border text-muted-foreground' : 'border-border'
 </script>
 
 <template>
-  <article class="mx-auto max-w-2xl space-y-6 px-8 py-6">
+  <article class="mx-auto max-w-2xl space-y-6 px-8 py-6 max-md:px-4">
     <header class="space-y-1">
       <p class="flex items-center gap-2 text-xs text-muted-foreground">
         <span class="font-mono">{{ q.id.toUpperCase() }}</span>
@@ -107,7 +107,7 @@ const mark = (on: boolean, dashed = false) =>
           </span>
           <span v-if="o.detail" class="block text-xs text-muted-foreground">{{ o.detail }}</span>
         </span>
-        <span v-if="lvl !== 'yours' && o.ratings" class="flex shrink-0 gap-1">
+        <span v-if="lvl !== 'yours' && o.ratings" class="flex shrink-0 gap-1 max-md:w-full max-md:flex-wrap max-md:pl-8">
           <template v-for="ax in grill.axes" :key="ax.key">
             <span
               v-if="o.ratings[ax.key] && o.ratings[ax.key] !== 'na'"

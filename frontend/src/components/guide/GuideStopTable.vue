@@ -30,11 +30,13 @@ const groups = computed(() => groupStops(props.stops))
           >
             <span class="w-5 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{{ index + 1 }}</span>
             <GuideVerdictIcon :verdict="stop.verdict" />
-            <span class="min-w-0 flex-1 truncate">{{ stop.title }}</span>
-            <span class="flex shrink-0 items-center gap-1 font-mono text-xs text-muted-foreground">
-              <GitPullRequest v-if="stop.pr" class="size-3.5" aria-hidden="true" />
-              <FolderGit2 v-else class="size-3.5" aria-hidden="true" />
-              {{ stop.pr ?? stop.local?.repo ?? stop.local?.path }}
+            <span class="flex min-w-0 flex-1 items-center gap-3 max-md:flex-col max-md:items-start max-md:gap-0.5">
+              <span class="min-w-0 flex-1 truncate max-md:w-full">{{ stop.title }}</span>
+              <span class="flex max-w-full shrink-0 items-center gap-1 font-mono text-xs text-muted-foreground">
+                <GitPullRequest v-if="stop.pr" class="size-3.5 shrink-0" aria-hidden="true" />
+                <FolderGit2 v-else class="size-3.5 shrink-0" aria-hidden="true" />
+                <span class="truncate">{{ stop.pr ?? stop.local?.repo ?? stop.local?.path }}</span>
+              </span>
             </span>
             <GuideRiskBadge :risk="stop.risk" />
           </button>

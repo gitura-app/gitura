@@ -2,8 +2,8 @@
   <!-- Toaster must live outside the overflow-hidden root div; fixed positioning
        in WebKit (Wails) is clipped by overflow:hidden ancestors. Vue 3 fragments
        allow multiple root elements. -->
-  <Toaster position="bottom-right" richColors />
-  <div class="h-screen flex overflow-hidden bg-background text-foreground">
+  <Toaster :position="mobile ? 'top-center' : 'bottom-right'" richColors />
+  <div class="h-dvh flex overflow-hidden bg-background text-foreground">
     <!-- :css is off until the first auth check and while the app is revealed, so the rail is simply there then and only glides on sign-out. -->
     <Transition
       :css="authChecked && !morphing"
@@ -12,7 +12,7 @@
       leave-active-class="transition-[width] duration-slow"
       leave-to-class="w-0!"
     >
-      <div v-if="railLayout" class="flex w-12 shrink-0 justify-end overflow-hidden">
+      <div v-if="railLayout && !mobile" class="flex w-12 shrink-0 justify-end overflow-hidden">
         <SideRail
           :meta="navMeta"
           :guides="currentPage === 'guides' || currentPage === 'guide'"
@@ -42,6 +42,7 @@
       :fallback="!authState.is_authenticated ? 'gitura' : currentPage === 'guide' ? guideTitle : currentPage === 'guides' ? 'Guided reviews' : currentPage === 'grill' ? grillTitle : currentPage === 'grills' ? 'Design grills' : currentPage === 'inbox' ? 'Inbox' : !focused ? 'Pull Requests' : 'gitura'"
       :local-label="authState.is_authenticated && currentPage === 'local' ? localLabel : undefined"
       :focused="focused !== false"
+      :back-label="mobile && currentPage === 'guide' ? 'Back to guided reviews' : mobile && currentPage === 'grill' ? 'Back to design grills' : undefined"
       @open-pr="openPRInBrowser"
       @back="goBack"
     />
@@ -99,9 +100,27 @@
         </KeepAlive>
       </Transition>
     </main>
+    <BottomNav
+      v-if="railLayout && mobile && focused === false"
+      :meta="navMeta"
+      :guides="currentPage === 'guides' || currentPage === 'guide'"
+      :grills="currentPage === 'grills' || currentPage === 'grill'"
+      :inbox="currentPage === 'inbox'"
+      :inbox-count="inboxCount"
+      :login="authState.login"
+      :avatar-src="authAvatarSrc"
+      @home="goHome"
+      @inbox="openInbox()"
+      @guides="openGuides()"
+      @grills="openGrills()"
+      @settings="settingsDialogOpen = true"
+      @search="searchOpen = true"
+      @tour="importTour"
+      @logout="handleLogout"
+    />
 
     <Dialog :open="settingsDialogOpen" @update:open="settingsDialogOpen = $event">
-      <DialogContent class="flex h-[min(34rem,85vh)] gap-0 overflow-hidden p-0 border border-border sm:max-w-3xl *:data-[slot=dialog-close]:top-3" :aria-describedby="undefined">
+      <DialogContent class="flex h-[min(34rem,85vh)] gap-0 overflow-hidden p-0 border border-border sm:max-w-3xl *:data-[slot=dialog-close]:top-3 max-md:h-dvh max-md:max-w-none max-md:rounded-none max-md:border-0" :aria-describedby="undefined">
         <SettingsPage />
       </DialogContent>
     </Dialog>
@@ -165,6 +184,7 @@ import { wails } from '@/lib/desktop'
 import { openExternal } from '@/lib/openExternal'
 import { serverBuild } from '@/lib/serverBuild'
 import SideRail from '@/components/shell/SideRail.vue'
+import BottomNav from '@/components/shell/BottomNav.vue'
 import TitleStrip from '@/components/shell/TitleStrip.vue'
 import { canMorph, morph, morphing } from '@/components/shell/morph'
 import PRSearchDialog from '@/components/shell/PRSearchDialog.vue'
@@ -173,8 +193,10 @@ import { chordOf, keyLabel, useKeybindings } from '@/composables/useKeybindings'
 import { useVimKeys } from '@/composables/useVimKeys'
 import { useReviewTabs, type ReviewTab } from '@/composables/useReviewTabs'
 import { useToggles } from '@/composables/useToggles'
+import { useMobile } from '@/composables/useMobile'
 
 const { authState, refreshAuthState, logout } = useAuth()
+const mobile = useMobile()
 const currentPage = ref<'prList' | 'review' | 'local' | 'guides' | 'guide' | 'grills' | 'grill' | 'inbox'>('prList')
 const grillId = ref('')
 const grillTitle = ref('Design grill')

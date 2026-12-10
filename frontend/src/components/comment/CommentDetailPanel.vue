@@ -212,7 +212,7 @@ defineExpose({ jumpComment })</script>
                 <!-- Stays visible while its own menu is open, when the pointer has left the comment. -->
                 <div
                   v-if="commands.length > 0"
-                  class="absolute top-2 right-2 opacity-0 transition-opacity duration-faster group-hover/body:opacity-100 group-hover/body:duration-0 focus-within:opacity-100 focus-within:duration-0 has-[[data-state=open]]:opacity-100"
+                  class="absolute top-2 right-2 opacity-0 transition-opacity duration-faster group-hover/body:opacity-100 max-md:opacity-100 group-hover/body:duration-0 focus-within:opacity-100 focus-within:duration-0 has-[[data-state=open]]:opacity-100"
                 >
                   <SplitRunButton
                     :commands="commands"

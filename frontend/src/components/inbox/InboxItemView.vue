@@ -61,7 +61,7 @@ function onKeydown(e: KeyboardEvent): void {
 <template>
   <article class="flex min-h-0 flex-col" :aria-label="item.title">
     <div data-vim-pane class="min-h-0 flex-1 overflow-y-auto">
-      <div class="mx-auto max-w-3xl px-6 py-5">
+      <div class="mx-auto max-w-3xl px-6 py-5 max-md:px-4">
         <div class="flex items-center gap-2 text-xs text-muted-foreground">
           <InboxSourceChip :source="item.source" :hue="sourceHue(item.source)" @pick="emit('filter', item.source)" />
           <time :datetime="item.created_at" :title="exact(item.created_at)">{{ age(item.created_at) }}</time>
@@ -76,7 +76,7 @@ function onKeydown(e: KeyboardEvent): void {
             class="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
           >{{ l.label }}<ExternalLink class="size-3" aria-hidden="true" /></a>
         </div>
-        <PlainMarkdownBody v-if="item.body_md" class="mt-4" :content="item.body_md" />
+        <PlainMarkdownBody v-if="item.body_md" class="mt-4 max-md:break-words" :content="item.body_md" />
         <div class="mt-8 space-y-4 border-t border-border pt-4">
           <section aria-labelledby="inbox-history">
             <SectionHeading id="inbox-history" as="h2" class="mb-2">History</SectionHeading>
@@ -88,7 +88,7 @@ function onKeydown(e: KeyboardEvent): void {
           <CircleCheck class="size-4" aria-hidden="true" />
           This item is done.
         </div>
-        <Composer v-else class="-mx-6 mt-6 px-6">
+        <Composer v-else class="-mx-6 mt-6 px-6 max-md:-mx-4 max-md:px-4">
           <p
             v-if="failure"
             role="alert"
