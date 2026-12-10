@@ -71,7 +71,7 @@ export function lastCommandError(it: model.InboxItem): string {
 
 /** Whether the item waits on a reply command it started: a response after the last command result. */
 export function awaitingCommand(it: model.InboxItem): boolean {
-  if (!it.reply_command) return false
+  if (!it.reply_command && !it.reply_host) return false
   for (let i = it.events.length - 1; i >= 0; i--) {
     if (it.events[i].kind === 'command') return false
     if (it.events[i].kind === 'response') return true

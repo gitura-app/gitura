@@ -23,9 +23,13 @@ type InboxItem struct {
 	AllowReply     bool                              `json:"allow_reply"`
 	ReplyCommand   *db.JSON[model.InboxReplyCommand] `json:"reply_command"`
 	DoneOnResponse bool                              `json:"done_on_response"`
-	Status         string                            `json:"status"`
-	CreatedAt      time.Time                         `json:"created_at"`
-	UpdatedAt      time.Time                         `json:"updated_at"`
+	// ReplyClient is the OAuth client of the bridge that keeps the item's reply command on its own machine,
+	// and ReplyHost that client's name; "" when the item has no such command.
+	ReplyClient string    `json:"reply_client"`
+	ReplyHost   string    `json:"reply_host"`
+	Status      string    `json:"status"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 // InboxEvent is one entry of the inbox's log across a user's items: posts, responses, reply command results
@@ -47,4 +51,19 @@ type InboxDetail struct {
 	Message     string `json:"message,omitempty"`
 	ExitCode    int    `json:"exit_code,omitempty"`
 	Error       string `json:"error,omitempty"`
+	Output      string `json:"output,omitempty"`
 }
+
+// InboxReply is a response waiting for the bridge that keeps its item's reply command: the bridge's OAuth
+// client takes it, runs the command on its machine and reports back, which deletes it.
+type InboxReply struct {
+	ID        int64     `json:"id"`
+	UserID    int64     `json:"user_id"`
+	ItemID    string    `json:"item_id"`
+	ClientID  string    `json:"client_id"`
+	Message   string    `json:"message"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// TableName names InboxReply's table.
+func (InboxReply) TableName() string { return "inbox_replies" }

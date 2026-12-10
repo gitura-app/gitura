@@ -94,7 +94,9 @@ function onKeydown(e: KeyboardEvent): void {
             role="alert"
             class="rounded-md bg-destructive/10 px-2 py-1.5 text-xs text-destructive animate-in fade-in-0 slide-in-from-bottom-1 animation-duration-base"
           >The reply command failed, so the agent didn’t get your response. Its error is in the history.</p>
-          <p v-else-if="waiting" role="status" class="text-xs text-muted-foreground">Running the reply command…</p>
+          <p v-else-if="waiting" role="status" class="text-xs text-muted-foreground">
+            {{ item.reply_host ? 'Waiting for the agent’s machine to run the reply command…' : 'Running the reply command…' }}
+          </p>
           <p v-else-if="item.status === 'actioned'" class="text-xs text-muted-foreground">Sent to the agent. You can still send another response.</p>
           <Textarea
             v-if="item.allow_reply"

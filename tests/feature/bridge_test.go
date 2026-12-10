@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
@@ -21,8 +22,10 @@ import (
 	"go.laravel.com/model"
 
 	"app/bootstrap"
+	"app/internal/inbox"
 	"app/internal/remote"
 	"app/models"
+	"app/services"
 )
 
 // serveOverHTTP serves the server build on a real loopback port, as the bridge reaches it.
@@ -57,20 +60,17 @@ var testEnvVars = map[string]string{
 	"OTEL_SDK_DISABLED": "true",
 }
 
-func TestRemoteRun_RealServer_SignsInAndPostsWithLocalHTML(t *testing.T) {
-	srv, ctx := serveOverHTTP(t)
-	id := int64(7)
-	alice := models.User{GitHubID: &id, Login: "alice"}
-	require.NoError(t, model.Create(ctx, &alice))
-
-	// The browser: alice, signed in, allows the agent on the consent page.
+// connectBridge runs the bridge against srv, signed in as user, and returns the agent's session with it.
+func connectBridge(t *testing.T, srv *httptest.Server, ctx context.Context, user *models.User) *mcp.ClientSession {
+	t.Helper()
+	// The browser: user, signed in, allows the agent on the consent page.
 	consent := func(link string) error {
 		u, err := url.Parse(link)
 		if err != nil {
 			return err
 		}
 		q := u.Query()
-		code, err := models.IssueOAuthCode(ctx, alice.ID, q.Get("client_id"), q.Get("redirect_uri"), q.Get("code_challenge"))
+		code, err := models.IssueOAuthCode(ctx, user.ID, q.Get("client_id"), q.Get("redirect_uri"), q.Get("code_challenge"))
 		if err != nil {
 			return err
 		}
@@ -99,6 +99,17 @@ func TestRemoteRun_RealServer_SignsInAndPostsWithLocalHTML(t *testing.T) {
 		cancel()
 		<-done
 	})
+	return session
+}
+
+func TestRemoteRun_RealServer_SignsInAndPostsWithLocalHTML(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	srv, ctx := serveOverHTTP(t)
+	id := int64(7)
+	alice := models.User{GitHubID: &id, Login: "alice"}
+	require.NoError(t, model.Create(ctx, &alice))
+	session := connectBridge(t, srv, ctx, &alice)
+	runCtx := context.Background()
 
 	res, err := session.CallTool(runCtx, &mcp.CallToolParams{Name: "post_inbox_item", Arguments: map[string]any{"source": "Bridge", "title": "Hello"}})
 	require.NoError(t, err)
@@ -116,4 +127,46 @@ func TestRemoteRun_RealServer_SignsInAndPostsWithLocalHTML(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, reviews, 1)
 	assert.Equal(t, "From disk", reviews[0].Title)
+}
+
+func TestRemoteRun_ReplyCommand_KeptOnTheHostAndRunThereWhenTheUserResponds(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	srv, ctx := serveOverHTTP(t)
+	id := int64(7)
+	alice := models.User{GitHubID: &id, Login: "alice"}
+	require.NoError(t, model.Create(ctx, &alice))
+	session := connectBridge(t, srv, ctx, &alice)
+
+	out := filepath.Join(t.TempDir(), "reply.txt")
+	res, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "post_inbox_item", Arguments: map[string]any{
+		"source": "Bridge", "title": "Ship it?", "actions": []map[string]any{{"id": "go", "label": "Go"}},
+		"reply_command": map[string]any{"argv": []string{"sh", "-c", `cat > "$0"; echo ran here`, out}},
+	}})
+	require.NoError(t, err)
+	require.False(t, res.IsError, res.Content)
+
+	row, err := model.Query[models.InboxItem]().WhereEq("user_id", alice.ID).First(ctx)
+	require.NoError(t, err)
+	assert.Nil(t, row.ReplyCommand, "the argv never reaches the server")
+	assert.NotEmpty(t, row.ReplyClient)
+	assert.Contains(t, row.ReplyHost, "gitura mcp on ")
+
+	a := services.From(ctx).Workspaces.For(&alice)
+	it, err := a.RespondInboxItem(row.ID, "go", "")
+	require.NoError(t, err)
+	assert.Equal(t, inbox.StatusOpen, it.Status, "open until the host reports")
+
+	require.Eventually(t, func() bool {
+		it, err = a.GetInboxItem(row.ID)
+		return err == nil && it.Status == inbox.StatusActioned
+	}, 20*time.Second, 50*time.Millisecond)
+	got, err := os.ReadFile(out)
+	require.NoError(t, err)
+	assert.Contains(t, string(got), "Action: Go (go)")
+	last := it.Events[len(it.Events)-1]
+	assert.Equal(t, inbox.KindCommand, last.Kind)
+	assert.Equal(t, "ran here", last.Output)
+	n, err := model.Query[models.InboxReply]().Count(ctx)
+	require.NoError(t, err)
+	assert.Zero(t, n, "the bridge's report takes the reply off the queue")
 }

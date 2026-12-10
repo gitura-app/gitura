@@ -82,6 +82,22 @@ func (s *signIn) TokenSource(ctx context.Context) (oauth2.TokenSource, error) {
 	return oauth2.StaticTokenSource(tok), nil
 }
 
+// accessToken is the current access token, for the bridge's own requests beside MCP.
+func (s *signIn) accessToken(ctx context.Context) (string, error) {
+	ts, err := s.TokenSource(ctx)
+	if err != nil {
+		return "", err
+	}
+	if ts == nil {
+		return "", errors.New("not signed in")
+	}
+	tok, err := ts.Token()
+	if err != nil {
+		return "", err
+	}
+	return tok.AccessToken, nil
+}
+
 func (s *signIn) persist() error {
 	v := ""
 	if s.saved != nil {

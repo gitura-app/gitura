@@ -469,6 +469,10 @@ export interface InboxEvent {
    */
   exit_code?: number /* int */;
   error?: string;
+  /**
+   * Output is the end of a command's stdout, kept when it ran on an agent's machine, where no run panel showed it.
+   */
+  output?: string;
   created_at: string;
 }
 /**
@@ -486,6 +490,11 @@ export interface InboxItem {
   allow_reply: boolean;
   reply_command?: InboxReplyCommand;
   done_on_response?: boolean;
+  /**
+   * ReplyHost names the agent's machine that runs the item's reply command, when a bridge (`gitura mcp
+   * --server`) keeps it there; the command itself never reaches the server.
+   */
+  reply_host?: string;
   /**
    * Status is open, actioned (the response reached the agent) or done; CreatedAt moves to a re-post's time.
    */

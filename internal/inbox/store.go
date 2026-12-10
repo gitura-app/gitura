@@ -39,8 +39,12 @@ const (
 // timeLayout has a fixed width so timestamps sort as text.
 const timeLayout = "2006-01-02T15:04:05.000Z"
 
-// maxErrorBytes caps the tail of a failed reply command's stderr kept in its event.
-const maxErrorBytes = 2000
+// maxErrorBytes caps the tail of a failed reply command's stderr kept in its event, and maxOutputBytes the
+// tail of the stdout kept from a command that ran on an agent's machine.
+const (
+	maxErrorBytes  = 2000
+	maxOutputBytes = 4000
+)
 
 // ErrNotFound is returned for an item that does not exist.
 var ErrNotFound = errors.New("notfound: no such inbox item")
@@ -83,6 +87,9 @@ func (s *Store) Post(ctx context.Context, p imodel.InboxPost) (imodel.InboxItem,
 	if err == nil {
 		err = s.Limits.CheckBytes("body_md", len(p.BodyMD))
 	}
+	if _, bridged := ctx.Value(replyHostKey{}).(ReplyHost); err == nil && bridged && p.ReplyCommand != nil {
+		err = errors.New("validation: give reply_command or bridge_reply, not both")
+	}
 	if err != nil {
 		return imodel.InboxItem{}, 0, err
 	}
@@ -109,11 +116,13 @@ func (s *Store) Post(ctx context.Context, p imodel.InboxPost) (imodel.InboxItem,
 // which it did. It returns the item's id, the event's seq and whether the item is new.
 func (s *Store) upsert(ctx context.Context, p imodel.InboxPost) (string, int64, bool, error) {
 	now := s.stamp()
+	host, _ := ctx.Value(replyHostKey{}).(ReplyHost)
 	content := db.Values{
 		"source": p.Source, "title": p.Title, "summary": p.Summary, "body_md": p.BodyMD,
 		"links": db.JSON[[]imodel.InboxLink]{V: p.Links}, "actions": db.JSON[[]imodel.InboxAction]{V: p.Actions},
 		"allow_reply": *p.AllowReply, "done_on_response": p.DoneOnResponse,
 		"status": StatusOpen, "created_at": now, "updated_at": now, "reply_command": nil,
+		"reply_client": host.Client, "reply_host": host.Name,
 	}
 	if c := replyCommand(p.ReplyCommand); c != nil {
 		content["reply_command"] = c
@@ -142,7 +151,7 @@ func (s *Store) upsert(ctx context.Context, p imodel.InboxPost) (string, int64, 
 		UserID: s.user, Key: p.Key, Source: p.Source, Title: p.Title, Summary: p.Summary, BodyMD: p.BodyMD,
 		Links: db.JSON[[]imodel.InboxLink]{V: p.Links}, Actions: db.JSON[[]imodel.InboxAction]{V: p.Actions},
 		AllowReply: *p.AllowReply, ReplyCommand: replyCommand(p.ReplyCommand), DoneOnResponse: p.DoneOnResponse,
-		Status: StatusOpen, CreatedAt: now, UpdatedAt: now,
+		ReplyClient: host.Client, ReplyHost: host.Name, Status: StatusOpen, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := model.Create(ctx, &it); err != nil {
 		return "", 0, false, err
@@ -164,7 +173,7 @@ func (s *Store) live(ctx context.Context, key string) (models.InboxItem, error) 
 }
 
 // Response is what the user sent on an item: the event logged and the message for the agent. Command is
-// the reply command to run with Message, nil when agents pull responses instead.
+// the reply command to run with Message here, nil when agents pull responses or a bridge runs it.
 type Response struct {
 	Item    imodel.InboxItem
 	Seq     int64
@@ -174,7 +183,8 @@ type Response struct {
 
 // Respond logs the user's response to an item that is not done: an action, free text, or both. Without a
 // reply command the response has reached the agent once logged, so the item moves to actioned, or done when
-// it was posted with done_on_response; with one, Deliver moves it once the command succeeds.
+// it was posted with done_on_response; with one, RecordCommand moves it once the command succeeds. A bridge's
+// reply command gets the response queued for the bridge, which reports through FinishReply.
 func (s *Store) Respond(ctx context.Context, id, actionID, text string) (Response, error) {
 	text = strings.TrimSpace(text)
 	if err := checkLen("reply", text, maxMarkdown); err != nil {
@@ -182,10 +192,11 @@ func (s *Store) Respond(ctx context.Context, id, actionID, text string) (Respons
 	}
 	var out Response
 	err := db.Transaction(ctx, func(ctx context.Context) error {
-		it, err := s.item(ctx, id)
+		row, err := s.row(ctx, id)
 		if err != nil {
 			return err
 		}
+		it := toItem(row)
 		action, err := checkResponse(it, actionID, text)
 		if err != nil {
 			return err
@@ -200,6 +211,12 @@ func (s *Store) Respond(ctx context.Context, id, actionID, text string) (Respons
 			return err
 		}
 		out.Command = it.ReplyCommand
+		if row.ReplyClient != "" {
+			if err := model.Create(ctx, &models.InboxReply{UserID: s.user, ItemID: id, ClientID: row.ReplyClient, Message: out.Message, CreatedAt: now}); err != nil {
+				return err
+			}
+			return s.touch(ctx, id, now)
+		}
 		if it.ReplyCommand != nil {
 			return s.touch(ctx, id, now)
 		}
@@ -244,29 +261,42 @@ func reached(it imodel.InboxItem) string {
 // RecordCommand logs how an item's reply command ended. Success moves the item to actioned, or done when
 // it was posted with done_on_response; a failure leaves it as it was, with the error in its log.
 func (s *Store) RecordCommand(ctx context.Context, id string, r imodel.RunResult) error {
+	err := db.Transaction(ctx, func(ctx context.Context) error { return s.recordCommand(ctx, id, r) })
+	if err == nil {
+		s.changed(id)
+	}
+	return err
+}
+
+func (s *Store) recordCommand(ctx context.Context, id string, r imodel.RunResult) error {
+	row, err := s.row(ctx, id)
+	if err != nil {
+		return err
+	}
 	d := models.InboxDetail{ExitCode: r.ExitCode}
 	failed := r.ExitCode != 0 || r.Cancelled
 	if failed {
 		d.Error = commandError(r)
 	}
-	err := db.Transaction(ctx, func(ctx context.Context) error {
-		it, err := s.item(ctx, id)
-		if err != nil {
-			return err
-		}
-		now := s.stamp()
-		if _, err := s.appendEvent(ctx, id, KindCommand, d, now); err != nil {
-			return err
-		}
-		if failed || it.Status == StatusDone {
-			return s.touch(ctx, id, now)
-		}
-		return s.setStatus(ctx, id, reached(it), now)
-	})
-	if err == nil {
-		s.changed(id)
+	if row.ReplyHost != "" {
+		d.Output = tail(strings.TrimSpace(r.Stdout), maxOutputBytes)
 	}
-	return err
+	now := s.stamp()
+	if _, err := s.appendEvent(ctx, id, KindCommand, d, now); err != nil {
+		return err
+	}
+	if failed || row.Status == StatusDone {
+		return s.touch(ctx, id, now)
+	}
+	return s.setStatus(ctx, id, reached(toItem(row)), now)
+}
+
+// tail is the last limit bytes of s, marked as cut when it is longer.
+func tail(s string, limit int) string {
+	if len(s) <= limit {
+		return s
+	}
+	return "…" + s[len(s)-limit:]
 }
 
 // commandError is why a reply command failed, from the end of its stderr.
@@ -274,10 +304,7 @@ func commandError(r imodel.RunResult) string {
 	if r.Cancelled {
 		return "The command was stopped."
 	}
-	msg := strings.TrimSpace(r.Stderr)
-	if len(msg) > maxErrorBytes {
-		msg = "…" + msg[len(msg)-maxErrorBytes:]
-	}
+	msg := tail(strings.TrimSpace(r.Stderr), maxErrorBytes)
 	if msg == "" {
 		msg = fmt.Sprintf("The command exited with code %d.", r.ExitCode)
 	}
@@ -377,20 +404,25 @@ func (s *Store) Get(ctx context.Context, id string) (imodel.InboxItem, error) {
 }
 
 func (s *Store) item(ctx context.Context, id string) (imodel.InboxItem, error) {
-	r, err := s.items().WhereEq("id", id).First(ctx)
-	if db.IsNotFound(err) {
-		return imodel.InboxItem{}, ErrNotFound
-	}
+	r, err := s.row(ctx, id)
 	if err != nil {
 		return imodel.InboxItem{}, err
 	}
 	return toItem(r), nil
 }
 
+func (s *Store) row(ctx context.Context, id string) (models.InboxItem, error) {
+	r, err := s.items().WhereEq("id", id).First(ctx)
+	if db.IsNotFound(err) {
+		return r, ErrNotFound
+	}
+	return r, err
+}
+
 func toItem(r models.InboxItem) imodel.InboxItem {
 	it := imodel.InboxItem{
 		ID: r.ID, Key: r.Key, Source: r.Source, Title: r.Title, Summary: r.Summary, BodyMD: r.BodyMD,
-		Links: r.Links.V, Actions: r.Actions.V, AllowReply: r.AllowReply, DoneOnResponse: r.DoneOnResponse,
+		Links: r.Links.V, Actions: r.Actions.V, AllowReply: r.AllowReply, DoneOnResponse: r.DoneOnResponse, ReplyHost: r.ReplyHost,
 		Status: r.Status, CreatedAt: r.CreatedAt.UTC().Format(timeLayout), UpdatedAt: r.UpdatedAt.UTC().Format(timeLayout),
 		Events: []imodel.InboxEvent{},
 	}
@@ -411,7 +443,7 @@ func toEvent(r models.InboxEvent) imodel.InboxEvent {
 	d := r.Data.V
 	return imodel.InboxEvent{
 		Seq: r.ID, ItemID: r.ItemID, Kind: r.Kind, ActionID: d.ActionID, ActionLabel: d.ActionLabel, Text: d.Text,
-		Message: d.Message, ExitCode: d.ExitCode, Error: d.Error, CreatedAt: r.CreatedAt.UTC().Format(timeLayout),
+		Message: d.Message, ExitCode: d.ExitCode, Error: d.Error, Output: d.Output, CreatedAt: r.CreatedAt.UTC().Format(timeLayout),
 	}
 }
 

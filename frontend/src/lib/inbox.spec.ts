@@ -53,6 +53,8 @@ describe('event labels and command state', () => {
     expect(awaitingCommand(item([{ kind: 'posted' }, { kind: 'response' }]))).toBe(true)
     expect(awaitingCommand(item([{ kind: 'response' }, { kind: 'command' }]))).toBe(false)
     expect(awaitingCommand(item([{ kind: 'response' }], false))).toBe(false)
+    const bridged = { ...item([{ kind: 'response' }], false), reply_host: 'gitura mcp on devbox' }
+    expect(awaitingCommand(bridged)).toBe(true)
     expect(lastCommandError(item([{ kind: 'response' }, { kind: 'command', error: 'boom' }]))).toBe('boom')
     expect(lastCommandError(item([{ kind: 'command', error: 'boom' }, { kind: 'response' }]))).toBe('')
   })

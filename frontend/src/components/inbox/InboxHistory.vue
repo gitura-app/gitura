@@ -26,6 +26,7 @@ const exact = (at: string) => new Date(at).toLocaleString(undefined, { dateStyle
           <time class="shrink-0 text-muted-foreground tabular-nums" :datetime="e.created_at" :title="exact(e.created_at)">{{ age(e.created_at) }}</time>
         </div>
         <p v-if="e.text" class="mt-0.5 whitespace-pre-wrap break-words text-muted-foreground">{{ e.text }}</p>
+        <pre v-if="e.output" class="mt-0.5 max-h-40 overflow-auto rounded bg-muted px-1.5 py-1 font-mono whitespace-pre-wrap break-words text-muted-foreground">{{ e.output }}</pre>
         <pre v-if="e.error" class="mt-0.5 max-h-40 overflow-auto rounded bg-destructive/10 px-1.5 py-1 font-mono whitespace-pre-wrap break-words text-destructive">{{ e.error }}</pre>
       </div>
     </li>

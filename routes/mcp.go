@@ -22,6 +22,7 @@ func MCP(spa fs.FS) func(*routing.Router, *config.Config) {
 		}
 		// Outlasts the longest wait_for_*events (300 s). JSON escapes each < > & in a 4 MiB visual as 6 bytes.
 		route.Handle(oauth.MCPPath, mcp.Handler()).Timeout(6 * time.Minute).Limits(web.Limits{Body: 32 << 20})
+		route.Handle(mcp.RepliesPath, mcp.Replies()).Timeout(6 * time.Minute).Limits(web.Limits{Body: 1 << 20})
 		route.Get(oauth.ResourceMetadataPath, oauth.ProtectedResource)
 		route.Get(oauth.ResourceMetadataPath+oauth.MCPPath, oauth.ProtectedResource)
 		route.Get(oauth.ServerMetadataPath, oauth.AuthorizationServer)

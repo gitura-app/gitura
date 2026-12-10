@@ -140,6 +140,7 @@ func openWith(t *testing.T) func(string) error {
 // runBridge starts the bridge and returns a client session talking to it over stdio pipes.
 func runBridge(t *testing.T, f *fakeServer, keys *memKeys, open func(string) error) *mcp.ClientSession {
 	t.Helper()
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	ctx, cancel := context.WithCancel(context.Background())
 	agentIn, bridgeOut := io.Pipe()
 	bridgeIn, agentOut := io.Pipe()
