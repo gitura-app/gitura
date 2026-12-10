@@ -60,9 +60,9 @@ function setMode(value: unknown): void {
         </DropdownMenuRadioItem>
       </DropdownMenuRadioGroup>
       <DropdownMenuSeparator />
-      <DropdownMenuLabel class="font-normal text-muted-foreground">{{ login }}</DropdownMenuLabel>
-      <DropdownMenuItem @click="emit('settings')">Settings</DropdownMenuItem>
-      <DropdownMenuItem @click="emit('logout')">Sign out</DropdownMenuItem>
+      <DropdownMenuLabel class="font-normal text-muted-foreground wow-rise" :style="{ '--i': 1 }">{{ login }}</DropdownMenuLabel>
+      <DropdownMenuItem class="wow-rise" :style="{ '--i': 2 }" @click="emit('settings')">Settings</DropdownMenuItem>
+      <DropdownMenuItem class="wow-rise" :style="{ '--i': 3 }" @click="emit('logout')">Sign out</DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>
 </template>
