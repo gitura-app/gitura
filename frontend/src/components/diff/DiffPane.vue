@@ -2,11 +2,13 @@
 import { computed } from 'vue'
 import { highlightLine, lineLanguages } from '@/lib/highlight'
 import { markRanges } from '@/lib/inlineDiff'
-import { anchorKey, type BlockKind, type LineSelection, type PaneItem, type Side } from '@/lib/diffLayout'
+import { anchorKey, type BlockKind, type LineSelection, type Side } from '@/lib/diffLayout'
+import type { UnifiedItem } from './unifiedLayout'
 
 const props = defineProps<{
+  /** The side of every line, except in a unified pane, whose lines carry their own. */
   side: Side
-  items: PaneItem[]
+  items: UnifiedItem[]
   /** Kind of each change block, indexed by a line's `block`. */
   blockKinds: BlockKind[]
   /** A split pane sits next to the connector gutter; a single pane is a whole added or removed file. */
@@ -24,13 +26,13 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   /** Mouse press on a line number; starts a drag, or extends the open range with Shift. */
-  (e: 'press', hunk: number, line: number, shift: boolean): void
-  (e: 'hover', hunk: number, line: number): void
+  (e: 'press', hunk: number, line: number, shift: boolean, side: Side): void
+  (e: 'hover', hunk: number, line: number, side: Side): void
   /** Keyboard or assistive-tech activation of a line number. */
-  (e: 'activate', hunk: number, line: number, shift: boolean): void
+  (e: 'activate', hunk: number, line: number, shift: boolean, side: Side): void
 }>()
 
-defineSlots<{ inline(props: { no: number }): unknown }>()
+defineSlots<{ inline(props: { no: number; side: Side }): unknown }>()
 
 // Lines between two gaps are one contiguous slice of the file, which mixed-language files need.
 const html = computed(() => {
@@ -38,7 +40,7 @@ const html = computed(() => {
   const carry = {}
   let run: number[] = []
   const flush = () => {
-    const lines = run.map((i) => props.items[i] as Extract<PaneItem, { type: 'line' }>)
+    const lines = run.map((i) => props.items[i] as Line)
     const contents = lines.map((l) => l.content)
     const langs = lineLanguages(contents, props.language, carry)
     run.forEach((i, k) => (out[i] = markRanges(highlightLine(contents[k], langs[k]), lines[k].changes, CHANGE_MARK)))
@@ -80,18 +82,27 @@ const MARK_BG: Record<BlockKind, string> = {
   modified: 'bg-sky-500/70',
 }
 
-const singleKind = computed<BlockKind>(() => (props.side === 'LEFT' ? 'deleted' : 'added'))
-const kindOf = (block: number): BlockKind | null =>
-  !props.split ? singleKind.value : block >= 0 ? props.blockKinds[block] : null
+type Line = Extract<UnifiedItem, { type: 'line' }>
+const sideOf = (item: Line): Side => item.side ?? props.side
+const sideKind = (side: Side): BlockKind => (side === 'LEFT' ? 'deleted' : 'added')
+// A unified pane colours a changed line by its own side, as a single pane does.
+const kindOf = (item: Line): BlockKind | null =>
+  item.side ? (item.block >= 0 ? sideKind(item.side) : null) : !props.split ? sideKind(props.side) : item.block >= 0 ? props.blockKinds[item.block] : null
 
-function changeLabel(block: number): string {
-  if (!props.split) return props.side === 'LEFT' ? ' (removed)' : ' (added)'
-  return block >= 0 ? ` (${props.blockKinds[block]})` : ''
+function changeLabel(item: Line): string {
+  if (!props.split && !item.side) return props.side === 'LEFT' ? ' (removed)' : ' (added)'
+  const kind = kindOf(item)
+  return kind ? ` (${kind})` : ''
 }
 
-const inRange = (s: LineSelection | null | undefined, no: number) => !!s && s.side === props.side && no >= s.from && no <= s.to
-const isSelected = (no: number) => inRange(props.selection, no)
-const isFocused = (no: number) => inRange(props.focus, no)
+const inRange = (s: LineSelection | null | undefined, side: Side, no: number) => !!s && s.side === side && no >= s.from && no <= s.to
+const isSelected = (item: Line) => inRange(props.selection, sideOf(item), item.no)
+const isFocused = (item: Line) => inRange(props.focus, sideOf(item), item.no)
+const tint = (map: Record<BlockKind, string>, item: Line) => {
+  const kind = kindOf(item)
+  return kind ? map[kind] : ''
+}
+const hasInline = (side: Side, no: number | undefined) => !!no && props.inlineKeys.has(anchorKey(side, no))
 
 // Line numbers sit against the connector gutter on both sides.
 const numbersRight = computed(() => props.split && props.side === 'LEFT')
@@ -112,12 +123,12 @@ const numbersRight = computed(() => props.split && props.side === 'LEFT')
         <div
           class="group/line flex"
           :class="[
-            kindOf(item.block) ? LINE_BG[kindOf(item.block)!] : '',
+            tint(LINE_BG, item),
             numbersRight ? 'flex-row-reverse' : '',
-            isSelected(item.no) ? [SELECTED_BAR[numbersRight ? 'right' : 'left'], 'bg-primary/15!'] : '',
-            !isSelected(item.no) && isFocused(item.no) ? FOCUS_BAR[numbersRight ? 'right' : 'left'] : '',
+            isSelected(item) ? [SELECTED_BAR[numbersRight ? 'right' : 'left'], 'bg-primary/15!'] : '',
+            !isSelected(item) && isFocused(item) ? FOCUS_BAR[numbersRight ? 'right' : 'left'] : '',
           ]"
-          :data-focus-line="isFocused(item.no) ? item.no : undefined"
+          :data-focus-line="isFocused(item) ? item.no : undefined"
         >
           <button
             type="button"
@@ -127,26 +138,29 @@ const numbersRight = computed(() => props.split && props.side === 'LEFT')
               wrap ? '' : [
                 'sticky z-[1] bg-background before:absolute before:inset-0 before:-z-10 before:content-[\'\']',
                 numbersRight ? 'right-0' : 'left-0',
-                isSelected(item.no)
+                isSelected(item)
                   ? ['before:bg-primary/15', SELECTED_BAR[numbersRight ? 'right' : 'left']]
-                  : kindOf(item.block) ? STICKY_TINT[kindOf(item.block)!] : '',
-                !isSelected(item.no) && isFocused(item.no) ? FOCUS_BAR[numbersRight ? 'right' : 'left'] : '',
+                  : tint(STICKY_TINT, item),
+                !isSelected(item) && isFocused(item) ? FOCUS_BAR[numbersRight ? 'right' : 'left'] : '',
               ],
               commentable ? 'cursor-pointer hover:bg-primary hover:text-primary-foreground' : 'cursor-default',
             ]"
             :tabindex="commentable ? 0 : -1"
-            :aria-label="commentable ? `Comment on ${side === 'LEFT' ? 'old' : 'new'} line ${item.no}${changeLabel(item.block)}` : undefined"
+            :aria-label="commentable ? `Comment on ${sideOf(item) === 'LEFT' ? 'old' : 'new'} line ${item.no}${changeLabel(item)}` : undefined"
             :title="commentable ? 'Click or drag to comment; Shift+click extends the range' : undefined"
-            @mousedown.left="commentable && ($event.preventDefault(), emit('press', item.hunk, item.no, $event.shiftKey))"
-            @mouseenter="commentable && emit('hover', item.hunk, item.no)"
-            @click="commentable && $event.detail === 0 && emit('activate', item.hunk, item.no, $event.shiftKey)"
+            @mousedown.left="commentable && ($event.preventDefault(), emit('press', item.hunk, item.no, $event.shiftKey, sideOf(item)))"
+            @mouseenter="commentable && emit('hover', item.hunk, item.no, sideOf(item))"
+            @click="commentable && $event.detail === 0 && emit('activate', item.hunk, item.no, $event.shiftKey, sideOf(item))"
           >
             {{ item.no }}
           </button>
           <code class="min-w-0 flex-1 px-2" :class="wrap ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'" v-html="html[i]" />
         </div>
-        <div v-if="inlineKeys.has(anchorKey(side, item.no))" class="font-sans" :class="wrap ? '' : 'sticky left-0 w-[100cqw]'">
-          <slot name="inline" :no="item.no" />
+        <div v-if="hasInline(sideOf(item), item.no)" class="font-sans" :class="wrap ? '' : 'sticky left-0 w-[100cqw]'">
+          <slot name="inline" :no="item.no" :side="sideOf(item)" />
+        </div>
+        <div v-if="hasInline('LEFT', item.alt)" class="font-sans" :class="wrap ? '' : 'sticky left-0 w-[100cqw]'">
+          <slot name="inline" :no="item.alt ?? 0" side="LEFT" />
         </div>
       </div>
     </template>

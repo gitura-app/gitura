@@ -37,6 +37,7 @@ import { useReviewTabs, type ReviewTab } from '@/composables/useReviewTabs'
 import { useViewShortcuts } from '@/composables/useViewShortcuts'
 import { useKeybindings, keyLabel, chordOf } from '@/composables/useKeybindings'
 import { useEventListener } from '@vueuse/core'
+import { usePaneBack } from '@/composables/useMobile'
 import type { UnsentComments } from '@/lib/diffLayout'
 
 const { reviewTab, tabBadges, overviewMode } = useReviewTabs()
@@ -125,8 +126,13 @@ const { authState } = useAuth()
 provide('viewerLogin', computed(() => authState.value.login))
 const isOwnPR = computed(() => !!prSummary.value?.author_login && prSummary.value.author_login === authState.value.login)
 
+// A phone shows the thread list or one thread, never both.
+const threadOpen = ref(false)
+usePaneBack(() => shown.value && reviewTab.value === 'conversation' && threadOpen.value, 'Back to threads', () => (threadOpen.value = false))
+
 function handleSelect(index: number): void {
   currentIndex.value = index
+  threadOpen.value = true
 }
 
 const { bindings } = useKeybindings()
@@ -403,7 +409,7 @@ watch(
                   :title="bindings.merge ? `Merge or close pull request (${keyLabel(bindings.merge)})` : 'Merge or close pull request'"
                 >
                   <GitMerge class="h-3.5 w-3.5" />
-                  Merge
+                  <span class="max-md:sr-only">Merge</span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
@@ -453,7 +459,7 @@ watch(
           <Transition :name="tabMotion">
             <div v-show="reviewTab === 'conversation'" class="flex min-h-0 min-w-0 overflow-hidden [grid-area:1/1]">
               <!-- Left: thread list with its own filter -->
-              <SidePane>
+              <SidePane :mobile-hidden="threadOpen">
                 <template #header>
                   <span class="min-w-0 truncate text-xs font-medium">Threads</span>
                   <SegmentedSwitch
@@ -482,7 +488,7 @@ watch(
               </SidePane>
 
               <!-- Right: thread pager and detail -->
-              <div ref="conversationPane" class="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden">
+              <div ref="conversationPane" class="flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden" :class="!threadOpen && 'max-md:hidden'">
                 <!-- Stays when no thread is listed, so the detail below never jumps. -->
                 <PageToolbar class="gap-1">
                   <span class="text-muted-foreground tabular-nums">

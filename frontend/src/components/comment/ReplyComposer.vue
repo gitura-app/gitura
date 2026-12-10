@@ -83,7 +83,7 @@ function handleKeydown(event: KeyboardEvent): void {
           <p v-if="inlineError" :key="inlineError" class="[grid-area:1/1] max-w-full text-xs text-destructive truncate wow-shake">
             {{ inlineError }}
           </p>
-          <ShortcutHint v-else class="[grid-area:1/1]" keys="Ctrl+Enter">to submit</ShortcutHint>
+          <ShortcutHint v-else class="[grid-area:1/1] max-md:hidden" keys="Ctrl+Enter">to submit</ShortcutHint>
         </Transition>
       </span>
 

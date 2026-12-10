@@ -15,6 +15,8 @@ import type * as model from '@/types/model'
 import { langFromPath } from '@/lib/highlight'
 import { fileKey, isPointer, repoOf } from '@/lib/fileTree'
 import { scrollToNext } from '@/lib/scrollJump'
+import { useMobile } from '@/composables/useMobile'
+import { unifyLayout } from './unifiedLayout'
 import { anchorKey, buildSplitLayout, diffLineKeys, syncScrollTop, type BlockKind, type CommentTarget, type Edge, type LineSelection, type Side, type UnsentComments } from '@/lib/diffLayout'
 
 const props = defineProps<{
@@ -61,13 +63,16 @@ const tail = (middle: string, suffix: string) => (middle ? suffix : suffix.repla
 const binary = computed(() => props.file.is_binary || !!props.diff?.is_binary)
 // Moved without changes, the diff area explains the rename itself.
 const renamedWithChanges = computed(() => !!pathChange.value && !binary.value && hunks.value.length > 0)
+// Two panes side by side don't fit a phone, which lists both sides in one.
+const mobile = useMobile()
 const mode = computed(() =>
-  props.file.status === 'added' ? 'right' : props.file.status === 'removed' ? 'left' : 'split',
+  props.file.status === 'added' ? 'right' : props.file.status === 'removed' ? 'left' : mobile.value ? 'unified' : 'split',
 )
 const sides = computed<Side[]>(() => (mode.value === 'split' ? ['LEFT', 'RIGHT'] : mode.value === 'left' ? ['LEFT'] : ['RIGHT']))
 const hunks = computed(() => props.diff?.hunks ?? [])
 const lineKeys = computed(() => diffLineKeys(hunks.value))
 const layout = computed(() => buildSplitLayout(hunks.value))
+const unified = computed(() => (mode.value === 'unified' ? unifyLayout(layout.value) : null))
 const blockKinds = computed<BlockKind[]>(() => layout.value.blocks.map((b) => b.kind))
 
 const threadKey = (t: model.CommentThreadDTO) => anchorKey(t.side === 'LEFT' ? 'LEFT' : 'RIGHT', t.line)
@@ -463,13 +468,14 @@ function jumpChange(dir: 1 | -1, last = false): boolean {
     const el = scrollEls[side].value
     const rows = contentEl(side)?.children
     if (!el || !rows) return false
-    const tops = layout.value.blocks.map((b) => (rows[b[side === 'LEFT' ? 'left' : 'right'][0].item] as HTMLElement | undefined)?.offsetTop ?? 0)
+    const starts = unified.value?.blockStarts ?? layout.value.blocks.map((b) => b[side === 'LEFT' ? 'left' : 'right'][0].item)
+    const tops = starts.map((item) => (rows[item] as HTMLElement | undefined)?.offsetTop ?? 0)
     return scrollToNext(el, last ? tops.slice(-1) : tops, dir, el.clientHeight / 4)
   })
 }
 /** Scrolls the focused lines a quarter down their pane. */
 function scrollToFocus(): void {
-  const el = props.focus && scrollEls[props.focus.side].value
+  const el = props.focus && scrollEls[unified.value ? 'RIGHT' : props.focus.side].value
   const row = el?.querySelector<HTMLElement>('[data-focus-line]')
   if (el && row) el.scrollTop = Math.max(0, row.offsetTop - el.clientHeight / 4)
 }
@@ -694,7 +700,7 @@ const Connectors = () => h('svg', { class: 'absolute inset-0 overflow-visible', 
           >
             <DiffPane
               :side="side"
-              :items="side === 'LEFT' ? layout.left : layout.right"
+              :items="unified?.items ?? (side === 'LEFT' ? layout.left : layout.right)"
               :block-kinds="blockKinds"
               :split="mode === 'split'"
               :language="language"
@@ -703,14 +709,14 @@ const Connectors = () => h('svg', { class: 'absolute inset-0 overflow-visible', 
               :focus="props.focus"
               :inline-keys="inlineKeys"
               :wrap="wrapLines"
-              @press="(hunk, line, shift) => onPress(side, hunk, line, shift)"
-              @hover="(hunk, line) => onHover(side, hunk, line)"
-              @activate="(hunk, line, shift) => onActivate(side, hunk, line, shift)"
+              @press="(hunk, line, shift, at) => onPress(at, hunk, line, shift)"
+              @hover="(hunk, line, at) => onHover(at, hunk, line)"
+              @activate="(hunk, line, shift, at) => onActivate(at, hunk, line, shift)"
             >
-              <template #inline="{ no }">
+              <template #inline="{ no, side: at }">
                 <GlideList
                   v-slot="{ item: row }"
-                  :items="inlineByKey.get(anchorKey(side, no)) ?? NO_ROWS"
+                  :items="inlineByKey.get(anchorKey(at, no)) ?? NO_ROWS"
                   :item-key="rowKey"
                   :appear="settled"
                 >

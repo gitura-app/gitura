@@ -97,7 +97,7 @@ function onKeydown(event: KeyboardEvent): void {
   <div class="group/edit">
     <div v-if="$slots.header || (canEdit && !edit)" class="flex items-center gap-2">
       <slot name="header" />
-      <div v-if="canEdit && !edit" class="ml-auto flex gap-0.5 opacity-0 transition-opacity duration-faster group-hover/edit:opacity-100 group-hover/edit:duration-0 focus-within:opacity-100 focus-within:duration-0">
+      <div v-if="canEdit && !edit" class="ml-auto flex gap-0.5 opacity-0 transition-opacity duration-faster group-hover/edit:opacity-100 max-md:opacity-100 group-hover/edit:duration-0 focus-within:opacity-100 focus-within:duration-0">
         <Button variant="ghost" size="icon-2xs" aria-label="Edit comment" title="Edit comment" @click="start">
           <Pencil class="h-3.5 w-3.5" />
         </Button>
@@ -128,7 +128,7 @@ function onKeydown(event: KeyboardEvent): void {
           <span class="grid min-w-0">
             <Transition v-bind="crossfade">
               <p v-if="error" :key="error" class="[grid-area:1/1] truncate text-xs text-destructive wow-shake" :title="error">{{ error }}</p>
-              <span v-else class="[grid-area:1/1] text-xs text-muted-foreground"><ShortcutHint keys="Ctrl+Enter">to save</ShortcutHint> · <ShortcutHint keys="Escape">to cancel</ShortcutHint></span>
+              <span v-else class="[grid-area:1/1] text-xs text-muted-foreground max-md:hidden"><ShortcutHint keys="Ctrl+Enter">to save</ShortcutHint> · <ShortcutHint keys="Escape">to cancel</ShortcutHint></span>
             </Transition>
           </span>
           <div class="ml-auto flex gap-2">

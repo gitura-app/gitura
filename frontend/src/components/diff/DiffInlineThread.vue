@@ -108,7 +108,7 @@ function toggleResolved(): void {
                   <!-- Stays visible while its own menu is open, when the pointer has left the comment. -->
                   <div
                     v-if="cmds.length > 0"
-                    class="opacity-0 transition-opacity duration-faster group-hover/edit:opacity-100 group-hover/edit:duration-0 focus-within:opacity-100 focus-within:duration-0 has-[[data-state=open]]:opacity-100"
+                    class="opacity-0 transition-opacity duration-faster group-hover/edit:opacity-100 max-md:opacity-100 group-hover/edit:duration-0 focus-within:opacity-100 focus-within:duration-0 has-[[data-state=open]]:opacity-100"
                   >
                     <SplitRunButton
                       :commands="cmds"
