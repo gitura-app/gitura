@@ -10,6 +10,7 @@
     flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
+        fs = pkgs.lib.fileset;
 
         version = "2.2.0"; # x-release-please-version
 
@@ -18,7 +19,10 @@
         #   nix build .#packages.<system>.frontendDeps 2>&1 | grep "got:"
         frontendDeps = pkgs.stdenv.mkDerivation {
           name = "gitura-frontend-deps-${version}";
-          src = ./frontend;
+          src = fs.toSource {
+            root = ./frontend;
+            fileset = fs.unions [ ./frontend/package.json ./frontend/bun.lock ];
+          };
 
           nativeBuildInputs = [ pkgs.bun ];
 
@@ -40,7 +44,11 @@
         # Build the Vue/Vite frontend and expose the dist directory.
         frontend = pkgs.stdenv.mkDerivation {
           name = "gitura-frontend-${version}";
-          src = ./frontend;
+          src = fs.toSource {
+            root = ./frontend;
+            fileset = fs.difference ./frontend
+              (fs.fileFilter (f: pkgs.lib.hasSuffix ".spec.ts" f.name) ./frontend);
+          };
 
           nativeBuildInputs = [ pkgs.bun pkgs.nodejs ];
 
@@ -58,7 +66,18 @@
 
         # Shared by every package's Go modules derivation, so a dependency bump is one hash update.
         # Compute by running: nix build .#packages.<system>.default 2>&1 | grep "got:"
-        vendorHash = "sha256-TgaJdvmWmVE9U46NoyrDiCm5ikaIsZsRSrF7rHQHTsU=";
+        vendorHash = "sha256-bO1/JRCJCwPiENLx0h3bCbOoGdfc9K0dvl6sZA52CmU=";
+
+        # Only what `go build` reads, so docs, landing/, press/ and frontend edits don't rebuild the Go side.
+        goSrc = fs.toSource {
+          root = ./.;
+          fileset = fs.unions [
+            ./go.mod
+            ./go.sum
+            ./build/appicon.png
+            (fs.fileFilter (f: f.hasExt "go" && !pkgs.lib.hasSuffix "_test.go" f.name) ./.)
+          ];
+        };
 
         # Go names the binary after the module, `app`.
         renameBinary = ''
@@ -92,16 +111,20 @@
             pname = "gitura";
             inherit version;
 
-            src = ./.;
+            src = goSrc;
             inherit vendorHash;
+            subPackages = [ "." ];
+
+            # CI runs the suite (with -race).
+            doCheck = false;
 
             inherit buildInputs;
             nativeBuildInputs = nativeBuildInputs
               ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.copyDesktopItems pkgs.wrapGAppsHook4 ];
-            nativeCheckInputs = [ pkgs.git ];
 
             # Copy the pre-built frontend assets so //go:embed picks them up.
             preBuild = ''
+              mkdir -p frontend
               cp -r ${frontend} frontend/dist
             '';
 
@@ -141,14 +164,12 @@
             pname = "gitura-bridge";
             inherit version vendorHash;
 
-            src = ./.;
+            src = goSrc;
             subPackages = [ "." ];
 
             env.CGO_ENABLED = "0";
             tags = [ "bridge" ];
             ldflags = [ "-s" "-w" ];
-
-            # default runs the test suite.
             doCheck = false;
 
             postInstall = renameBinary;
