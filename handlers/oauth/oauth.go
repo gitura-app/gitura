@@ -26,7 +26,7 @@ const (
 	ResourceMetadataPath = "/.well-known/oauth-protected-resource"
 	ServerMetadataPath   = "/.well-known/oauth-authorization-server"
 	AuthorizePath        = "/oauth/authorize"
-	TokenPath            = "/oauth/token"
+	TokenPath            = "/oauth/token" // #nosec G101 -- a route path, not a credential.
 	RegisterPath         = "/oauth/register"
 	RevokePath           = "/oauth/revoke"
 )
