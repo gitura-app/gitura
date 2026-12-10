@@ -27,11 +27,12 @@ import (
 	"app/services"
 )
 
-// Options configures the server build and the console commands; spa is the built frontend, or nil.
-func Options(spa fs.FS) laravel.Options {
+// Options configures the server build and the console commands; spa is the built frontend, or nil, and landing
+// the page guests see at /, or nil.
+func Options(spa fs.FS, landing []byte) laravel.Options {
 	return laravel.Options{
 		Routes: laravel.Routes{
-			Web:    routes.Web(spa),
+			Web:    routes.Web(spa, landing),
 			API:    routes.API,
 			Bare:   routes.MCP(spa),
 			Health: "/up",
@@ -68,7 +69,7 @@ func renderError(r *web.Request, err error) *web.Response {
 // frontend. The window is the only client and holds no cookies, so it has no session or CSRF check, and every
 // request is the local user's.
 func Desktop(vars map[string]string, window *app.App) laravel.Options {
-	o := Options(nil)
+	o := Options(nil, nil)
 	o.Env = config.NewEnv(vars)
 	o.Services = laravel.BuildServices(services.Desktop(window))
 	o.Middleware = func(m *laravel.Middleware, _ *config.Config) {

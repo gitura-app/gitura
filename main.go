@@ -37,7 +37,7 @@ var appIcon []byte
 
 func main() {
 	if laravelCommand(os.Args[1:]) {
-		laravel.Run(bootstrap.Options(spa()))
+		laravel.Run(bootstrap.Options(spa(), landing))
 		return
 	}
 	if runSubcommand(os.Args[1:]) {
