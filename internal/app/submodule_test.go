@@ -876,12 +876,13 @@ func TestSubmitReview_SubmoduleReviewAnswers5xxButWasPosted_RecordsItWithoutRepo
 }
 
 func TestSubmitReview_SubmoduleCommentConnectionDrops_AdoptsTheCommentGitHubCreated(t *testing.T) {
-	posts := 0
+	// Atomic: an aborted handler gives the client no happens-before edge to read it after.
+	var posts atomic.Int32
 	now := time.Now().UTC().Format(time.RFC3339)
 	app := subApp(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodPost && r.URL.Path == "/repos/so/sr/pulls/5/comments":
-			posts++
+			posts.Add(1)
 			panic(http.ErrAbortHandler) // no response at all
 		case r.Method == http.MethodGet && r.URL.Path == "/repos/so/sr/pulls/5/comments":
 			assert.NotEmpty(t, r.URL.Query().Get("since"))
@@ -898,7 +899,7 @@ func TestSubmitReview_SubmoduleCommentConnectionDrops_AdoptsTheCommentGitHubCrea
 
 	res, err := app.SubmitReview(shown(t, app, model.ReviewSubmitRequest{Verdict: "COMMENT", Submodules: []model.SubmoduleReviewChoice{{Path: "lib", Mode: "comments"}}}))
 	require.NoError(t, err)
-	assert.Equal(t, 1, posts)
+	assert.Equal(t, int32(1), posts.Load())
 	assert.Equal(t, []string{"https://sub/comment"}, res.SubmoduleCommentURLs)
 }
 
