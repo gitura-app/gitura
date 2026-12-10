@@ -128,7 +128,7 @@ function choose(entry: Entry) {
 
 <template>
   <Dialog v-model:open="open">
-    <DialogContent class="top-[15%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl" :show-close-button="false" :aria-describedby="undefined">
+    <DialogContent class="top-[15%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl max-md:top-0 max-md:max-w-none max-md:rounded-none max-md:border-x-0 max-md:border-t-0" :show-close-button="false" :aria-describedby="undefined">
       <DialogTitle class="sr-only">Open a pull request</DialogTitle>
       <ListboxRoot highlight-on-hover class="min-w-0">
         <div class="flex items-center gap-2 border-b border-border px-3">
@@ -148,12 +148,15 @@ function choose(entry: Entry) {
               v-for="e in g.entries"
               :key="e.key"
               :value="e.key"
-              class="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none data-highlighted:bg-accent"
+              class="flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-sm outline-none data-highlighted:bg-accent max-md:items-start max-md:py-2"
               @select="choose(e)"
             >
-              <component :is="g.icon" class="h-4 w-4 shrink-0 text-muted-foreground" />
-              <span class="min-w-0 flex-1 truncate">{{ e.pr.title || `Open #${e.pr.number}` }}</span>
-              <span class="shrink-0 text-xs text-muted-foreground tabular-nums">{{ e.repo }}#{{ e.pr.number }}</span>
+              <component :is="g.icon" class="h-4 w-4 shrink-0 text-muted-foreground max-md:mt-0.5" />
+              <!-- Stacked on a phone, where a long repository name would squeeze out the title. -->
+              <span class="flex min-w-0 flex-1 items-center gap-2 max-md:flex-col max-md:items-stretch max-md:gap-0.5">
+                <span class="min-w-0 flex-1 truncate">{{ e.pr.title || `Open #${e.pr.number}` }}</span>
+                <span class="shrink-0 truncate text-xs text-muted-foreground tabular-nums">{{ e.repo }}#{{ e.pr.number }}</span>
+              </span>
               <PRStateBadge v-if="g.label === 'GitHub'" :state="e.pr.state" :is-draft="e.pr.is_draft" />
             </ListboxItem>
           </ListboxGroup>

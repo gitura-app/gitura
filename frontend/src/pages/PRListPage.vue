@@ -3,6 +3,19 @@
     <TitleActions>
       <Button
         variant="ghost"
+        size="xs"
+        class="text-muted-foreground hover:text-foreground md:hidden"
+        :class="filtersOpen && 'bg-accent text-foreground'"
+        :aria-pressed="filtersOpen"
+        :aria-label="filters.activeFilterCount.value ? `Filters, ${filters.activeFilterCount.value} changed` : 'Filters'"
+        @click="filtersOpen = !filtersOpen"
+      >
+        <Filter class="size-3.5" />
+        Filters
+        <Badge v-if="filters.activeFilterCount.value" size="sm" aria-hidden="true">{{ filters.activeFilterCount.value }}</Badge>
+      </Button>
+      <Button
+        variant="ghost"
         size="icon-xs"
         class="group/refresh text-muted-foreground hover:text-foreground"
         :disabled="refreshBlocked"
@@ -16,7 +29,7 @@
     </TitleActions>
 
     <!-- ── Filter sidebar ───────────────────────────────────────────────── -->
-    <SidePane aria-label="PR filters">
+    <SidePane aria-label="PR filters" :mobile-hidden="!filtersOpen">
       <template #header>
         <span class="font-medium">Filters</span>
         <Button
@@ -224,7 +237,7 @@
     </SidePane>
 
     <!-- ── PR list ──────────────────────────────────────────────────────── -->
-    <main data-vim-pane class="flex min-w-0 flex-1 flex-col" aria-label="Pull request list">
+    <main data-vim-pane class="flex min-w-0 flex-1 flex-col" :class="filtersOpen && 'max-md:hidden'" aria-label="Pull request list">
       <PageToolbar>
         <p class="text-muted-foreground" aria-live="polite">
           <Transition enter-active-class="animate-in fade-in-0 animation-duration-base">
@@ -337,7 +350,7 @@
                   />
                   <button
                     data-vim-item
-                    class="relative w-full text-left flex items-start gap-3 py-2.5 pr-3 pl-[calc(0.75rem+var(--indent)*1.75rem)] transition-[scale,translate,padding] duration-fast hover:translate-x-[calc(var(--px,0)*1rem)] hover:scale-[1.012] hover:duration-slower hover:ease-spring active:scale-[0.985] active:duration-faster focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer"
+                    class="relative w-full text-left flex items-start gap-3 py-2.5 pr-3 pl-[calc(0.75rem+var(--indent)*1.75rem)] max-md:pl-[calc(0.75rem+var(--indent)*0.75rem)] transition-[scale,translate,padding] duration-fast hover:translate-x-[calc(var(--px,0)*1rem)] hover:scale-[1.012] hover:duration-slower hover:ease-spring active:scale-[0.985] active:duration-faster focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer"
                     :style="{ '--indent': Math.min(Math.max(depth - 1, 0), 5) }"
                     @click="openPR(pr)"
                   >
@@ -404,6 +417,7 @@ import { collapse, collapsible } from '@/components/motion/motion'
 import { reducedMotion } from '@/components/motion/wow'
 import { usePRFilters } from '@/composables/usePRFilters'
 import { toggleRef } from '@/composables/useToggles'
+import { usePaneBack } from '@/composables/useMobile'
 import * as App from '@/api/pr'
 import type * as model from '@/types/model'
 import type { PRRef } from '@/types/pr'
@@ -420,6 +434,9 @@ const emit = defineEmits<{
 }>()
 
 const tree = toggleRef('pr_list_tree')
+/** On a phone the filters replace the list while open. */
+const filtersOpen = ref(false)
+usePaneBack(() => filtersOpen.value, 'Back to pull requests', () => (filtersOpen.value = false))
 const LAYOUTS = [{ value: false, label: 'List' }, { value: true, label: 'Tree' }]
 
 // ── State ─────────────────────────────────────────────────────────────────────
