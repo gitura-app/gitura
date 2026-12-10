@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
+import { nextTick, ref } from 'vue'
 import type * as model from '@/types/model'
 import InboxPage from './InboxPage.vue'
 
@@ -11,7 +12,13 @@ const api = vi.hoisted(() => ({
 }))
 const events = vi.hoisted(() => ({ handlers: new Map<string, (e: { data: unknown }) => void>() }))
 
+const phone = vi.hoisted(() => ({ mobile: { value: false }, back: [] as { open: () => boolean; go: () => void }[] }))
+
 vi.mock('@/api/inbox', () => api)
+vi.mock('@/composables/useMobile', () => ({
+  useMobile: () => phone.mobile,
+  usePaneBack: (open: () => boolean, _label: string, go: () => void) => phone.back.push({ open, go }),
+}))
 vi.mock('@/bindings/app/internal/app/app', () => ({ CancelRun: vi.fn() }))
 vi.mock('@wailsio/runtime', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -62,6 +69,8 @@ async function open(list: model.InboxItem[] = [item(), other, done]) {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  phone.mobile = ref(false)
+  phone.back = []
   events.handlers.clear()
 })
 
@@ -161,5 +170,24 @@ describe('InboxPage', () => {
     const w = await open([])
     expect(w.text()).toContain('No decisions waiting.')
     expect(w.text()).toContain('gitura inbox post')
+  })
+
+  it('starts on the list on a phone, opens a tapped item, and the back arrow returns to the list', async () => {
+    phone.mobile.value = true
+    const w = await open()
+    expect(w.find('article').exists()).toBe(false)
+    expect(w.get('aside').classes()).not.toContain('max-md:hidden')
+
+    await w.findAll('[data-vim-item]').find((b) => b.text() === 'main is red')?.trigger('click')
+    await flushPromises()
+    expect(w.get('article h1').text()).toBe('main is red')
+    expect(w.get('aside').classes()).toContain('max-md:hidden')
+
+    const back = phone.back[0]
+    expect(back?.open()).toBe(true)
+    back?.go()
+    await nextTick()
+    expect(back?.open()).toBe(false)
+    expect(w.find('article').exists()).toBe(false)
   })
 })
