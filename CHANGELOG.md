@@ -1,5 +1,26 @@
 # Changelog
 
+## [2.0.0](https://github.com/gitura-app/gitura/compare/v1.21.0...v2.0.0) (2026-12-10)
+
+
+### ⚠ BREAKING CHANGES
+
+* run gitura as a public multi-user service on Laravel Go, keeping the desktop app ([#158](https://github.com/gitura-app/gitura/issues/158))
+
+### Features
+
+* run gitura as a public multi-user service on Laravel Go, keeping the desktop app ([#158](https://github.com/gitura-app/gitura/issues/158)) ([74a1b9b](https://github.com/gitura-app/gitura/commit/74a1b9bc1f752d35d99959a5b8cdf8c825913e15))
+* **server:** browser stand-ins for file dialogs and links ([caee602](https://github.com/gitura-app/gitura/commit/caee6021931995e8b3c330ac72593b96048460df))
+* **server:** one shared gitura in a browser tab for every workstation and agent ([#156](https://github.com/gitura-app/gitura/issues/156)) ([3033987](https://github.com/gitura-app/gitura/commit/303398763838b75d35208c0604a18f8fa0e725b1))
+* **server:** run gitura as a server behind an authenticating proxy ([fb89c8c](https://github.com/gitura-app/gitura/commit/fb89c8c44cceedba009af791869ff62dd9dd1594))
+
+
+### Bug Fixes
+
+* **frontend:** keep the diff toolbar's controls in place as you step through files ([4ef606e](https://github.com/gitura-app/gitura/commit/4ef606e9bd0087b97c1938ea6b900f433a59d9b9))
+* **frontend:** keep the diff toolbar's controls in place as you step through files ([#154](https://github.com/gitura-app/gitura/issues/154)) ([ba5136d](https://github.com/gitura-app/gitura/commit/ba5136d3c4ac1e593a729c32f3fd8c4c312a3cf9))
+* **frontend:** leave "Mark hidden tests as viewed" to Settings ([1971336](https://github.com/gitura-app/gitura/commit/1971336ce9107410965db98d272372926daa0e45))
+
 ## [1.21.0](https://github.com/gitura-app/gitura/compare/v1.20.0...v1.21.0) (2026-12-08)
 
 

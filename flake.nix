@@ -11,7 +11,7 @@
       let
         pkgs = nixpkgs.legacyPackages.${system};
 
-        version = "1.21.0"; # x-release-please-version
+        version = "2.0.0"; # x-release-please-version
 
         # Fetch bun frontend dependencies as a fixed-output derivation.
         # After updating dependencies, recompute with:
@@ -86,7 +86,7 @@
             src = ./.;
 
             # Compute by running: nix build .#packages.<system>.default 2>&1 | grep "got:"
-            vendorHash = "sha256-nqpXaDWPZSUwD6lqQnjuwD9C9lIonzs79JG7mD2DrZM=";
+            vendorHash = "sha256-TgaJdvmWmVE9U46NoyrDiCm5ikaIsZsRSrF7rHQHTsU=";
 
             inherit buildInputs;
             nativeBuildInputs = nativeBuildInputs
