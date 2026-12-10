@@ -185,6 +185,26 @@
   * {
     border-color: var(--color-border);
   }
+  /* One thin thumb in WebKitGTK and Chromium, matching ScrollBar.vue; only Firefox lacks ::-webkit-scrollbar. */
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--color-border) transparent;
+    }
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-border) padding-box;
+    border: 2px solid transparent;
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
   body {
     background-color: var(--color-background);
     color: var(--color-foreground);
