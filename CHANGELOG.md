@@ -1,5 +1,25 @@
 # Changelog
 
+## [2.3.0](https://github.com/gitura-app/gitura/compare/v2.2.0...v2.3.0) (2026-12-10)
+
+
+### Features
+
+* **inbox:** post from the CLI to a gitura server ([f0c69b3](https://github.com/gitura-app/gitura/commit/f0c69b359ab96f2623aea7f9ea203f236ecc6904))
+* **inbox:** send scripts' inbox posts to the gitura server their agents use ([#182](https://github.com/gitura-app/gitura/issues/182)) ([bd0dc66](https://github.com/gitura-app/gitura/commit/bd0dc66acb2a672565121139e7b043692fa8df69))
+
+
+### Bug Fixes
+
+* **deps:** bump golang.org/x/net to v0.64.0 for GO-2026-7051 ([e02c117](https://github.com/gitura-app/gitura/commit/e02c117c5c4ecad746128e8ddb6a156724fcc53d))
+* turn main green again (flaky bridge sign-in test, x/net GO-2026-7051) ([#183](https://github.com/gitura-app/gitura/issues/183)) ([2d8f1d6](https://github.com/gitura-app/gitura/commit/2d8f1d65b3864e220dd38699df506a638499f736))
+
+
+### Performance Improvements
+
+* **nix:** cut flake package rebuilds from ~5 min to ~1.5 min ([acdc47e](https://github.com/gitura-app/gitura/commit/acdc47e54bb13dc5f309f7dd919fe0b2785d9f40))
+* **nix:** cut flake package rebuilds from ~5 min to ~1.5 min ([#180](https://github.com/gitura-app/gitura/issues/180)) ([c0c5773](https://github.com/gitura-app/gitura/commit/c0c57731f08260f9819d6ce4991901b8e681e0f1))
+
 ## [2.2.0](https://github.com/gitura-app/gitura/compare/v2.1.1...v2.2.0) (2026-12-10)
 
 
