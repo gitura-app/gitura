@@ -162,8 +162,9 @@ func openWith(t *testing.T) func(string) error {
 	}
 }
 
-// runBridge starts the bridge and returns a client session talking to it over stdio pipes.
-func runBridge(t *testing.T, f *fakeServer, keys *memKeys, open func(string) error) *mcp.ClientSession {
+// runBridge starts the bridge and returns a client session talking to it over stdio pipes, and a stop that
+// ends the bridge. A bridge left running keeps reading the shared sign-in, so end one run before a later one.
+func runBridge(t *testing.T, f *fakeServer, keys *memKeys, open func(string) error) (*mcp.ClientSession, func()) {
 	t.Helper()
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	ctx, cancel := context.WithCancel(context.Background())
@@ -179,18 +180,19 @@ func runBridge(t *testing.T, f *fakeServer, keys *memKeys, open func(string) err
 	client := mcp.NewClient(&mcp.Implementation{Name: "agent"}, nil)
 	session, err := client.Connect(ctx, &mcp.IOTransport{Reader: agentIn, Writer: agentOut}, nil)
 	require.NoError(t, err)
-	t.Cleanup(func() {
+	stop := sync.OnceFunc(func() {
 		_ = session.Close()
 		cancel()
 		<-done
 	})
-	return session
+	t.Cleanup(stop)
+	return session, stop
 }
 
 func TestRun_FirstUse_SignsInInlinesHTMLPathAndSavesToken(t *testing.T) {
 	f := newFakeServer(t)
 	keys := &memKeys{m: map[string]string{}}
-	session := runBridge(t, f, keys, openWith(t))
+	session, _ := runBridge(t, f, keys, openWith(t))
 	assert.Equal(t, "be kind", session.InitializeResult().Instructions)
 
 	path := filepath.Join(t.TempDir(), "v.html")
@@ -210,7 +212,8 @@ func TestRun_FirstUse_SignsInInlinesHTMLPathAndSavesToken(t *testing.T) {
 func TestRun_SavedToken_NoBrowser(t *testing.T) {
 	f := newFakeServer(t)
 	keys := &memKeys{m: map[string]string{}}
-	runBridge(t, f, keys, openWith(t))
+	_, stop := runBridge(t, f, keys, openWith(t))
+	stop()
 	require.Equal(t, 1, f.approvals)
 
 	runBridge(t, f, keys, func(string) error { return errors.New("the browser must not open") })
@@ -220,7 +223,8 @@ func TestRun_SavedToken_NoBrowser(t *testing.T) {
 func TestRun_TokenLost_SignsInAgainAsTheSameClient(t *testing.T) {
 	f := newFakeServer(t)
 	keys := &memKeys{m: map[string]string{}}
-	runBridge(t, f, keys, openWith(t))
+	_, stop := runBridge(t, f, keys, openWith(t))
+	stop()
 	// The refresh token stops working, as when it expires or the user signs the bridge out in Settings.
 	require.NoError(t, keys.Set("com.gitura.app", "mcp-sign-in:"+f.URL+"/mcp",
 		`{"client_id":"c1","token_url":"`+f.URL+`/token","token":{"access_token":"old","refresh_token":"revoked","expiry":"2000-01-01T00:00:00Z"}}`))
