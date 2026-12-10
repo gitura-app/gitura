@@ -183,6 +183,8 @@ gitura runs on Laravel Cloud as a Go application with a Serverless Postgres data
 | Request timeout | 60 seconds, Cloud's maximum, so `GITURA_MCP_MAX_WAIT_SECONDS` stays at its default of 50 |
 | Replicas | 1: each user's live updates and rate limits live in that one process |
 | Scheduled command | `./app users:prune-idle` daily, since Cloud's scheduler isn't available for Go applications |
+| `APP_KEY` | Set it yourself: Cloud doesn't generate one for Go applications |
+| `PGSSLMODE` | `require`: Cloud's Postgres refuses unencrypted connections, and its certificate doesn't match the `*.pg.laravel.cloud` hostname, so `verify-full` fails |
 
 ## Install
 
