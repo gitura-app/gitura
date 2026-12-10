@@ -88,4 +88,4 @@ In [`brand/`](brand):
 
 ## For Maintainers
 
-The videos are scripted and re-recordable. [`videos/storyboard.md`](videos/storyboard.md) has the beats, and the `demo-videos` skill (`.claude/skills/demo-videos/`) has the method. `just demo-server` runs the app in a browser tab under a demo account, and [`seed/seed.py`](seed/seed.py) resets the sample repos. Rendered videos are not in git: they live on the website and in releases.
+The videos are scripted and re-recordable. [`videos/storyboard.md`](videos/storyboard.md) has the beats, and the `demo-videos` skill (`.agents/skills/demo-videos/`) has the method. `just demo-server` runs the app in a browser tab under a demo account, and [`seed/seed.py`](seed/seed.py) resets the sample repos. Rendered videos are not in git: they live on the website and in releases.

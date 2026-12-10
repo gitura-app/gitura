@@ -31,7 +31,7 @@ coverage.html
 
 build/linux/gitura.desktop
 
-# Demo recording overlay files (see .claude/skills/demo-videos)
+# Demo recording overlay files (see .agents/skills/demo-videos)
 frontend/public/
 
 # Media-pack recordings and renders: the videos ship on the website and in releases, not in git
