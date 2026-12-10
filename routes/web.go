@@ -47,6 +47,7 @@ func Web(spa fs.FS, landing []byte) func(*routing.Router, *config.Config) {
 			route.Get("/inbox/count", inbox.Count)
 			route.Post("/inbox/items/{item}/respond", inbox.Respond)
 			route.Post("/inbox/items/{item}/dismiss", inbox.Dismiss)
+			route.Post("/inbox/items/{item}/stop", inbox.Stop)
 			guides(route)
 			grillRoutes(route)
 			PR(route)

@@ -1812,6 +1812,11 @@ export class InboxEvent {
      */
     "exit_code"?: number;
     "error"?: string;
+
+    /**
+     * Output is the end of a command's stdout, kept when it ran on an agent's machine, where no run panel showed it.
+     */
+    "output"?: string;
     "created_at": string;
 
     /** Creates a new InboxEvent instance. */
@@ -1856,6 +1861,19 @@ export class InboxItem {
     "allow_reply": boolean;
     "reply_command"?: InboxReplyCommand | null;
     "done_on_response"?: boolean;
+
+    /**
+     * ReplyHost names the agent's machine that runs the item's reply command, when a bridge (`gitura mcp
+     * --server`) keeps it there; the command itself never reaches the server.
+     */
+    "reply_host"?: string;
+
+    /**
+     * ReplyState is where the latest response stands with that machine: queued (not collected yet), running
+     * or stopping; "" when none is waiting. ReplyStartedAt is when it started running. Only Get fills them.
+     */
+    "reply_state"?: string;
+    "reply_started_at"?: string;
 
     /**
      * Status is open, actioned (the response reached the agent) or done; CreatedAt moves to a re-post's time.
@@ -1911,7 +1929,7 @@ export class InboxItem {
         const $$createField6_0 = $$createType33;
         const $$createField7_0 = $$createType35;
         const $$createField9_0 = $$createType37;
-        const $$createField14_0 = $$createType39;
+        const $$createField17_0 = $$createType39;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("links" in $$parsedSource) {
             $$parsedSource["links"] = $$createField6_0($$parsedSource["links"]);
@@ -1923,7 +1941,7 @@ export class InboxItem {
             $$parsedSource["reply_command"] = $$createField9_0($$parsedSource["reply_command"]);
         }
         if ("events" in $$parsedSource) {
-            $$parsedSource["events"] = $$createField14_0($$parsedSource["events"]);
+            $$parsedSource["events"] = $$createField17_0($$parsedSource["events"]);
         }
         return new InboxItem($$parsedSource as Partial<InboxItem>);
     }

@@ -215,26 +215,26 @@ func RevokeOAuthToken(ctx context.Context, client, token string) error {
 // lastUsedStep is how stale last_used_at may get before a request writes it again.
 const lastUsedStep = time.Minute
 
-// OAuthTokenUser returns the ID of the user whose unexpired access token this is, and its expiry; ok is false
-// for any token that isn't one.
-func OAuthTokenUser(ctx context.Context, access string) (user int64, expires time.Time, ok bool, err error) {
-	t, err := model.Query[OAuthToken]().WhereEq("access_hash", hashSecret(access)).First(ctx)
+// OAuthAccess returns the sign-in whose unexpired access token this is: its user, client and expiry; ok is
+// false for any token that isn't one.
+func OAuthAccess(ctx context.Context, access string) (t OAuthToken, ok bool, err error) {
+	t, err = model.Query[OAuthToken]().WhereEq("access_hash", hashSecret(access)).First(ctx)
 	if db.IsNotFound(err) {
-		return 0, time.Time{}, false, nil
+		return OAuthToken{}, false, nil
 	}
 	if err != nil {
-		return 0, time.Time{}, false, err
+		return OAuthToken{}, false, err
 	}
 	now := date.Now(ctx)
 	if !now.Before(t.AccessExpiresAt) {
-		return 0, time.Time{}, false, nil
+		return OAuthToken{}, false, nil
 	}
 	if t.LastUsedAt == nil || now.Sub(*t.LastUsedAt) > lastUsedStep {
 		if _, err := model.Query[OAuthToken]().WhereEq("id", t.ID).Update(ctx, db.Values{"last_used_at": now}); err != nil {
-			return 0, time.Time{}, false, err
+			return OAuthToken{}, false, err
 		}
 	}
-	return t.UserID, t.AccessExpiresAt, true, nil
+	return t, true, nil
 }
 
 // MCPSignIns returns user's sign-ins with their clients' names, newest first.

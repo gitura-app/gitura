@@ -14,10 +14,12 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"app/internal/keyring"
+	"app/internal/model"
 )
 
 // maxInline caps a file the bridge reads for a tool call; the server applies the tools' own, smaller caps.
@@ -35,9 +37,10 @@ func Endpoint(server string) (string, error) {
 	return u.String(), nil
 }
 
-// Run serves the tools of the gitura server at endpoint on in and out until in ends. The first run signs in
-// through open (the browser), and later runs use the token saved in keys.
-func Run(ctx context.Context, endpoint string, in io.ReadCloser, out io.WriteCloser, keys keyring.Store, open func(url string) error) error {
+// Run serves the tools of the gitura server at endpoint on in and out until in ends or ctx does, then waits
+// for the inbox reply commands it runs to end and report, unless runs ends first, which stops them. The first
+// run signs in through open (the browser), and later runs use the token saved in keys.
+func Run(ctx, runs context.Context, endpoint string, in io.ReadCloser, out io.WriteCloser, keys keyring.Store, open func(url string) error) error {
 	version := "dev"
 	if bi, ok := debug.ReadBuildInfo(); ok {
 		version = bi.Main.Version
@@ -53,25 +56,54 @@ func Run(ctx context.Context, endpoint string, in io.ReadCloser, out io.WriteClo
 	}
 	defer func() { _ = session.Close() }()
 
+	rep, err := newReplies(runs, endpoint, signIn.accessToken, liveItems(session), &http.Client{Timeout: (replyWait + 20) * time.Second})
+	if err != nil {
+		return err
+	}
 	local := mcp.NewServer(&mcp.Implementation{Name: "gitura", Version: version}, &mcp.ServerOptions{Instructions: session.InitializeResult().Instructions})
 	for tool, err := range session.Tools(ctx, nil) {
 		if err != nil {
 			return fmt.Errorf("list %s's tools: %w", endpoint, err)
 		}
-		local.AddTool(tool, relay(session, tool.Name))
+		local.AddTool(tool, relay(session, tool.Name, rep))
 	}
-	return local.Run(ctx, &mcp.IOTransport{Reader: in, Writer: out})
+	pollCtx, stop := context.WithCancel(ctx)
+	polled := make(chan struct{})
+	go func() {
+		defer close(polled)
+		rep.poll(pollCtx)
+	}()
+	err = local.Run(ctx, &mcp.IOTransport{Reader: in, Writer: out})
+	stop()
+	<-polled
+	rep.runs.Wait()
+	return err
 }
 
-// relay forwards a call of tool to the server, with local files inlined.
-func relay(session *mcp.ClientSession, tool string) mcp.ToolHandler {
+// relay forwards a call of tool to the server, with local files inlined and a post's reply command kept here.
+func relay(session *mcp.ClientSession, tool string, rep *replies) mcp.ToolHandler {
 	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		args, err := Inline(tool, req.Params.Arguments)
-		if err != nil {
-			return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil
+		var cmd *model.InboxReplyCommand
+		if err == nil && tool == "post_inbox_item" {
+			args, cmd, err = StripReply(args)
 		}
-		return session.CallTool(ctx, &mcp.CallToolParams{Name: tool, Arguments: args})
+		if err != nil {
+			return toolError(err.Error()), nil
+		}
+		res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: tool, Arguments: args})
+		if err != nil || res.IsError || tool != "post_inbox_item" {
+			return res, err
+		}
+		if err := rep.keep(res, cmd); err != nil {
+			return toolError(fmt.Sprintf("the item was posted, but this machine could not keep its reply command: %v", err)), nil
+		}
+		return res, nil
 	}
+}
+
+func toolError(msg string) *mcp.CallToolResult {
+	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: msg}}}
 }
 
 // localFiles maps a tool to its parameter that names a file on this machine and the one that takes its content.
@@ -130,4 +162,36 @@ func readLocal(param, path string) (string, error) {
 		return "", fmt.Errorf("validation: %s is larger than %d MiB", path, maxInline>>20)
 	}
 	return string(b), nil
+}
+
+// liveItems returns the IDs of the user's inbox items that are not done, through session's list_inbox_items.
+func liveItems(session *mcp.ClientSession) func(context.Context) (map[string]bool, error) {
+	return func(ctx context.Context) (map[string]bool, error) {
+		live := map[string]bool{}
+		for _, status := range []string{"open", "actioned"} {
+			res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "list_inbox_items", Arguments: map[string]any{"status": status}})
+			if err != nil {
+				return nil, err
+			}
+			if res.IsError {
+				return nil, fmt.Errorf("list_inbox_items: %v", res.Content)
+			}
+			b, err := json.Marshal(res.StructuredContent)
+			if err != nil {
+				return nil, err
+			}
+			var out struct {
+				Items []struct {
+					ID string `json:"id"`
+				} `json:"items"`
+			}
+			if err := json.Unmarshal(b, &out); err != nil {
+				return nil, err
+			}
+			for _, it := range out.Items {
+				live[it.ID] = true
+			}
+		}
+		return live, nil
+	}
 }

@@ -31,7 +31,7 @@ Posting never opens or raises a window. With gitura running, the item appears wi
 claude mcp add gitura -- gitura mcp --server https://gitura.example.com
 ```
 
-The bridge opens the browser to sign in once and keeps the token in the system keyring. A server never reads files or runs commands for you, so it refuses `reply_command`: get the answer with `wait_for_inbox_events`, or `list_inbox_items` on your next run.
+The bridge opens the browser to sign in once and keeps the token in the system keyring. A server never reads files or runs commands for you, so `reply_command` works only through the bridge: the bridge keeps the command on your machine (the server never sees the argv), and when the user responds in the browser, the server queues the response for that bridge, which runs the command there and sends back its exit code and output. Another bridge on the same machine and user may run it, never one on another machine. The response waits on the server while no bridge is running and runs once one starts. Connected straight to `<URL>/mcp`, the server refuses `reply_command`: get the answer with `wait_for_inbox_events`, or `list_inbox_items` on your next run.
 
 The **CLI** does the same without MCP, from any script:
 
@@ -91,7 +91,7 @@ Pick one way per item.
 
 - `argv` runs as is, **no shell**: no `~`, `$VAR`, globs, pipes or quoting. Each argument is one array entry. Name the program by absolute path when it may not be on the app's `PATH`.
 - `cwd` is absolute; default gitura's own working directory.
-- The output streams to gitura's run panel. Exit 0 moves the item to `actioned` (or `done` with `done_on_response`). Any other exit keeps it open with the error in its history, and the user can respond again.
+- The output streams to gitura's run panel (through a server's bridge: the end of it shows in the item's history, the user can stop the run from the item, and the bridge stops it after 1 hour). Exit 0 moves the item to `actioned` (or `done` with `done_on_response`). Any other exit keeps it open with the error in its history, and the user can respond again.
 
 | Reaches | `argv` |
 | --- | --- |

@@ -171,6 +171,12 @@ func validRedirectURI(u string) bool {
 	return true
 }
 
+// loopbackHTTP reports whether u is an http URI on a loopback host.
+func loopbackHTTP(u string) bool {
+	p, err := url.Parse(u)
+	return err == nil && p.Scheme == "http" && isLoopback(p.Hostname()) && p.Fragment == ""
+}
+
 func isLoopback(host string) bool {
 	if host == "localhost" {
 		return true

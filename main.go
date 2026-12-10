@@ -152,9 +152,21 @@ func runMCP(args []string) error {
 	if err != nil {
 		return err
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	// The first signal ends the bridge once its inbox reply commands have run; a second stops them.
+	sigs := make(chan os.Signal, 2)
+	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(sigs)
+	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
-	return remote.Run(ctx, endpoint, os.Stdin, os.Stdout, keyring.System, remote.OpenBrowser)
+	runs, kill := context.WithCancel(context.Background())
+	defer kill()
+	go func() {
+		<-sigs
+		stop()
+		<-sigs
+		kill()
+	}()
+	return remote.Run(ctx, runs, endpoint, os.Stdin, os.Stdout, keyring.System, remote.OpenBrowser)
 }
 
 // runMCPBridge relays to the running app, or, with none running, serves agents itself, so posting to the inbox

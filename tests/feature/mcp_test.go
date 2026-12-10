@@ -257,13 +257,26 @@ func TestOAuthAuthorize_UnknownClientOrRedirect_ShowsErrorWithoutRedirect(t *tes
 	alice := githubUser(t, c, 1, "alice")
 	client := registerClient(t, c)
 
-	c.ActingAs(alice).WithoutRedirects().Get("/oauth/authorize?" + authorizeParams("no-such-client", redirect).Encode()).
+	c.ActingAs(alice).WithoutRedirects().Get("/oauth/authorize?" + authorizeParams("no-such-client", "https://evil.example/cb").Encode()).
 		AssertStatus(http.StatusBadRequest).AssertHeaderMissing("Location")
 	c.ActingAs(alice).WithoutRedirects().Get("/oauth/authorize?" + authorizeParams(client, "https://evil.example/cb").Encode()).
 		AssertStatus(http.StatusBadRequest).AssertHeaderMissing("Location")
 	form := authorizeParams(client, "http://127.0.0.1/other")
 	form.Set("decision", "allow")
 	c.ActingAs(alice).WithoutRedirects().Post("/oauth/authorize", form).AssertStatus(http.StatusBadRequest)
+}
+
+func TestOAuthAuthorize_UnknownClientOnLoopback_RedirectsInvalidClient(t *testing.T) {
+	c := tests.New(t)
+	alice := githubUser(t, c, 1, "alice")
+
+	res := c.ActingAs(alice).WithoutRedirects().Get("/oauth/authorize?" + authorizeParams("no-such-client", "http://127.0.0.1:4711/callback").Encode()).
+		AssertStatus(http.StatusFound)
+	loc, err := url.Parse(res.Header.Get("Location"))
+	require.NoError(t, err)
+	assert.Equal(t, "127.0.0.1:4711", loc.Host)
+	assert.Equal(t, "invalid_client", loc.Query().Get("error"))
+	assert.Equal(t, "xyz", loc.Query().Get("state"))
 }
 
 func TestOAuthAuthorize_PlainChallenge_ErrorGoesBackToClient(t *testing.T) {

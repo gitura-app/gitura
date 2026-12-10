@@ -25,3 +25,8 @@ export function RespondInboxItem(id: string, actionID: string, text: string): Pr
 export function DismissInboxItem(id: string): Promise<void> {
   return call('POST', `/inbox/items/${seg(id)}/dismiss`)
 }
+
+/** Stops the reply command an agent's machine runs, or is yet to run, for an item. */
+export function StopInboxReply(id: string): Promise<void> {
+  return call('POST', `/inbox/items/${seg(id)}/stop`)
+}

@@ -38,7 +38,7 @@ func normalize(p model.InboxPost) (model.InboxPost, error) {
 	}
 	err := errors.Join(
 		checkLen("key", p.Key, maxLine), checkLen("source", p.Source, maxLine), checkLen("title", p.Title, maxLine), checkLen("summary", p.Summary, maxLine),
-		checkLen("body_md", p.BodyMD, maxMarkdown), checkLinks(p.Links), checkActions(p.Actions), checkCommand(p.ReplyCommand),
+		checkLen("body_md", p.BodyMD, maxMarkdown), checkLinks(p.Links), checkActions(p.Actions), CheckReplyCommand(p.ReplyCommand),
 	)
 	if err != nil {
 		return p, err
@@ -106,7 +106,8 @@ func checkActions(actions []model.InboxAction) error {
 	return nil
 }
 
-func checkCommand(c *model.InboxReplyCommand) error {
+// CheckReplyCommand validates a reply command; nil is none.
+func CheckReplyCommand(c *model.InboxReplyCommand) error {
 	if c == nil {
 		return nil
 	}

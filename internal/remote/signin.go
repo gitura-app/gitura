@@ -26,7 +26,11 @@ const signInWait = 5 * time.Minute
 // callbackPath is the loopback redirect URI's path; the server accepts any port for it (RFC 8252).
 const callbackPath = "/callback"
 
-// saved is the sign-in kept in the keyring: enough to refresh the token in a later run.
+// errInvalidClient is the server not knowing the saved client, after its database was reset.
+var errInvalidClient = errors.New("sign-in: the server doesn't know this bridge's client")
+
+// saved is the sign-in kept in the keyring: enough to refresh the token in a later run. ClientID outlives a
+// lost token, so the bridge signs in again as the same client, which the server queues inbox replies for.
 type saved struct {
 	ClientID string        `json:"client_id"`
 	TokenURL string        `json:"token_url"`
@@ -52,7 +56,7 @@ func newSignIn(endpoint string, keys keyring.Store, open func(string) error, cli
 		return s, err
 	}
 	var sv saved
-	if json.Unmarshal([]byte(v), &sv) == nil && sv.Token != nil {
+	if json.Unmarshal([]byte(v), &sv) == nil && sv.ClientID != "" {
 		s.saved = &sv
 	}
 	return s, nil
@@ -63,14 +67,14 @@ func newSignIn(endpoint string, keys keyring.Store, open func(string) error, cli
 func (s *signIn) TokenSource(ctx context.Context) (oauth2.TokenSource, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.saved == nil {
+	if s.saved == nil || s.saved.Token == nil {
 		return nil, nil
 	}
 	cfg := oauth2.Config{ClientID: s.saved.ClientID, Endpoint: oauth2.Endpoint{TokenURL: s.saved.TokenURL, AuthStyle: oauth2.AuthStyleInParams}}
 	tok, err := cfg.TokenSource(context.WithValue(ctx, oauth2.HTTPClient, s.http), s.saved.Token).Token()
 	if err != nil {
-		// The refresh token expired or was revoked in Settings: sign in again.
-		s.saved = nil
+		// The refresh token expired or was revoked in Settings: sign in again, as the same client.
+		s.saved.Token = nil
 		return nil, s.persist()
 	}
 	if tok.AccessToken != s.saved.Token.AccessToken {
@@ -80,6 +84,22 @@ func (s *signIn) TokenSource(ctx context.Context) (oauth2.TokenSource, error) {
 		}
 	}
 	return oauth2.StaticTokenSource(tok), nil
+}
+
+// accessToken is the current access token, for the bridge's own requests beside MCP.
+func (s *signIn) accessToken(ctx context.Context) (string, error) {
+	ts, err := s.TokenSource(ctx)
+	if err != nil {
+		return "", err
+	}
+	if ts == nil {
+		return "", errors.New("not signed in")
+	}
+	tok, err := ts.Token()
+	if err != nil {
+		return "", err
+	}
+	return tok.AccessToken, nil
 }
 
 func (s *signIn) persist() error {
@@ -94,8 +114,8 @@ func (s *signIn) persist() error {
 	return keyring.SaveServerSignIn(s.keys, s.endpoint, v)
 }
 
-// Authorize runs MCP sign-in: it registers the bridge with the server's authorization server, has the user
-// allow it in the browser, and saves the tokens it gets.
+// Authorize runs MCP sign-in: it registers the bridge with the server's authorization server unless it kept
+// a client from an earlier sign-in, has the user allow it in the browser, and saves the tokens it gets.
 func (s *signIn) Authorize(ctx context.Context, _ *http.Request, resp *http.Response) error {
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusUnauthorized {
@@ -105,6 +125,34 @@ func (s *signIn) Authorize(ctx context.Context, _ *http.Request, resp *http.Resp
 	if err != nil {
 		return err
 	}
+	s.mu.Lock()
+	client := ""
+	if s.saved != nil {
+		client = s.saved.ClientID
+	}
+	s.mu.Unlock()
+	// A saved client signs in again as itself; none, or one the server lost, registers anew.
+	err = errInvalidClient
+	var token *oauth2.Token
+	if client != "" {
+		token, err = s.authorizeCode(ctx, asm, client, prm.Resource)
+	}
+	if errors.Is(err, errInvalidClient) {
+		if client, err = s.register(ctx, asm); err == nil {
+			token, err = s.authorizeCode(ctx, asm, client, prm.Resource)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.saved = &saved{ClientID: client, TokenURL: asm.TokenEndpoint, Token: token}
+	return s.persist()
+}
+
+// register registers the bridge with the server's authorization server and returns its client ID.
+func (s *signIn) register(ctx context.Context, asm *oauthex.AuthServerMeta) (string, error) {
 	host, err := os.Hostname()
 	if err != nil {
 		host = "this computer"
@@ -114,16 +162,9 @@ func (s *signIn) Authorize(ctx context.Context, _ *http.Request, resp *http.Resp
 		TokenEndpointAuthMethod: "none", GrantTypes: []string{"authorization_code", "refresh_token"}, ResponseTypes: []string{"code"},
 	}, s.http)
 	if err != nil {
-		return fmt.Errorf("sign-in: register: %w", err)
+		return "", fmt.Errorf("sign-in: register: %w", err)
 	}
-	tok, err := s.authorizeCode(ctx, asm, reg.ClientID, prm.Resource)
-	if err != nil {
-		return err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.saved = &saved{ClientID: reg.ClientID, TokenURL: asm.TokenEndpoint, Token: tok}
-	return s.persist()
+	return reg.ClientID, nil
 }
 
 // discover finds the endpoint's resource metadata from the 401 resp, and its authorization server's metadata.
@@ -195,6 +236,9 @@ func waitForCode(ctx context.Context, ln net.Listener, state string) (string, er
 		case q.Get("state") != state:
 			http.Error(w, "This sign-in is out of date. Try again from your agent.", http.StatusBadRequest)
 			return
+		case q.Get("error") == "invalid_client":
+			res.err = errInvalidClient
+			http.Error(w, "Signing the agent in again. You can close this tab.", http.StatusOK)
 		case q.Get("error") != "":
 			res.err = fmt.Errorf("sign-in: the server answered %s", q.Get("error"))
 			http.Error(w, "You didn't allow the agent. You can close this tab.", http.StatusOK)

@@ -53,8 +53,10 @@ type InboxEvent struct {
 	// Message is the plain text a response sends to the agent: on the reply command's stdin, or for pulling.
 	Message string `json:"message,omitempty"`
 	// ExitCode and Error are a command event's result; Error is "" on success.
-	ExitCode  int    `json:"exit_code,omitempty"`
-	Error     string `json:"error,omitempty"`
+	ExitCode int    `json:"exit_code,omitempty"`
+	Error    string `json:"error,omitempty"`
+	// Output is the end of a command's stdout, kept when it ran on an agent's machine, where no run panel showed it.
+	Output    string `json:"output,omitempty"`
 	CreatedAt string `json:"created_at"`
 }
 
@@ -71,6 +73,13 @@ type InboxItem struct {
 	AllowReply     bool               `json:"allow_reply"`
 	ReplyCommand   *InboxReplyCommand `json:"reply_command,omitempty"`
 	DoneOnResponse bool               `json:"done_on_response,omitempty"`
+	// ReplyHost names the agent's machine that runs the item's reply command, when a bridge (`gitura mcp
+	// --server`) keeps it there; the command itself never reaches the server.
+	ReplyHost string `json:"reply_host,omitempty"`
+	// ReplyState is where the latest response stands with that machine: queued (not collected yet), running
+	// or stopping; "" when none is waiting. ReplyStartedAt is when it started running. Only Get fills them.
+	ReplyState     string `json:"reply_state,omitempty" jsonschema:"queued, running or stopping"`
+	ReplyStartedAt string `json:"reply_started_at,omitempty"`
 	// Status is open, actioned (the response reached the agent) or done; CreatedAt moves to a re-post's time.
 	Status    string       `json:"status" jsonschema:"open, actioned or done"`
 	CreatedAt string       `json:"created_at"`

@@ -41,3 +41,8 @@ func Respond(r *web.Request) *web.Response {
 func Dismiss(r *web.Request) *web.Response {
 	return ui.Done(ui.Workspace(r).DismissInboxItem(r.PathValue("item")))
 }
+
+// Stop stops the reply command an agent's machine runs, or is yet to run, for the item.
+func Stop(r *web.Request) *web.Response {
+	return ui.Done(ui.Workspace(r).StopInboxReply(r.PathValue("item")))
+}

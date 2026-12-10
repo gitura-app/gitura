@@ -25,26 +25,31 @@ import (
 func Handler() http.Handler {
 	// Stateless: every request stands alone, so no session outlives a revoked token or a restart.
 	// Localhost protection would refuse a proxy on the same host (such as a tunnel); TrustHosts covers rebinding.
-	stream := mcp.NewStreamableHTTPHandler(server, &mcp.StreamableHTTPOptions{Stateless: true, DisableLocalhostProtection: true})
+	return requireToken(mcp.NewStreamableHTTPHandler(server, &mcp.StreamableHTTPOptions{Stateless: true, DisableLocalhostProtection: true}))
+}
+
+// requireToken serves next to requests with a valid access token, and answers others 401.
+func requireToken(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		opts := &auth.RequireBearerTokenOptions{ResourceMetadataURL: oauth.ResourceMetadataURL(req.Context())}
-		auth.RequireBearerToken(verify, opts)(stream).ServeHTTP(w, req)
+		auth.RequireBearerToken(verify, opts)(next).ServeHTTP(w, req)
 	})
 }
 
+// verify resolves an access token to its user, with its client under app.ClientIDKey.
 func verify(ctx context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
-	user, expires, ok, err := models.OAuthTokenUser(ctx, token)
+	t, ok, err := models.OAuthAccess(ctx, token)
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
 		return nil, fmt.Errorf("%w: unknown, expired or revoked token", auth.ErrInvalidToken)
 	}
-	return &auth.TokenInfo{UserID: strconv.FormatInt(user, 10), Expiration: expires}, nil
+	return &auth.TokenInfo{UserID: strconv.FormatInt(t.UserID, 10), Expiration: t.AccessExpiresAt, Extra: map[string]any{app.ClientIDKey: t.ClientID}}, nil
 }
 
-// server returns the MCP server of the user verify found; nil (a 400) if the user is gone.
-func server(req *http.Request) *mcp.Server {
+// workspace returns the App of the user verify found; nil if the user is gone.
+func workspace(req *http.Request) *app.App {
 	ctx := req.Context()
 	id, err := strconv.ParseInt(auth.TokenInfoFromContext(ctx).UserID, 10, 64)
 	if err != nil {
@@ -55,6 +60,14 @@ func server(req *http.Request) *mcp.Server {
 		logger.L.Warn("mcp: load the token's user", "user", id, "err", err)
 		return nil
 	}
-	s := services.From(ctx)
-	return app.AgentServer(s.Workspaces.For(&user), s.Guards.MaxWaitSeconds)
+	return services.From(ctx).Workspaces.For(&user)
+}
+
+// server returns the MCP server of the user verify found; nil (a 400) if the user is gone.
+func server(req *http.Request) *mcp.Server {
+	a := workspace(req)
+	if a == nil {
+		return nil
+	}
+	return app.AgentServer(a, services.From(req.Context()).Guards.MaxWaitSeconds)
 }
