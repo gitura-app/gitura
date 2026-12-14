@@ -143,11 +143,12 @@ func (a *App) ConnectServer(url string) (model.ServerLink, error) {
 	if err := s.SignIn(a.ctx); err != nil {
 		return model.ServerLink{}, err
 	}
+	// Taken before the bridge's sign-in, so a disconnect still signing the bridge out can't sign out this one.
+	a.serverMu.Lock()
+	defer a.serverMu.Unlock()
 	if err := signInBridge(a.ctx, s); err != nil {
 		logger.L.Warn("could not sign gitura mcp in with the app's sign-in; it signs in through the browser on first use", "server", s.URL(), "err", err)
 	}
-	a.serverMu.Lock()
-	defer a.serverMu.Unlock()
 	if _, err := a.updateConfig(func(cfg *settings.Config) error {
 		cfg.Server = s.URL()
 		return nil
@@ -164,6 +165,9 @@ func (a *App) ConnectServer(url string) (model.ServerLink, error) {
 //
 // Error prefixes: "server:", "keyring:".
 func (a *App) DisconnectServer() error {
+	// Held through both sign-outs, so a connect meanwhile can't have its new sign-ins signed out.
+	a.serverMu.Lock()
+	defer a.serverMu.Unlock()
 	s, err := a.stopFollowing()
 	if err != nil {
 		return err
@@ -183,9 +187,8 @@ func (a *App) DisconnectServer() error {
 }
 
 // stopFollowing clears the server setting and stops following, and returns the server a followed; nil when none.
+// The caller holds serverMu.
 func (a *App) stopFollowing() (*remote.Server, error) {
-	a.serverMu.Lock()
-	defer a.serverMu.Unlock()
 	if _, err := a.updateConfig(func(cfg *settings.Config) error {
 		cfg.Server = ""
 		return nil

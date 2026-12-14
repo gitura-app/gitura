@@ -164,7 +164,7 @@ button[value=allow]{background:#059669;border-color:#059669;color:#fff}
 </style></head>
 <body><main>
 {{if .App}}<h1>Allow {{.Client}} to answer for you as {{.Login}}?</h1>
-<p>{{.Client}} can then read your inbox, guided reviews and design grills, and answer them as you do here. Agents on that computer can also use gitura through <code>gitura mcp</code>, without signing in again. Only allow the gitura app on your own computer, never an agent.</p>
+<p>{{.Client}} can then read your inbox, guided reviews and design grills, answer them as you do here, and post your guided reviews to GitHub. Agents on that computer can also use gitura through <code>gitura mcp</code>, without signing in again. Only allow the gitura app on your own computer, never an agent.</p>
 <p>After you choose, gitura sends you back to <strong>{{.Host}}</strong>. You can sign the app out in Settings.</p>
 {{else}}<h1>Allow {{.Client}} to use gitura as {{.Login}}?</h1>
 <p>{{.Client}} can then post to your inbox and start guided reviews and design grills, and read what you answer in them.</p>

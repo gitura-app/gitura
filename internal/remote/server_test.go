@@ -28,7 +28,11 @@ func TestServerURL_PathAndSpaces_KeepsSchemeAndHost(t *testing.T) {
 	got, err := ServerURL("  https://gitura.example.com/inbox?x=1 ")
 	require.NoError(t, err)
 	assert.Equal(t, "https://gitura.example.com", got)
-	for _, bad := range []string{"", "gitura.example.com", "ftp://gitura.example.com", "https://"} {
+	for _, ok := range []string{"http://localhost:8000", "http://127.0.0.1:8000", "http://[::1]:8000"} {
+		_, err := ServerURL(ok)
+		assert.NoError(t, err, ok)
+	}
+	for _, bad := range []string{"", "gitura.example.com", "ftp://gitura.example.com", "https://", "http://gitura.example.com", "http://10.0.0.2"} {
 		_, err := ServerURL(bad)
 		assert.ErrorContains(t, err, "validation:", bad)
 	}

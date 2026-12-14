@@ -187,6 +187,7 @@ const serverLink = ref<model.ServerLink | null>(null)
 const serverURL = ref('')
 const serverError = ref('')
 const connecting = ref(false)
+const disconnecting = ref(false)
 // vue-tsc mistypes the rest of the template when a static attribute holds "https://".
 const serverExample = 'e.g. https://gitura.example.com'
 const withoutPrefix = (e: unknown) => errorMessage(e).replace(/^(validation|server|keyring):\s*/, '')
@@ -219,6 +220,8 @@ async function connectServer(url: string): Promise<void> {
 }
 
 async function disconnectServer(): Promise<void> {
+  if (disconnecting.value) return
+  disconnecting.value = true
   serverError.value = ''
   try {
     await (await desktop()).DisconnectServer()
@@ -226,6 +229,7 @@ async function disconnectServer(): Promise<void> {
     serverError.value = withoutPrefix(e)
   }
   await loadServerLink()
+  disconnecting.value = false
 }
 
 async function handleAdd() {
@@ -792,10 +796,12 @@ const headerActions = computed(() => [
                   {{ serverLink.signed_in ? 'Signed in.' : 'Signed out. Sign in again to see the server’s inbox, reviews and grills.' }}
                 </p>
               </div>
-              <Button v-if="!serverLink.signed_in" size="sm" :disabled="connecting" @click="connectServer(serverLink.url)">
+              <Button v-if="!serverLink.signed_in" size="sm" :disabled="connecting || disconnecting" @click="connectServer(serverLink.url)">
                 <BusyLabel :busy="connecting">Sign in again</BusyLabel>
               </Button>
-              <Button variant="ghost" size="sm" :disabled="connecting" @click="disconnectServer">Disconnect</Button>
+              <Button variant="ghost" size="sm" :disabled="connecting || disconnecting" @click="disconnectServer">
+                <BusyLabel :busy="disconnecting">Disconnect</BusyLabel>
+              </Button>
             </div>
           </div>
           <form v-else-if="serverLink" :class="[box, row, 'wow-rise']" @submit.prevent="connectServer(serverURL)">

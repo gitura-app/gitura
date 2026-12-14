@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -27,6 +28,10 @@ const appScope = "app"
 
 // apiPath is where a gitura server serves the routes of the desktop apps that follow it.
 const apiPath = "/api"
+
+// forwardHeaderTimeout bounds the wait for a forwarded request's response headers; it outlasts the slowest
+// route, publishing a guided review.
+const forwardHeaderTimeout = 5 * time.Minute
 
 // signInTimeout bounds each sign-in request to the server (discovery, refresh, exchange, revocation), which
 // holds the sign-in's lock, so a stalled server can't keep Disconnect waiting.
@@ -57,7 +62,16 @@ func ServerURL(server string) (string, error) {
 	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
 		return "", errors.New("validation: Enter a gitura server’s address, such as https://gitura.example.com")
 	}
+	if u.Scheme == "http" && !loopback(u.Hostname()) {
+		return "", errors.New("validation: Use the server’s https:// address. http:// only works for a server on this computer")
+	}
 	return (&url.URL{Scheme: u.Scheme, Host: u.Host}).String(), nil
+}
+
+// loopback reports whether host is this computer, the only place a token may go over plain http.
+func loopback(host string) bool {
+	ip := net.ParseIP(host)
+	return host == "localhost" || (ip != nil && ip.IsLoopback())
 }
 
 // NewServer returns the link to the gitura server at server, with its sign-in kept in keys; open shows the
@@ -336,8 +350,16 @@ func (s *Server) refused(req *http.Request) error {
 }
 
 func (s *Server) client(timeout time.Duration) *http.Client {
-	return &http.Client{Timeout: timeout, CheckRedirect: sameServer, Transport: &oauth2.Transport{Source: s, Base: http.DefaultTransport}}
+	return &http.Client{Timeout: timeout, CheckRedirect: sameServer, Transport: &oauth2.Transport{Source: s, Base: forwardTransport}}
 }
+
+// forwardTransport is http.DefaultTransport with a bound on the wait for response headers, so a server that
+// stalls fails the request rather than leave it hanging; bodies, such as the event stream, stay unbounded.
+var forwardTransport = func() *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.ResponseHeaderTimeout = forwardHeaderTimeout
+	return t
+}()
 
 // sameServer refuses a redirect to another scheme or host: the request carries a token, which oauth2.Transport
 // adds again on every hop.
@@ -375,7 +397,7 @@ func (s *Server) Handler(prefix string) http.Handler {
 			pr.SetURL(s.api)
 			pr.Out.Header.Del("Cookie")
 		},
-		Transport: &oauth2.Transport{Source: s, Base: http.DefaultTransport},
+		Transport: &oauth2.Transport{Source: s, Base: forwardTransport},
 		ModifyResponse: func(res *http.Response) error {
 			if res.StatusCode == http.StatusUnauthorized {
 				return s.refused(res.Request)
