@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"app/internal/keyring"
 	"app/internal/logger"
@@ -146,8 +147,9 @@ func (a *App) ConnectServer(url string) (model.ServerLink, error) {
 	}
 	// A server older than the desktop's /api routes still signs the app in, with an agent's sign-in.
 	if err := s.Call(a.ctx, http.MethodGet, "/inbox/count", nil, nil); err != nil {
-		a.discard(s)
-		return model.ServerLink{}, fmt.Errorf("server: %s signed the app in but doesn’t serve desktop apps. It may need an update. (%w)", s.URL(), err)
+		a.serverMu.Lock()
+		defer a.serverMu.Unlock()
+		return model.ServerLink{}, a.discard(s, fmt.Errorf("server: %s signed the app in but doesn’t serve desktop apps. It may need an update. (%w)", s.URL(), err))
 	}
 	return a.connect(gen, s)
 }
@@ -159,15 +161,13 @@ func (a *App) connect(gen uint64, s *remote.Server) (model.ServerLink, error) {
 	a.serverMu.Lock()
 	defer a.serverMu.Unlock()
 	if a.serverGen.Load() != gen {
-		a.discard(s)
-		return model.ServerLink{}, fmt.Errorf("server: Didn’t connect to %s, since you connected or disconnected meanwhile", s.URL())
+		return model.ServerLink{}, a.discard(s, fmt.Errorf("server: Didn’t connect to %s, since you connected or disconnected meanwhile", s.URL()))
 	}
 	if _, err := a.updateConfig(func(cfg *settings.Config) error {
 		cfg.Server = s.URL()
 		return nil
 	}); err != nil {
-		a.discard(s)
-		return model.ServerLink{}, err
+		return model.ServerLink{}, a.discard(s, err)
 	}
 	if err := signInBridge(a.ctx, s); err != nil {
 		logger.L.Warn("could not sign gitura mcp in with the app's sign-in; it signs in through the browser on first use", "server", s.URL(), "err", err)
@@ -176,14 +176,16 @@ func (a *App) connect(gen uint64, s *remote.Server) (model.ServerLink, error) {
 	return model.ServerLink{URL: s.URL(), SignedIn: true}, nil
 }
 
-// discard signs out s's sign-in, which a connect that failed got, unless a follows that server and shares it.
-func (a *App) discard(s *remote.Server) {
+// discard signs out s's sign-in, which a connect that failed with err got, unless a follows that server and
+// shares it; it returns err, with why the sign-out failed when it did. The caller holds serverMu.
+func (a *App) discard(s *remote.Server, err error) error {
 	if f := a.server(); f != nil && f.URL() == s.URL() {
-		return
+		return err
 	}
-	if err := s.SignOut(a.ctx); err != nil {
-		logger.L.Warn("could not sign out a failed connect's sign-in", "server", s.URL(), "err", err)
+	if serr := s.SignOut(a.ctx); serr != nil {
+		return fmt.Errorf("%w. %s", err, strings.TrimPrefix(serr.Error(), "server: "))
 	}
+	return err
 }
 
 // DisconnectServer stops following the gitura server and signs the app, and `gitura mcp` on this machine, out
