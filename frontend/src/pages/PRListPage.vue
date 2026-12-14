@@ -846,9 +846,9 @@ function restoreFocus(): void {
   })
 }
 
-function ignore(entry: string): void {
-  void ignorePR(entry)
-  toast(`${entry} is hidden from the list.`, { action: { label: 'Undo', onClick: () => void unignorePR(entry) } })
+// Undo is offered once the ignore is saved: undoing a refused one would remove an entry another window saved.
+async function ignore(entry: string): Promise<void> {
+  if (await ignorePR(entry)) toast(`${entry} is hidden from the list.`, { action: { label: 'Undo', onClick: () => void unignorePR(entry) } })
 }
 
 // ── Formatting helpers ────────────────────────────────────────────────────────

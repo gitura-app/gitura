@@ -418,6 +418,7 @@ if (!serverBuild()) onEvent('launch', openLaunch)
 
 async function handleLogout() {
   await logout()
+  if (authState.value.is_authenticated) return
   myOpenPRs.value = []
   clearIgnoredPRs()
 }

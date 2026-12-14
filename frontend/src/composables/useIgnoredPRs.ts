@@ -33,7 +33,8 @@ export function loadIgnoredPRs(): Promise<void> {
 }
 
 // The backend adds or removes one entry, so an edit made before the list loaded, or in another view, loses nothing.
-async function edit(optimistic: string[], save: () => Promise<string[]>): Promise<void> {
+/** Resolves to whether the backend saved the edit. */
+async function edit(optimistic: string[], save: () => Promise<string[]>): Promise<boolean> {
   pending++
   state.value = optimistic
   let saved: string[] | null = null
@@ -43,13 +44,14 @@ async function edit(optimistic: string[], save: () => Promise<string[]>): Promis
   } catch (e: unknown) {
     toast.error('Could not save ignored pull requests: ' + errorMessage(e))
   }
-  if (--pending) return
+  if (--pending) return saved !== null
   if (saved) {
     state.value = saved
-    return
+    return true
   }
   state.value = confirmed
   await loadIgnoredPRs()
+  return false
 }
 
 /** Forgets the list, so the next account starts from its own. */
@@ -57,11 +59,11 @@ export function clearIgnoredPRs(): void {
   state.value = confirmed = []
 }
 
-export function ignorePR(entry: string): Promise<void> {
+export function ignorePR(entry: string): Promise<boolean> {
   return edit([...state.value, entry], () => IgnorePR(entry))
 }
 
-export function unignorePR(entry: string): Promise<void> {
+export function unignorePR(entry: string): Promise<boolean> {
   return edit(state.value.filter((e) => e !== entry), () => UnignorePR(entry))
 }
 

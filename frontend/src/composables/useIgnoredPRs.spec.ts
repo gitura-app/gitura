@@ -42,7 +42,7 @@ describe('useIgnoredPRs', () => {
     const { ignoredPRs } = useIgnoredPRs()
     api.ignore.mockRejectedValueOnce(new Error('settings: save'))
     api.get.mockRejectedValueOnce(new Error('offline'))
-    await ignorePR('lost/repo')
+    expect(await ignorePR('lost/repo')).toBe(false)
     await flushPromises()
     expect(ignoredPRs.value).not.toContain('lost/repo')
   })
@@ -50,7 +50,7 @@ describe('useIgnoredPRs', () => {
   it('shows every saved entry when two saves answer, the first of them succeeding', async () => {
     const { ignoredPRs } = useIgnoredPRs()
     api.ignore.mockResolvedValueOnce(['a/a']).mockResolvedValueOnce(['a/a', 'b/b'])
-    await Promise.all([ignorePR('a/a'), ignorePR('b/b')])
+    expect(await Promise.all([ignorePR('a/a'), ignorePR('b/b')])).toEqual([true, true])
     expect(ignoredPRs.value).toEqual(['a/a', 'b/b'])
   })
 
