@@ -52,6 +52,11 @@ async function edit(optimistic: string[], save: () => Promise<string[]>): Promis
   await loadIgnoredPRs()
 }
 
+/** Forgets the list, so the next account starts from its own. */
+export function clearIgnoredPRs(): void {
+  state.value = confirmed = []
+}
+
 export function ignorePR(entry: string): Promise<void> {
   return edit([...state.value, entry], () => IgnorePR(entry))
 }
