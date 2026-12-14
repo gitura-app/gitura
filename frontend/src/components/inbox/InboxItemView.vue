@@ -89,7 +89,18 @@ function onKeydown(e: KeyboardEvent): void {
           <CircleCheck class="size-4" aria-hidden="true" />
           This item is done.
         </div>
-        <Composer v-else class="-mx-6 mt-6 px-6 max-md:-mx-4 max-md:px-4">
+        <div v-if="item.status !== 'done' && item.actions.length" class="mt-6 flex flex-wrap gap-2">
+          <Button
+            v-for="a in item.actions"
+            :key="a.id"
+            size="sm"
+            :variant="variant(a.style)"
+            :title="a.message || undefined"
+            :disabled="busy"
+            @click="respond(a.id)"
+          ><BusyLabel :busy="sending === a.id">{{ a.label }}</BusyLabel></Button>
+        </div>
+        <Composer v-if="item.status !== 'done'" class="-mx-6 mt-6 px-6 max-md:-mx-4 max-md:px-4">
           <p
             v-if="failure"
             role="alert"
@@ -119,25 +130,14 @@ function onKeydown(e: KeyboardEvent): void {
             </Button>
           </template>
           <template #end>
-            <div class="flex flex-wrap justify-end gap-2">
-              <Button
-                v-for="a in item.actions"
-                :key="a.id"
-                size="sm"
-                :variant="variant(a.style)"
-                :title="a.message || undefined"
-                :disabled="busy"
-                @click="respond(a.id)"
-              ><BusyLabel :busy="sending === a.id">{{ a.label }}</BusyLabel></Button>
-              <Button
-                v-if="item.allow_reply"
-                size="sm"
-                variant="secondary"
-                :disabled="busy || !draft.trim()"
-                title="Send your reply (Ctrl+Enter)"
-                @click="respond('')"
-              ><BusyLabel :busy="sending === ''">Reply</BusyLabel></Button>
-            </div>
+            <Button
+              v-if="item.allow_reply"
+              size="sm"
+              variant="secondary"
+              :disabled="busy || !draft.trim()"
+              title="Send your reply (Ctrl+Enter)"
+              @click="respond('')"
+            ><BusyLabel :busy="sending === ''">Reply</BusyLabel></Button>
           </template>
         </Composer>
       </div>

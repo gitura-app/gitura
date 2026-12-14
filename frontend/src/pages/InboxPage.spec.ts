@@ -112,7 +112,7 @@ describe('InboxPage', () => {
     const w = await open()
     api.RespondInboxItem.mockResolvedValue(item({ events: [...item().events, { seq: 2, item_id: 'a', kind: 'response', action_id: 'send', action_label: 'Send reply', text: 'Drop the last line', created_at: new Date().toISOString() }] }))
     await w.get('textarea').setValue('Drop the last line')
-    await w.findAll('footer button').find((b) => b.text() === 'Send reply')?.trigger('click')
+    await w.findAll('article button').find((b) => b.text() === 'Send reply')?.trigger('click')
     await flushPromises()
     expect(api.RespondInboxItem).toHaveBeenCalledWith('a', 'send', 'Drop the last line')
     expect(w.get('footer').text()).toContain('Running the reply command…')
