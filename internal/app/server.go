@@ -132,6 +132,7 @@ func (a *App) GetServerLink() (model.ServerLink, error) {
 //
 // Error prefixes: "validation:", "server:", "keyring:".
 func (a *App) ConnectServer(url string) (model.ServerLink, error) {
+	gen := a.serverGen.Add(1)
 	keys, err := remote.SignInStore(url)
 	if err != nil {
 		return model.ServerLink{}, err
@@ -143,9 +144,23 @@ func (a *App) ConnectServer(url string) (model.ServerLink, error) {
 	if err := s.SignIn(a.ctx); err != nil {
 		return model.ServerLink{}, err
 	}
+	return a.connect(gen, s)
+}
+
+// connect follows s, signed in, unless a connect or disconnect started after this one (generation gen): the
+// browser sign-in may finish after a later one does, and the user's latest choice stands.
+func (a *App) connect(gen uint64, s *remote.Server) (model.ServerLink, error) {
 	// Taken before the bridge's sign-in, so a disconnect still signing the bridge out can't sign out this one.
 	a.serverMu.Lock()
 	defer a.serverMu.Unlock()
+	if a.serverGen.Load() != gen {
+		if f := a.server(); f == nil || f.URL() != s.URL() {
+			if err := s.SignOut(a.ctx); err != nil {
+				logger.L.Warn("could not sign out a replaced server sign-in", "server", s.URL(), "err", err)
+			}
+		}
+		return model.ServerLink{}, fmt.Errorf("server: Didn’t connect to %s, since you connected or disconnected meanwhile", s.URL())
+	}
 	if err := signInBridge(a.ctx, s); err != nil {
 		logger.L.Warn("could not sign gitura mcp in with the app's sign-in; it signs in through the browser on first use", "server", s.URL(), "err", err)
 	}
@@ -168,6 +183,7 @@ func (a *App) DisconnectServer() error {
 	// Held through both sign-outs, so a connect meanwhile can't have its new sign-ins signed out.
 	a.serverMu.Lock()
 	defer a.serverMu.Unlock()
+	a.serverGen.Add(1)
 	s, err := a.stopFollowing()
 	if err != nil {
 		return err

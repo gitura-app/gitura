@@ -178,6 +178,9 @@ type App struct {
 	// serverMu serializes connecting and disconnecting, so the server setting, the server followed and the
 	// bridge's sign-in can't disagree.
 	serverMu sync.Mutex
+	// serverGen counts connects and disconnects started; a connect whose sign-in finishes after a later one began
+	// gives way to it.
+	serverGen atomic.Uint64
 	// agents is the server build's MCP server for this user's agents, built on first use; see AgentServer.
 	agents     *mcp.Server
 	agentsOnce sync.Once
