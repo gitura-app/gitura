@@ -5,31 +5,43 @@ import { errorMessage } from '@/lib/utils'
 
 /** "owner/repo" hides a repository's pull requests, "owner/repo#12" one pull request. */
 const state = shallowRef<string[]>([])
-/** Counts edits, so a list read or saved before the latest edit is not shown over it. */
-let edits = 0
+// Reads and saves run one at a time in the order asked, so Undo reaches the backend after its ignore, and a read
+// can't answer with a list older than a save that finished before it.
+let queue: Promise<unknown> = Promise.resolve()
+/** Edits not yet answered; their optimistic changes stay on screen until the last one answers. */
+let pending = 0
+
+function enqueue<T>(op: () => Promise<T>): Promise<T> {
+  const run = queue.then(op)
+  queue = run.catch(() => {})
+  return run
+}
 
 /** Rereads the list, which another window or tab may have changed. */
-export async function loadIgnoredPRs(): Promise<void> {
-  const at = edits
-  try {
-    const list = await GetIgnoredPRs()
-    if (at === edits) state.value = list
-  } catch {
-    // An unreadable list hides nothing.
-  }
+export function loadIgnoredPRs(): Promise<void> {
+  return enqueue(async () => {
+    try {
+      const list = await GetIgnoredPRs()
+      if (!pending) state.value = list
+    } catch {
+      // An unreadable list hides nothing.
+    }
+  })
 }
 
 // The backend adds or removes one entry, so an edit made before the list loaded, or in another view, loses nothing.
 async function edit(optimistic: string[], save: () => Promise<string[]>): Promise<void> {
-  const at = ++edits
+  pending++
   state.value = optimistic
+  let saved: string[] | null = null
   try {
-    const saved = await save()
-    if (at === edits) state.value = saved
+    saved = await enqueue(save)
   } catch (e: unknown) {
     toast.error('Could not save ignored pull requests: ' + errorMessage(e))
-    if (at === edits) await loadIgnoredPRs()
   }
+  if (--pending) return
+  if (saved) state.value = saved
+  else await loadIgnoredPRs()
 }
 
 export function ignorePR(entry: string): Promise<void> {
