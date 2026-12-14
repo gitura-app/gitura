@@ -16,6 +16,16 @@ export function RemoveIgnoredCommenter(login: string): Promise<void> {
   return call('DELETE', `/preferences/ignored-commenters/${seg(login)}`)
 }
 
+/** The repositories ("owner/repo") and pull requests ("owner/repo#12") the PR list hides. */
+export function GetIgnoredPRs(): Promise<string[]> {
+  return call('GET', '/preferences/ignored-prs')
+}
+
+/** Replaces the repositories and pull requests the PR list hides. */
+export function SetIgnoredPRs(entries: string[]): Promise<void> {
+  return call('PUT', '/preferences/ignored-prs', entries)
+}
+
 /** The user's shortcut overrides, keyed by action id; null when there are none. */
 export function GetKeybindings(): Promise<{ [_ in string]?: string } | null> {
   return call('GET', '/preferences/keybindings')

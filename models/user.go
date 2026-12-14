@@ -81,6 +81,8 @@ func LocalUser(ctx context.Context) (*User, error) {
 // Preferences are a server user's settings; the desktop keeps the same ones in settings.toml.
 type Preferences struct {
 	IgnoredCommenters []imodel.IgnoredCommenterDTO `json:"ignored_commenters"`
+	// IgnoredPRs are the repositories ("owner/repo") and pull requests ("owner/repo#12") the PR list hides.
+	IgnoredPRs []string `json:"ignored_prs"`
 	// Keybindings maps a shortcut action id to a KeyboardEvent.key value.
 	Keybindings map[string]string    `json:"keybindings"`
 	Appearance  imodel.AppearanceDTO `json:"appearance"`

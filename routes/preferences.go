@@ -11,6 +11,8 @@ func Preferences(route *routing.Router) {
 	route.Get("/preferences/ignored-commenters", preferences.IgnoredCommenters)
 	route.Post("/preferences/ignored-commenters", preferences.AddIgnoredCommenter)
 	route.Delete("/preferences/ignored-commenters/{login}", preferences.RemoveIgnoredCommenter)
+	route.Get("/preferences/ignored-prs", preferences.IgnoredPRs)
+	route.Put("/preferences/ignored-prs", preferences.SetIgnoredPRs)
 	route.Get("/preferences/keybindings", preferences.Keybindings)
 	route.Put("/preferences/keybindings", preferences.SetKeybindings)
 	route.Get("/preferences/appearance", preferences.Appearance)

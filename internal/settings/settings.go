@@ -25,7 +25,9 @@ const (
 // Config holds all user-editable settings for gitura.
 type Config struct {
 	IgnoredCommenters []model.IgnoredCommenterDTO `toml:"ignored_commenters"`
-	Commands          []model.CommandDTO          `toml:"commands"`
+	// IgnoredPRs are the repositories ("owner/repo") and pull requests ("owner/repo#12") the PR list hides.
+	IgnoredPRs []string           `toml:"ignored_prs,omitempty"`
+	Commands   []model.CommandDTO `toml:"commands"`
 	// DefaultCommands maps a run target kind (e.g. "pr", "thread") to the command name
 	// split-run buttons fire for it; "all" is the fallback for kinds missing here.
 	DefaultCommands map[string]string   `toml:"default_commands"`
@@ -90,6 +92,7 @@ type legacyCommand struct {
 
 type decodedConfig struct {
 	IgnoredCommenters  []model.IgnoredCommenterDTO `toml:"ignored_commenters"`
+	IgnoredPRs         []string                    `toml:"ignored_prs"`
 	Commands           []legacyCommand             `toml:"commands"`
 	DefaultCommands    map[string]string           `toml:"default_commands"`
 	DefaultCommandName string                      `toml:"default_command_name"`
@@ -126,6 +129,7 @@ func decodeConfig(data []byte, path string) (decodedConfig, error) {
 func buildConfig(raw decodedConfig) Config {
 	cfg := Config{
 		IgnoredCommenters: raw.IgnoredCommenters,
+		IgnoredPRs:        raw.IgnoredPRs,
 		Commands:          make([]model.CommandDTO, 0, len(raw.Commands)),
 		DefaultCommands:   raw.DefaultCommands,
 		Appearance:        raw.Appearance,

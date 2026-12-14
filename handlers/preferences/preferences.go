@@ -27,6 +27,20 @@ func RemoveIgnoredCommenter(r *web.Request) *web.Response {
 	return ui.Done(ui.Workspace(r).RemoveIgnoredCommenter(r.PathValue("login")))
 }
 
+// IgnoredPRs lists the repositories and pull requests the PR list hides.
+func IgnoredPRs(r *web.Request) *web.Response {
+	return ui.Reply(ui.Workspace(r).GetIgnoredPRs())
+}
+
+// SetIgnoredPRs replaces the repositories and pull requests the PR list hides.
+func SetIgnoredPRs(r *web.Request) *web.Response {
+	in, err := r.JSON[[]string]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	return ui.Done(ui.Workspace(r).SetIgnoredPRs(in))
+}
+
 // Keybindings returns the user's shortcut overrides, keyed by action id.
 func Keybindings(r *web.Request) *web.Response {
 	return ui.Reply(ui.Workspace(r).GetKeybindings())

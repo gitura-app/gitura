@@ -208,3 +208,24 @@ func TestApplyConfig_ProjectDirsChangedElsewhere_DropsRepoIndex(t *testing.T) {
 		t.Fatalf("repo index kept after project folders changed: %v", first.repoIndex)
 	}
 }
+
+func TestSetIgnoredPRs_ValidEntries_PersistAndInvalidRefused(t *testing.T) {
+	isolateConfig(t)
+	a := New("")
+	want := []string{"acme/app", "acme/web.site#12"}
+	if err := a.SetIgnoredPRs(want); err != nil {
+		t.Fatalf("set ignored PRs: %v", err)
+	}
+	for _, bad := range []string{"acme", "acme/app#", "acme/app#0", "acme/app/x", ""} {
+		if err := a.SetIgnoredPRs([]string{bad}); err == nil {
+			t.Fatalf("%q accepted", bad)
+		}
+	}
+	got, err := New("").GetIgnoredPRs()
+	if err != nil {
+		t.Fatalf("get ignored PRs: %v", err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v want %v", got, want)
+	}
+}

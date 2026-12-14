@@ -51,7 +51,7 @@ func (s settingsPrefs) update(fn func(*models.Preferences)) error {
 	_, err := s.a.updateConfig(func(cfg *settings.Config) error {
 		p := prefsOf(cfg)
 		fn(&p)
-		cfg.IgnoredCommenters, cfg.Keybindings, cfg.Appearance, cfg.Toggles = p.IgnoredCommenters, p.Keybindings, p.Appearance, p.Toggles
+		cfg.IgnoredCommenters, cfg.IgnoredPRs, cfg.Keybindings, cfg.Appearance, cfg.Toggles = p.IgnoredCommenters, p.IgnoredPRs, p.Keybindings, p.Appearance, p.Toggles
 		return nil
 	})
 	return err
@@ -60,6 +60,7 @@ func (s settingsPrefs) update(fn func(*models.Preferences)) error {
 func prefsOf(cfg *settings.Config) models.Preferences {
 	return models.Preferences{
 		IgnoredCommenters: cfg.IgnoredCommenters,
+		IgnoredPRs:        cfg.IgnoredPRs,
 		Keybindings:       cfg.Keybindings,
 		Appearance:        cfg.Appearance,
 		Toggles:           cfg.Toggles,
