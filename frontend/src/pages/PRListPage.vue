@@ -254,7 +254,7 @@
         </p>
       </PageToolbar>
 
-      <div ref="scroller" class="flex min-h-0 flex-1 flex-col overflow-y-auto" @scroll.passive="listScroll = ($event.target as HTMLElement).scrollTop">
+      <div ref="scroller" tabindex="-1" class="flex min-h-0 flex-1 flex-col overflow-y-auto outline-none" @scroll.passive="listScroll = ($event.target as HTMLElement).scrollTop">
         <!-- Without a list the error fills the pane; over a list it opens by height so the rows glide. -->
         <Transition v-bind="collapse">
           <div v-if="errorMsg" :class="[collapsible, rawResult ? 'border-b border-border' : 'flex-1']">
@@ -832,7 +832,7 @@ function openIgnoreMenu(pr: model.PRListItem, anchor: HTMLElement): void {
   menuOpen.value = true
 }
 
-/** Back to the menu's button, or, when ignoring took its row away, to the row now in its place. */
+/** Back to the menu's button, or, when ignoring took its row away, to the row now in its place or the emptied list. */
 function restoreFocus(): void {
   void nextTick(() => {
     if (rows.value.some((r) => r.pr === menuPR.value)) {
@@ -840,7 +840,9 @@ function restoreFocus(): void {
       return
     }
     const row = rows.value[Math.min(menuRow, rows.value.length - 1)]
-    if (row) scroller.value?.querySelector<HTMLElement>(`[data-pr-key="${CSS.escape(prKey(row.pr))}"] [data-vim-item]`)?.focus()
+    const next = row && scroller.value?.querySelector<HTMLElement>(`[data-pr-key="${CSS.escape(prKey(row.pr))}"] [data-vim-item]`)
+    const target = next || scroller.value
+    target?.focus()
   })
 }
 

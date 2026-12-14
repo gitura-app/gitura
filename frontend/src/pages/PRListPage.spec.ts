@@ -221,4 +221,18 @@ describe('PRListPage ignored pull requests', () => {
     expect(wrapper.findAll('[role="list"] > li')).toHaveLength(2)
     expect(document.activeElement?.closest('[data-pr-key]')?.getAttribute('data-pr-key')).toBe('acme/web#3')
   })
+
+  it('focuses the list when ignoring empties it', async () => {
+    listOpenPRs.mockResolvedValue({ items: [pr('acme', 'app', 1), pr('acme', 'app', 2)] })
+    const wrapper = mount(PRListPage, { attachTo: document.body })
+    await flushPromises()
+
+    await wrapper.get('button[aria-label="Ignore acme/app#1 or its repository"]').trigger('click')
+    await flushPromises()
+    await body().findAll('[role="menuitem"]').find((i) => i.text() === 'Ignore acme/app')?.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.findAll('[role="list"] > li')).toHaveLength(0)
+    expect(document.activeElement).toBe(wrapper.get('main > div[tabindex="-1"]').element)
+  })
 })

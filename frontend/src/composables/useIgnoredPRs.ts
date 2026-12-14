@@ -5,6 +5,8 @@ import { errorMessage } from '@/lib/utils'
 
 /** "owner/repo" hides a repository's pull requests, "owner/repo#12" one pull request. */
 const state = shallowRef<string[]>([])
+/** The list the backend last answered with; a failed save falls back to it. */
+let confirmed: string[] = []
 // Reads and saves run one at a time in the order asked, so Undo reaches the backend after its ignore, and a read
 // can't answer with a list older than a save that finished before it.
 let queue: Promise<unknown> = Promise.resolve()
@@ -22,6 +24,7 @@ export function loadIgnoredPRs(): Promise<void> {
   return enqueue(async () => {
     try {
       const list = await GetIgnoredPRs()
+      confirmed = list
       if (!pending) state.value = list
     } catch {
       // An unreadable list hides nothing.
@@ -36,12 +39,17 @@ async function edit(optimistic: string[], save: () => Promise<string[]>): Promis
   let saved: string[] | null = null
   try {
     saved = await enqueue(save)
+    confirmed = saved
   } catch (e: unknown) {
     toast.error('Could not save ignored pull requests: ' + errorMessage(e))
   }
   if (--pending) return
-  if (saved) state.value = saved
-  else await loadIgnoredPRs()
+  if (saved) {
+    state.value = saved
+    return
+  }
+  state.value = confirmed
+  await loadIgnoredPRs()
 }
 
 export function ignorePR(entry: string): Promise<void> {

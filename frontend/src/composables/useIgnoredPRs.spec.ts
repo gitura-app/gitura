@@ -38,6 +38,22 @@ describe('useIgnoredPRs', () => {
     expect(ignoredPRs.value).toEqual(['old/repo', 'new/repo'])
   })
 
+  it('drops an unsaved entry when the reread after a failed save fails too', async () => {
+    const { ignoredPRs } = useIgnoredPRs()
+    api.ignore.mockRejectedValueOnce(new Error('settings: save'))
+    api.get.mockRejectedValueOnce(new Error('offline'))
+    await ignorePR('lost/repo')
+    await flushPromises()
+    expect(ignoredPRs.value).not.toContain('lost/repo')
+  })
+
+  it('shows every saved entry when two saves answer, the first of them succeeding', async () => {
+    const { ignoredPRs } = useIgnoredPRs()
+    api.ignore.mockResolvedValueOnce(['a/a']).mockResolvedValueOnce(['a/a', 'b/b'])
+    await Promise.all([ignorePR('a/a'), ignorePR('b/b')])
+    expect(ignoredPRs.value).toEqual(['a/a', 'b/b'])
+  })
+
   it('sends Undo only after its ignore has answered', async () => {
     const { ignoredPRs } = useIgnoredPRs()
     const added = deferred<string[]>()
