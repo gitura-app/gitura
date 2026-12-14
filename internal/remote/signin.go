@@ -52,13 +52,17 @@ type signIn struct {
 	http     *http.Client
 	// port is the loopback port the browser comes back to; 0 picks a free one.
 	port int
+	// scope is the scope sign-in asks for: "" for an agent's, appScope for the desktop app's.
+	scope string
+	// name is what the server shows the user for this client, after this machine's host name.
+	name string
 
 	mu    sync.Mutex
 	saved *saved
 }
 
 func newSignIn(endpoint string, keys keyring.Store, open func(string) error, client *http.Client, port int) (*signIn, error) {
-	s := &signIn{endpoint: endpoint, keys: keys, open: open, http: client, port: port}
+	s := &signIn{endpoint: endpoint, keys: keys, open: open, http: client, port: port, name: "gitura mcp"}
 	return s, s.load()
 }
 
@@ -141,6 +145,26 @@ func (s *signIn) refreshedElsewhere(req *http.Request) (bool, error) {
 	return s.saved != nil && s.saved.Token != nil && s.saved.Token.AccessToken != sent, nil
 }
 
+// expire marks the saved token expired when it is still sent, the one the server refused, so the next use
+// refreshes it, or finds the sign-in gone when it was revoked.
+func (s *signIn) expire(sent string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	unlock, err := s.lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if err := s.load(); err != nil {
+		return err
+	}
+	if s.saved == nil || s.saved.Token == nil || s.saved.Token.AccessToken != sent {
+		return nil
+	}
+	s.saved.Token.Expiry = time.Unix(1, 0)
+	return s.persist()
+}
+
 // accessToken is the current access token, for the bridge's own requests beside MCP.
 func (s *signIn) accessToken(ctx context.Context) (string, error) {
 	ts, err := s.TokenSource(ctx)
@@ -197,6 +221,11 @@ func (s *signIn) Authorize(ctx context.Context, req *http.Request, resp *http.Re
 	if err != nil {
 		return err
 	}
+	return s.signInWith(ctx, asm, prm.Resource)
+}
+
+// signInWith signs in with asm, for resource ("" for none), and saves the tokens.
+func (s *signIn) signInWith(ctx context.Context, asm *oauthex.AuthServerMeta, resource string) error {
 	s.mu.Lock()
 	client := ""
 	if s.saved != nil {
@@ -204,14 +233,14 @@ func (s *signIn) Authorize(ctx context.Context, req *http.Request, resp *http.Re
 	}
 	s.mu.Unlock()
 	// A saved client signs in again as itself; none, or one the server lost, registers anew.
-	err = errInvalidClient
+	err := errInvalidClient
 	var token *oauth2.Token
 	if client != "" {
-		token, err = s.authorizeCode(ctx, asm, client, prm.Resource)
+		token, err = s.authorizeCode(ctx, asm, client, resource)
 	}
 	if errors.Is(err, errInvalidClient) {
 		if client, err = s.register(ctx, asm); err == nil {
-			token, err = s.authorizeCode(ctx, asm, client, prm.Resource)
+			token, err = s.authorizeCode(ctx, asm, client, resource)
 		}
 	}
 	if err != nil {
@@ -230,7 +259,7 @@ func (s *signIn) register(ctx context.Context, asm *oauthex.AuthServerMeta) (str
 		host = "this computer"
 	}
 	reg, err := oauthex.RegisterClient(ctx, asm.RegistrationEndpoint, &oauthex.ClientRegistrationMetadata{
-		RedirectURIs: []string{"http://127.0.0.1" + callbackPath}, ClientName: "gitura mcp on " + host,
+		RedirectURIs: []string{"http://127.0.0.1" + callbackPath}, ClientName: s.name + " on " + host,
 		TokenEndpointAuthMethod: "none", GrantTypes: []string{"authorization_code", "refresh_token"}, ResponseTypes: []string{"code"},
 	}, s.http)
 	if err != nil {
@@ -280,7 +309,14 @@ func (s *signIn) authorizeCode(ctx context.Context, asm *oauthex.AuthServerMeta,
 		RedirectURL: fmt.Sprintf("http://%s%s", ln.Addr(), callbackPath),
 	}
 	verifier, state := oauth2.GenerateVerifier(), rand.Text()
-	link := cfg.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier), oauth2.SetAuthURLParam("resource", resource))
+	params := []oauth2.AuthCodeOption{oauth2.S256ChallengeOption(verifier)}
+	if resource != "" {
+		params = append(params, oauth2.SetAuthURLParam("resource", resource))
+	}
+	if s.scope != "" {
+		params = append(params, oauth2.SetAuthURLParam("scope", s.scope))
+	}
+	link := cfg.AuthCodeURL(state, params...)
 	fmt.Fprintf(os.Stderr, "gitura: sign in to %s in your browser:\n  %s\n", s.endpoint, link)
 	if err := s.open(link); err != nil {
 		fmt.Fprintf(os.Stderr, "gitura: could not open the browser (%v); open the link above.\n", err)
@@ -293,7 +329,11 @@ func (s *signIn) authorizeCode(ctx context.Context, asm *oauthex.AuthServerMeta,
 		return nil, err
 	}
 	ctx = context.WithValue(ctx, oauth2.HTTPClient, s.http)
-	return cfg.Exchange(ctx, code, oauth2.VerifierOption(verifier), oauth2.SetAuthURLParam("resource", resource))
+	params = []oauth2.AuthCodeOption{oauth2.VerifierOption(verifier)}
+	if resource != "" {
+		params = append(params, oauth2.SetAuthURLParam("resource", resource))
+	}
+	return cfg.Exchange(ctx, code, params...)
 }
 
 // tunnelHint tells a user on another computer how to bring the browser's answer back to this one.

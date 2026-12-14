@@ -172,6 +172,15 @@ type App struct {
 	grillOpen atomic.Pointer[string]
 	// inbox stores the decisions agents ask the user for; nil when the state database could not be opened.
 	inbox *inbox.Store
+	// followed is the gitura server the desktop follows, whose inbox, guided reviews and design grills the app
+	// shows instead of its own; nil when it follows none, and always on the server build.
+	followed atomic.Pointer[followed]
+	// serverMu serializes connecting and disconnecting, so the server setting, the server followed and the
+	// bridge's sign-in can't disagree.
+	serverMu sync.Mutex
+	// serverGen counts connects and disconnects started; a connect whose sign-in finishes after a later one began
+	// gives way to it.
+	serverGen atomic.Uint64
 	// agents is the server build's MCP server for this user's agents, built on first use; see AgentServer.
 	agents     *mcp.Server
 	agentsOnce sync.Once
@@ -222,6 +231,7 @@ func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) 
 	} else {
 		a.serveAgents(a.ctx)
 	}
+	a.startFollowing()
 
 	// Pre-warm config so the first LoadPR call is fast.
 	if err := a.loadConfig(); err != nil {
@@ -313,6 +323,15 @@ func (a *App) emit(name string, data ...any) {
 	}
 	if wails := application.Get(); wails != nil {
 		wails.Event.Emit(name, data...)
+	}
+}
+
+// raiseWindow brings the app window forward, when there is one.
+func raiseWindow() {
+	if w, ok := mainWindow(); ok {
+		w.UnMinimise()
+		w.Show()
+		w.Focus()
 	}
 }
 

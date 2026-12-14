@@ -65,6 +65,7 @@ export {
     RunContext,
     RunOutput,
     RunResult,
+    ServerLink,
     SubmoduleDraftsDTO,
     SubmoduleReviewChoice,
     SuggestionCommitResult,

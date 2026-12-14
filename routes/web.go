@@ -13,8 +13,8 @@ import (
 
 	"app/handlers/account"
 	"app/handlers/events"
-	"app/handlers/inbox"
 	"app/handlers/me"
+	"app/handlers/ui"
 	"app/models"
 )
 
@@ -41,15 +41,11 @@ func Web(spa fs.FS, landing []byte) func(*routing.Router, *config.Config) {
 		route.Prefix(UIPrefix).Middleware(auth.Authenticate{}, account.Throttle{}, account.SeenAt{}).Group(func(route *routing.Router) {
 			route.Get("/me", me.Show)
 			route.Get("/events", events.Stream).Timeout(0)
-
-			route.Get("/inbox/items", inbox.Index)
-			route.Get("/inbox/items/{item}", inbox.Show)
-			route.Get("/inbox/count", inbox.Count)
-			route.Post("/inbox/items/{item}/respond", inbox.Respond)
-			route.Post("/inbox/items/{item}/dismiss", inbox.Dismiss)
-			route.Post("/inbox/items/{item}/stop", inbox.Stop)
-			guides(route)
-			grillRoutes(route)
+			if spa == nil {
+				route.Middleware(ui.FollowServer{}).Group(agentRoutes)
+			} else {
+				agentRoutes(route)
+			}
 			PR(route)
 			Preferences(route)
 			Account(route, spa != nil)

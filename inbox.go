@@ -12,10 +12,17 @@ import (
 	"app/internal/remote"
 )
 
-// runInbox runs `gitura inbox [--server URL | --local] <command>`: against the gitura server --server or
-// GITURA_SERVER names, else against local, this machine's database, which opens it.
+// runInbox runs `gitura inbox [--server URL | --local] <command>`: against the gitura server --server,
+// GITURA_SERVER or settings.toml (the one the app follows) names, else against local, this machine's
+// database, which opens it.
 func runInbox(args []string, local func(context.Context) (context.Context, inbox.Backend, func(), error)) int {
-	server, rest, code := inbox.Target(args, os.Getenv(inbox.ServerEnv), os.Stderr)
+	def := func() (string, error) {
+		if env := os.Getenv(inbox.ServerEnv); env != "" {
+			return env, nil
+		}
+		return followedServer()
+	}
+	server, rest, code := inbox.Target(args, def, os.Stderr)
 	if code >= 0 {
 		return code
 	}

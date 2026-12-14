@@ -2,7 +2,10 @@ package app
 
 import (
 	"fmt"
+	"net/http"
+	"net/url"
 	"os"
+	"path/filepath"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
@@ -13,11 +16,7 @@ import (
 // openGrill brings the window forward and asks the frontend to show design grill id.
 func (a *App) openGrill(id string) {
 	a.grillOpen.Store(&id)
-	if w, ok := mainWindow(); ok {
-		w.UnMinimise()
-		w.Show()
-		w.Focus()
-	}
+	raiseWindow()
 	a.emit("grill:open")
 }
 
@@ -185,6 +184,13 @@ func (a *App) OpenGrillDoc(id string) error {
 }
 
 func (a *App) grillDocPath(id string) (string, error) {
+	if srv := a.server(); srv != nil {
+		var g model.GrillSession
+		if err := srv.Call(a.ctx, http.MethodGet, "/grills/"+url.PathEscape(id), nil, &g); err != nil {
+			return "", err
+		}
+		return filepath.Join(g.Project, filepath.FromSlash(g.Doc)), nil
+	}
 	s, err := a.grillStore()
 	if err != nil {
 		return "", err

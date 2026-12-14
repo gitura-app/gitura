@@ -157,6 +157,19 @@ func runMCPBridge() error {
 	})
 }
 
+// launchApp starts the app unless it runs already, which then shows what an agent started through its events.
+var launchApp = func() error {
+	path, err := guide.SocketPath()
+	if err != nil {
+		return err
+	}
+	if guide.Listening(path) {
+		return nil
+	}
+	_, err = guide.StartApp()
+	return err
+}
+
 // localInbox opens the state database for `gitura inbox`; a running app picks a change up within a second.
 func localInbox(ctx context.Context) (context.Context, inbox.Backend, func(), error) {
 	web, err := bootstrap.NewDesktop(ctx, nil)

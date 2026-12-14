@@ -31,6 +31,13 @@ const (
 	RevokePath           = "/oauth/revoke"
 )
 
+// The token exchange (RFC 8693) a desktop app makes to sign the bridge on its machine in, trading its own
+// access token for an agent's sign-in.
+const (
+	TokenExchangeGrant = "urn:ietf:params:oauth:grant-type:token-exchange"
+	AccessTokenType    = "urn:ietf:params:oauth:token-type:access_token" // #nosec G101 -- a URN, not a credential.
+)
+
 // Registration limits, so one request can't store much.
 const (
 	maxRedirectURIs = 10
@@ -89,7 +96,7 @@ func AuthorizationServer(r *web.Request) *web.Response {
 		RegistrationEndpoint:              base + RegisterPath,
 		RevocationEndpoint:                base + RevokePath,
 		ResponseTypesSupported:            []string{"code"},
-		GrantTypesSupported:               []string{"authorization_code", "refresh_token"},
+		GrantTypesSupported:               []string{"authorization_code", "refresh_token", TokenExchangeGrant},
 		TokenEndpointAuthMethodsSupported: none,
 		RevocationEndpointAuthMethods:     none,
 		CodeChallengeMethodsSupported:     []string{"S256"},
@@ -211,6 +218,9 @@ type tokenRequest struct {
 	RefreshToken string `json:"refresh_token"`
 	Resource     string `json:"resource"`
 	Token        string `json:"token"`
+	// SubjectToken and SubjectTokenType are a token exchange's: the desktop app's access token.
+	SubjectToken     string `json:"subject_token"`
+	SubjectTokenType string `json:"subject_token_type"`
 }
 
 // tokenResponse is RFC 6749 §5.1's successful token response.
@@ -219,6 +229,30 @@ type tokenResponse struct {
 	TokenType    string `json:"token_type"`
 	ExpiresIn    int64  `json:"expires_in"`
 	RefreshToken string `json:"refresh_token"`
+	// IssuedTokenType is set for a token exchange (RFC 8693 §2.2.1).
+	IssuedTokenType string `json:"issued_token_type,omitempty"`
+}
+
+// Errors of a token request that are the client's, not the grant's.
+var (
+	errUnsupportedGrant = errors.New("unsupported_grant_type")
+	errBadExchange      = errors.New("invalid_request")
+)
+
+// grant returns the tokens in's grant gets.
+func grant(r *web.Request, in tokenRequest) (models.IssuedTokens, error) {
+	switch in.GrantType {
+	case "authorization_code":
+		return models.ExchangeOAuthCode(r, in.ClientID, in.Code, in.RedirectURI, in.CodeVerifier)
+	case "refresh_token":
+		return models.RefreshOAuthToken(r, in.ClientID, in.RefreshToken)
+	case TokenExchangeGrant:
+		if in.SubjectToken == "" || in.SubjectTokenType != AccessTokenType {
+			return models.IssuedTokens{}, errBadExchange
+		}
+		return models.ExchangeAppToken(r, in.SubjectToken, in.ClientID)
+	}
+	return models.IssuedTokens{}, errUnsupportedGrant
 }
 
 // Token exchanges an authorization code, or rotates a refresh token, for new tokens.
@@ -230,24 +264,32 @@ func Token(r *web.Request) *web.Response {
 	if in.Resource != "" && in.Resource != Resource(r) {
 		return oauthError(http.StatusBadRequest, "invalid_target", "the only resource is "+Resource(r))
 	}
-	var issued models.IssuedTokens
-	switch in.GrantType {
-	case "authorization_code":
-		issued, err = models.ExchangeOAuthCode(r, in.ClientID, in.Code, in.RedirectURI, in.CodeVerifier)
-	case "refresh_token":
-		issued, err = models.RefreshOAuthToken(r, in.ClientID, in.RefreshToken)
-	default:
-		return oauthError(http.StatusBadRequest, "unsupported_grant_type", "use authorization_code or refresh_token")
-	}
-	if errors.Is(err, models.ErrInvalidGrant) {
-		return oauthError(http.StatusBadRequest, "invalid_grant", "the code or refresh token is invalid, expired, used or revoked")
-	}
+	issued, err := grant(r, in)
 	if err != nil {
-		return web.Fail(err)
+		return grantError(err)
 	}
-	return web.JSON(tokenResponse{
+	res := tokenResponse{
 		AccessToken: issued.Access, TokenType: "Bearer", ExpiresIn: int64(issued.ExpiresIn.Seconds()), RefreshToken: issued.Refresh,
-	}).WithHeader("Cache-Control", "no-store")
+	}
+	if in.GrantType == TokenExchangeGrant {
+		res.IssuedTokenType = AccessTokenType
+	}
+	return web.JSON(res).WithHeader("Cache-Control", "no-store")
+}
+
+// grantError answers a token request whose grant failed with err.
+func grantError(err error) *web.Response {
+	switch {
+	case errors.Is(err, errUnsupportedGrant):
+		return oauthError(http.StatusBadRequest, "unsupported_grant_type", "use authorization_code, refresh_token or "+TokenExchangeGrant)
+	case errors.Is(err, errBadExchange):
+		return oauthError(http.StatusBadRequest, "invalid_request", "a token exchange sends the desktop app's access token as subject_token, of subject_token_type "+AccessTokenType)
+	case errors.Is(err, models.ErrInvalidGrant):
+		return oauthError(http.StatusBadRequest, "invalid_grant", "the code, refresh token or subject token is invalid, expired, used or revoked")
+	case errors.Is(err, models.ErrUnknownClient):
+		return oauthError(http.StatusUnauthorized, "invalid_client", "unknown client_id; register again")
+	}
+	return web.Fail(err)
 }
 
 // Revoke ends the sign-in a client's access or refresh token belongs to (RFC 7009); unknown tokens succeed too.

@@ -38,6 +38,10 @@ type Config struct {
 	Toggles map[string]bool `toml:"toggles"`
 	// ProjectDirs are the folders searched for a PR's local clone when it has no path set.
 	ProjectDirs []string `toml:"project_dirs"`
+	// Server is the gitura server this machine follows, such as https://gitura.example.com: the app shows its
+	// inbox, guided reviews and design grills, and `gitura mcp` and `gitura inbox` relay to it. "" keeps them
+	// in this machine's database.
+	Server string `toml:"server,omitempty"`
 }
 
 // ConfigDir returns the OS-appropriate configuration directory for gitura,
@@ -94,6 +98,7 @@ type decodedConfig struct {
 	Keybindings        map[string]string           `toml:"keybindings"`
 	Toggles            map[string]bool             `toml:"toggles"`
 	ProjectDirs        []string                    `toml:"project_dirs"`
+	Server             string                      `toml:"server"`
 }
 
 func readFile(path string) ([]byte, error) {
@@ -127,6 +132,7 @@ func buildConfig(raw decodedConfig) Config {
 		Keybindings:       raw.Keybindings,
 		Toggles:           raw.Toggles,
 		ProjectDirs:       raw.ProjectDirs,
+		Server:            raw.Server,
 	}
 	for _, c := range raw.Commands {
 		cfg.Commands = append(cfg.Commands, model.CommandDTO{

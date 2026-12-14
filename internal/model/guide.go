@@ -77,7 +77,9 @@ type GuideReview struct {
 	// Status is "open" or "finished".
 	Status string `json:"status"`
 	// Agent is true once an agent created or connected to the review, so replies can come back.
-	Agent     bool           `json:"agent"`
+	Agent bool `json:"agent"`
+	// Imported marks a review loaded from a tour file, whose local stops never open the paths it names.
+	Imported  bool           `json:"imported,omitempty"`
 	Stops     []GuideStop    `json:"stops"`
 	Messages  []GuideMessage `json:"messages"`
 	Published []string       `json:"published"`

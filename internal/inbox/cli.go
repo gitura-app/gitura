@@ -67,9 +67,9 @@ func (l local) ListItems(ctx context.Context, status, source string) ([]model.In
 }
 
 // Target splits the server selection off `gitura inbox`'s args: the server to work on, "" for this
-// machine's database, and the command's args. --server or --local beats env (GITURA_SERVER); both is bad usage.
-// A bad selection returns the exit code to stop with, after writing why to stderr.
-func Target(args []string, env string, stderr io.Writer) (server string, rest []string, code int) {
+// machine's database, and the command's args. --server or --local beats def, which is read only without either;
+// both is bad usage. A bad selection, or def failing, returns the exit code to stop with, after writing why to stderr.
+func Target(args []string, def func() (string, error), stderr io.Writer) (server string, rest []string, code int) {
 	fs := flag.NewFlagSet("gitura inbox", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	flagServer := fs.String("server", "", "")
@@ -89,7 +89,12 @@ func Target(args []string, env string, stderr io.Writer) (server string, rest []
 	case *flagServer != "":
 		return *flagServer, fs.Args(), -1
 	}
-	return env, fs.Args(), -1
+	server, err = def()
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "gitura inbox: %v\n", err)
+		return "", nil, 1
+	}
+	return server, fs.Args(), -1
 }
 
 // RunCLI runs `gitura inbox` with args (after "inbox" and the server selection) against b and returns the exit

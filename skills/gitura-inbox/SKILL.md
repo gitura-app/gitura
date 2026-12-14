@@ -25,6 +25,8 @@ claude mcp add gitura -- gitura mcp
 
 Posting never opens or raises a window. With gitura running, the item appears within a second; with it closed, the item is stored and appears the next time gitura opens. `gitura mcp` with no gitura running serves the tools itself and starts nothing.
 
+When the user's desktop app follows a gitura server (Settings → Server, saved as `server` in its `settings.toml`), plain `gitura mcp` relays to that server on its own, already signed in through the app, and the app shows what you start there; no `--server` or sign-in needed. A `gitura mcp` started before the app connected or disconnected keeps its old destination: if what you start doesn't show in the app, ask the user to restart the MCP connection (`/mcp` in Claude Code). A `gitura mcp` already signed in to that server keeps its sign-in, which may be another account's; disconnecting and connecting again in the app's Settings → Server signs it in as the app's account.
+
 **On a gitura server** (the user's gitura runs in a browser at a URL): connect the agent to `<URL>/mcp` directly, if its client supports MCP sign-in (OAuth), or through the remote bridge:
 
 ```sh
@@ -43,9 +45,9 @@ The **CLI** posts, closes and lists without MCP, from any script. It has no `wai
 
 A `validation:` error names the field to fix; exit code 2 is bad usage.
 
-By default the CLI works on the **desktop app's** database on this machine. When the user's agents use a gitura server (their MCP config runs `gitura mcp --server <url>`), post there instead, or the user never sees the item:
+By default the CLI works on the **desktop app's** database on this machine, or on the server the app follows (`server` in `settings.toml`). When the user's agents use another gitura server (their MCP config runs `gitura mcp --server <url>`), post there instead, or the user never sees the item:
 
-- `gitura inbox --server <url> post < item.json` (the flag goes before the command), or `GITURA_SERVER=<url>` in the environment. `--server` wins over `GITURA_SERVER`; `--local` forces the desktop database.
+- `gitura inbox --server <url> post < item.json` (the flag goes before the command), or `GITURA_SERVER=<url>` in the environment. `--server` wins over `GITURA_SERVER`, which wins over the followed server; `--local` forces the desktop database.
 - It signs in as the bridge on this host does. If it says `not signed in`, ask the user to run `gitura mcp login --server <url>` there; the CLI never opens a browser.
 - A `reply_command` stays on this machine, and the `gitura mcp --server <url>` bridge running here runs it when the user responds, exactly as for a post through MCP. While no bridge runs, the server keeps the response until one starts.
 - The headless `bridge` build runs only this server mode.

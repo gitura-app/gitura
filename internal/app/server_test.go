@@ -1,0 +1,87 @@
+package app
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	gokeyring "github.com/zalando/go-keyring"
+
+	"app/internal/model"
+	"app/internal/remote"
+)
+
+type emitted struct {
+	name string
+	data any
+}
+
+func TestRelay_ServerEvents_EmitsKnownOnesWithTheirPayloads(t *testing.T) {
+	a := New("")
+	var got []emitted
+	a.Emit = func(name string, data any) { got = append(got, emitted{name, data}) }
+
+	a.relay(remote.Event{Name: "inbox:updated", Data: []byte(`{"item_id":"i1"}`)})
+	a.relay(remote.Event{Name: "grill:open", Data: []byte("null")})
+	a.relay(remote.Event{Name: "pr:load-progress", Data: []byte(`{}`)})
+	a.relay(remote.Event{Name: "guide:updated", Data: []byte(`not json`)})
+
+	assert.Equal(t, []emitted{{"inbox:updated", model.InboxUpdate{ItemID: "i1"}}, {"grill:open", nil}}, got)
+}
+
+func TestServerForward_NotFollowing_ReturnsNil(t *testing.T) {
+	assert.Nil(t, ServerForward(New("")))
+}
+
+// mapKeys is an in-memory keyring.
+type mapKeys map[string]string
+
+func (k mapKeys) Set(svc, acct, pwd string) error { k[svc+acct] = pwd; return nil }
+func (k mapKeys) Get(svc, acct string) (string, error) {
+	if v, ok := k[svc+acct]; ok {
+		return v, nil
+	}
+	return "", gokeyring.ErrNotFound
+}
+func (k mapKeys) Delete(svc, acct string) error { delete(k, svc+acct); return nil }
+
+// newTestServer returns a link to a server that answers every request 404.
+func newTestServer(t *testing.T) *remote.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(srv.Close)
+	s, err := remote.NewServer(srv.URL, mapKeys{}, nil)
+	require.NoError(t, err)
+	return s
+}
+
+func TestConnect_LaterConnectFinishedFirst_KeepsTheLaterOne(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	a := New("")
+	a.ctx = t.Context()
+	a.Emit = func(string, any) {}
+	older, later := newTestServer(t), newTestServer(t)
+	genOlder := a.serverGen.Add(1)
+	a.serverGen.Add(1)
+	a.follow(later)
+
+	_, err := a.connect(genOlder, older)
+	assert.ErrorContains(t, err, "server: Didn’t connect")
+	assert.Same(t, later, a.server())
+}
+
+func TestConnect_DisconnectedMeanwhile_StaysDisconnected(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	a := New("")
+	a.ctx = t.Context()
+	a.Emit = func(string, any) {}
+	gen := a.serverGen.Add(1)
+	require.NoError(t, a.DisconnectServer())
+
+	_, err := a.connect(gen, newTestServer(t))
+	assert.ErrorContains(t, err, "server: Didn’t connect")
+	assert.Nil(t, a.server())
+}
