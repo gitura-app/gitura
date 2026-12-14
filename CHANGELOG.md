@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.4.0](https://github.com/gitura-app/gitura/compare/v2.3.0...v2.4.0) (2026-12-14)
+
+
+### Features
+
+* answer the server's inbox, reviews and grills from the desktop app on any computer ([#186](https://github.com/gitura-app/gitura/issues/186)) ([0fddf96](https://github.com/gitura-app/gitura/commit/0fddf96c1b1555563d8bc0bd3adf8a703fb25730))
+* **desktop:** follow a gitura server from the desktop app ([29e3282](https://github.com/gitura-app/gitura/commit/29e328241b9a8cfeb7aab14dffbc39e6f41a0491))
+* **server:** give desktop apps their own sign-in and /api routes ([006a619](https://github.com/gitura-app/gitura/commit/006a6196bbcec419620a7d956739d49aa7ac9ebf))
+
+
+### Bug Fixes
+
+* **desktop:** check the server serves desktop apps before following it ([c82790f](https://github.com/gitura-app/gitura/commit/c82790fcfce94782165d1c349975cee7b06b1220))
+* **desktop:** harden following a gitura server ([96fd320](https://github.com/gitura-app/gitura/commit/96fd320bf669bf44532e9221d04d79ea8225d703))
+* **desktop:** let the latest connect or disconnect win ([493c02f](https://github.com/gitura-app/gitura/commit/493c02ff1c44fdab170b37b563d90a2270c89d20))
+* **desktop:** require https and serialize disconnects for a followed server ([d3b1b1b](https://github.com/gitura-app/gitura/commit/d3b1b1b57a27e0fe3af9b9f91aacd6983ed2fa89))
+* **desktop:** serialize and report a failed connect's sign-out ([cccb442](https://github.com/gitura-app/gitura/commit/cccb442faa6a57405246aafb931ef671288c9ca1))
+
 ## [2.3.0](https://github.com/gitura-app/gitura/compare/v2.2.0...v2.3.0) (2026-12-14)
 
 
