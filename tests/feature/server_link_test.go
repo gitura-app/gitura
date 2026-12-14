@@ -39,6 +39,7 @@ func TestServerLink_RealServer_SignsInForwardsAndSignsOut(t *testing.T) {
 	require.Len(t, tokens, 1)
 	assert.Equal(t, models.ScopeApp, tokens[0].Scope)
 
+	require.NoError(t, s.Call(bg, http.MethodGet, "/inbox/count", nil, nil), "ConnectServer's check that the server serves desktop apps")
 	var items []imodel.InboxItem
 	require.NoError(t, s.Call(bg, http.MethodGet, "/inbox/items", nil, &items))
 	require.Len(t, items, 1)

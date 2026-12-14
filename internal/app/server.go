@@ -144,6 +144,11 @@ func (a *App) ConnectServer(url string) (model.ServerLink, error) {
 	if err := s.SignIn(a.ctx); err != nil {
 		return model.ServerLink{}, err
 	}
+	// A server older than the desktop's /api routes still signs the app in, with an agent's sign-in.
+	if err := s.Call(a.ctx, http.MethodGet, "/inbox/count", nil, nil); err != nil {
+		a.discard(s)
+		return model.ServerLink{}, fmt.Errorf("server: %s signed the app in but doesn’t serve desktop apps. It may need an update. (%w)", s.URL(), err)
+	}
 	return a.connect(gen, s)
 }
 
@@ -154,24 +159,31 @@ func (a *App) connect(gen uint64, s *remote.Server) (model.ServerLink, error) {
 	a.serverMu.Lock()
 	defer a.serverMu.Unlock()
 	if a.serverGen.Load() != gen {
-		if f := a.server(); f == nil || f.URL() != s.URL() {
-			if err := s.SignOut(a.ctx); err != nil {
-				logger.L.Warn("could not sign out a replaced server sign-in", "server", s.URL(), "err", err)
-			}
-		}
+		a.discard(s)
 		return model.ServerLink{}, fmt.Errorf("server: Didn’t connect to %s, since you connected or disconnected meanwhile", s.URL())
-	}
-	if err := signInBridge(a.ctx, s); err != nil {
-		logger.L.Warn("could not sign gitura mcp in with the app's sign-in; it signs in through the browser on first use", "server", s.URL(), "err", err)
 	}
 	if _, err := a.updateConfig(func(cfg *settings.Config) error {
 		cfg.Server = s.URL()
 		return nil
 	}); err != nil {
+		a.discard(s)
 		return model.ServerLink{}, err
+	}
+	if err := signInBridge(a.ctx, s); err != nil {
+		logger.L.Warn("could not sign gitura mcp in with the app's sign-in; it signs in through the browser on first use", "server", s.URL(), "err", err)
 	}
 	a.follow(s)
 	return model.ServerLink{URL: s.URL(), SignedIn: true}, nil
+}
+
+// discard signs out s's sign-in, which a connect that failed got, unless a follows that server and shares it.
+func (a *App) discard(s *remote.Server) {
+	if f := a.server(); f != nil && f.URL() == s.URL() {
+		return
+	}
+	if err := s.SignOut(a.ctx); err != nil {
+		logger.L.Warn("could not sign out a failed connect's sign-in", "server", s.URL(), "err", err)
+	}
 }
 
 // DisconnectServer stops following the gitura server and signs the app, and `gitura mcp` on this machine, out
