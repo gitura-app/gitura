@@ -39,6 +39,9 @@ func runMCPBridge() error {
 	return errBridgeOnly
 }
 
+// launchApp is nil: this build has no app to start.
+var launchApp func() error
+
 var errNoLocalInbox = errors.New("this build has no local inbox: pass --server URL or set " + inbox.ServerEnv)
 
 // noLocalInbox is `gitura inbox` without a server, whose commands this build refuses, as it has no database.

@@ -19,7 +19,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import Reveal from '@/components/motion/Reveal.vue'
 import { Switch } from '@/components/ui/switch'
 import CommandComposer from '@/components/run/CommandComposer.vue'
-import { Trash2, UserX, Terminal, Plus, Pencil, ChevronDown, ChevronLeft, Palette, Keyboard, RotateCcw, GitMerge, FileDiff, List, FolderGit2, CircleUser, Bot } from '@lucide/vue'
+import { Trash2, UserX, Terminal, Plus, Pencil, ChevronDown, ChevronLeft, Palette, Keyboard, RotateCcw, GitMerge, FileDiff, List, FolderGit2, CircleUser, Bot, Server } from '@lucide/vue'
 import { TOGGLES, TOGGLE_SECTIONS, setToggle, toggleLock, useToggles, type ToggleId } from '@/composables/useToggles'
 import {
   useAppearance,
@@ -43,12 +43,14 @@ const ALL_SECTIONS = [
   { value: 'commenters', label: 'Ignored commenters', icon: UserX },
   { value: 'commands', label: 'Commands', icon: Terminal },
   { value: 'projects', label: 'Project folders', icon: FolderGit2 },
+  { value: 'server', label: 'Server', icon: Server },
   { value: 'keybindings', label: 'Keybindings', icon: Keyboard },
   { value: 'agents', label: 'Agents', icon: Bot },
 ] as const
 // Agents sign in over MCP only to the server build, and only it has accounts; the desktop's user is whoever runs it.
 // Commands and project folders are the desktop's: the server build never runs anything or reads its disk for a user.
-const DESKTOP_ONLY = ['commands', 'projects']
+// Only the desktop follows a server.
+const DESKTOP_ONLY = ['commands', 'projects', 'server']
 const onDesktop = !serverBuild()
 const sections = onDesktop
   ? ALL_SECTIONS.filter((s) => s.value !== 'agents')
@@ -152,6 +154,7 @@ onMounted(async () => {
   } catch (e: unknown) {
     projectError.value = errorMessage(e)
   }
+  await loadServerLink()
 })
 
 // ── Project folders ────────────────────────────────────────────────────────
@@ -176,6 +179,53 @@ async function handleAddProjectDir() {
   } catch (e: unknown) {
     projectError.value = errorMessage(e)
   }
+}
+
+// ── Server ─────────────────────────────────────────────────────────────────
+// null until loaded, so neither the address form nor the followed server is painted before it arrives.
+const serverLink = ref<model.ServerLink | null>(null)
+const serverURL = ref('')
+const serverError = ref('')
+const connecting = ref(false)
+// vue-tsc mistypes the rest of the template when a static attribute holds "https://".
+const serverExample = 'e.g. https://gitura.example.com'
+const withoutPrefix = (e: unknown) => errorMessage(e).replace(/^(validation|server|keyring):\s*/, '')
+
+async function loadServerLink(): Promise<void> {
+  try {
+    serverLink.value = await (await desktop()).GetServerLink()
+    serverError.value = ''
+  } catch (e: unknown) {
+    serverError.value = withoutPrefix(e)
+  }
+}
+
+async function connectServer(url: string): Promise<void> {
+  if (connecting.value) return
+  if (!url.trim()) {
+    serverError.value = 'Enter the server’s address.'
+    return
+  }
+  connecting.value = true
+  serverError.value = ''
+  try {
+    serverLink.value = await (await desktop()).ConnectServer(url.trim())
+    serverURL.value = ''
+    toast('Server connected.')
+  } catch (e: unknown) {
+    serverError.value = withoutPrefix(e)
+  } finally {
+    connecting.value = false
+  }
+}
+
+async function disconnectServer(): Promise<void> {
+  try {
+    await (await desktop()).DisconnectServer()
+  } catch (e: unknown) {
+    serverError.value = withoutPrefix(e)
+  }
+  await loadServerLink()
 }
 
 async function handleAdd() {
@@ -724,6 +774,48 @@ const headerActions = computed(() => [
           </div>
           <Transition v-bind="alarm">
             <p v-if="projectError" class="text-xs text-destructive" role="alert">{{ projectError }}</p>
+          </Transition>
+        </TabsContent>
+
+        <TabsContent v-if="onDesktop" value="server" class="space-y-3">
+          <p class="text-xs text-muted-foreground">
+            Follow a gitura server to answer your inbox, guided reviews and design grills on any computer you use.
+            While gitura follows one, it shows the server’s instead of this computer’s, and
+            <code class="font-mono">gitura mcp</code> and <code class="font-mono">gitura inbox</code> on this
+            computer relay to it, signed in with the app.
+          </p>
+          <div v-if="serverLink?.url" :class="card">
+            <div :class="[row, 'wow-rise']">
+              <div class="min-w-0 flex-1">
+                <p class="truncate font-mono text-sm">{{ serverLink.url }}</p>
+                <p class="text-xs text-muted-foreground">
+                  {{ serverLink.signed_in ? 'Signed in.' : 'Signed out. Sign in again to see the server’s inbox, reviews and grills.' }}
+                </p>
+              </div>
+              <Button v-if="!serverLink.signed_in" size="sm" :disabled="connecting" @click="connectServer(serverLink.url)">
+                <BusyLabel :busy="connecting">Sign in again</BusyLabel>
+              </Button>
+              <Button variant="ghost" size="sm" :disabled="connecting" @click="disconnectServer">Disconnect</Button>
+            </div>
+          </div>
+          <form v-else-if="serverLink" :class="[box, row, 'wow-rise']" @submit.prevent="connectServer(serverURL)">
+            <Input
+              v-model="serverURL"
+              type="url"
+              aria-label="Server address"
+              :placeholder="serverExample"
+              class="flex-1"
+              :disabled="connecting"
+            />
+            <Button type="submit" size="sm" :disabled="connecting"><BusyLabel :busy="connecting">Connect</BusyLabel></Button>
+          </form>
+          <Transition v-bind="fade">
+            <p v-if="connecting" class="text-xs text-muted-foreground" role="status">
+              Sign in on the page your browser opened. gitura waits up to 5 minutes.
+            </p>
+          </Transition>
+          <Transition v-bind="alarm">
+            <p v-if="serverError" class="text-xs text-destructive" role="alert">{{ serverError }}</p>
           </Transition>
         </TabsContent>
 

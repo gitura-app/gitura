@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -117,6 +118,11 @@ func (a *App) ListGuides() ([]model.GuideReviewSummary, error) {
 //
 // Error prefixes: "db:", "notfound:".
 func (a *App) GetGuide(id string) (model.GuideReview, error) {
+	if srv := a.server(); srv != nil {
+		var r model.GuideReview
+		err := srv.Call(a.ctx, http.MethodGet, "/guides/"+url.PathEscape(id), nil, &r)
+		return r, err
+	}
 	s, err := a.store()
 	if err != nil {
 		return model.GuideReview{}, err
@@ -220,11 +226,7 @@ func (a *App) ResolveGuideLocal(id, stopID string) (string, error) {
 	if l == nil {
 		return "", fmt.Errorf("validation: stop %q is not a local stop", stopID)
 	}
-	imported, err := a.guides.Imported(a.ctx, id)
-	if err != nil {
-		return "", err
-	}
-	return a.checkoutOf(*l, !imported), nil
+	return a.checkoutOf(*l, !r.Imported), nil
 }
 
 // checkoutOf returns l's checkout on this machine: its own path when usePath allows it and it holds l's
@@ -287,6 +289,15 @@ func (a *App) ImportGuide(content string) (string, error) {
 }
 
 func (a *App) createImported(tour model.GuideTour) (string, error) {
+	if srv := a.server(); srv != nil {
+		content, err := guide.MarshalTour(tour)
+		if err != nil {
+			return "", err
+		}
+		var id string
+		err = srv.Call(a.ctx, http.MethodPost, "/guides", map[string]string{"content": string(content)}, &id)
+		return id, err
+	}
 	s, err := a.store()
 	if err != nil {
 		return "", err
@@ -300,6 +311,12 @@ func (a *App) createImported(tour model.GuideTour) (string, error) {
 //
 // Error prefixes: "db:", "notfound:".
 func (a *App) ExportGuide(id string, withResults bool) (model.GuideTourFile, error) {
+	if srv := a.server(); srv != nil {
+		var f model.GuideTourFile
+		path := fmt.Sprintf("/guides/%s/export?with_results=%t", url.PathEscape(id), withResults)
+		err := srv.Call(a.ctx, http.MethodGet, path, nil, &f)
+		return f, err
+	}
 	s, err := a.store()
 	if err != nil {
 		return model.GuideTourFile{}, err

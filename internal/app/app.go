@@ -172,6 +172,9 @@ type App struct {
 	grillOpen atomic.Pointer[string]
 	// inbox stores the decisions agents ask the user for; nil when the state database could not be opened.
 	inbox *inbox.Store
+	// followed is the gitura server the desktop follows, whose inbox, guided reviews and design grills the app
+	// shows instead of its own; nil when it follows none, and always on the server build.
+	followed atomic.Pointer[followed]
 	// agents is the server build's MCP server for this user's agents, built on first use; see AgentServer.
 	agents     *mcp.Server
 	agentsOnce sync.Once
@@ -222,6 +225,7 @@ func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) 
 	} else {
 		a.serveAgents(a.ctx)
 	}
+	a.startFollowing()
 
 	// Pre-warm config so the first LoadPR call is fast.
 	if err := a.loadConfig(); err != nil {

@@ -40,8 +40,9 @@ func Endpoint(server string) (string, error) {
 // Run serves the tools of the gitura server at endpoint on in and out until in ends or ctx does, then waits
 // for the inbox reply commands it runs to end and report, unless runs ends first, which stops them. The first
 // run signs in through open (the browser), and later runs use the token saved in keys. The browser comes back
-// to callbackPort on 127.0.0.1, or to a free port when it is 0.
-func Run(ctx, runs context.Context, endpoint string, in io.ReadCloser, out io.WriteCloser, keys keyring.Store, open func(url string) error, callbackPort int) error {
+// to callbackPort on 127.0.0.1, or to a free port when it is 0. opened, when not nil, runs after the agent
+// starts a guided review or design grill, to bring up the app that shows it.
+func Run(ctx, runs context.Context, endpoint string, in io.ReadCloser, out io.WriteCloser, keys keyring.Store, open func(url string) error, callbackPort int, opened func()) error {
 	version := version()
 	signIn, err := newSignIn(endpoint, keys, open, http.DefaultClient, callbackPort)
 	if err != nil {
@@ -63,7 +64,7 @@ func Run(ctx, runs context.Context, endpoint string, in io.ReadCloser, out io.Wr
 		if err != nil {
 			return fmt.Errorf("list %s's tools: %w", endpoint, err)
 		}
-		local.AddTool(tool, relay(session, tool.Name, rep))
+		local.AddTool(tool, relay(session, tool.Name, rep, opened))
 	}
 	pollCtx, stop := context.WithCancel(ctx)
 	polled := make(chan struct{})
@@ -85,8 +86,10 @@ func version() string {
 	return "dev"
 }
 
-// relay forwards a call of tool to the server, with local files inlined and a post's reply command kept here.
-func relay(session *mcp.ClientSession, tool string, rep *replies) mcp.ToolHandler {
+// relay forwards a call of tool to the server, with local files inlined and a post's reply command kept here;
+// opened runs after tool starts a guided review or design grill.
+func relay(session *mcp.ClientSession, tool string, rep *replies, opened func()) mcp.ToolHandler {
+	shown := shownBy(tool, opened)
 	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		args, err := Inline(tool, req.Params.Arguments)
 		var cmd *model.InboxReplyCommand
@@ -97,14 +100,27 @@ func relay(session *mcp.ClientSession, tool string, rep *replies) mcp.ToolHandle
 			return toolError(err.Error()), nil
 		}
 		res, err := session.CallTool(ctx, &mcp.CallToolParams{Name: tool, Arguments: args})
-		if err != nil || res.IsError || tool != "post_inbox_item" {
+		if err != nil || res.IsError {
 			return res, err
+		}
+		shown()
+		if tool != "post_inbox_item" {
+			return res, nil
 		}
 		if err := rep.keep(res, cmd); err != nil {
 			return toolError(fmt.Sprintf("the item was posted, but this machine could not keep its reply command: %v", err)), nil
 		}
 		return res, nil
 	}
+}
+
+// shownBy returns what runs after a call of tool succeeds: opened when tool starts a guided review or design
+// grill, which the app shows, else nothing.
+func shownBy(tool string, opened func()) func() {
+	if opened == nil || (tool != "start_review" && tool != "start_grill") {
+		return func() {}
+	}
+	return opened
 }
 
 func toolError(msg string) *mcp.CallToolResult {

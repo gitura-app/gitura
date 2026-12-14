@@ -260,7 +260,7 @@ func (s *Store) Get(ctx context.Context, id string) (imodel.GuideReview, error) 
 		return imodel.GuideReview{}, err
 	}
 	out := imodel.GuideReview{
-		ID: r.ID, Title: r.Title, IntroMD: r.IntroMD, OutroMD: r.OutroMD, Status: r.Status, Agent: r.Agent,
+		ID: r.ID, Title: r.Title, IntroMD: r.IntroMD, OutroMD: r.OutroMD, Status: r.Status, Agent: r.Agent, Imported: r.Imported,
 		CreatedAt: format(r.CreatedAt), UpdatedAt: format(r.UpdatedAt),
 		Stops: []imodel.GuideStop{}, Messages: []imodel.GuideMessage{}, Published: []string{},
 	}

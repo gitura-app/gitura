@@ -1,0 +1,141 @@
+package feature_test
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.laravel.com/model"
+
+	"app/internal/inbox"
+	"app/internal/keyring"
+	imodel "app/internal/model"
+	"app/internal/remote"
+	"app/models"
+)
+
+func TestServerLink_RealServer_SignsInForwardsAndSignsOut(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	srv, ctx := serveOverHTTP(t)
+	id := int64(7)
+	alice := models.User{GitHubID: &id, Login: "alice"}
+	require.NoError(t, model.Create(ctx, &alice))
+	it, _, err := inbox.NewStore(alice.ID).Post(ctx, imodel.InboxPost{Source: "Nightly", Title: "Approve deploy"})
+	require.NoError(t, err)
+	bg := context.Background()
+
+	s, err := remote.NewServer(srv.URL+"/some/page", memKeyring{}, consentAs(ctx, &alice))
+	require.NoError(t, err)
+	assert.Equal(t, srv.URL, s.URL())
+	require.NoError(t, s.SignIn(bg))
+	in, err := s.SignedIn()
+	require.NoError(t, err)
+	assert.True(t, in)
+	tokens, err := model.Query[models.OAuthToken]().WhereEq("user_id", alice.ID).Get(ctx)
+	require.NoError(t, err)
+	require.Len(t, tokens, 1)
+	assert.Equal(t, models.ScopeApp, tokens[0].Scope)
+
+	var items []imodel.InboxItem
+	require.NoError(t, s.Call(bg, http.MethodGet, "/inbox/items", nil, &items))
+	require.Len(t, items, 1)
+	assert.Equal(t, it.ID, items[0].ID)
+
+	rec := httptest.NewRecorder()
+	s.Handler("/ui").ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/ui/inbox/items/"+it.ID+"/dismiss", nil))
+	assert.Less(t, rec.Code, 300, rec.Body.String())
+	got, err := inbox.NewStore(alice.ID).Get(ctx, it.ID)
+	require.NoError(t, err)
+	assert.Equal(t, "done", got.Status)
+
+	require.NoError(t, s.SignOut(bg))
+	n, err := model.Query[models.OAuthToken]().WhereEq("user_id", alice.ID).Count(ctx)
+	require.NoError(t, err)
+	assert.Zero(t, n, "signing out revokes the sign-in on the server")
+	err = s.Call(bg, http.MethodGet, "/inbox/items", nil, &items)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "Sign in to "+srv.URL+" again")
+}
+
+func TestServerLink_RevokedOnServer_SignedInTurnsFalse(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	srv, ctx := serveOverHTTP(t)
+	id := int64(7)
+	alice := models.User{GitHubID: &id, Login: "alice"}
+	require.NoError(t, model.Create(ctx, &alice))
+	bg := context.Background()
+	s, err := remote.NewServer(srv.URL, memKeyring{}, consentAs(ctx, &alice))
+	require.NoError(t, err)
+	require.NoError(t, s.SignIn(bg))
+	_, err = model.Query[models.OAuthToken]().WhereEq("user_id", alice.ID).Delete(ctx)
+	require.NoError(t, err)
+
+	rec := httptest.NewRecorder()
+	s.Handler("/ui").ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/ui/inbox/items", nil))
+	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+	assert.Contains(t, rec.Body.String(), "again in Settings")
+	var items []imodel.InboxItem
+	require.Error(t, s.Call(bg, http.MethodGet, "/inbox/items", nil, &items))
+	in, err := s.SignedIn()
+	require.NoError(t, err)
+	assert.False(t, in, "the refresh the refused token leads to finds the sign-in gone")
+}
+
+func TestServerLink_SignInBridge_BridgeStartsSignedInAndSignsOut(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	srv, ctx := serveOverHTTP(t)
+	id := int64(7)
+	alice := models.User{GitHubID: &id, Login: "alice"}
+	require.NoError(t, model.Create(ctx, &alice))
+	bg := context.Background()
+	s, err := remote.NewServer(srv.URL, memKeyring{}, consentAs(ctx, &alice))
+	require.NoError(t, err)
+	require.NoError(t, s.SignIn(bg))
+	bridgeKeys := memKeyring{}
+
+	require.NoError(t, s.SignInBridge(bg, bridgeKeys))
+	require.NoError(t, s.SignInBridge(bg, bridgeKeys), "a bridge already signed in keeps its sign-in")
+	mcpTokens, err := model.Query[models.OAuthToken]().WhereEq("user_id", alice.ID).WhereEq("scope", models.ScopeMCP).Count(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, 1, mcpTokens)
+
+	box := remote.NewInbox(s.BridgeEndpoint(), bridgeKeys)
+	_, err = box.PostItem(bg, imodel.InboxPost{Source: "Nightly", Title: "Approve deploy"})
+	require.NoError(t, err, "the bridge posts without a browser")
+	require.NoError(t, box.Close())
+
+	require.NoError(t, s.SignOutBridge(bg, bridgeKeys))
+	mcpTokens, err = model.Query[models.OAuthToken]().WhereEq("user_id", alice.ID).WhereEq("scope", models.ScopeMCP).Count(ctx)
+	require.NoError(t, err)
+	assert.Zero(t, mcpTokens, "signing the bridge out revokes it on the server")
+	kept, err := keyring.ServerSignIn(bridgeKeys, s.BridgeEndpoint())
+	require.NoError(t, err)
+	assert.Contains(t, kept, `"client_id"`, "the bridge keeps its client, which queued replies go to")
+	box = remote.NewInbox(s.BridgeEndpoint(), bridgeKeys)
+	_, err = box.ListItems(bg, "", "")
+	require.Error(t, err)
+	require.NoError(t, box.Close())
+}
+
+func TestServerLink_SignInBridgeWithLostClient_RegistersAgain(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	srv, ctx := serveOverHTTP(t)
+	id := int64(7)
+	alice := models.User{GitHubID: &id, Login: "alice"}
+	require.NoError(t, model.Create(ctx, &alice))
+	bg := context.Background()
+	s, err := remote.NewServer(srv.URL, memKeyring{}, consentAs(ctx, &alice))
+	require.NoError(t, err)
+	require.NoError(t, s.SignIn(bg))
+	bridgeKeys := memKeyring{}
+	require.NoError(t, keyring.SaveServerSignIn(bridgeKeys, s.BridgeEndpoint(), `{"client_id":"lost","token_url":"`+srv.URL+`/oauth/token"}`))
+
+	require.NoError(t, s.SignInBridge(bg, bridgeKeys))
+	kept, err := keyring.ServerSignIn(bridgeKeys, s.BridgeEndpoint())
+	require.NoError(t, err)
+	assert.NotContains(t, kept, `"lost"`)
+	assert.Contains(t, kept, `"access_token"`)
+}

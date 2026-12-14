@@ -1458,6 +1458,11 @@ export class GuideReview {
      * Agent is true once an agent created or connected to the review, so replies can come back.
      */
     "agent": boolean;
+
+    /**
+     * Imported marks a review loaded from a tour file, whose local stops never open the paths it names.
+     */
+    "imported"?: boolean;
     "stops": GuideStop[];
     "messages": GuideMessage[];
     "published": string[];
@@ -1511,18 +1516,18 @@ export class GuideReview {
      * Creates a new GuideReview instance from a string or object.
      */
     static createFrom($$source: any = {}): GuideReview {
-        const $$createField6_0 = $$createType25;
-        const $$createField7_0 = $$createType27;
-        const $$createField8_0 = $$createType6;
+        const $$createField7_0 = $$createType25;
+        const $$createField8_0 = $$createType27;
+        const $$createField9_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("stops" in $$parsedSource) {
-            $$parsedSource["stops"] = $$createField6_0($$parsedSource["stops"]);
+            $$parsedSource["stops"] = $$createField7_0($$parsedSource["stops"]);
         }
         if ("messages" in $$parsedSource) {
-            $$parsedSource["messages"] = $$createField7_0($$parsedSource["messages"]);
+            $$parsedSource["messages"] = $$createField8_0($$parsedSource["messages"]);
         }
         if ("published" in $$parsedSource) {
-            $$parsedSource["published"] = $$createField8_0($$parsedSource["published"]);
+            $$parsedSource["published"] = $$createField9_0($$parsedSource["published"]);
         }
         return new GuideReview($$parsedSource as Partial<GuideReview>);
     }
@@ -3214,6 +3219,41 @@ export class RunResult {
     static createFrom($$source: any = {}): RunResult {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new RunResult($$parsedSource as Partial<RunResult>);
+    }
+}
+
+/**
+ * ServerLink is the gitura server the desktop app follows, for Settings.
+ */
+export class ServerLink {
+    /**
+     * URL is the server's address; "" when the app keeps everything in this machine's database.
+     */
+    "url": string;
+
+    /**
+     * SignedIn is false when the app has no usable sign-in to URL, and has to sign in again.
+     */
+    "signed_in": boolean;
+
+    /** Creates a new ServerLink instance. */
+    constructor($$source: Partial<ServerLink> = {}) {
+        if (!("url" in $$source)) {
+            this["url"] = "";
+        }
+        if (!("signed_in" in $$source)) {
+            this["signed_in"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ServerLink instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ServerLink {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ServerLink($$parsedSource as Partial<ServerLink>);
     }
 }
 

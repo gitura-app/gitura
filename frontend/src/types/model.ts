@@ -330,6 +330,10 @@ export interface GuideReview {
    * Agent is true once an agent created or connected to the review, so replies can come back.
    */
   agent: boolean;
+  /**
+   * Imported marks a review loaded from a tour file, whose local stops never open the paths it names.
+   */
+  imported?: boolean;
   stops: GuideStop[];
   messages: GuideMessage[];
   published: string[];
@@ -1116,4 +1120,21 @@ export interface RunResult {
   cancelled: boolean;
   thread_root_id?: number /* int64 */;
   comment_id?: number /* int64 */;
+}
+
+//////////
+// source: server.go
+
+/**
+ * ServerLink is the gitura server the desktop app follows, for Settings.
+ */
+export interface ServerLink {
+  /**
+   * URL is the server's address; "" when the app keeps everything in this machine's database.
+   */
+  url: string;
+  /**
+   * SignedIn is false when the app has no usable sign-in to URL, and has to sign in again.
+   */
+  signed_in: boolean;
 }
