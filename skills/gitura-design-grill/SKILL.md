@@ -23,6 +23,8 @@ claude mcp add gitura -- gitura mcp
 { "mcpServers": { "gitura": { "command": "gitura", "args": ["mcp"] } } }
 ```
 
+When the user's desktop app follows a gitura server (Settings → Server, saved as `server` in its `settings.toml`), plain `gitura mcp` relays to that server on its own, already signed in through the app, and the app shows what you start there; no `--server` or sign-in needed.
+
 **On a gitura server** (the user's gitura runs in a browser at a URL): connect the agent to `<URL>/mcp` directly, if its client supports MCP sign-in (OAuth), or through the remote bridge:
 
 ```sh

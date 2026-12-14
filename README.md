@@ -92,7 +92,7 @@ in gitura, obviously.
 
 ## Agent-guided reviews
 
-gitura is an MCP server for agents. Add it to your agent with the command `gitura mcp`, which speaks MCP on stdio and relays to the running gitura. With none running it serves agents itself, and starts gitura only to show a review or grill. For Claude Code:
+gitura is an MCP server for agents. Add it to your agent with the command `gitura mcp`, which speaks MCP on stdio and relays to the running gitura. With none running it serves agents itself, and starts gitura only to show a review or grill. When the app [follows a gitura server](#desktop-app-on-a-server), `gitura mcp` relays to that server instead. For Claude Code:
 
 ```sh
 claude mcp add gitura -- gitura mcp
@@ -153,7 +153,7 @@ gitura inbox close <id|key> [--note text]
 gitura inbox list [--json] [--status open|actioned|done] [--source name]
 ```
 
-The CLI works on the desktop app's database. To post to a [gitura server](#server-build) instead, add `--server <url>` before the command, or set `GITURA_SERVER=<url>` once for every script on the host; `--server` wins over `GITURA_SERVER`, and `--local` keeps the desktop database even when it's set. In server mode the CLI uses the remote bridge's sign-in on that host, and a post's `reply_command` runs on that host, as for an agent's post through the bridge.
+The CLI works on the desktop app's database, or on the server the app [follows](#desktop-app-on-a-server). To post to a [gitura server](#server-build) instead, add `--server <url>` before the command, or set `GITURA_SERVER=<url>` once for every script on the host; `--server` wins over `GITURA_SERVER`, which wins over the followed server, and `--local` keeps the desktop database even when either is set. In server mode the CLI uses the remote bridge's sign-in on that host, and a post's `reply_command` runs on that host, as for an agent's post through the bridge.
 
 An item has a title, a markdown body, links, up to eight action buttons and a reply box. A stable `key` makes the next run update its item instead of adding one. When you answer, gitura runs the item's `reply_command` (an argv, no shell) with your answer on stdin and shows its output in the run panel, so the answer can reach a T3 Code thread, a resumed Claude Code or Codex session, a webhook or a script; an agent still running can wait for it with `wait_for_inbox_events` instead. Items go from open to actioned once your answer reaches the agent, and to done when it closes them or you dismiss them.
 
@@ -292,6 +292,12 @@ On NixOS, such a host needs only the flake's `bridge` package: a `gitura` that r
 ```sh
 nix profile install github:gitura-app/gitura#bridge
 ```
+
+### Desktop app on a server
+
+If you move between computers, have the desktop app follow your gitura server: open Settings → **Server**, enter the server's URL and connect. gitura opens the server's sign-in page in your browser, where you allow "gitura app on <host>". From then on the app shows the server's inbox, guided reviews and design grills instead of this computer's, updates live as they change, and answers through the server, so every computer you connect sees the same items. The address is kept as `server` in `settings.toml`, and on that computer `gitura mcp` and `gitura inbox` relay to it without `--server`, already signed in: the app trades its own token for the bridge's (an OAuth token exchange), so you allow it once per computer. When an agent there starts a review or grill while the app is closed, the bridge starts the app to show it.
+
+The app's sign-in can only read and answer what agents post, through the server's `/api` routes, and an agent's token can't reach them, so an agent can't answer its own questions. A local review stop opens a checkout on the computer you're on: the path the tour names when it holds that repository, else a clone gitura knows, else the folder you pick. A reply command still runs on the computer whose bridge posted the item, once that bridge collects your response. Disconnect in the same place to go back to this computer's own items, which stay where they were. That signs out both the app and `gitura mcp` on this computer; you can also sign either out under the server's Settings → **Agents**.
 
 ## Development
 
