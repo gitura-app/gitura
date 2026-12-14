@@ -23,10 +23,11 @@ function pr(owner: string, repo: string, number: number) {
 const listOpenPRs = vi.hoisted(() => vi.fn())
 vi.mock('@/api/pr', () => ({ ListOpenPRs: listOpenPRs }))
 const ignored = vi.hoisted(() => ({ list: [] as string[] }))
+const setIgnoredPRs = vi.hoisted(() => vi.fn((_: string[]) => Promise.resolve()))
 vi.mock('@/api/preferences', () => ({
   SetToggles: () => Promise.resolve(),
   GetIgnoredPRs: () => Promise.resolve(ignored.list),
-  SetIgnoredPRs: () => Promise.resolve(),
+  SetIgnoredPRs: setIgnoredPRs,
 }))
 
 enableAutoUnmount(afterEach)
@@ -203,5 +204,20 @@ describe('PRListPage ignored pull requests', () => {
     await flushPromises()
 
     expect(wrapper.findAll('[role="list"] > li').map((r) => r.text())).toEqual([expect.stringContaining('other/x #4')])
+  })
+
+  it("ignores a row's repository from its menu and saves it", async () => {
+    const wrapper = mount(PRListPage, { attachTo: document.body })
+    await flushPromises()
+
+    await wrapper.get('button[aria-label="Ignore acme/app#1 or its repository"]').trigger('click')
+    await flushPromises()
+    const item = body().findAll('[role="menuitem"]').find((i) => i.text() === 'Ignore acme/app')
+    expect(item).toBeDefined()
+    await item?.trigger('click')
+    await flushPromises()
+
+    expect(setIgnoredPRs).toHaveBeenLastCalledWith(['acme/app'])
+    expect(wrapper.findAll('[role="list"] > li')).toHaveLength(2)
   })
 })

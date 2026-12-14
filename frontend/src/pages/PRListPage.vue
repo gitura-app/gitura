@@ -380,23 +380,19 @@
                       </div>
                     </div>
                   </button>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger as-child>
-                      <Button
-                        variant="ghost"
-                        size="icon-xs"
-                        class="absolute top-2 right-2 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 max-md:opacity-100"
-                        title="Ignore"
-                        :aria-label="`Ignore ${prKey(pr)} or its repository`"
-                      >
-                        <EyeOff class="size-3.5" aria-hidden="true" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" class="w-56">
-                      <DropdownMenuItem @select="ignore(prKey(pr))">Ignore this pull request</DropdownMenuItem>
-                      <DropdownMenuItem @select="ignore(`${pr.owner}/${pr.repo}`)">Ignore {{ pr.owner }}/{{ pr.repo }}</DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    class="absolute top-2 right-2 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/row:opacity-100 focus-visible:opacity-100 max-md:opacity-100"
+                    :class="menuOpen && menuPR === pr && 'opacity-100'"
+                    title="Ignore"
+                    aria-haspopup="menu"
+                    :aria-expanded="menuOpen && menuPR === pr"
+                    :aria-label="`Ignore ${prKey(pr)} or its repository`"
+                    @click="openIgnoreMenu(pr, $event.currentTarget as HTMLElement)"
+                  >
+                    <EyeOff class="size-3.5" aria-hidden="true" />
+                  </Button>
                 </li>
               </TransitionGroup>
             </Transition>
@@ -412,6 +408,14 @@
         </div>
       </div>
     </main>
+
+    <!-- One menu for every row, anchored to the row's button: a menu root per row costs too much on a long list. -->
+    <DropdownMenu v-model:open="menuOpen">
+      <DropdownMenuContent v-if="menuPR" :reference="menuAnchor ?? undefined" align="end" class="w-56" @close-auto-focus.prevent="menuAnchor?.focus()">
+        <DropdownMenuItem @select="ignore(prKey(menuPR))">Ignore this pull request</DropdownMenuItem>
+        <DropdownMenuItem @select="ignore(`${menuPR.owner}/${menuPR.repo}`)">Ignore {{ menuPR.owner }}/{{ menuPR.repo }}</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   </div>
 </template>
 
@@ -422,7 +426,7 @@ import type { ComponentPublicInstance } from 'vue'
 import { useIntervalFn, useTimeoutFn } from '@vueuse/core'
 import { RefreshCw, GitPullRequest, GitPullRequestDraft, Filter, CornerDownRight, EyeOff } from '@lucide/vue'
 import { toast } from 'vue-sonner'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { ignorePR, isIgnoredPR, loadIgnoredPRs, unignorePR } from '@/composables/useIgnoredPRs'
 import { Separator } from '@/components/ui/separator'
 import { Button } from '@/components/ui/button'
@@ -814,6 +818,16 @@ function openPR(pr: model.PRListItem): void {
     is_draft: pr.is_draft,
     html_url: pr.html_url,
   })
+}
+
+const menuOpen = ref(false)
+const menuPR = ref<model.PRListItem | null>(null)
+const menuAnchor = ref<HTMLElement | null>(null)
+
+function openIgnoreMenu(pr: model.PRListItem, anchor: HTMLElement): void {
+  menuPR.value = pr
+  menuAnchor.value = anchor
+  menuOpen.value = true
 }
 
 function ignore(entry: string): void {
