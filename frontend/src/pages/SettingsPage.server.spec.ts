@@ -44,6 +44,18 @@ describe('SettingsPage server', () => {
     wrapper.unmount()
   })
 
+  it('keeps a failed revocation’s message after disconnecting', async () => {
+    vi.mocked(bindings.GetServerLink).mockResolvedValueOnce({ url: 'https://gitura.example.com', signed_in: true })
+    vi.mocked(bindings.DisconnectServer).mockRejectedValueOnce(new Error('server: Signed out here, but couldn’t revoke the sign-in.'))
+    const wrapper = await openServerSection()
+
+    vi.mocked(bindings.GetServerLink).mockResolvedValueOnce({ url: '', signed_in: false })
+    await wrapper.findAll('button').find((b) => b.text() === 'Disconnect')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Signed out here, but couldn’t revoke the sign-in.')
+    wrapper.unmount()
+  })
+
   it('offers to sign in again when the sign-in is gone, and shows why connecting failed', async () => {
     vi.mocked(bindings.GetServerLink).mockResolvedValueOnce({ url: 'https://gitura.example.com', signed_in: false })
     vi.mocked(bindings.ConnectServer).mockRejectedValueOnce(new Error('server: Couldn’t reach https://gitura.example.com.'))

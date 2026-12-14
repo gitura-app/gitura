@@ -16,11 +16,7 @@ import (
 // openGrill brings the window forward and asks the frontend to show design grill id.
 func (a *App) openGrill(id string) {
 	a.grillOpen.Store(&id)
-	if w, ok := mainWindow(); ok {
-		w.UnMinimise()
-		w.Show()
-		w.Focus()
-	}
+	raiseWindow()
 	a.emit("grill:open")
 }
 

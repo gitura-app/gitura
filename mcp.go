@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -32,12 +31,11 @@ func runMCP(args []string) error {
 	if fs.NArg() > 0 {
 		return fmt.Errorf("gitura mcp: unexpected argument %q", fs.Arg(0))
 	}
-	followed, err := followedServer()
+	dest, followed, err := mcpDestination(*server)
 	if err != nil {
 		return err
 	}
-	*server = cmp.Or(*server, followed)
-	if *server == "" {
+	if *server = dest; *server == "" {
 		if login || *port != 0 || *signInFile {
 			return errors.New("gitura mcp: login, --callback-port and --sign-in-file need --server")
 		}
@@ -46,10 +44,24 @@ func runMCP(args []string) error {
 	return runRemoteMCP(*server, *port, *signInFile, login, appOpener(*server, followed))
 }
 
-// followedServer returns the gitura server settings.toml names, which the app follows; "" when none.
+// mcpDestination returns the server `gitura mcp` relays to, explicit else the followed one, and the followed one;
+// settings.toml failing to load is an error only when explicit is "".
+func mcpDestination(explicit string) (dest, followed string, err error) {
+	followed, err = followedServer()
+	if explicit != "" {
+		return explicit, followed, nil
+	}
+	return followed, followed, err
+}
+
+// followedServer returns the gitura server settings.toml names, which the app follows; "" when none, or when
+// settings.toml can't be read, which the error says.
 func followedServer() (string, error) {
 	cfg, err := settings.Load()
-	return cfg.Server, err
+	if err != nil {
+		return "", err
+	}
+	return cfg.Server, nil
 }
 
 // appOpener returns what brings up the app after an agent starts a guided review or design grill on server: it

@@ -78,11 +78,7 @@ func (a *App) openGuides(user int64) {
 // openGuide brings the window forward and asks the frontend to show guided review id.
 func (a *App) openGuide(id string) {
 	a.guideOpen.Store(&id)
-	if w, ok := mainWindow(); ok {
-		w.UnMinimise()
-		w.Show()
-		w.Focus()
-	}
+	raiseWindow()
 	a.emit("guide:open")
 }
 

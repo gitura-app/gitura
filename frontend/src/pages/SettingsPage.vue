@@ -194,7 +194,6 @@ const withoutPrefix = (e: unknown) => errorMessage(e).replace(/^(validation|serv
 async function loadServerLink(): Promise<void> {
   try {
     serverLink.value = await (await desktop()).GetServerLink()
-    serverError.value = ''
   } catch (e: unknown) {
     serverError.value = withoutPrefix(e)
   }
@@ -220,6 +219,7 @@ async function connectServer(url: string): Promise<void> {
 }
 
 async function disconnectServer(): Promise<void> {
+  serverError.value = ''
   try {
     await (await desktop()).DisconnectServer()
   } catch (e: unknown) {

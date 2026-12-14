@@ -3,6 +3,7 @@ package inbox
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -158,7 +159,7 @@ func TestTarget_Precedence_FlagThenEnvThenLocal(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			var stderr bytes.Buffer
-			server, rest, code := Target(tc.args, tc.env, &stderr)
+			server, rest, code := Target(tc.args, func() (string, error) { return tc.env, nil }, &stderr)
 			assert.Equal(t, -1, code, stderr.String())
 			assert.Equal(t, tc.server, server)
 			assert.Equal(t, tc.rest, rest)
@@ -169,8 +170,21 @@ func TestTarget_Precedence_FlagThenEnvThenLocal(t *testing.T) {
 func TestTarget_BadSelection_ExitsTwo(t *testing.T) {
 	for _, args := range [][]string{{"--server", "https://a", "--local", "list"}, {"--bogus", "list"}, {"--server"}} {
 		var stderr bytes.Buffer
-		_, _, code := Target(args, "", &stderr)
+		_, _, code := Target(args, func() (string, error) { return "", nil }, &stderr)
 		assert.Equal(t, 2, code, args)
 		assert.Contains(t, stderr.String(), "Usage:", args)
 	}
+}
+
+func TestTarget_DefaultFails_OnlyWhenNeeded(t *testing.T) {
+	broken := func() (string, error) { return "", errors.New("settings.toml: bad") }
+	var stderr bytes.Buffer
+	server, _, code := Target([]string{"--server", "https://flag", "list"}, broken, &stderr)
+	assert.Equal(t, -1, code)
+	assert.Equal(t, "https://flag", server)
+	_, _, code = Target([]string{"--local", "list"}, broken, &stderr)
+	assert.Equal(t, -1, code)
+	_, _, code = Target([]string{"list"}, broken, &stderr)
+	assert.Equal(t, 1, code)
+	assert.Contains(t, stderr.String(), "settings.toml: bad")
 }

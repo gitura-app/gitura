@@ -175,6 +175,8 @@ type App struct {
 	// followed is the gitura server the desktop follows, whose inbox, guided reviews and design grills the app
 	// shows instead of its own; nil when it follows none, and always on the server build.
 	followed atomic.Pointer[followed]
+	// serverMu makes saving the server setting and following it one step, so the two can't disagree.
+	serverMu sync.Mutex
 	// agents is the server build's MCP server for this user's agents, built on first use; see AgentServer.
 	agents     *mcp.Server
 	agentsOnce sync.Once
@@ -317,6 +319,15 @@ func (a *App) emit(name string, data ...any) {
 	}
 	if wails := application.Get(); wails != nil {
 		wails.Event.Emit(name, data...)
+	}
+}
+
+// raiseWindow brings the app window forward, when there is one.
+func raiseWindow() {
+	if w, ok := mainWindow(); ok {
+		w.UnMinimise()
+		w.Show()
+		w.Focus()
 	}
 }
 

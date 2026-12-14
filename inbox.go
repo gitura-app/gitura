@@ -16,14 +16,11 @@ import (
 // GITURA_SERVER or settings.toml (the one the app follows) names, else against local, this machine's
 // database, which opens it.
 func runInbox(args []string, local func(context.Context) (context.Context, inbox.Backend, func(), error)) int {
-	def := os.Getenv(inbox.ServerEnv)
-	if def == "" {
-		followed, err := followedServer()
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "gitura inbox: %v\n", err)
-			return 1
+	def := func() (string, error) {
+		if env := os.Getenv(inbox.ServerEnv); env != "" {
+			return env, nil
 		}
-		def = followed
+		return followedServer()
 	}
 	server, rest, code := inbox.Target(args, def, os.Stderr)
 	if code >= 0 {

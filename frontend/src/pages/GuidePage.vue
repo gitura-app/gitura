@@ -495,7 +495,7 @@ usePaneBack(() => step.value >= 0, 'Back to stops', () => void go(-1))
 const { width: panelWidth, min: panelMin, max: panelMax } = usePaneWidth('gitura.guidePanelWidth', 384, 280, 0.35, 640)
 
 const off = onEvent<model.GuideUpdate>('guide:updated', (data) => {
-  if (data.review_id === props.guideId) void load()
+  if (!data.review_id || data.review_id === props.guideId) void load()
 })
 // Once the first load succeeds, which may be a retry: the saved step only fits a stop list once there is one.
 let opened = false

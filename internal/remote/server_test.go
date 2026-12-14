@@ -87,6 +87,23 @@ func TestServerCall_ServerError_KeepsItsMessage(t *testing.T) {
 	assert.EqualError(t, err, "notfound: no such review")
 }
 
+func TestServerCall_RedirectToAnotherHost_KeepsTokenHome(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	other := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		t.Errorf("the redirect reached another host, with %q", r.Header.Get("Authorization"))
+	}))
+	t.Cleanup(other.Close)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+"/steal", http.StatusFound)
+	}))
+	t.Cleanup(srv.Close)
+	s, err := NewServer(srv.URL, appKeys(t, srv, "at"), nil)
+	require.NoError(t, err)
+
+	err = s.Call(context.Background(), http.MethodGet, "/guides/x", nil, nil)
+	assert.ErrorContains(t, err, "refused a redirect")
+}
+
 func TestServerFollow_Stream_RelaysEventsAndReportsEachConnection(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

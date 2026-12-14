@@ -91,6 +91,8 @@ func (a *App) relay(e remote.Event) {
 		return
 	}
 	if decode == nil {
+		// An agent started a review or grill: bring the window forward, as a start on this machine does.
+		raiseWindow()
 		a.emit(e.Name)
 		return
 	}
@@ -144,6 +146,8 @@ func (a *App) ConnectServer(url string) (model.ServerLink, error) {
 	if err := signInBridge(a.ctx, s); err != nil {
 		logger.L.Warn("could not sign gitura mcp in with the app's sign-in; it signs in through the browser on first use", "server", s.URL(), "err", err)
 	}
+	a.serverMu.Lock()
+	defer a.serverMu.Unlock()
 	if _, err := a.updateConfig(func(cfg *settings.Config) error {
 		cfg.Server = s.URL()
 		return nil
@@ -160,14 +164,10 @@ func (a *App) ConnectServer(url string) (model.ServerLink, error) {
 //
 // Error prefixes: "server:", "keyring:".
 func (a *App) DisconnectServer() error {
-	_, err := a.updateConfig(func(cfg *settings.Config) error {
-		cfg.Server = ""
-		return nil
-	})
+	s, err := a.stopFollowing()
 	if err != nil {
 		return err
 	}
-	s := a.unfollow()
 	a.reloadFollowed()
 	if s == nil {
 		return nil
@@ -180,6 +180,19 @@ func (a *App) DisconnectServer() error {
 		}
 	}
 	return err
+}
+
+// stopFollowing clears the server setting and stops following, and returns the server a followed; nil when none.
+func (a *App) stopFollowing() (*remote.Server, error) {
+	a.serverMu.Lock()
+	defer a.serverMu.Unlock()
+	if _, err := a.updateConfig(func(cfg *settings.Config) error {
+		cfg.Server = ""
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	return a.unfollow(), nil
 }
 
 // signInBridge signs the bridge on this machine in to s with the app's sign-in, where `gitura mcp` finds it.

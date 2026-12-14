@@ -28,6 +28,10 @@ const appScope = "app"
 // apiPath is where a gitura server serves the routes of the desktop apps that follow it.
 const apiPath = "/api"
 
+// signInTimeout bounds each sign-in request to the server (discovery, refresh, exchange, revocation), which
+// holds the sign-in's lock, so a stalled server can't keep Disconnect waiting.
+const signInTimeout = 30 * time.Second
+
 // The token exchange that signs the bridge in with the app's token; keep in step with oauth.TokenExchangeGrant
 // and oauth.AccessTokenType.
 const (
@@ -68,7 +72,7 @@ func NewServer(server string, keys keyring.Store, open func(string) error) (*Ser
 		return nil, err
 	}
 	s.api = &url.URL{Scheme: s.base.Scheme, Host: s.base.Host, Path: apiPath}
-	if s.sign, err = newSignIn(s.api.String(), keys, open, http.DefaultClient, 0); err != nil {
+	if s.sign, err = newSignIn(s.api.String(), keys, open, &http.Client{Timeout: signInTimeout, CheckRedirect: sameServer}, 0); err != nil {
 		return nil, err
 	}
 	s.sign.scope, s.sign.name = appScope, "gitura app"
@@ -332,7 +336,19 @@ func (s *Server) refused(req *http.Request) error {
 }
 
 func (s *Server) client(timeout time.Duration) *http.Client {
-	return &http.Client{Timeout: timeout, Transport: &oauth2.Transport{Source: s, Base: http.DefaultTransport}}
+	return &http.Client{Timeout: timeout, CheckRedirect: sameServer, Transport: &oauth2.Transport{Source: s, Base: http.DefaultTransport}}
+}
+
+// sameServer refuses a redirect to another scheme or host: the request carries a token, which oauth2.Transport
+// adds again on every hop.
+func sameServer(req *http.Request, via []*http.Request) error {
+	if from := via[0].URL; req.URL.Scheme != from.Scheme || req.URL.Host != from.Host {
+		return fmt.Errorf("refused a redirect from %s to %s://%s", from.Host, req.URL.Scheme, req.URL.Host)
+	}
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	return nil
 }
 
 // failure is the JSON error body the frontend reads the message of.

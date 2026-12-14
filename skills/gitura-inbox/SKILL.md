@@ -25,7 +25,7 @@ claude mcp add gitura -- gitura mcp
 
 Posting never opens or raises a window. With gitura running, the item appears within a second; with it closed, the item is stored and appears the next time gitura opens. `gitura mcp` with no gitura running serves the tools itself and starts nothing.
 
-When the user's desktop app follows a gitura server (Settings → Server, saved as `server` in its `settings.toml`), plain `gitura mcp` relays to that server on its own, already signed in through the app, and the app shows what you start there; no `--server` or sign-in needed.
+When the user's desktop app follows a gitura server (Settings → Server, saved as `server` in its `settings.toml`), plain `gitura mcp` relays to that server on its own, already signed in through the app, and the app shows what you start there; no `--server` or sign-in needed. A `gitura mcp` started before the app connected or disconnected keeps its old destination: if what you start doesn't show in the app, ask the user to restart the MCP connection (`/mcp` in Claude Code). A `gitura mcp` already signed in to that server keeps its sign-in, which may be another account's; disconnecting and connecting again in the app's Settings → Server signs it in as the app's account.
 
 **On a gitura server** (the user's gitura runs in a browser at a URL): connect the agent to `<URL>/mcp` directly, if its client supports MCP sign-in (OAuth), or through the remote bridge:
 
