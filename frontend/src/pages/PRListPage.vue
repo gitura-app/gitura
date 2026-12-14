@@ -411,7 +411,7 @@
 
     <!-- One menu for every row, anchored to the row's button: a menu root per row costs too much on a long list. -->
     <DropdownMenu v-model:open="menuOpen">
-      <DropdownMenuContent v-if="menuPR" :reference="menuAnchor ?? undefined" align="end" class="w-56" @close-auto-focus.prevent="menuAnchor?.focus()">
+      <DropdownMenuContent v-if="menuPR" :reference="menuAnchor ?? undefined" align="end" class="w-56" @close-auto-focus.prevent="restoreFocus">
         <DropdownMenuItem @select="ignore(prKey(menuPR))">Ignore this pull request</DropdownMenuItem>
         <DropdownMenuItem @select="ignore(`${menuPR.owner}/${menuPR.repo}`)">Ignore {{ menuPR.owner }}/{{ menuPR.repo }}</DropdownMenuItem>
       </DropdownMenuContent>
@@ -823,11 +823,25 @@ function openPR(pr: model.PRListItem): void {
 const menuOpen = ref(false)
 const menuPR = ref<model.PRListItem | null>(null)
 const menuAnchor = ref<HTMLElement | null>(null)
+let menuRow = 0
 
 function openIgnoreMenu(pr: model.PRListItem, anchor: HTMLElement): void {
   menuPR.value = pr
   menuAnchor.value = anchor
+  menuRow = rows.value.findIndex((r) => r.pr === pr)
   menuOpen.value = true
+}
+
+/** Back to the menu's button, or, when ignoring took its row away, to the row now in its place. */
+function restoreFocus(): void {
+  void nextTick(() => {
+    if (rows.value.some((r) => r.pr === menuPR.value)) {
+      menuAnchor.value?.focus()
+      return
+    }
+    const row = rows.value[Math.min(menuRow, rows.value.length - 1)]
+    if (row) scroller.value?.querySelector<HTMLElement>(`[data-pr-key="${CSS.escape(prKey(row.pr))}"] [data-vim-item]`)?.focus()
+  })
 }
 
 function ignore(entry: string): void {

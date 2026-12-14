@@ -209,18 +209,23 @@ func TestApplyConfig_ProjectDirsChangedElsewhere_DropsRepoIndex(t *testing.T) {
 	}
 }
 
-func TestSetIgnoredPRs_ValidEntries_PersistAndInvalidRefused(t *testing.T) {
+func TestIgnorePR_AddAndRemove_PersistOnceAndInvalidRefused(t *testing.T) {
 	isolateConfig(t)
 	a := New("")
-	want := []string{"acme/app", "acme/web.site#12"}
-	if err := a.SetIgnoredPRs(want); err != nil {
-		t.Fatalf("set ignored PRs: %v", err)
+	for _, e := range []string{"acme/app", "acme/web.site#12", "acme/old", "ACME/App"} {
+		if _, err := a.IgnorePR(e); err != nil {
+			t.Fatalf("ignore %q: %v", e, err)
+		}
+	}
+	if _, err := a.UnignorePR("Acme/Old"); err != nil {
+		t.Fatalf("unignore: %v", err)
 	}
 	for _, bad := range []string{"acme", "acme/app#", "acme/app#0", "acme/app/x", ""} {
-		if err := a.SetIgnoredPRs([]string{bad}); err == nil {
+		if _, err := a.IgnorePR(bad); err == nil {
 			t.Fatalf("%q accepted", bad)
 		}
 	}
+	want := []string{"acme/app", "acme/web.site#12"}
 	got, err := New("").GetIgnoredPRs()
 	if err != nil {
 		t.Fatalf("get ignored PRs: %v", err)

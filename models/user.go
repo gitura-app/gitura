@@ -186,12 +186,17 @@ func UserPreferences(ctx context.Context, user int64) (Preferences, error) {
 	return u.Preferences.V, nil
 }
 
-// UpdatePreferences applies fn to user's preferences and saves the result.
+// UpdatePreferences applies fn to user's preferences and saves the result. The row stays locked from the read to
+// the write, so a concurrent update can't save over this one with what it read before.
 func UpdatePreferences(ctx context.Context, user int64, fn func(*Preferences)) error {
 	return db.Transaction(ctx, func(ctx context.Context) error {
-		p, err := UserPreferences(ctx, user)
+		u, err := model.Query[User]().LockForUpdate().Find(ctx, user)
 		if err != nil {
 			return err
+		}
+		var p Preferences
+		if u.Preferences != nil {
+			p = u.Preferences.V
 		}
 		fn(&p)
 		_, err = model.Query[User]().WhereEq("id", user).Update(ctx, db.Values{"preferences": db.NewJSON(p)})

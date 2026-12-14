@@ -579,7 +579,7 @@ const headerActions = computed(() => [
               <li v-for="(entry, i) in ignoredPRs" :key="`item:${entry}`" class="grid">
                 <div class="min-h-0 overflow-hidden">
                   <div :class="[row, 'group wow-rise py-2']" :style="{ '--i': rowDelay(i) }">
-                    <span class="flex-1 font-mono text-sm">{{ entry }}</span>
+                    <span class="min-w-0 flex-1 font-mono text-sm break-all">{{ entry }}</span>
                     <Button
                       variant="ghost"
                       size="icon-2xs"

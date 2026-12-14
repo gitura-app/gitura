@@ -32,13 +32,27 @@ func IgnoredPRs(r *web.Request) *web.Response {
 	return ui.Reply(ui.Workspace(r).GetIgnoredPRs())
 }
 
-// SetIgnoredPRs replaces the repositories and pull requests the PR list hides.
-func SetIgnoredPRs(r *web.Request) *web.Response {
-	in, err := r.JSON[[]string]()
+// IgnoredPR names a repository ("owner/repo") or pull request ("owner/repo#12").
+type IgnoredPR struct {
+	Entry string `json:"entry"`
+}
+
+// IgnorePR hides a repository or pull request from the PR list and returns the saved list.
+func IgnorePR(r *web.Request) *web.Response {
+	in, err := r.JSON[IgnoredPR]()
 	if err != nil {
 		return web.Fail(err)
 	}
-	return ui.Done(ui.Workspace(r).SetIgnoredPRs(in))
+	return ui.Reply(ui.Workspace(r).IgnorePR(in.Entry))
+}
+
+// UnignorePR shows a repository or pull request in the PR list again and returns the saved list.
+func UnignorePR(r *web.Request) *web.Response {
+	in, err := r.Query[IgnoredPR]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	return ui.Reply(ui.Workspace(r).UnignorePR(in.Entry))
 }
 
 // Keybindings returns the user's shortcut overrides, keyed by action id.

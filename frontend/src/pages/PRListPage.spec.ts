@@ -23,11 +23,11 @@ function pr(owner: string, repo: string, number: number) {
 const listOpenPRs = vi.hoisted(() => vi.fn())
 vi.mock('@/api/pr', () => ({ ListOpenPRs: listOpenPRs }))
 const ignored = vi.hoisted(() => ({ list: [] as string[] }))
-const setIgnoredPRs = vi.hoisted(() => vi.fn((_: string[]) => Promise.resolve()))
+const ignorePR = vi.hoisted(() => vi.fn((entry: string) => Promise.resolve([entry])))
 vi.mock('@/api/preferences', () => ({
   SetToggles: () => Promise.resolve(),
   GetIgnoredPRs: () => Promise.resolve(ignored.list),
-  SetIgnoredPRs: setIgnoredPRs,
+  IgnorePR: ignorePR,
 }))
 
 enableAutoUnmount(afterEach)
@@ -217,7 +217,8 @@ describe('PRListPage ignored pull requests', () => {
     await item?.trigger('click')
     await flushPromises()
 
-    expect(setIgnoredPRs).toHaveBeenLastCalledWith(['acme/app'])
+    expect(ignorePR).toHaveBeenLastCalledWith('acme/app')
     expect(wrapper.findAll('[role="list"] > li')).toHaveLength(2)
+    expect(document.activeElement?.closest('[data-pr-key]')?.getAttribute('data-pr-key')).toBe('acme/web#3')
   })
 })

@@ -479,6 +479,18 @@ export function GuideEffectiveVerdict(pr: string, verdict: string): $Cancellable
 }
 
 /**
+ * IgnorePR hides a repository ("owner/repo") or pull request ("owner/repo#12") from the PR list and returns the
+ * saved list. An entry already there, in any case, is kept once.
+ * 
+ * Error prefixes: "validation:" — entry is neither form; "settings:" — save failure.
+ */
+export function IgnorePR(entry: string): $CancellablePromise<string[]> {
+    return $Call.ByID(866371561, entry).then(($result: any) => {
+        return $$createType18($result);
+    });
+}
+
+/**
  * ImportGuide starts a guided review from the content of a tour.json file, for a browser that
  * can't hand ImportGuideFile a path.
  * 
@@ -856,15 +868,6 @@ export function SetGuideVerdict(id: string, stopID: string, verdict: string, com
 }
 
 /**
- * SetIgnoredPRs replaces the repositories and pull requests the PR list hides.
- * 
- * Error prefixes: "validation:" — an entry is neither "owner/repo" nor "owner/repo#12"; "settings:" — save failure.
- */
-export function SetIgnoredPRs(entries: string[]): $CancellablePromise<void> {
-    return $Call.ByID(1530757130, entries);
-}
-
-/**
  * SetKeybindings replaces the user's shortcut overrides.
  * 
  * Error prefix: "settings:" — load or save failure.
@@ -1023,6 +1026,17 @@ export function TakeGuideOpen(): $CancellablePromise<string> {
 export function TakeLaunch(): $CancellablePromise<$models.Launch | null> {
     return $Call.ByID(759847545).then(($result: any) => {
         return $$createType43($result);
+    });
+}
+
+/**
+ * UnignorePR shows a repository or pull request in the PR list again and returns the saved list.
+ * 
+ * Error prefix: "settings:" — save failure.
+ */
+export function UnignorePR(entry: string): $CancellablePromise<string[]> {
+    return $Call.ByID(3613380602, entry).then(($result: any) => {
+        return $$createType18($result);
     });
 }
 

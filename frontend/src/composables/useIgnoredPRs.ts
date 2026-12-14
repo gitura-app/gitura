@@ -1,42 +1,43 @@
 import { readonly, shallowRef } from 'vue'
 import { toast } from 'vue-sonner'
-import { GetIgnoredPRs, SetIgnoredPRs } from '@/api/preferences'
+import { GetIgnoredPRs, IgnorePR, UnignorePR } from '@/api/preferences'
 import { errorMessage } from '@/lib/utils'
 
 /** "owner/repo" hides a repository's pull requests, "owner/repo#12" one pull request. */
 const state = shallowRef<string[]>([])
+/** Counts edits, so a list read or saved before the latest edit is not shown over it. */
+let edits = 0
 
 /** Rereads the list, which another window or tab may have changed. */
 export async function loadIgnoredPRs(): Promise<void> {
+  const at = edits
   try {
-    state.value = await GetIgnoredPRs()
+    const list = await GetIgnoredPRs()
+    if (at === edits) state.value = list
   } catch {
     // An unreadable list hides nothing.
   }
 }
 
-// Saves run one at a time: each writes the whole list, so overlapping writes could land out of order.
-let saving: Promise<unknown> = Promise.resolve()
-
-async function save(next: string[]): Promise<void> {
-  const before = state.value
-  state.value = next
-  const done = saving.then(() => SetIgnoredPRs(next))
-  saving = done.catch(() => {})
+// The backend adds or removes one entry, so an edit made before the list loaded, or in another view, loses nothing.
+async function edit(optimistic: string[], save: () => Promise<string[]>): Promise<void> {
+  const at = ++edits
+  state.value = optimistic
   try {
-    await done
+    const saved = await save()
+    if (at === edits) state.value = saved
   } catch (e: unknown) {
-    if (state.value === next) state.value = before
     toast.error('Could not save ignored pull requests: ' + errorMessage(e))
+    if (at === edits) await loadIgnoredPRs()
   }
 }
 
 export function ignorePR(entry: string): Promise<void> {
-  return state.value.includes(entry) ? Promise.resolve() : save([...state.value, entry])
+  return edit([...state.value, entry], () => IgnorePR(entry))
 }
 
 export function unignorePR(entry: string): Promise<void> {
-  return save(state.value.filter((e) => e !== entry))
+  return edit(state.value.filter((e) => e !== entry), () => UnignorePR(entry))
 }
 
 /** Whether pr is ignored, by itself or through its repository. GitHub names are case-insensitive. */

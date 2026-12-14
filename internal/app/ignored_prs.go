@@ -3,6 +3,8 @@ package app
 import (
 	"fmt"
 	"regexp"
+	"slices"
+	"strings"
 
 	"app/models"
 )
@@ -21,14 +23,36 @@ func (a *App) GetIgnoredPRs() ([]string, error) {
 	return append([]string{}, p.IgnoredPRs...), nil
 }
 
-// SetIgnoredPRs replaces the repositories and pull requests the PR list hides.
+// IgnorePR hides a repository ("owner/repo") or pull request ("owner/repo#12") from the PR list and returns the
+// saved list. An entry already there, in any case, is kept once.
 //
-// Error prefixes: "validation:" — an entry is neither "owner/repo" nor "owner/repo#12"; "settings:" — save failure.
-func (a *App) SetIgnoredPRs(entries []string) error {
-	for _, e := range entries {
-		if !ignoredPRPattern.MatchString(e) {
-			return fmt.Errorf("validation: %q is not owner/repo or owner/repo#number", e)
-		}
+// Error prefixes: "validation:" — entry is neither form; "settings:" — save failure.
+func (a *App) IgnorePR(entry string) ([]string, error) {
+	if !ignoredPRPattern.MatchString(entry) {
+		return nil, fmt.Errorf("validation: %q is not owner/repo or owner/repo#number", entry)
 	}
-	return a.preferences().update(func(p *models.Preferences) { p.IgnoredPRs = entries })
+	return a.editIgnoredPRs(func(list []string) []string {
+		if slices.ContainsFunc(list, func(e string) bool { return strings.EqualFold(e, entry) }) {
+			return list
+		}
+		return append(list, entry)
+	})
+}
+
+// UnignorePR shows a repository or pull request in the PR list again and returns the saved list.
+//
+// Error prefix: "settings:" — save failure.
+func (a *App) UnignorePR(entry string) ([]string, error) {
+	return a.editIgnoredPRs(func(list []string) []string {
+		return slices.DeleteFunc(list, func(e string) bool { return strings.EqualFold(e, entry) })
+	})
+}
+
+func (a *App) editIgnoredPRs(fn func([]string) []string) ([]string, error) {
+	var saved []string
+	err := a.preferences().update(func(p *models.Preferences) {
+		p.IgnoredPRs = fn(p.IgnoredPRs)
+		saved = append([]string{}, p.IgnoredPRs...)
+	})
+	return saved, err
 }

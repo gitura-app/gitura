@@ -21,9 +21,14 @@ export function GetIgnoredPRs(): Promise<string[]> {
   return call('GET', '/preferences/ignored-prs')
 }
 
-/** Replaces the repositories and pull requests the PR list hides. */
-export function SetIgnoredPRs(entries: string[]): Promise<void> {
-  return call('PUT', '/preferences/ignored-prs', entries)
+/** Hides a repository or pull request from the PR list; returns the saved list. */
+export function IgnorePR(entry: string): Promise<string[]> {
+  return call('POST', '/preferences/ignored-prs', { entry })
+}
+
+/** Shows a repository or pull request in the PR list again; returns the saved list. */
+export function UnignorePR(entry: string): Promise<string[]> {
+  return call('DELETE', `/preferences/ignored-prs?entry=${encodeURIComponent(entry)}`)
 }
 
 /** The user's shortcut overrides, keyed by action id; null when there are none. */
