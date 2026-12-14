@@ -5,6 +5,8 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 
 	"go.laravel.com/db"
 	"go.laravel.com/web"
@@ -131,11 +133,20 @@ func Approve(r *web.Request) *web.Response {
 	if in.Decision != "allow" {
 		return c.back(url.Values{"error": {"access_denied"}})
 	}
-	issued, err := models.IssueOAuthCode(r, user.ID, c.client.ID, in.RedirectURI, in.CodeChallenge)
+	issued, err := models.IssueOAuthCode(r, user.ID, c.client.ID, in.RedirectURI, in.CodeChallenge, grantedScope(in.Scope))
 	if err != nil {
 		return web.Fail(err)
 	}
 	return c.back(url.Values{"code": {issued}, "iss": {Issuer(r)}})
+}
+
+// grantedScope is the scope a sign-in asking for scope gets: the desktop app's when it asks for "app", else an
+// agent's, whatever else an MCP client asks for.
+func grantedScope(scope string) string {
+	if slices.Contains(strings.Fields(scope), models.ScopeApp) {
+		return models.ScopeApp
+	}
+	return models.ScopeMCP
 }
 
 var consentPage = template.Must(template.New("consent").Parse(`<!doctype html>
@@ -152,9 +163,13 @@ button{font:inherit;padding:.5rem 1rem;border-radius:.375rem;border:1px solid Gr
 button[value=allow]{background:#059669;border-color:#059669;color:#fff}
 </style></head>
 <body><main>
-<h1>Allow {{.Client}} to use gitura as {{.Login}}?</h1>
+{{if .App}}<h1>Allow {{.Client}} to answer for you as {{.Login}}?</h1>
+<p>{{.Client}} can then read your inbox, guided reviews and design grills, and answer them as you do here. Agents on that computer can also use gitura through <code>gitura mcp</code>, without signing in again. Only allow the gitura app on your own computer, never an agent.</p>
+<p>After you choose, gitura sends you back to <strong>{{.Host}}</strong>. You can sign the app out in Settings.</p>
+{{else}}<h1>Allow {{.Client}} to use gitura as {{.Login}}?</h1>
 <p>{{.Client}} can then post to your inbox and start guided reviews and design grills, and read what you answer in them.</p>
 <p>After you choose, gitura sends you back to <strong>{{.Host}}</strong>. You can sign the agent out in Settings.</p>
+{{end}}
 <form method="post" action="{{.Action}}">
 <input type="hidden" name="_token" value="{{.Token}}">
 {{range $k, $v := .Fields}}<input type="hidden" name="{{$k}}" value="{{$v}}">
@@ -187,6 +202,7 @@ func consent(r *web.Request, c checked, user *models.User) *web.Response {
 	var b bytes.Buffer
 	err := consentPage.Execute(&b, map[string]any{
 		"Client": c.client.Name, "Login": "@" + user.Login, "Host": host, "Action": AuthorizePath, "Token": r.Session().Token(),
+		"App": grantedScope(in.Scope) == models.ScopeApp,
 		"Fields": map[string]string{
 			"response_type": in.ResponseType, "client_id": in.ClientID, "redirect_uri": in.RedirectURI,
 			"code_challenge": in.CodeChallenge, "code_challenge_method": in.CodeChallengeMethod,

@@ -22,9 +22,19 @@ const (
 	OAuthRefreshTTL = 30 * 24 * time.Hour
 )
 
+// Scopes a sign-in is granted. An agent's sign-in (ScopeMCP) reaches only /mcp; the desktop app's (ScopeApp)
+// reaches only /api, where the user answers what agents post, so an agent can't answer its own questions.
+const (
+	ScopeMCP = "mcp"
+	ScopeApp = "app"
+)
+
 // ErrInvalidGrant is a code or refresh token that is unknown, expired, used, revoked or not the client's, or
 // a code whose redirect URI or PKCE verifier doesn't match.
 var ErrInvalidGrant = errors.New("invalid_grant")
+
+// ErrUnknownClient is a token exchange for a client the server doesn't know.
+var ErrUnknownClient = errors.New("invalid_client")
 
 // OAuthClient is an MCP client registered through dynamic client registration. Clients are public: they hold
 // no secret, and PKCE protects their codes.
@@ -47,6 +57,7 @@ type OAuthCode struct {
 	CodeHash    string     `json:"-"`
 	RedirectURI string     `json:"redirect_uri"`
 	Challenge   string     `json:"-"`
+	Scope       string     `json:"scope"`
 	ExpiresAt   time.Time  `json:"expires_at"`
 	UsedAt      *time.Time `json:"used_at"`
 	// TokenID is the sign-in the code was exchanged for, revoked if the code is presented again.
@@ -64,6 +75,7 @@ type OAuthToken struct {
 	ID               int64      `json:"id"`
 	UserID           int64      `json:"user_id"`
 	ClientID         string     `json:"client_id"`
+	Scope            string     `json:"scope"`
 	AccessHash       string     `json:"-"`
 	AccessExpiresAt  time.Time  `json:"access_expires_at"`
 	RefreshHash      string     `json:"-"`
@@ -107,11 +119,12 @@ func FindOAuthClient(ctx context.Context, id string) (OAuthClient, error) {
 	return model.Find[OAuthClient](ctx, id)
 }
 
-// IssueOAuthCode stores a code user granted client for redirectURI and PKCE challenge (S256), and returns it.
-func IssueOAuthCode(ctx context.Context, user int64, client, redirectURI, challenge string) (string, error) {
+// IssueOAuthCode stores a code user granted client for redirectURI and PKCE challenge (S256), with scope
+// (ScopeMCP or ScopeApp), and returns it.
+func IssueOAuthCode(ctx context.Context, user int64, client, redirectURI, challenge, scope string) (string, error) {
 	code := newSecret("gitura_ac_")
 	err := model.Create(ctx, &OAuthCode{
-		UserID: user, ClientID: client, CodeHash: hashSecret(code), RedirectURI: redirectURI, Challenge: challenge,
+		UserID: user, ClientID: client, CodeHash: hashSecret(code), RedirectURI: redirectURI, Challenge: challenge, Scope: scope,
 		ExpiresAt: date.Now(ctx).Add(OAuthCodeTTL),
 	})
 	return code, err
@@ -135,7 +148,7 @@ func ExchangeOAuthCode(ctx context.Context, client, code, redirectURI, verifier 
 		return IssuedTokens{}, ErrInvalidGrant
 	}
 	issued, t := newTokens(ctx)
-	t.UserID, t.ClientID = c.UserID, client
+	t.UserID, t.ClientID, t.Scope = c.UserID, client, c.Scope
 	err = db.Transaction(ctx, func(ctx context.Context) error {
 		if err := model.Create(ctx, &t); err != nil {
 			return err
@@ -197,6 +210,27 @@ func RefreshOAuthToken(ctx context.Context, client, refresh string) (IssuedToken
 		return IssuedTokens{}, ErrInvalidGrant
 	}
 	return issued, nil
+}
+
+// ExchangeAppToken trades a desktop app's access token (ScopeApp) for a new agent sign-in (ScopeMCP) of the
+// same user for client, so the bridge on the app's machine starts signed in without a second consent. An agent's
+// token can't be traded the other way, or at all.
+func ExchangeAppToken(ctx context.Context, appAccess, client string) (IssuedTokens, error) {
+	app, ok, err := OAuthAccess(ctx, appAccess)
+	if err != nil {
+		return IssuedTokens{}, err
+	}
+	if !ok || app.Scope != ScopeApp {
+		return IssuedTokens{}, ErrInvalidGrant
+	}
+	if _, err := FindOAuthClient(ctx, client); db.IsNotFound(err) {
+		return IssuedTokens{}, ErrUnknownClient
+	} else if err != nil {
+		return IssuedTokens{}, err
+	}
+	issued, t := newTokens(ctx)
+	t.UserID, t.ClientID, t.Scope = app.UserID, client, ScopeMCP
+	return issued, model.Create(ctx, &t)
 }
 
 // RevokeOAuthToken ends the sign-in that token, an access or refresh token of client, belongs to. An unknown

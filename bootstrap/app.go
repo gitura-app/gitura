@@ -33,7 +33,7 @@ func Options(spa fs.FS, landing []byte) laravel.Options {
 	return laravel.Options{
 		Routes: laravel.Routes{
 			Web:    routes.Web(spa, landing),
-			API:    routes.API,
+			API:    routes.API(spa),
 			Bare:   routes.MCP(spa),
 			Health: "/up",
 		},

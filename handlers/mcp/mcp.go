@@ -42,7 +42,7 @@ func verify(ctx context.Context, token string, _ *http.Request) (*auth.TokenInfo
 	if err != nil {
 		return nil, err
 	}
-	if !ok {
+	if !ok || t.Scope != models.ScopeMCP {
 		return nil, fmt.Errorf("%w: unknown, expired or revoked token", auth.ErrInvalidToken)
 	}
 	return &auth.TokenInfo{UserID: strconv.FormatInt(t.UserID, 10), Expiration: t.AccessExpiresAt, Extra: map[string]any{app.ClientIDKey: t.ClientID}}, nil

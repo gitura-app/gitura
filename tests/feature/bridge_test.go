@@ -61,7 +61,7 @@ var testEnvVars = map[string]string{
 	"OTEL_SDK_DISABLED": "true",
 }
 
-// consentAs is the browser: user, signed in, allows the agent on the consent page.
+// consentAs is the browser: user, signed in, allows the agent, or the desktop app, on the consent page.
 func consentAs(ctx context.Context, user *models.User) func(string) error {
 	return func(link string) error {
 		u, err := url.Parse(link)
@@ -69,7 +69,11 @@ func consentAs(ctx context.Context, user *models.User) func(string) error {
 			return err
 		}
 		q := u.Query()
-		code, err := models.IssueOAuthCode(ctx, user.ID, q.Get("client_id"), q.Get("redirect_uri"), q.Get("code_challenge"))
+		scope := models.ScopeMCP
+		if q.Get("scope") == models.ScopeApp {
+			scope = models.ScopeApp
+		}
+		code, err := models.IssueOAuthCode(ctx, user.ID, q.Get("client_id"), q.Get("redirect_uri"), q.Get("code_challenge"), scope)
 		if err != nil {
 			return err
 		}
