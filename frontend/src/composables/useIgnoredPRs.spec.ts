@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
-import { ignorePR, loadIgnoredPRs, unignorePR, useIgnoredPRs } from './useIgnoredPRs'
+import { clearIgnoredPRs, ignorePR, loadIgnoredPRs, unignorePR, useIgnoredPRs } from './useIgnoredPRs'
 
 const api = vi.hoisted(() => ({
   get: vi.fn<() => Promise<string[]>>(),
@@ -52,6 +52,18 @@ describe('useIgnoredPRs', () => {
     api.ignore.mockResolvedValueOnce(['a/a']).mockResolvedValueOnce(['a/a', 'b/b'])
     expect(await Promise.all([ignorePR('a/a'), ignorePR('b/b')])).toEqual([true, true])
     expect(ignoredPRs.value).toEqual(['a/a', 'b/b'])
+  })
+
+  it('drops a save that answers after sign-out', async () => {
+    const { ignoredPRs } = useIgnoredPRs()
+    const added = deferred<string[]>()
+    api.ignore.mockReturnValueOnce(added.promise)
+
+    const ignoring = ignorePR('old/account')
+    clearIgnoredPRs()
+    added.resolve(['old/account'])
+    expect(await ignoring).toBe(false)
+    expect(ignoredPRs.value).toEqual([])
   })
 
   it('sends Undo only after its ignore has answered', async () => {

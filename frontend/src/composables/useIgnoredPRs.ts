@@ -12,6 +12,8 @@ let confirmed: string[] = []
 let queue: Promise<unknown> = Promise.resolve()
 /** Edits not yet answered; their optimistic changes stay on screen until the last one answers. */
 let pending = 0
+/** Counts sign-outs: a read or save that answers after one belongs to the previous account and is dropped. */
+let session = 0
 
 function enqueue<T>(op: () => Promise<T>): Promise<T> {
   const run = queue.then(op)
@@ -21,9 +23,11 @@ function enqueue<T>(op: () => Promise<T>): Promise<T> {
 
 /** Rereads the list, which another window or tab may have changed. */
 export function loadIgnoredPRs(): Promise<void> {
+  const at = session
   return enqueue(async () => {
     try {
       const list = await GetIgnoredPRs()
+      if (at !== session) return
       confirmed = list
       if (!pending) state.value = list
     } catch {
@@ -35,15 +39,19 @@ export function loadIgnoredPRs(): Promise<void> {
 // The backend adds or removes one entry, so an edit made before the list loaded, or in another view, loses nothing.
 /** Resolves to whether the backend saved the edit. */
 async function edit(optimistic: string[], save: () => Promise<string[]>): Promise<boolean> {
+  const at = session
   pending++
   state.value = optimistic
   let saved: string[] | null = null
+  let failure: unknown = null
   try {
     saved = await enqueue(save)
-    confirmed = saved
   } catch (e: unknown) {
-    toast.error('Could not save ignored pull requests: ' + errorMessage(e))
+    failure = e
   }
+  if (at !== session) return false
+  if (saved) confirmed = saved
+  else toast.error('Could not save ignored pull requests: ' + errorMessage(failure))
   if (--pending) return saved !== null
   if (saved) {
     state.value = saved
@@ -56,6 +64,8 @@ async function edit(optimistic: string[], save: () => Promise<string[]>): Promis
 
 /** Forgets the list, so the next account starts from its own. */
 export function clearIgnoredPRs(): void {
+  session++
+  pending = 0
   state.value = confirmed = []
 }
 
