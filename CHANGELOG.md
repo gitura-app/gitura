@@ -1,5 +1,29 @@
 # Changelog
 
+## [2.5.0](https://github.com/gitura-app/gitura/compare/v2.4.0...v2.5.0) (2026-12-15)
+
+
+### Features
+
+* **pr-list:** hide PRs and repos you never act on ([#188](https://github.com/gitura-app/gitura/issues/188)) ([465c7d7](https://github.com/gitura-app/gitura/commit/465c7d710fa92750d10fc3391220a50edba17e70))
+* **pr-list:** ignore a pull request or a whole repository ([043037e](https://github.com/gitura-app/gitura/commit/043037ef92adb395c34f7ecfb1a348f8d4beb73e))
+* **server:** run the server on Laravel Cloud's cheaper MySQL ([#190](https://github.com/gitura-app/gitura/issues/190)) ([f7aae31](https://github.com/gitura-app/gitura/commit/f7aae31098a620431fe47ca6a38103e808916eda))
+* **server:** run the server on MySQL as well as Postgres ([8099e70](https://github.com/gitura-app/gitura/commit/8099e70b119a37be536b8131c2287dd63311a374))
+
+
+### Bug Fixes
+
+* **pr-list:** add and remove ignored entries one at a time ([d82be03](https://github.com/gitura-app/gitura/commit/d82be03d621648624553d3f45f5d0679d509a436))
+* **pr-list:** cap ignored entries at GitHub's name lengths and 1000 per user ([671f8d2](https://github.com/gitura-app/gitura/commit/671f8d2e4061d8c8045c7061fa9e5ac5621267f6))
+* **pr-list:** drop ignore-list answers that arrive after sign-out ([dfbfe16](https://github.com/gitura-app/gitura/commit/dfbfe162d8dac61519455db58323275eaa52099c))
+* **pr-list:** fall back to the saved ignore list and keep focus in an emptied list ([5c40f5e](https://github.com/gitura-app/gitura/commit/5c40f5ed7af1c6d5a023a050bc9b8c26224170f7))
+* **pr-list:** forget the ignored list on sign-out ([bc24935](https://github.com/gitura-app/gitura/commit/bc24935eacdf67c98d0b070d8e14f97a5f04f6fc))
+* **pr-list:** offer Undo once the ignore is saved and keep the list after a failed sign-out ([564f1d9](https://github.com/gitura-app/gitura/commit/564f1d91975bda8f4b08973f2d8cf340902fc380))
+* **pr-list:** save ignored entries in the order the user made them ([d2fcd85](https://github.com/gitura-app/gitura/commit/d2fcd850d8a76ae198e762d504957c907be38631))
+* **pr-list:** share one ignore menu across the rows ([8e3c7da](https://github.com/gitura-app/gitura/commit/8e3c7daa7d1a3aa3ac2ac9f76b0d3499c9888803))
+* **server:** compare strings byte for byte on MySQL ([18d2f66](https://github.com/gitura-app/gitura/commit/18d2f66bc2fa3a1bfe841eb29f737e49bf309751))
+* **server:** stop concurrent writes to one item deadlocking on MySQL ([80542eb](https://github.com/gitura-app/gitura/commit/80542eb6cec3d28e2a046a5724187fd1d6784154))
+
 ## [2.4.0](https://github.com/gitura-app/gitura/compare/v2.3.0...v2.4.0) (2026-12-14)
 
 
