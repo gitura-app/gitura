@@ -49,6 +49,7 @@ func Web(spa fs.FS, landing []byte) func(*routing.Router, *config.Config) {
 			PR(route)
 			Preferences(route)
 			Account(route, spa != nil)
+			Push(route, spa != nil)
 			if spa != nil {
 				mcpSignIns(route)
 			}

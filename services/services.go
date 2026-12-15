@@ -5,6 +5,7 @@ package services
 import (
 	"context"
 	"sync"
+	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
@@ -12,6 +13,8 @@ import (
 	"app/internal/app"
 	"app/internal/guide"
 	"app/internal/live"
+	"app/internal/model"
+	"app/internal/push"
 	"app/models"
 )
 
@@ -23,6 +26,8 @@ type Services struct {
 	Live *live.Hub
 	// Guards are the open sign-up limits; zero on the desktop, which has none.
 	Guards Guards
+	// WebPush signs the server build's web push; web push is off when it isn't Enabled, as on the desktop.
+	WebPush push.VAPID
 }
 
 // Guards are the server build's limits for open sign-up; a zero field is no limit.
@@ -61,6 +66,15 @@ func readGuards(env *config.Env) Guards {
 	}
 }
 
+// readVAPID reads the web push keys from env; the subject defaults to the app's URL.
+func readVAPID(env *config.Env, appURL string) push.VAPID {
+	return push.VAPID{
+		PublicKey:  env.String("GITURA_VAPID_PUBLIC_KEY", ""),
+		PrivateKey: env.String("GITURA_VAPID_PRIVATE_KEY", ""),
+		Subject:    env.String("GITURA_VAPID_SUBJECT", appURL),
+	}
+}
+
 // Workspaces finds the App serving a user.
 type Workspaces interface {
 	For(user *models.User) *app.App
@@ -72,14 +86,18 @@ type Workspaces interface {
 func New(env *config.Env, la *laravel.App) Services {
 	hub := live.NewHub()
 	guards := readGuards(env)
+	ctx := la.Context(context.Background())
+	vapid := readVAPID(env, config.From(ctx).App.URL)
 	return Services{
-		Live:   hub,
-		Guards: guards,
+		Live:    hub,
+		Guards:  guards,
+		WebPush: vapid,
 		Workspaces: &perUser{
-			ctx:      la.Context(context.Background()),
+			ctx:      ctx,
 			clientID: env.String("GITHUB_CLIENT_ID", ""),
 			quotas:   guards.Quotas,
 			hub:      hub,
+			vapid:    vapid,
 			apps:     map[int64]*app.App{},
 		},
 	}
@@ -112,6 +130,7 @@ type perUser struct {
 	clientID string
 	quotas   app.Quotas
 	hub      *live.Hub
+	vapid    push.VAPID
 
 	mu   sync.Mutex
 	apps map[int64]*app.App
@@ -128,8 +147,27 @@ func (p *perUser) For(user *models.User) *app.App {
 	a := app.ForUser(p.ctx, p.clientID, user, p.quotas, func(name string, data any) {
 		p.hub.Publish(id, live.Event{Name: name, Data: data})
 	})
+	if p.vapid.Enabled() {
+		a.Push = p.pusher(id)
+	}
 	p.apps[id] = a
 	return a
+}
+
+// pushTimeout bounds one notice's delivery to all of a user's browsers.
+const pushTimeout = 30 * time.Second
+
+// pusher returns the App's Push for user, which sends in the background so the write behind a notice never
+// waits on push services.
+// ponytail: sent in-process and lost on restart; a Laravel queued job if delivery must survive restarts.
+func (p *perUser) pusher(user int64) func(model.Notice) {
+	return func(n model.Notice) {
+		go func() {
+			ctx, cancel := context.WithTimeout(p.ctx, pushTimeout)
+			defer cancel()
+			push.Send(ctx, p.vapid, user, n)
+		}()
+	}
 }
 
 // Forget drops user's App.

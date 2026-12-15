@@ -2,6 +2,7 @@ package feature_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -297,6 +298,7 @@ func TestDeleteAccount_Server_RevokesTheTokenAndDeletesOnlyTheUsersRows(t *testi
 		postItem(t, c, u)
 		createGuide(t, c, u)
 		startGrill(t, c, u)
+		subscribe(t, c, u, fmt.Sprintf("https://push.example/send/%d", u))
 		require.NoError(t, models.UpdatePreferences(c.Context(), u, func(p *models.Preferences) { p.Toggles = map[string]bool{"x": true} }))
 	}
 	workspaces := services.From(c.Context()).Workspaces
