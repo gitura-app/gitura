@@ -144,6 +144,8 @@ type App struct {
 	// cfg is the cached settings.toml, nil until loadConfig. A snapshot is swapped whole and never
 	// changed, so readers need no lock; read it once through conf() per use.
 	cfg atomic.Pointer[settings.Config]
+	// cfgFallback is set while cfg is the empty stand-in loadConfig caches for a settings.toml it couldn't read.
+	cfgFallback atomic.Bool
 
 	// repoIndex caches gitlocal.FindRepos over projectDirs; repoIndexAt is when it was built.
 	repoIndexMu sync.Mutex
@@ -256,7 +258,9 @@ func (a *App) loadConfig() error {
 	}
 	cfg, err := settings.Load()
 	if err != nil {
-		a.cfg.CompareAndSwap(nil, &settings.Config{IgnoredCommenters: []model.IgnoredCommenterDTO{}, Commands: []model.CommandDTO{}})
+		if a.cfg.CompareAndSwap(nil, &settings.Config{IgnoredCommenters: []model.IgnoredCommenterDTO{}, Commands: []model.CommandDTO{}}) {
+			a.cfgFallback.Store(true)
+		}
 		return err
 	}
 	// CompareAndSwap: a setter that saved while this read ran has already cached the newer config.
@@ -280,6 +284,7 @@ func (a *App) conf() *settings.Config {
 // repo index together under repoIndexMu, so a lookup never pairs the new folders with the old index.
 // Callers hold configMu.
 func (a *App) applyConfig(cfg settings.Config) {
+	a.cfgFallback.Store(false)
 	old := a.cfg.Load()
 	if old != nil && slices.Equal(old.ProjectDirs, cfg.ProjectDirs) {
 		a.cfg.Store(&cfg)

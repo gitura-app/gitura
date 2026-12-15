@@ -2,12 +2,16 @@ package app
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"app/internal/model"
 	"app/internal/remote"
+	"app/internal/settings"
 	"app/models"
 )
 
@@ -107,4 +111,18 @@ func TestNotify_SettingsUnreadable_SendsNothing(t *testing.T) {
 	a.notify(model.Notice{Kind: model.NoticeInbox, Title: "x"})
 
 	assert.Empty(t, *sent)
+}
+
+func TestNoticeOn_SettingsFileUnreadableAtStartup_StaysOffUntilSaved(t *testing.T) {
+	cfgHome := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", cfgHome)
+	require.NoError(t, os.MkdirAll(filepath.Join(cfgHome, "gitura"), 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(cfgHome, "gitura", "settings.toml"), []byte("toggles = ["), 0o600))
+	a := New("")
+
+	require.Error(t, a.loadConfig())
+	assert.False(t, a.noticeOn(model.NoticeInbox))
+
+	a.applyConfig(settings.Config{})
+	assert.True(t, a.noticeOn(model.NoticeInbox))
 }

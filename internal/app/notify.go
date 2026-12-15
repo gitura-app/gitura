@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -95,6 +96,9 @@ func (a *App) showNotices() {
 // the settings can't be read, as the user may have turned them off.
 func (a *App) noticeOn(kind string) bool {
 	p, err := a.preferences().load()
+	if err == nil && a.prefs == nil && a.cfgFallback.Load() {
+		err = errors.New("settings: settings.toml couldn't be read at startup")
+	}
 	if err != nil {
 		logger.L.Warn("notification settings unavailable; not notifying", "err", err)
 		return false
