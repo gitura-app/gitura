@@ -254,7 +254,7 @@
         </p>
       </PageToolbar>
 
-      <div ref="scroller" class="flex min-h-0 flex-1 flex-col overflow-y-auto" @scroll.passive="listScroll = ($event.target as HTMLElement).scrollTop">
+      <div ref="scroller" tabindex="-1" class="flex min-h-0 flex-1 flex-col overflow-y-auto outline-none" @scroll.passive="listScroll = ($event.target as HTMLElement).scrollTop">
         <!-- Without a list the error fills the pane; over a list it opens by height so the rows glide. -->
         <Transition v-bind="collapse">
           <div v-if="errorMsg" :class="[collapsible, rawResult ? 'border-b border-border' : 'flex-1']">
@@ -350,7 +350,7 @@
                   />
                   <button
                     data-vim-item
-                    class="relative w-full text-left flex items-start gap-3 py-2.5 pr-3 pl-[calc(0.75rem+var(--indent)*1.75rem)] max-md:pl-[calc(0.75rem+var(--indent)*0.75rem)] transition-[scale,translate,padding] duration-fast hover:translate-x-[calc(var(--px,0)*1rem)] hover:scale-[1.012] hover:duration-slower hover:ease-spring active:scale-[0.985] active:duration-faster focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer"
+                    class="relative w-full text-left flex items-start gap-3 py-2.5 pr-10 pl-[calc(0.75rem+var(--indent)*1.75rem)] max-md:pl-[calc(0.75rem+var(--indent)*0.75rem)] transition-[scale,translate,padding] duration-fast hover:translate-x-[calc(var(--px,0)*1rem)] hover:scale-[1.012] hover:duration-slower hover:ease-spring active:scale-[0.985] active:duration-faster focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring cursor-pointer"
                     :style="{ '--indent': Math.min(Math.max(depth - 1, 0), 5) }"
                     @click="openPR(pr)"
                   >
@@ -380,6 +380,19 @@
                       </div>
                     </div>
                   </button>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    class="absolute top-2 right-2 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover/row:opacity-100 focus-visible:opacity-100 max-md:opacity-100"
+                    :class="menuOpen && menuPR === pr && 'opacity-100'"
+                    title="Ignore"
+                    aria-haspopup="menu"
+                    :aria-expanded="menuOpen && menuPR === pr"
+                    :aria-label="`Ignore ${prKey(pr)} or its repository`"
+                    @click="openIgnoreMenu(pr, $event.currentTarget as HTMLElement)"
+                  >
+                    <EyeOff class="size-3.5" aria-hidden="true" />
+                  </Button>
                 </li>
               </TransitionGroup>
             </Transition>
@@ -395,6 +408,14 @@
         </div>
       </div>
     </main>
+
+    <!-- One menu for every row, anchored to the row's button: a menu root per row costs too much on a long list. -->
+    <DropdownMenu v-model:open="menuOpen">
+      <DropdownMenuContent v-if="menuPR" :reference="menuAnchor ?? undefined" align="end" class="w-56" @close-auto-focus.prevent="restoreFocus">
+        <DropdownMenuItem @select="ignore(prKey(menuPR))">Ignore this pull request</DropdownMenuItem>
+        <DropdownMenuItem @select="ignore(`${menuPR.owner}/${menuPR.repo}`)">Ignore {{ menuPR.owner }}/{{ menuPR.repo }}</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   </div>
 </template>
 
@@ -403,7 +424,10 @@ import { errorMessage } from '@/lib/utils'
 import { ref, computed, nextTick, onMounted, onActivated, onDeactivated, watch } from 'vue'
 import type { ComponentPublicInstance } from 'vue'
 import { useIntervalFn, useTimeoutFn } from '@vueuse/core'
-import { RefreshCw, GitPullRequest, GitPullRequestDraft, Filter, CornerDownRight } from '@lucide/vue'
+import { RefreshCw, GitPullRequest, GitPullRequestDraft, Filter, CornerDownRight, EyeOff } from '@lucide/vue'
+import { toast } from 'vue-sonner'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
+import { ignorePR, isIgnoredPR, loadIgnoredPRs, unignorePR } from '@/composables/useIgnoredPRs'
 import { Separator } from '@/components/ui/separator'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -577,11 +601,11 @@ const filters = usePRFilters(fetchPRs)
 
 // ── Derived: client-side filtered items ──────────────────────────────────────
 
-/** The loaded PRs with review-view updates applied, before the filters. */
+/** The loaded PRs the user hasn't ignored, with review-view updates applied, before the filters. */
 const loadedItems = computed<model.PRListItem[]>(() => {
-  if (!rawResult.value?.items) return []
+  const items = rawResult.value?.items?.filter((pr) => !isIgnoredPR(pr)) ?? []
   const updates = props.prUpdates
-  return !updates?.size ? rawResult.value.items : rawResult.value.items.flatMap((pr) => {
+  return !updates?.size ? items : items.flatMap((pr) => {
     const update = updates.get(prKey(pr))
     if (!update) return [pr]
     if (isClosed(update)) return []
@@ -623,17 +647,16 @@ watch(visibleItems, (items) => {
 
 // ── Derived: repo options from raw result ─────────────────────────────────────
 
-/** Distinct sorted repo names derived from the raw (unfiltered) result. */
+/** Distinct sorted repo names of the loaded PRs, before the filters. */
 const repoOptions = computed<string[]>(() => {
-  if (!rawResult.value?.items) return []
   const seen = new Set<string>()
-  rawResult.value.items.forEach((pr) => seen.add(`${pr.owner}/${pr.repo}`))
+  loadedItems.value.forEach((pr) => seen.add(`${pr.owner}/${pr.repo}`))
   return Array.from(seen).sort()
 })
 
 /** How many loaded PRs each involvement brings. */
 const involved = computed(() => {
-  const items = rawResult.value?.items ?? []
+  const items = loadedItems.value
   return {
     author: items.filter((pr) => pr.is_author).length,
     assignee: items.filter((pr) => pr.is_assignee).length,
@@ -678,11 +701,10 @@ watch(filters.repo, (val) => {
 
 // ── Derived: org options from raw result ──────────────────────────────────────
 
-/** Distinct sorted org names (owner portion) derived from the raw (unfiltered) result. */
+/** Distinct sorted org names (owner portion) of the loaded PRs, before the filters. */
 const orgOptions = computed<string[]>(() => {
-  if (!rawResult.value?.items) return []
   const seen = new Set<string>()
-  rawResult.value.items.forEach((pr) => seen.add(pr.owner))
+  loadedItems.value.forEach((pr) => seen.add(pr.owner))
   return Array.from(seen).sort()
 })
 
@@ -798,6 +820,37 @@ function openPR(pr: model.PRListItem): void {
   })
 }
 
+const menuOpen = ref(false)
+const menuPR = ref<model.PRListItem | null>(null)
+const menuAnchor = ref<HTMLElement | null>(null)
+let menuRow = 0
+
+function openIgnoreMenu(pr: model.PRListItem, anchor: HTMLElement): void {
+  menuPR.value = pr
+  menuAnchor.value = anchor
+  menuRow = rows.value.findIndex((r) => r.pr === pr)
+  menuOpen.value = true
+}
+
+/** Back to the menu's button, or, when ignoring took its row away, to the row now in its place or the emptied list. */
+function restoreFocus(): void {
+  void nextTick(() => {
+    if (rows.value.some((r) => r.pr === menuPR.value)) {
+      menuAnchor.value?.focus()
+      return
+    }
+    const row = rows.value[Math.min(menuRow, rows.value.length - 1)]
+    const next = row && scroller.value?.querySelector<HTMLElement>(`[data-pr-key="${CSS.escape(prKey(row.pr))}"] [data-vim-item]`)
+    const target = next || scroller.value
+    target?.focus()
+  })
+}
+
+// Undo is offered once the ignore is saved: undoing a refused one would remove an entry another window saved.
+async function ignore(entry: string): Promise<void> {
+  if (await ignorePR(entry)) toast(`${entry} is hidden from the list.`, { action: { label: 'Undo', onClick: () => void unignorePR(entry) } })
+}
+
 // ── Formatting helpers ────────────────────────────────────────────────────────
 
 function formatAge(updatedAt: string): string {
@@ -820,6 +873,7 @@ function formatReset(reset: string): string {
 // ── Lifecycle ─────────────────────────────────────────────────────────────────
 
 onMounted(() => {
+  void loadIgnoredPRs()
   void fetchPRs()
 })
 
@@ -832,6 +886,7 @@ let activatedOnce = false
 onActivated(() => {
   now.value = Date.now()
   if (scroller.value) scroller.value.scrollTop = listScroll
+  if (activatedOnce) void loadIgnoredPRs()
   if (activatedOnce && !waitSeconds.value && Date.now() - fetchedAt >= listFreshMs) void fetchPRs(true)
   activatedOnce = true
   attached = true

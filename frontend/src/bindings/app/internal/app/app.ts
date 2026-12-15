@@ -100,7 +100,7 @@ export function CommitSuggestion(commentID: number, commitMessage: string): $Can
 /**
  * ConnectServer signs the app in to the gitura server at url in the browser, waiting up to five minutes, then
  * follows it: the inbox, guided reviews and design grills are the server's from then on, and `gitura mcp` and
- * `gitura inbox` on this machine relay to it.
+ * `gitura inbox` on this machine relay to it, signed in through the app's sign-in.
  * 
  * Error prefixes: "validation:", "server:", "keyring:".
  */
@@ -177,9 +177,9 @@ export function DiscardPendingReview(): $CancellablePromise<void> {
 }
 
 /**
- * DisconnectServer stops following the gitura server and signs the app out of it: the inbox, guided reviews
- * and design grills are this machine's own again. The app stops following even when the server can't be
- * reached to revoke the sign-in, which the error then says.
+ * DisconnectServer stops following the gitura server and signs the app, and `gitura mcp` on this machine, out
+ * of it: the inbox, guided reviews and design grills are this machine's own again. The app stops following even
+ * when the server can't be reached to revoke the sign-ins, which the error then says.
  * 
  * Error prefixes: "server:", "keyring:".
  */
@@ -348,13 +348,24 @@ export function GetIgnoredCommenters(): $CancellablePromise<model$0.IgnoredComme
 }
 
 /**
+ * GetIgnoredPRs returns the repositories ("owner/repo") and pull requests ("owner/repo#12") the PR list hides.
+ * 
+ * Error prefix: "settings:" — load failure.
+ */
+export function GetIgnoredPRs(): $CancellablePromise<string[]> {
+    return $Call.ByID(673278598).then(($result: any) => {
+        return $$createType18($result);
+    });
+}
+
+/**
  * GetInboxItem returns an inbox item with its log.
  * 
  * Error prefixes: "db:", "notfound:".
  */
 export function GetInboxItem(id: string): $CancellablePromise<model$0.InboxItem> {
     return $Call.ByID(4240540142, id).then(($result: any) => {
-        return $$createType18($result);
+        return $$createType19($result);
     });
 }
 
@@ -376,7 +387,7 @@ export function GetKeybindings(): $CancellablePromise<{ [_ in string]?: string }
  */
 export function GetPRFiles(): $CancellablePromise<model$0.PRFileDTO[]> {
     return $Call.ByID(185216504).then(($result: any) => {
-        return $$createType20($result);
+        return $$createType21($result);
     });
 }
 
@@ -397,7 +408,7 @@ export function GetPRLocalPath(owner: string, repo: string, $number: number): $C
  */
 export function GetPROverview(includeResolvedReviews: boolean): $CancellablePromise<model$0.PROverviewDTO> {
     return $Call.ByID(3979955730, includeResolvedReviews).then(($result: any) => {
-        return $$createType21($result);
+        return $$createType22($result);
     });
 }
 
@@ -408,7 +419,7 @@ export function GetPROverview(includeResolvedReviews: boolean): $CancellableProm
  */
 export function GetPRTimeline(): $CancellablePromise<model$0.PRTimelineDTO> {
     return $Call.ByID(3534270622).then(($result: any) => {
-        return $$createType22($result);
+        return $$createType23($result);
     });
 }
 
@@ -419,7 +430,7 @@ export function GetPRTimeline(): $CancellablePromise<model$0.PRTimelineDTO> {
  */
 export function GetProjectDirs(): $CancellablePromise<string[]> {
     return $Call.ByID(3136529536).then(($result: any) => {
-        return $$createType23($result);
+        return $$createType18($result);
     });
 }
 
@@ -465,6 +476,18 @@ export function GetViewedFiles(): $CancellablePromise<model$0.ViewedFilesDTO> {
  */
 export function GuideEffectiveVerdict(pr: string, verdict: string): $CancellablePromise<string> {
     return $Call.ByID(3186303165, pr, verdict);
+}
+
+/**
+ * IgnorePR hides a repository ("owner/repo") or pull request ("owner/repo#12") from the PR list and returns the
+ * saved list. An entry already there, in any case, is kept once.
+ * 
+ * Error prefixes: "validation:" — entry is neither form; "settings:" — save failure.
+ */
+export function IgnorePR(entry: string): $CancellablePromise<string[]> {
+    return $Call.ByID(866371561, entry).then(($result: any) => {
+        return $$createType18($result);
+    });
 }
 
 /**
@@ -547,7 +570,7 @@ export function ListOpenPRs(filters: model$0.PRListFilters): $CancellablePromise
  */
 export function ListSystemFonts(): $CancellablePromise<string[]> {
     return $Call.ByID(766905058).then(($result: any) => {
-        return $$createType23($result);
+        return $$createType18($result);
     });
 }
 
@@ -731,7 +754,7 @@ export function ResolveThread(threadRootID: number): $CancellablePromise<void> {
  */
 export function RespondInboxItem(id: string, actionID: string, text: string): $CancellablePromise<model$0.InboxItem> {
     return $Call.ByID(2031178269, id, actionID, text).then(($result: any) => {
-        return $$createType18($result);
+        return $$createType19($result);
     });
 }
 
@@ -1007,6 +1030,17 @@ export function TakeLaunch(): $CancellablePromise<$models.Launch | null> {
 }
 
 /**
+ * UnignorePR shows a repository or pull request in the PR list again and returns the saved list.
+ * 
+ * Error prefix: "settings:" — save failure.
+ */
+export function UnignorePR(entry: string): $CancellablePromise<string[]> {
+    return $Call.ByID(3613380602, entry).then(($result: any) => {
+        return $$createType18($result);
+    });
+}
+
+/**
  * UnresolveThread marks a review thread as unresolved.
  * threadRootID identifies the thread by its root comment's database ID.
  * Error prefixes: "notfound:thread" — unknown thread; "github:" — API error.
@@ -1072,7 +1106,7 @@ export function VisualizeGrill(id: string): $CancellablePromise<void> {
  */
 export function WindowButtons(): $CancellablePromise<string[]> {
     return $Call.ByID(2692578790).then(($result: any) => {
-        return $$createType23($result);
+        return $$createType18($result);
     });
 }
 
@@ -1095,19 +1129,19 @@ const $$createType14 = model$0.ParsedDiffDTO.createFrom;
 const $$createType15 = model$0.GrillSession.createFrom;
 const $$createType16 = model$0.IgnoredCommenterDTO.createFrom;
 const $$createType17 = $Create.Array($$createType16);
-const $$createType18 = model$0.InboxItem.createFrom;
-const $$createType19 = model$0.PRFileDTO.createFrom;
-const $$createType20 = $Create.Array($$createType19);
-const $$createType21 = model$0.PROverviewDTO.createFrom;
-const $$createType22 = model$0.PRTimelineDTO.createFrom;
-const $$createType23 = $Create.Array($Create.Any);
+const $$createType18 = $Create.Array($Create.Any);
+const $$createType19 = model$0.InboxItem.createFrom;
+const $$createType20 = model$0.PRFileDTO.createFrom;
+const $$createType21 = $Create.Array($$createType20);
+const $$createType22 = model$0.PROverviewDTO.createFrom;
+const $$createType23 = model$0.PRTimelineDTO.createFrom;
 const $$createType24 = $Create.Map($Create.Any, $Create.Any);
 const $$createType25 = model$0.ViewedFilesDTO.createFrom;
 const $$createType26 = model$0.GrillSummary.createFrom;
 const $$createType27 = $Create.Array($$createType26);
 const $$createType28 = model$0.GuideReviewSummary.createFrom;
 const $$createType29 = $Create.Array($$createType28);
-const $$createType30 = $Create.Array($$createType18);
+const $$createType30 = $Create.Array($$createType19);
 const $$createType31 = model$0.PRListResult.createFrom;
 const $$createType32 = model$0.PullRequestSummary.createFrom;
 const $$createType33 = model$0.PollResult.createFrom;

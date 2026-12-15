@@ -22,7 +22,13 @@ function pr(owner: string, repo: string, number: number) {
 
 const listOpenPRs = vi.hoisted(() => vi.fn())
 vi.mock('@/api/pr', () => ({ ListOpenPRs: listOpenPRs }))
-vi.mock('@/api/preferences', () => ({ SetToggles: () => Promise.resolve() }))
+const ignored = vi.hoisted(() => ({ list: [] as string[] }))
+const ignorePR = vi.hoisted(() => vi.fn((entry: string) => Promise.resolve([entry])))
+vi.mock('@/api/preferences', () => ({
+  SetToggles: () => Promise.resolve(),
+  GetIgnoredPRs: () => Promise.resolve(ignored.list),
+  IgnorePR: ignorePR,
+}))
 
 enableAutoUnmount(afterEach)
 
@@ -180,5 +186,53 @@ describe('PRListPage org filter', () => {
     await wrapper.get('input[aria-label="Filter by PR author"]').setValue('me')
     await wrapper.get('button[aria-label="Include draft pull requests"]').trigger('click')
     expect(filtersButton().attributes('aria-label')).toBe('Filters, 2 changed')
+  })
+})
+
+describe('PRListPage ignored pull requests', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '<div id="title-strip-actions"></div>'
+    listOpenPRs.mockResolvedValue({ items: [pr('acme', 'app', 1), pr('acme', 'app', 2), pr('acme', 'web', 3), pr('other', 'x', 4)] })
+  })
+  afterEach(() => {
+    ignored.list = []
+  })
+
+  it('hides ignored repositories and pull requests, matching names in any case', async () => {
+    ignored.list = ['Acme/App', 'acme/web#3']
+    const wrapper = mount(PRListPage, { attachTo: document.body })
+    await flushPromises()
+
+    expect(wrapper.findAll('[role="list"] > li').map((r) => r.text())).toEqual([expect.stringContaining('other/x #4')])
+  })
+
+  it("ignores a row's repository from its menu and saves it", async () => {
+    const wrapper = mount(PRListPage, { attachTo: document.body })
+    await flushPromises()
+
+    await wrapper.get('button[aria-label="Ignore acme/app#1 or its repository"]').trigger('click')
+    await flushPromises()
+    const item = body().findAll('[role="menuitem"]').find((i) => i.text() === 'Ignore acme/app')
+    expect(item).toBeDefined()
+    await item?.trigger('click')
+    await flushPromises()
+
+    expect(ignorePR).toHaveBeenLastCalledWith('acme/app')
+    expect(wrapper.findAll('[role="list"] > li')).toHaveLength(2)
+    expect(document.activeElement?.closest('[data-pr-key]')?.getAttribute('data-pr-key')).toBe('acme/web#3')
+  })
+
+  it('focuses the list when ignoring empties it', async () => {
+    listOpenPRs.mockResolvedValue({ items: [pr('acme', 'app', 1), pr('acme', 'app', 2)] })
+    const wrapper = mount(PRListPage, { attachTo: document.body })
+    await flushPromises()
+
+    await wrapper.get('button[aria-label="Ignore acme/app#1 or its repository"]').trigger('click')
+    await flushPromises()
+    await body().findAll('[role="menuitem"]').find((i) => i.text() === 'Ignore acme/app')?.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.findAll('[role="list"] > li')).toHaveLength(0)
+    expect(document.activeElement).toBe(wrapper.get('main > div[tabindex="-1"]').element)
   })
 })

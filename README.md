@@ -34,7 +34,7 @@ and hand a comment straight to your coding agent — without a browser tab in si
 | Settings | Light theme |
 | -------- | ----------- |
 | ![Settings](press/screenshots/settings-dark.png) | ![Light theme](press/screenshots/review-light.png) |
-| Theme, fonts and text size, review and file-list preferences, PR list defaults, ignored commenters, CLI commands to run on a comment, and keybindings | Dark, light, and system themes |
+| Theme, fonts and text size, review and file-list preferences, PR list defaults, ignored commenters, PRs and repos, CLI commands to run on a comment, and keybindings | Dark, light, and system themes |
 
 More screenshots, the demo video and feature clips are in the [media kit](press/README.md) and on [the website](https://gitura-app.github.io).
 
@@ -78,6 +78,7 @@ in gitura, obviously.
 - **Commit suggestions** — accept a GitHub suggestion block and commit it to the PR branch
 - **Run commands** — pipe a comment into any CLI (e.g. an `opencode` agent) from the comment itself and watch its output stream live in the run panel. Compose commands in Settings → Commands with placeholders for the comment text, PR number, title, branches, author, comment author, file and line, or start from a T3 Code template that fixes or evaluates the comment
 - **Ignored commenters** — filter out CI bot noise by username
+- **Ignored PRs and repos** — hide a pull request or a whole repository from the PR list from its row; Settings → Pull request list shows them back
 - **Review shortcuts** — in Files, `n`/`p` jump to the next or previous change and carry on into the next or previous file, and `v` marks the file viewed; in Conversation, `n`/`p` step through the comments of a thread and on to the next or previous one; `Ctrl+Shift+M` opens the merge menu
 - **Configurable shortcuts** — rebind or remove the keys that move between files, changes, threads and comments, mark a file viewed, open the merge menu or a PR, and every vim key in Settings → Keybindings, where vim keys can also be turned off
 - **Vim keys** — by default `j`/`k` move through rows or scroll, `h`/`l` go left and right, `gg`/`G` jump to the first or last row, `Ctrl+D`/`Ctrl+U` scroll half a page, `Ctrl+H`/`Ctrl+L` switch panes, `gt`/`gT` switch review views, `/` opens a PR, `q` goes back to the list and `Esc` leaves a text field

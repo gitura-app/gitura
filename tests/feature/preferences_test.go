@@ -40,3 +40,16 @@ func TestPreferences_ServerEmptyLogin_Returns422(t *testing.T) {
 func TestPreferences_ServerGuest_Returns401(t *testing.T) {
 	tests.New(t).GetJSON("/ui/preferences/toggles").AssertUnauthorized()
 }
+
+func TestIgnoredPRs_Server_AddRemoveKeptPerUser(t *testing.T) {
+	c := tests.New(t)
+	alice, bob := githubUser(t, c, 1, "alice"), githubUser(t, c, 2, "bob")
+
+	c.ActingAs(alice).PostJSON("/ui/preferences/ignored-prs", map[string]string{"entry": "acme/app"}).AssertOK()
+	c.ActingAs(alice).PostJSON("/ui/preferences/ignored-prs", map[string]string{"entry": "acme/web#3"}).AssertOK().AssertJSONCount("", 2)
+	c.ActingAs(alice).PostJSON("/ui/preferences/ignored-prs", map[string]string{"entry": "acme/app/x"}).AssertStatus(422)
+	c.ActingAs(bob).GetJSON("/ui/preferences/ignored-prs").AssertOK().AssertJSONCount("", 0)
+
+	c.ActingAs(alice).DeleteJSON("/ui/preferences/ignored-prs?entry=acme%2Fweb%233").AssertOK().AssertJSONCount("", 1)
+	c.ActingAs(alice).GetJSON("/ui/preferences/ignored-prs").AssertOK().AssertJSONPath("0", "acme/app")
+}

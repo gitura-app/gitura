@@ -190,6 +190,7 @@ import TitleStrip from '@/components/shell/TitleStrip.vue'
 import { canMorph, morph, morphing } from '@/components/shell/morph'
 import PRSearchDialog from '@/components/shell/PRSearchDialog.vue'
 import { myOpenPRs } from '@/lib/prQuery'
+import { clearIgnoredPRs } from '@/composables/useIgnoredPRs'
 import { chordOf, keyLabel, useKeybindings } from '@/composables/useKeybindings'
 import { useVimKeys } from '@/composables/useVimKeys'
 import { useReviewTabs, type ReviewTab } from '@/composables/useReviewTabs'
@@ -417,7 +418,9 @@ if (!serverBuild()) onEvent('launch', openLaunch)
 
 async function handleLogout() {
   await logout()
+  if (authState.value.is_authenticated) return
   myOpenPRs.value = []
+  clearIgnoredPRs()
 }
 
 const prKey = (pr: PRRef) => `${pr.owner}/${pr.repo}#${pr.number}`

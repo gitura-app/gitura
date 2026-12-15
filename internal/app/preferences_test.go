@@ -1,7 +1,9 @@
 package app
 
 import (
+	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	"app/internal/model"
@@ -206,5 +208,47 @@ func TestApplyConfig_ProjectDirsChangedElsewhere_DropsRepoIndex(t *testing.T) {
 	}
 	if first.repoIndex != nil {
 		t.Fatalf("repo index kept after project folders changed: %v", first.repoIndex)
+	}
+}
+
+func TestIgnorePR_AddAndRemove_PersistOnceAndInvalidRefused(t *testing.T) {
+	isolateConfig(t)
+	a := New("")
+	for _, e := range []string{"acme/app", "acme/web.site#12", "acme/old", "ACME/App"} {
+		if _, err := a.IgnorePR(e); err != nil {
+			t.Fatalf("ignore %q: %v", e, err)
+		}
+	}
+	if _, err := a.UnignorePR("Acme/Old"); err != nil {
+		t.Fatalf("unignore: %v", err)
+	}
+	for _, bad := range []string{"acme", "acme/app#", "acme/app#0", "acme/app/x", "", strings.Repeat("a", 40) + "/app"} {
+		if _, err := a.IgnorePR(bad); err == nil {
+			t.Fatalf("%q accepted", bad)
+		}
+	}
+	want := []string{"acme/app", "acme/web.site#12"}
+	got, err := New("").GetIgnoredPRs()
+	if err != nil {
+		t.Fatalf("get ignored PRs: %v", err)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %v want %v", got, want)
+	}
+}
+
+func TestIgnorePR_FullList_RefusesAnother(t *testing.T) {
+	isolateConfig(t)
+	a := New("")
+	for i := range maxIgnoredPRs {
+		if _, err := a.IgnorePR(fmt.Sprintf("acme/r%d", i)); err != nil {
+			t.Fatalf("ignore %d: %v", i, err)
+		}
+	}
+	if _, err := a.IgnorePR("acme/one-more"); err == nil || !strings.HasPrefix(err.Error(), "validation:") {
+		t.Fatalf("got %v, want a validation error", err)
+	}
+	if _, err := a.IgnorePR("acme/r0"); err != nil {
+		t.Fatalf("re-ignoring a listed entry: %v", err)
 	}
 }

@@ -19,7 +19,8 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 import Reveal from '@/components/motion/Reveal.vue'
 import { Switch } from '@/components/ui/switch'
 import CommandComposer from '@/components/run/CommandComposer.vue'
-import { Trash2, UserX, Terminal, Plus, Pencil, ChevronDown, ChevronLeft, Palette, Keyboard, RotateCcw, GitMerge, FileDiff, List, FolderGit2, CircleUser, Bot, Server } from '@lucide/vue'
+import { loadIgnoredPRs, unignorePR, useIgnoredPRs } from '@/composables/useIgnoredPRs'
+import { Trash2, EyeOff, UserX, Terminal, Plus, Pencil, ChevronDown, ChevronLeft, Palette, Keyboard, RotateCcw, GitMerge, FileDiff, List, FolderGit2, CircleUser, Bot, Server } from '@lucide/vue'
 import { TOGGLES, TOGGLE_SECTIONS, setToggle, toggleLock, useToggles, type ToggleId } from '@/composables/useToggles'
 import {
   useAppearance,
@@ -117,6 +118,8 @@ async function saveToggle(id: ToggleId, value: boolean): Promise<void> {
   if (toggles.value[id] === value) burst(id)
 }
 
+const { ignoredPRs } = useIgnoredPRs()
+
 // ── Ignored Commenters ─────────────────────────────────────────────────────
 // null until loaded, so the empty state is never painted before the list arrives.
 const commenters = ref<model.IgnoredCommenterDTO[] | null>(null)
@@ -136,6 +139,7 @@ function closeCommenterInput(): void {
 
 onMounted(async () => {
   void loadSystemFonts()
+  void loadIgnoredPRs()
   try {
     commenters.value = await GetIgnoredCommenters()
   } catch (e: unknown) {
@@ -560,8 +564,36 @@ const headerActions = computed(() => [
           </ul>
         </DefineToggles>
 
-        <TabsContent v-for="key in toggleSections" :key="key" :value="key">
+        <TabsContent v-for="key in toggleSections" :key="key" :value="key" class="space-y-3">
           <ReuseToggles :section="key" />
+          <template v-if="key === 'prList'">
+            <p class="pt-3 text-xs text-muted-foreground">
+              The pull request list hides these repositories and pull requests. To add one, open the ignore menu on its row in the list.
+            </p>
+            <TransitionGroup tag="ul" v-bind="rows" :class="card" aria-label="Ignored pull requests list">
+              <li v-if="ignoredPRs.length === 0" key="empty" class="grid">
+                <div class="min-h-0 overflow-hidden">
+                  <PageState :icon="EyeOff">No ignored repositories or pull requests.</PageState>
+                </div>
+              </li>
+              <li v-for="(entry, i) in ignoredPRs" :key="`item:${entry}`" class="grid">
+                <div class="min-h-0 overflow-hidden">
+                  <div :class="[row, 'group wow-rise py-2']" :style="{ '--i': rowDelay(i) }">
+                    <span class="min-w-0 flex-1 font-mono text-sm break-all">{{ entry }}</span>
+                    <Button
+                      variant="ghost"
+                      size="icon-2xs"
+                      class="text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 max-md:opacity-100 focus-visible:opacity-100"
+                      :aria-label="`Show ${entry} in the list again`"
+                      @click="unignorePR(entry)"
+                    >
+                      <Trash2 class="size-3.5" aria-hidden="true" />
+                    </Button>
+                  </div>
+                </div>
+              </li>
+            </TransitionGroup>
+          </template>
         </TabsContent>
 
         <TabsContent value="commenters" class="space-y-3">

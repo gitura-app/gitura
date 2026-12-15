@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
-import { flushPromises, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import App from './App.vue'
 
 const listOpenPRs = vi.fn()
@@ -18,7 +18,7 @@ vi.mock('@/lib/serverBuild', () => ({ serverBuild: () => build.server }))
 vi.mock('@/api/auth', () => ({
   GetAuthState: () => Promise.resolve({ is_authenticated: true, login: 'me', avatar_url: '' }),
 }))
-vi.mock('@/api/preferences', () => ({ GetKeybindings: () => Promise.resolve({}) }))
+vi.mock('@/api/preferences', () => ({ GetKeybindings: () => Promise.resolve({}), GetIgnoredPRs: () => Promise.resolve([]) }))
 
 vi.mock('@/api/pr', () => ({ ListOpenPRs: (...args: unknown[]) => listOpenPRs(...args) }))
 
@@ -59,6 +59,8 @@ vi.mock('@/pages/GuidePage.vue', () => ({
 vi.mock('@/pages/GrillPage.vue', () => ({
   default: defineComponent({ props: { grillId: { type: String, required: true } }, setup: () => () => h('div', { id: 'grill' }, 'grill') }),
 }))
+
+enableAutoUnmount(afterEach)
 
 // TitleStrip is stubbed, so the PR list's title actions need their teleport target here.
 beforeEach(() => {
