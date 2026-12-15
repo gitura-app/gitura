@@ -146,3 +146,19 @@ func TestNewServer_CallbackPortOutOfRange_Fails(t *testing.T) {
 	_, err := NewServer("https://gitura.example.com", &memKeys{m: map[string]string{}}, nil, 70000)
 	assert.ErrorContains(t, err, "--callback-port 70000 is not a port")
 }
+
+func TestSignOut_FromAnotherInstance_ForgetsTheSignIn(t *testing.T) {
+	srv := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(srv.Close)
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	keys := appKeys(t, srv, "at")
+	app, err := NewServer(srv.URL, keys, nil, 0)
+	require.NoError(t, err)
+	cli, err := NewServer(srv.URL, keys, nil, 0)
+	require.NoError(t, err)
+
+	require.Error(t, cli.SignOut(t.Context()), "revoking fails on a 404 server, after the local sign-out")
+	in, err := app.SignedIn()
+	require.NoError(t, err)
+	assert.False(t, in)
+}

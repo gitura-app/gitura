@@ -76,6 +76,8 @@ func (s *signIn) load() error {
 	if err != nil {
 		return err
 	}
+	// Gone from keys means signed out, as `gitura disconnect` does from another process.
+	s.saved = nil
 	var sv saved
 	if v != "" && json.Unmarshal([]byte(v), &sv) == nil && sv.ClientID != "" {
 		s.saved = &sv
