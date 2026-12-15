@@ -168,7 +168,7 @@ onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick)
 <template>
   <div
     ref="containerRef"
-    class="markdown-body text-sm text-foreground"
+    class="markdown-body text-sm break-words text-foreground"
     @change="onTaskChange($event, toggleTask, taskIndexOffset)"
     @click="glideDetails"
     @transitionend="settleDetails"
