@@ -29,15 +29,7 @@ const unstage = (a: model.GrillAction) => act(() => UnstageGrillAction(props.gri
 </script>
 
 <template>
-  <section data-vim-pane class="relative flex min-w-0 flex-1 flex-col" aria-label="Visual">
-    <Transition v-bind="SWAP">
-      <!-- No allow-same-origin: the agent's page runs its scripts but can't reach gitura. -->
-      <iframe v-if="visual.version" :key="visual.version" sandbox="allow-scripts" :srcdoc="visual.html" :title="`Design ${visual.kind || 'visual'}, version ${visual.version}`" class="min-h-0 flex-1 bg-white" />
-      <PageState v-else-if="visual.drawing" key="drawing" loading="The agent is drawing the first version…" />
-      <PageState v-else key="none">No visual yet.</PageState>
-    </Transition>
-  </section>
-  <aside data-vim-pane class="flex w-80 shrink-0 flex-col border-l border-border max-md:h-2/5 max-md:w-full max-md:border-t max-md:border-l-0" aria-label="Feedback on the visual">
+  <aside data-vim-pane class="flex w-80 shrink-0 flex-col border-r border-border max-md:order-last max-md:h-2/5 max-md:w-full max-md:border-t max-md:border-r-0" aria-label="Feedback on the visual">
     <ScrollArea class="min-h-0 flex-1">
       <div class="px-4 pt-4 text-sm">
         <Transition v-bind="ROW_GLIDE">
@@ -64,4 +56,12 @@ const unstage = (a: model.GrillAction) => act(() => UnstageGrillAction(props.gri
       </div>
     </ScrollArea>
   </aside>
+  <section data-vim-pane class="relative flex min-w-0 flex-1 flex-col" aria-label="Visual">
+    <Transition v-bind="SWAP">
+      <!-- No allow-same-origin: the agent's page runs its scripts but can't reach gitura. -->
+      <iframe v-if="visual.version" :key="visual.version" sandbox="allow-scripts" :srcdoc="visual.html" :title="`Design ${visual.kind || 'visual'}, version ${visual.version}`" class="min-h-0 flex-1 bg-white" />
+      <PageState v-else-if="visual.drawing" key="drawing" loading="The agent is drawing the first version…" />
+      <PageState v-else key="none">No visual yet.</PageState>
+    </Transition>
+  </section>
 </template>
