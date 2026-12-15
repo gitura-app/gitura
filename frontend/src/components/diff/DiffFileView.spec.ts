@@ -43,6 +43,21 @@ describe('DiffFileView', () => {
     wrapper.unmount()
   })
 
+  it('starts collapsed when every unplaced comment is resolved', async () => {
+    const thread = model.CommentThreadDTO.createFrom({
+      root_id: 1, line: 99, side: 'RIGHT', resolved: true, outdated: true,
+      comments: [{ id: 1, body: 'outside', author_login: 'dev' }],
+    })
+    const wrapper = mount(DiffFileView, {
+      props: { file, diff, threads: [thread], drafts: [], showThreads: true, wrapLines: true,
+        postComment: vi.fn(), unsentComments: reactive(new Map()) as UnsentComments },
+    })
+    expect(wrapper.find('button[aria-expanded]').attributes('aria-expanded')).toBe('false')
+    await wrapper.setProps({ threads: [{ ...thread, resolved: false }] })
+    expect(wrapper.find('button[aria-expanded]').attributes('aria-expanded')).toBe('true')
+    wrapper.unmount()
+  })
+
   it('offers the strip toggle when only pending comments are outside the diff', () => {
     const draft = model.DraftCommentDTO.createFrom({ path: 'a.ts', line: 100, side: 'RIGHT', body: 'pending' })
     const wrapper = mount(DiffFileView, {
