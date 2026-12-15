@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.8.0](https://github.com/gitura-app/gitura/compare/v2.7.0...v2.8.0) (2026-12-15)
+
+
+### Features
+
+* **frontend:** collapse comments outside the diff when all are resolved ([3c95de9](https://github.com/gitura-app/gitura/commit/3c95de9bd5a2735013e779153b3f3f0d4665b1f4))
+* **frontend:** collapse comments outside the diff when all are resolved ([#196](https://github.com/gitura-app/gitura/issues/196)) ([e36b1c2](https://github.com/gitura-app/gitura/commit/e36b1c27745f402f201f70d6bce47f9f344cbf10))
+* **frontend:** make the server build installable as a PWA ([ac71d9b](https://github.com/gitura-app/gitura/commit/ac71d9b7cba364e5b80e89c6b17c97fa37e1b60b))
+* **frontend:** make the server build installable as a PWA ([#199](https://github.com/gitura-app/gitura/issues/199)) ([3148a40](https://github.com/gitura-app/gitura/commit/3148a40a1e5ea6e443676a02499c92f077b2cc4f))
+
+
+### Bug Fixes
+
+* **frontend:** put the visual's feedback pane on the left ([9681e3f](https://github.com/gitura-app/gitura/commit/9681e3f8fd830e1467dcef3db42f4be89b80ea07))
+* **frontend:** put the visual's feedback pane on the left ([#198](https://github.com/gitura-app/gitura/issues/198)) ([87c430c](https://github.com/gitura-app/gitura/commit/87c430c0829ad7f9ca75aa962d66a32f25e7bda0))
+
 ## [2.7.0](https://github.com/gitura-app/gitura/compare/v2.6.0...v2.7.0) (2026-12-15)
 
 
