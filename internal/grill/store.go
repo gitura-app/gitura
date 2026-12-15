@@ -320,7 +320,7 @@ func (s *Store) tx(ctx context.Context, id string, fn func(ctx context.Context) 
 	create := id == ""
 	err := db.Transaction(ctx, func(ctx context.Context) error {
 		if !create {
-			if _, err := s.row(ctx, id); err != nil {
+			if err := s.lock(ctx, id); err != nil {
 				return err
 			}
 		}
@@ -340,6 +340,17 @@ func (s *Store) tx(ctx context.Context, id string, fn func(ctx context.Context) 
 	}
 	s.changed(id)
 	return nil
+}
+
+// lock takes grill id's row lock for the rest of the transaction.
+// Write transactions take it first: a write logs an event and then updates the row, and on MySQL the event's
+// foreign-key check takes a shared lock on the row, which two writers deadlock upgrading.
+func (s *Store) lock(ctx context.Context, id string) error {
+	_, err := s.sessions().WhereEq("id", id).LockForUpdate().First(ctx)
+	if db.IsNotFound(err) {
+		return ErrNotFound
+	}
+	return err
 }
 
 // edit is tx on an existing grill.
