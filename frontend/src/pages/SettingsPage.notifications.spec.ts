@@ -106,7 +106,7 @@ describe('SettingsPage notifications', () => {
     push.GetPushKey.mockResolvedValue({ public_key: 'key', subscribed: false })
     const subscribe = vi.fn(async () => ({ endpoint, toJSON: () => json }))
     let activate = () => {}
-    const ready = new Promise((resolve) => (activate = () => resolve({ pushManager: { subscribe } })))
+    const ready = new Promise((resolve) => (activate = () => resolve({ pushManager: { subscribe, getSubscription: async () => null } })))
     stubBrowserPush(false, { register: vi.fn(async () => ({ pushManager: { subscribe: vi.fn() } })), ready })
     const wrapper = await openNotifications()
     await wrapper.get('[aria-labelledby="push-label"]').trigger('click')
@@ -118,5 +118,21 @@ describe('SettingsPage notifications', () => {
     expect(subscribe).toHaveBeenCalled()
     expect(push.SubscribePush).toHaveBeenCalledWith(json)
     expect(wrapper.get('[aria-labelledby="push-label"]').attributes('aria-checked')).toBe('true')
+  })
+
+  it('drops a subscription left from another account before subscribing', async () => {
+    build.server = true
+    push.GetPushKey.mockResolvedValue({ public_key: 'key', subscribed: false })
+    const order: string[] = []
+    const stale = { unsubscribe: vi.fn(async () => (order.push('unsubscribe'), true)) }
+    const subscribe = vi.fn(async () => (order.push('subscribe'), { endpoint, toJSON: () => json }))
+    const ready = Promise.resolve({ pushManager: { subscribe, getSubscription: async () => stale } })
+    stubBrowserPush(false, { register: vi.fn(async () => ({ pushManager: { subscribe: vi.fn() } })), ready })
+    const wrapper = await openNotifications()
+    await wrapper.get('[aria-labelledby="push-label"]').trigger('click')
+    await flushPromises()
+
+    expect(order).toEqual(['unsubscribe', 'subscribe'])
+    expect(push.SubscribePush).toHaveBeenCalledWith(json)
   })
 })

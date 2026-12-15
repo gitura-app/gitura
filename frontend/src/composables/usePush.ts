@@ -76,6 +76,8 @@ export function usePush() {
       if (permission.value !== 'granted') return
       // register() can resolve while the worker is still installing, and subscribe() needs an active one.
       const registration = await navigator.serviceWorker.ready
+      // The switch is off, so a subscription already here isn't saved for this account; a fresh endpoint is.
+      await (await registration.pushManager.getSubscription())?.unsubscribe()
       created = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decodeKey(publicKey) })
       await SubscribePush(created.toJSON())
       subscription.value = created
