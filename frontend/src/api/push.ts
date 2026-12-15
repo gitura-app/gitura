@@ -1,8 +1,11 @@
 import { call } from '@/lib/http'
 
-/** The server's VAPID public key, base64url; empty when the server has web push off. */
-export function GetPushKey(): Promise<{ public_key: string }> {
-  return call('GET', '/push')
+/**
+ * The server's VAPID public key, base64url (empty when the server has web push off), and whether endpoint is
+ * enrolled for the signed-in user.
+ */
+export function GetPushKey(endpoint?: string): Promise<{ public_key: string; subscribed: boolean }> {
+  return call('GET', endpoint ? `/push?endpoint=${encodeURIComponent(endpoint)}` : '/push')
 }
 
 /** Saves this browser's push subscription for the signed-in user. */

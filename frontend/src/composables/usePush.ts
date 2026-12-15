@@ -12,16 +12,30 @@ function pushSupported(): boolean {
   return typeof navigator !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
 }
 
-/**
- * Saves this browser's existing push subscription for the signed-in user and returns it, or null when there is none.
- * The server moves an endpoint to whoever saves it, so after switching accounts the previous user's notices stop arriving here.
- */
-export async function claimPushSubscription(): Promise<PushSubscription | null> {
+async function browserSubscription(): Promise<PushSubscription | null> {
   if (!pushSupported()) return null
   const registration = await navigator.serviceWorker.getRegistration('/')
-  const existing = (await registration?.pushManager.getSubscription()) ?? null
-  if (existing) await SubscribePush(existing.toJSON())
-  return existing
+  return (await registration?.pushManager.getSubscription()) ?? null
+}
+
+/**
+ * Unsubscribes this browser when its push subscription isn't the signed-in user's, so a previous account's
+ * notices stop arriving here. Unsubscribing ends the endpoint, and the server drops it on the next failed send.
+ */
+export async function dropForeignPushSubscription(): Promise<void> {
+  const existing = await browserSubscription()
+  if (existing && !(await GetPushKey(existing.endpoint)).subscribed) await existing.unsubscribe()
+}
+
+/** Turns push off for this browser before signing out. */
+export async function turnOffPushHere(): Promise<void> {
+  const existing = await browserSubscription()
+  if (!existing) return
+  try {
+    await UnsubscribePush(existing.endpoint)
+  } finally {
+    await existing.unsubscribe()
+  }
 }
 
 /** Web push for this browser in the server build: whether it's on, why it can't be, and the switch. */
@@ -42,9 +56,11 @@ export function usePush() {
 
   onMounted(async () => {
     try {
-      key.value = (await GetPushKey()).public_key
-      if (!supported || !key.value) return
-      subscription.value = await claimPushSubscription()
+      const existing = await browserSubscription()
+      const answer = await GetPushKey(existing?.endpoint)
+      key.value = answer.public_key
+      // App drops a subscription that belongs to another account.
+      subscription.value = answer.subscribed ? existing : null
     } catch (e: unknown) {
       toast.error('Couldn’t check push notifications: ' + errorMessage(e))
     }
@@ -55,9 +71,11 @@ export function usePush() {
     const asked = Notification.requestPermission()
     let created: PushSubscription | null = null
     try {
-      const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' })
+      await navigator.serviceWorker.register('/sw.js', { scope: '/' })
       permission.value = await asked
       if (permission.value !== 'granted') return
+      // register() can resolve while the worker is still installing, and subscribe() needs an active one.
+      const registration = await navigator.serviceWorker.ready
       created = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decodeKey(publicKey) })
       await SubscribePush(created.toJSON())
       subscription.value = created

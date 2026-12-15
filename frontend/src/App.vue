@@ -184,7 +184,7 @@ import { onEvent } from '@/lib/events'
 import { wails } from '@/lib/desktop'
 import { openExternal } from '@/lib/openExternal'
 import { serverBuild } from '@/lib/serverBuild'
-import { claimPushSubscription } from '@/composables/usePush'
+import { dropForeignPushSubscription, turnOffPushHere } from '@/composables/usePush'
 import SideRail from '@/components/shell/SideRail.vue'
 import BottomNav from '@/components/shell/BottomNav.vue'
 import TitleStrip from '@/components/shell/TitleStrip.vue'
@@ -427,8 +427,13 @@ function openNoticeParam() {
   const at = notice.indexOf(':')
   openNotice(at < 0 ? { kind: notice } : { kind: notice.slice(0, at), id: notice.slice(at + 1) })
 }
+function isPing(data: unknown): boolean {
+  return typeof data === 'object' && data !== null && 'type' in data && data.type === 'ping'
+}
+// The service worker pings before showing or opening a notice, to skip tabs that can't open one.
 if (serverBuild()) navigator.serviceWorker?.addEventListener('message', (e: MessageEvent<unknown>) => {
-  if (isNotice(e.data)) openNotice(e.data)
+  if (isPing(e.data) && authState.value.is_authenticated) e.ports[0]?.postMessage('ready')
+  else if (isNotice(e.data)) openNotice(e.data)
 })
 
 // Opens what the command line asked for (`gitura 123`, `gitura my-branch`, `gitura --local`) once signed in.
@@ -450,17 +455,24 @@ watch(() => authState.value.is_authenticated, openLaunch)
 if (!serverBuild()) onEvent('launch', openLaunch)
 
 // The browser's push subscription may still belong to whoever signed in here before.
-async function claimPush() {
+async function dropForeignPush() {
   if (!serverBuild() || !authChecked.value || !authState.value.is_authenticated) return
   try {
-    await claimPushSubscription()
+    await dropForeignPushSubscription()
   } catch {
-    // Settings → Notifications claims it again and reports the failure.
+    // Retried on the next load; Settings → Notifications shows push off meanwhile.
   }
 }
-watch([authChecked, () => authState.value.login], claimPush)
+watch([authChecked, () => authState.value.login], dropForeignPush)
 
 async function handleLogout() {
+  if (serverBuild()) {
+    try {
+      await turnOffPushHere()
+    } catch {
+      // Signing out matters more; the next account's load drops a subscription left behind.
+    }
+  }
   await logout()
   if (authState.value.is_authenticated) return
   myOpenPRs.value = []

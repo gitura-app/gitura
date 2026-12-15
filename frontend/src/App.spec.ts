@@ -15,15 +15,21 @@ vi.mock('@/bindings/app/internal/app/app', () => ({
   TakeLaunch: () => takeLaunch(),
 }))
 vi.mock('@/lib/serverBuild', () => ({ serverBuild: () => build.server }))
+const logout = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('@/api/auth', () => ({
   GetAuthState: () => Promise.resolve({ is_authenticated: true, login: 'me', avatar_url: '' }),
+  Logout: logout,
 }))
 vi.mock('@/api/preferences', () => ({ GetKeybindings: () => Promise.resolve({}), GetIgnoredPRs: () => Promise.resolve([]) }))
 
 vi.mock('@/api/pr', () => ({ ListOpenPRs: (...args: unknown[]) => listOpenPRs(...args) }))
 
-const subscribePush = vi.hoisted(() => vi.fn(async () => undefined))
-vi.mock('@/api/push', () => ({ SubscribePush: subscribePush }))
+const push = vi.hoisted(() => ({
+  GetPushKey: vi.fn(async (_endpoint?: string) => ({ public_key: 'key', subscribed: false })),
+  SubscribePush: vi.fn(async () => undefined),
+  UnsubscribePush: vi.fn(async () => undefined),
+}))
+vi.mock('@/api/push', () => push)
 
 vi.mock('@/api/inbox', () => ({ CountOpenInboxItems: () => Promise.resolve(0) }))
 vi.mock('@/api/guide', () => ({ ImportGuide: vi.fn(), TakeGuideOpen: () => Promise.resolve('') }))
@@ -214,40 +220,98 @@ describe('App in the server build', () => {
   })
 })
 
-describe('App claiming push in the server build', () => {
-  function stubPush(json: PushSubscriptionJSON | null) {
-    const sub = json && { toJSON: () => json }
+describe('App and push in the server build', () => {
+  const unsubscribe = vi.fn(async () => true)
+  let onMessage: ((e: MessageEvent<unknown>) => void) | undefined
+  const endpoint = 'https://push.example/1'
+
+  function stubPush(has: boolean) {
+    const sub = has ? { endpoint, unsubscribe } : null
     vi.stubGlobal('EventSource', class { addEventListener() {} removeEventListener() {} })
     vi.stubGlobal('PushManager', class {})
     vi.stubGlobal('Notification', { permission: 'granted' })
-    vi.stubGlobal('navigator', { ...navigator, serviceWorker: { getRegistration: async () => ({ pushManager: { getSubscription: async () => sub } }), addEventListener() {} } })
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      serviceWorker: {
+        getRegistration: async () => ({ pushManager: { getSubscription: async () => sub } }),
+        addEventListener: (_: string, fn: (e: MessageEvent<unknown>) => void) => (onMessage = fn),
+      },
+    })
+  }
+
+  async function mountApp() {
+    build.server = true
+    listOpenPRs.mockResolvedValue({ items: [] })
+    const wrapper = mount(App, { global: { stubs: { SideRail: true, TitleStrip: true } } })
+    await flushPromises()
+    return wrapper
   }
 
   afterEach(() => {
     vi.unstubAllGlobals()
-    subscribePush.mockClear()
+    vi.clearAllMocks()
+    push.GetPushKey.mockResolvedValue({ public_key: 'key', subscribed: false })
     build.server = false
   })
 
-  it('saves the browser\'s existing subscription for the signed-in user', async () => {
-    build.server = true
-    const json = { endpoint: 'https://push.example/1', keys: { p256dh: 'p', auth: 'a' } }
-    stubPush(json)
-    listOpenPRs.mockResolvedValue({ items: [] })
-    mount(App, { global: { stubs: { SideRail: true, TitleStrip: true } } })
-    await flushPromises()
+  it('unsubscribes the browser when its subscription belongs to another account, and saves nothing', async () => {
+    stubPush(true)
+    await mountApp()
 
-    expect(subscribePush).toHaveBeenCalledWith(json)
+    expect(push.GetPushKey).toHaveBeenCalledWith(endpoint)
+    expect(unsubscribe).toHaveBeenCalled()
+    expect(push.SubscribePush).not.toHaveBeenCalled()
   })
 
-  it('saves nothing when the browser has no subscription', async () => {
-    build.server = true
-    stubPush(null)
-    listOpenPRs.mockResolvedValue({ items: [] })
-    mount(App, { global: { stubs: { SideRail: true, TitleStrip: true } } })
+  it('keeps the signed-in user\'s own subscription', async () => {
+    stubPush(true)
+    push.GetPushKey.mockResolvedValue({ public_key: 'key', subscribed: true })
+    await mountApp()
+
+    expect(unsubscribe).not.toHaveBeenCalled()
+    expect(push.SubscribePush).not.toHaveBeenCalled()
+  })
+
+  it('asks nothing when the browser has no subscription', async () => {
+    stubPush(false)
+    await mountApp()
+
+    expect(push.GetPushKey).not.toHaveBeenCalled()
+  })
+
+  it('turns push off for this browser before signing out', async () => {
+    stubPush(true)
+    push.GetPushKey.mockResolvedValue({ public_key: 'key', subscribed: true })
+    const wrapper = await mountApp()
+    wrapper.findComponent({ name: 'SideRail' }).vm.$emit('logout')
     await flushPromises()
 
-    expect(subscribePush).not.toHaveBeenCalled()
+    expect(push.UnsubscribePush).toHaveBeenCalledWith(endpoint)
+    expect(unsubscribe).toHaveBeenCalled()
+    expect(push.UnsubscribePush.mock.invocationCallOrder[0]).toBeLessThan(logout.mock.invocationCallOrder[0])
+  })
+
+  it('signs out even when turning push off fails', async () => {
+    stubPush(true)
+    push.GetPushKey.mockResolvedValue({ public_key: 'key', subscribed: true })
+    push.UnsubscribePush.mockRejectedValueOnce(new Error('offline'))
+    const wrapper = await mountApp()
+    wrapper.findComponent({ name: 'SideRail' }).vm.$emit('logout')
+    await flushPromises()
+
+    expect(unsubscribe).toHaveBeenCalled()
+    expect(logout).toHaveBeenCalled()
+  })
+
+  it('answers the service worker\'s ping on its port', async () => {
+    stubPush(false)
+    await mountApp()
+    const channel = new MessageChannel()
+    const answered = new Promise((resolve) => (channel.port1.onmessage = resolve))
+    onMessage?.(new MessageEvent('message', { data: { type: 'ping' }, ports: [channel.port2] }))
+
+    await expect(answered).resolves.toBeDefined()
+    channel.port1.close()
   })
 })
 

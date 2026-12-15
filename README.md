@@ -89,7 +89,7 @@ in gitura, obviously.
 - **Inbox** — agents and scripts that run without you, like a scheduled support sweep, post the decisions they need: the context, a draft, and buttons such as Send or Make it shorter. Answer with a click or a reply, and gitura runs the command the item names to hand your answer back. Posting never opens a window; items wait until you open gitura. See [Inbox](#inbox)
 - **Server build** — host gitura for many GitHub users in browser tabs, with agents reaching it at `/mcp`. On a phone the tab gets a bottom tab bar and shows one pane at a time. See [Server build](#server-build)
 - **Dark, light, and system themes**
-- **Notifications** — native desktop notifications when an agent posts to your inbox, starts a guided review, adds stops, asks grill questions or replies, and when a command run finishes; the server build sends web push to each browser you turn on in Settings → Notifications, where each kind can be switched off
+- **Notifications** — native desktop notifications when an agent posts to your inbox, starts a guided review, adds stops, asks grill questions or replies, and when a command run finishes; the server build sends web push to each browser you turn it on in for your account (Settings → Notifications, where each kind can be switched off), and signing out turns it off on that browser
 - **Readable type** — Inter and JetBrains Mono by default; switch to Atkinson Hyperlegible or system fonts and scale the text size in Settings
 
 ## Agent-guided reviews
