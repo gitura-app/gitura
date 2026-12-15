@@ -276,6 +276,10 @@ func UnlinkServer(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if in, serr := s.SignedIn(); serr == nil && !in {
+		// Over ssh, say, this terminal may not reach the keyring the app signed in with.
+		logger.L.Warn("found no sign-in to the server to revoke here; if the app signed in from another session, sign it out in the server's Settings → Agents", "server", s.URL())
+	}
 	// Signed out before the setting is cleared, so a sign-out that fails here leaves it for a retry; one only the
 	// server failed to revoke ("server:") still disconnects, as Settings does.
 	err = signOutServer(ctx, s)
