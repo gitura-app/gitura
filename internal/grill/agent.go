@@ -59,7 +59,7 @@ func (s *Store) Update(ctx context.Context, id string, u Update) error {
 	case err != nil:
 	case len(u.Replies) > 0:
 		s.notice(id, topic, "An agent replied.")
-	case len(u.Questions) > 0:
+	case len(u.Questions) > 0 || len(u.Reopen) > 0:
 		s.notice(id, topic, "Questions are waiting for your answers.")
 	}
 	return err
