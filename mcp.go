@@ -37,7 +37,7 @@ func runMCP(args []string) error {
 	}
 	if *server = dest; *server == "" {
 		if login || *port != 0 || *signInFile {
-			return errors.New("gitura mcp: login, --callback-port and --sign-in-file need --server")
+			return errors.New("gitura mcp: login, --callback-port and --sign-in-file need --server, or a server the app follows (gitura connect or Settings → Server)")
 		}
 		return runMCPBridge()
 	}
@@ -85,9 +85,6 @@ func appOpener(server, followed string) func() {
 // runRemoteMCP runs the remote bridge to server, or with login only signs in to it; opened runs after an agent
 // starts a guided review or design grill.
 func runRemoteMCP(server string, port int, signInFile, login bool, opened func()) error {
-	if port < 0 || port > 65535 {
-		return fmt.Errorf("gitura mcp: --callback-port %d is not a port", port)
-	}
 	endpoint, err := remote.Endpoint(server)
 	if err != nil {
 		return err

@@ -11,6 +11,7 @@ import (
 
 	"app/internal/model"
 	"app/internal/remote"
+	"app/internal/settings"
 )
 
 type emitted struct {
@@ -52,7 +53,7 @@ func newTestServer(t *testing.T) *remote.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(srv.Close)
-	s, err := remote.NewServer(srv.URL, mapKeys{}, nil)
+	s, err := remote.NewServer(srv.URL, mapKeys{}, nil, 0)
 	require.NoError(t, err)
 	return s
 }
@@ -84,4 +85,44 @@ func TestConnect_DisconnectedMeanwhile_StaysDisconnected(t *testing.T) {
 	_, err := a.connect(gen, newTestServer(t))
 	assert.ErrorContains(t, err, "server: Didn’t connect")
 	assert.Nil(t, a.server())
+}
+
+func TestLinkServer_NotAGituraServer_LeavesSettingsAlone(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	srv := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(srv.Close)
+
+	_, err := LinkServer(t.Context(), srv.URL, 0)
+	assert.ErrorContains(t, err, "isn’t a gitura server")
+	cfg, err := settings.Load()
+	require.NoError(t, err)
+	assert.Empty(t, cfg.Server)
+}
+
+func TestUnlinkServer_FollowingNone_ReturnsEmpty(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+
+	got, err := UnlinkServer(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, got)
+}
+
+func TestUnlinkServer_FollowingOne_ClearsTheSetting(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	srv := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(srv.Close)
+	_, err := settings.Update(func(cfg *settings.Config) error {
+		cfg.Server = srv.URL
+		return nil
+	})
+	require.NoError(t, err)
+
+	got, err := UnlinkServer(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, srv.URL, got)
+	cfg, err := settings.Load()
+	require.NoError(t, err)
+	assert.Empty(t, cfg.Server)
 }

@@ -48,7 +48,7 @@ func TestServerHandler_SignedIn_ForwardsUIRouteToAPIWithToken(t *testing.T) {
 		_, _ = fmt.Fprint(w, `{"id":"g 1"}`)
 	}))
 	t.Cleanup(srv.Close)
-	s, err := NewServer(srv.URL, appKeys(t, srv, "at"), nil)
+	s, err := NewServer(srv.URL, appKeys(t, srv, "at"), nil, 0)
 	require.NoError(t, err)
 
 	req := httptest.NewRequest(http.MethodGet, "/ui/guides/g%201?with_results=true", nil)
@@ -65,7 +65,7 @@ func TestServerHandler_NoSignIn_AsksToSignInAgain(t *testing.T) {
 		t.Error("the server must not be called without a sign-in")
 	}))
 	t.Cleanup(srv.Close)
-	s, err := NewServer(srv.URL, &memKeys{m: map[string]string{}}, nil)
+	s, err := NewServer(srv.URL, &memKeys{m: map[string]string{}}, nil, 0)
 	require.NoError(t, err)
 
 	rec := httptest.NewRecorder()
@@ -84,7 +84,7 @@ func TestServerCall_ServerError_KeepsItsMessage(t *testing.T) {
 		_, _ = fmt.Fprint(w, `{"message":"notfound: no such review"}`)
 	}))
 	t.Cleanup(srv.Close)
-	s, err := NewServer(srv.URL, appKeys(t, srv, "at"), nil)
+	s, err := NewServer(srv.URL, appKeys(t, srv, "at"), nil, 0)
 	require.NoError(t, err)
 
 	err = s.Call(context.Background(), http.MethodGet, "/guides/x", nil, nil)
@@ -101,7 +101,7 @@ func TestServerCall_RedirectToAnotherHost_KeepsTokenHome(t *testing.T) {
 		http.Redirect(w, r, other.URL+"/steal", http.StatusFound)
 	}))
 	t.Cleanup(srv.Close)
-	s, err := NewServer(srv.URL, appKeys(t, srv, "at"), nil)
+	s, err := NewServer(srv.URL, appKeys(t, srv, "at"), nil, 0)
 	require.NoError(t, err)
 
 	err = s.Call(context.Background(), http.MethodGet, "/guides/x", nil, nil)
@@ -116,7 +116,7 @@ func TestServerFollow_Stream_RelaysEventsAndReportsEachConnection(t *testing.T) 
 		_, _ = fmt.Fprint(w, ": keep-alive\n\nevent: inbox:updated\ndata: {\"item_id\":\"i1\"}\n\nevent: guide:open\ndata: null\n\n")
 	}))
 	t.Cleanup(srv.Close)
-	s, err := NewServer(srv.URL, appKeys(t, srv, "at"), nil)
+	s, err := NewServer(srv.URL, appKeys(t, srv, "at"), nil, 0)
 	require.NoError(t, err)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -140,4 +140,9 @@ func TestReadEvents_MultilineData_JoinsLines(t *testing.T) {
 	err := readEvents(strings.NewReader("event: a\ndata: one\ndata: two\n\nevent: b\n"), func(e Event) { got = append(got, e) })
 	require.NoError(t, err)
 	assert.Equal(t, []Event{{Name: "a", Data: []byte("one\ntwo")}}, got, "an event the stream cuts off before its blank line is dropped")
+}
+
+func TestNewServer_CallbackPortOutOfRange_Fails(t *testing.T) {
+	_, err := NewServer("https://gitura.example.com", &memKeys{m: map[string]string{}}, nil, 70000)
+	assert.ErrorContains(t, err, "--callback-port 70000 is not a port")
 }

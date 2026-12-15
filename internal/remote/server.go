@@ -75,8 +75,8 @@ func loopback(host string) bool {
 }
 
 // NewServer returns the link to the gitura server at server, with its sign-in kept in keys; open shows the
-// sign-in page in the browser.
-func NewServer(server string, keys keyring.Store, open func(string) error) (*Server, error) {
+// sign-in page in the browser, which comes back to callbackPort on 127.0.0.1 (0 picks a free one).
+func NewServer(server string, keys keyring.Store, open func(string) error, callbackPort int) (*Server, error) {
 	base, err := ServerURL(server)
 	if err != nil {
 		return nil, err
@@ -86,7 +86,7 @@ func NewServer(server string, keys keyring.Store, open func(string) error) (*Ser
 		return nil, err
 	}
 	s.api = &url.URL{Scheme: s.base.Scheme, Host: s.base.Host, Path: apiPath}
-	if s.sign, err = newSignIn(s.api.String(), keys, open, &http.Client{Timeout: signInTimeout, CheckRedirect: sameServer}, 0); err != nil {
+	if s.sign, err = newSignIn(s.api.String(), keys, open, &http.Client{Timeout: signInTimeout, CheckRedirect: sameServer}, callbackPort); err != nil {
 		return nil, err
 	}
 	s.sign.scope, s.sign.name = appScope, "gitura app"

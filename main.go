@@ -8,6 +8,7 @@ import (
 	_ "embed"
 	"errors"
 	"flag"
+	"fmt"
 	"io/fs"
 	"log"
 	"os"
@@ -116,22 +117,81 @@ func spa() fs.FS {
 
 // runSubcommand runs the window-less subcommands and reports whether args named one.
 func runSubcommand(args []string) bool {
-	switch {
+	if len(args) == 0 {
+		return false
+	}
+	switch args[0] {
 	// `gitura mcp` is the stdio MCP server agents start; it relays to the running app, or with --server to a
 	// gitura server.
-	case len(args) >= 1 && args[0] == "mcp":
-		if err := runMCP(args[1:]); err != nil {
-			if errors.Is(err, flag.ErrHelp) {
-				return true
-			}
-			log.Fatal(err)
-		}
-		return true
+	case "mcp":
+		exitOnError(runMCP(args[1:]))
+	// `gitura connect` and `gitura disconnect` have the app follow a gitura server or stop, as Settings → Server
+	// does.
+	case "connect":
+		exitOnError(runConnect(args[1:]))
+	case "disconnect":
+		exitOnError(runDisconnect(args[1:]))
 	// `gitura inbox` lets scripts post to and read the inbox without the app, or a gitura server's.
-	case len(args) >= 1 && args[0] == "inbox":
+	case "inbox":
 		os.Exit(runInbox(args[1:], localInbox))
+	default:
+		return false
 	}
-	return false
+	return true
+}
+
+// exitOnError ends the process with a subcommand's error; -h has already printed its usage.
+func exitOnError(err error) {
+	if err != nil && !errors.Is(err, flag.ErrHelp) {
+		log.Fatal(err)
+	}
+}
+
+// runConnect runs `gitura connect [--callback-port N] URL`.
+func runConnect(args []string) error {
+	fs := flag.NewFlagSet("gitura connect", flag.ContinueOnError)
+	port := fs.Int("callback-port", 0, "have the sign-in's browser come back to `port` N on 127.0.0.1, to forward it with ssh -L (default: a free port)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 1 {
+		return errors.New("usage: gitura connect [--callback-port N] URL")
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	server, err := app.LinkServer(ctx, fs.Arg(0), *port)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "gitura: connected to %s\n", server)
+	restartHint()
+	return nil
+}
+
+// runDisconnect runs `gitura disconnect`.
+func runDisconnect(args []string) error {
+	if len(args) > 0 {
+		return errors.New("usage: gitura disconnect")
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	server, err := app.UnlinkServer(ctx)
+	if server == "" && err == nil {
+		fmt.Fprintln(os.Stderr, "gitura: not connected to a server")
+		return nil
+	}
+	if server != "" {
+		fmt.Fprintf(os.Stderr, "gitura: disconnected from %s\n", server)
+		restartHint()
+	}
+	return err
+}
+
+// restartHint tells the user to restart a running app, which reads the server setting only at startup.
+func restartHint() {
+	if path, err := guide.SocketPath(); err == nil && guide.Listening(path) {
+		fmt.Fprintln(os.Stderr, "gitura: restart the app to see the change")
+	}
 }
 
 // runMCPBridge relays to the running app, or, with none running, serves agents itself, so posting to the inbox

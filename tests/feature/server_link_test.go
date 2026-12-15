@@ -27,7 +27,7 @@ func TestServerLink_RealServer_SignsInForwardsAndSignsOut(t *testing.T) {
 	require.NoError(t, err)
 	bg := context.Background()
 
-	s, err := remote.NewServer(srv.URL+"/some/page", memKeyring{}, consentAs(ctx, &alice))
+	s, err := remote.NewServer(srv.URL+"/some/page", memKeyring{}, consentAs(ctx, &alice), 0)
 	require.NoError(t, err)
 	assert.Equal(t, srv.URL, s.URL())
 	require.NoError(t, s.SignIn(bg))
@@ -68,7 +68,7 @@ func TestServerLink_RevokedOnServer_SignedInTurnsFalse(t *testing.T) {
 	alice := models.User{GitHubID: &id, Login: "alice"}
 	require.NoError(t, model.Create(ctx, &alice))
 	bg := context.Background()
-	s, err := remote.NewServer(srv.URL, memKeyring{}, consentAs(ctx, &alice))
+	s, err := remote.NewServer(srv.URL, memKeyring{}, consentAs(ctx, &alice), 0)
 	require.NoError(t, err)
 	require.NoError(t, s.SignIn(bg))
 	_, err = model.Query[models.OAuthToken]().WhereEq("user_id", alice.ID).Delete(ctx)
@@ -92,7 +92,7 @@ func TestServerLink_SignInBridge_BridgeStartsSignedInAndSignsOut(t *testing.T) {
 	alice := models.User{GitHubID: &id, Login: "alice"}
 	require.NoError(t, model.Create(ctx, &alice))
 	bg := context.Background()
-	s, err := remote.NewServer(srv.URL, memKeyring{}, consentAs(ctx, &alice))
+	s, err := remote.NewServer(srv.URL, memKeyring{}, consentAs(ctx, &alice), 0)
 	require.NoError(t, err)
 	require.NoError(t, s.SignIn(bg))
 	bridgeKeys := memKeyring{}
@@ -128,7 +128,7 @@ func TestServerLink_SignInBridgeWithLostClient_RegistersAgain(t *testing.T) {
 	alice := models.User{GitHubID: &id, Login: "alice"}
 	require.NoError(t, model.Create(ctx, &alice))
 	bg := context.Background()
-	s, err := remote.NewServer(srv.URL, memKeyring{}, consentAs(ctx, &alice))
+	s, err := remote.NewServer(srv.URL, memKeyring{}, consentAs(ctx, &alice), 0)
 	require.NoError(t, err)
 	require.NoError(t, s.SignIn(bg))
 	bridgeKeys := memKeyring{}

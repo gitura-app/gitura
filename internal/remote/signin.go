@@ -62,6 +62,9 @@ type signIn struct {
 }
 
 func newSignIn(endpoint string, keys keyring.Store, open func(string) error, client *http.Client, port int) (*signIn, error) {
+	if port < 0 || port > 65535 {
+		return nil, fmt.Errorf("--callback-port %d is not a port", port)
+	}
 	s := &signIn{endpoint: endpoint, keys: keys, open: open, http: client, port: port, name: "gitura mcp"}
 	return s, s.load()
 }
