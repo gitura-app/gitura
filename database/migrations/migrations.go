@@ -19,4 +19,5 @@ var All = []db.Migration{
 	{Name: "2026_12_11_000200_add_waitlisted_at_to_users_table", Run: addWaitlistedAtToUsersTable},
 	{Name: "2026_12_12_000100_add_bridge_replies", Run: addBridgeReplies},
 	{Name: "2026_12_14_000100_add_scope_to_oauth_tables", Run: addScopeToOAuthTables},
+	{Name: "2026_12_15_000100_create_push_subscriptions_table", Run: createPushSubscriptionsTable},
 }

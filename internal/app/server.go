@@ -84,6 +84,10 @@ func (a *App) unfollow() *remote.Server {
 
 // relay passes one of the followed server's events on to the frontend.
 func (a *App) relay(e remote.Event) {
+	if e.Name == "notice" {
+		a.relayNotice(e.Data)
+		return
+	}
 	decode, ok := relayed[e.Name]
 	if !ok {
 		return
@@ -100,6 +104,20 @@ func (a *App) relay(e remote.Event) {
 		return
 	}
 	a.emit(e.Name, v)
+}
+
+// relayNotice shows a notice the followed server sent, from the window serving agents only, as one this machine
+// raised would be.
+func (a *App) relayNotice(data []byte) {
+	if !a.serveMCP {
+		return
+	}
+	var n model.Notice
+	if err := json.Unmarshal(data, &n); err != nil {
+		logger.L.Warn("server event: bad payload", "event", "notice", "err", err)
+		return
+	}
+	a.notify(n)
 }
 
 // reloadFollowed has the frontend reload its lists and look for a review or grill to open, after following

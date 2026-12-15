@@ -50,9 +50,19 @@ type Update struct {
 
 // Update applies an agent's changes to an open grill.
 func (s *Store) Update(ctx context.Context, id string, u Update) error {
-	return s.openTx(ctx, id, func(ctx context.Context, _ models.GrillSession) error {
+	var topic string
+	err := s.openTx(ctx, id, func(ctx context.Context, r models.GrillSession) error {
+		topic = r.Topic
 		return s.update(ctx, id, u)
 	})
+	switch {
+	case err != nil:
+	case len(u.Replies) > 0:
+		s.notice(id, topic, "An agent replied.")
+	case len(u.Questions) > 0 || len(u.Reopen) > 0:
+		s.notice(id, topic, "Questions are waiting for your answers.")
+	}
+	return err
 }
 
 func (s *Store) update(ctx context.Context, id string, u Update) error {

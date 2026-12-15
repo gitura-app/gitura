@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import App from './App.vue'
+import swSource from '../public/sw.js?raw'
 
 const listOpenPRs = vi.fn()
 const isFocused = vi.fn(() => Promise.resolve(false))
@@ -15,12 +16,21 @@ vi.mock('@/bindings/app/internal/app/app', () => ({
   TakeLaunch: () => takeLaunch(),
 }))
 vi.mock('@/lib/serverBuild', () => ({ serverBuild: () => build.server }))
+const logout = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('@/api/auth', () => ({
   GetAuthState: () => Promise.resolve({ is_authenticated: true, login: 'me', avatar_url: '' }),
+  Logout: logout,
 }))
 vi.mock('@/api/preferences', () => ({ GetKeybindings: () => Promise.resolve({}), GetIgnoredPRs: () => Promise.resolve([]) }))
 
 vi.mock('@/api/pr', () => ({ ListOpenPRs: (...args: unknown[]) => listOpenPRs(...args) }))
+
+const push = vi.hoisted(() => ({
+  GetPushKey: vi.fn(async (_endpoint?: string) => ({ public_key: 'key', subscribed: false })),
+  SubscribePush: vi.fn(async () => undefined),
+  UnsubscribePush: vi.fn(async () => undefined),
+}))
+vi.mock('@/api/push', () => push)
 
 vi.mock('@/api/inbox', () => ({ CountOpenInboxItems: () => Promise.resolve(0) }))
 vi.mock('@/api/guide', () => ({ ImportGuide: vi.fn(), TakeGuideOpen: () => Promise.resolve('') }))
@@ -59,6 +69,8 @@ vi.mock('@/pages/GuidePage.vue', () => ({
 vi.mock('@/pages/GrillPage.vue', () => ({
   default: defineComponent({ props: { grillId: { type: String, required: true } }, setup: () => () => h('div', { id: 'grill' }, 'grill') }),
 }))
+
+vi.mock('@/pages/InboxPage.vue', () => ({ default: defineComponent({ setup: () => () => h('div', { id: 'inbox' }, 'inbox') }) }))
 
 enableAutoUnmount(afterEach)
 
@@ -206,5 +218,174 @@ describe('App in the server build', () => {
     wrapper.unmount()
     vi.unstubAllGlobals()
     build.server = false
+  })
+})
+
+describe('App and push in the server build', () => {
+  const unsubscribe = vi.fn(async () => true)
+  let onMessage: ((e: MessageEvent<unknown>) => void) | undefined
+  const endpoint = 'https://push.example/1'
+
+  function stubPush(has: boolean) {
+    const sub = has ? { endpoint, unsubscribe } : null
+    vi.stubGlobal('EventSource', class { addEventListener() {} removeEventListener() {} })
+    vi.stubGlobal('PushManager', class {})
+    vi.stubGlobal('Notification', { permission: 'granted' })
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      serviceWorker: {
+        getRegistration: async () => ({ pushManager: { getSubscription: async () => sub } }),
+        addEventListener: (_: string, fn: (e: MessageEvent<unknown>) => void) => (onMessage = fn),
+      },
+    })
+  }
+
+  async function mountApp() {
+    build.server = true
+    listOpenPRs.mockResolvedValue({ items: [] })
+    const wrapper = mount(App, { global: { stubs: { SideRail: true, TitleStrip: true } } })
+    await flushPromises()
+    return wrapper
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.clearAllMocks()
+    push.GetPushKey.mockResolvedValue({ public_key: 'key', subscribed: false })
+    build.server = false
+  })
+
+  it('unsubscribes the browser when its subscription belongs to another account, and saves nothing', async () => {
+    stubPush(true)
+    await mountApp()
+
+    expect(push.GetPushKey).toHaveBeenCalledWith(endpoint)
+    expect(unsubscribe).toHaveBeenCalled()
+    expect(push.SubscribePush).not.toHaveBeenCalled()
+  })
+
+  it('keeps the signed-in user\'s own subscription', async () => {
+    stubPush(true)
+    push.GetPushKey.mockResolvedValue({ public_key: 'key', subscribed: true })
+    await mountApp()
+
+    expect(unsubscribe).not.toHaveBeenCalled()
+    expect(push.SubscribePush).not.toHaveBeenCalled()
+  })
+
+  it('asks nothing when the browser has no subscription', async () => {
+    stubPush(false)
+    await mountApp()
+
+    expect(push.GetPushKey).not.toHaveBeenCalled()
+  })
+
+  it('turns push off for this browser before signing out', async () => {
+    stubPush(true)
+    push.GetPushKey.mockResolvedValue({ public_key: 'key', subscribed: true })
+    const wrapper = await mountApp()
+    wrapper.findComponent({ name: 'SideRail' }).vm.$emit('logout')
+    await flushPromises()
+
+    expect(push.UnsubscribePush).toHaveBeenCalledWith(endpoint)
+    expect(unsubscribe).toHaveBeenCalled()
+    expect(push.UnsubscribePush.mock.invocationCallOrder[0]).toBeLessThan(logout.mock.invocationCallOrder[0])
+  })
+
+  it('signs out even when turning push off fails', async () => {
+    stubPush(true)
+    push.GetPushKey.mockResolvedValue({ public_key: 'key', subscribed: true })
+    push.UnsubscribePush.mockRejectedValueOnce(new Error('offline'))
+    const wrapper = await mountApp()
+    wrapper.findComponent({ name: 'SideRail' }).vm.$emit('logout')
+    await flushPromises()
+
+    expect(unsubscribe).toHaveBeenCalled()
+    expect(logout).toHaveBeenCalled()
+  })
+
+  it('keeps the browser\'s subscription when push is off on the server', async () => {
+    stubPush(true)
+    push.GetPushKey.mockResolvedValue({ public_key: '', subscribed: false })
+    await mountApp()
+
+    expect(unsubscribe).not.toHaveBeenCalled()
+  })
+
+  it('signs out when turning push off hangs', async () => {
+    stubPush(true)
+    push.GetPushKey.mockResolvedValue({ public_key: 'key', subscribed: true })
+    push.UnsubscribePush.mockReturnValueOnce(new Promise(() => {}))
+    const wrapper = await mountApp()
+    vi.useFakeTimers()
+    try {
+      wrapper.findComponent({ name: 'SideRail' }).vm.$emit('logout')
+      await vi.advanceTimersByTimeAsync(2900)
+      expect(logout).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(100)
+      expect(logout).toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('answers the service worker\'s ping on its port', async () => {
+    stubPush(false)
+    await mountApp()
+    const channel = new MessageChannel()
+    const answered = new Promise((resolve) => (channel.port1.onmessage = resolve))
+    onMessage?.(new MessageEvent('message', { data: { type: 'ping' }, ports: [channel.port2] }))
+
+    await expect(answered).resolves.toBeDefined()
+    channel.port1.close()
+  })
+})
+
+describe('App opening a notification in the server build', () => {
+  it.each([
+    ['inbox:', '#inbox'],
+    ['review:g1', '#guide'],
+    ['grill:r1', '#grill'],
+  ])('opens what ?notice=%s names and drops the param', async (notice, page) => {
+    build.server = true
+    vi.stubGlobal('EventSource', class { addEventListener() {} removeEventListener() {} })
+    listOpenPRs.mockResolvedValue({ items: [] })
+    history.replaceState(null, '', `/?notice=${encodeURIComponent(notice)}`)
+    const wrapper = mount(App, { global: { stubs: { SideRail: true, TitleStrip: true, GuideListPage: true, GrillListPage: true } } })
+    await flushPromises()
+
+    expect(wrapper.find(page).exists()).toBe(true)
+    expect(location.search).toBe('')
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+    build.server = false
+  })
+})
+
+describe('service worker opening a notification', () => {
+  it('opens a new window instead of navigating a tab that didn\'t answer the ping', async () => {
+    vi.useFakeTimers()
+    try {
+      const listeners: Record<string, (e: unknown) => void> = {}
+      const silent = { postMessage: vi.fn(), navigate: vi.fn(), focus: vi.fn() }
+      const openWindow = vi.fn(async () => null)
+      const self = {
+        addEventListener: (name: string, fn: (e: unknown) => void) => (listeners[name] = fn),
+        clients: { matchAll: async () => [silent], openWindow },
+      }
+      new Function('self', swSource)(self)
+      let done: Promise<unknown> = Promise.resolve()
+      listeners.notificationclick?.({
+        notification: { close: vi.fn(), data: { kind: 'inbox', id: 'i1' } },
+        waitUntil: (p: Promise<unknown>) => (done = p),
+      })
+      await vi.advanceTimersByTimeAsync(300)
+      await done
+
+      expect(silent.navigate).not.toHaveBeenCalled()
+      expect(openWindow).toHaveBeenCalledWith('/?notice=' + encodeURIComponent('inbox:i1'))
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

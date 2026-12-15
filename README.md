@@ -89,6 +89,7 @@ in gitura, obviously.
 - **Inbox** — agents and scripts that run without you, like a scheduled support sweep, post the decisions they need: the context, a draft, and buttons such as Send or Make it shorter. Answer with a click or a reply, and gitura runs the command the item names to hand your answer back. Posting never opens a window; items wait until you open gitura. See [Inbox](#inbox)
 - **Server build** — host gitura for many GitHub users in browser tabs, with agents reaching it at `/mcp`. On a phone the tab gets a bottom tab bar and shows one pane at a time. See [Server build](#server-build)
 - **Dark, light, and system themes**
+- **Notifications** — native desktop notifications when an agent posts to your inbox, starts a guided review, adds stops, asks grill questions or replies, and when a command run finishes; the server build sends web push to each browser you turn it on in for your account (Settings → Notifications, where each kind can be switched off), and signing out turns it off on that browser
 - **Readable type** — Inter and JetBrains Mono by default; switch to Atkinson Hyperlegible or system fonts and scale the text size in Settings
 
 ## Agent-guided reviews
@@ -271,6 +272,14 @@ Open sign-up has limits, each set by an environment variable (0 turns a limit of
 | `GITURA_IDLE_DAYS` | 180 | Days unused before an account and all its data are deleted |
 | `GITURA_MCP_MAX_WAIT_SECONDS` | 50 | Longest an agent's `wait_for_*` call on `/mcp` blocks; keep it under your proxy's request timeout |
 
+Web push sends a tab's notifications to the browser while gitura isn't open. It is off until both keys are set; `gitura vapid:keys` prints a fresh pair as env lines:
+
+| Variable | Default | Use |
+| --- | --- | --- |
+| `GITURA_VAPID_PUBLIC_KEY` | none | Public key browsers subscribe with |
+| `GITURA_VAPID_PRIVATE_KEY` | none | Private key that signs each push; keep it secret |
+| `GITURA_VAPID_SUBJECT` | `APP_URL` | A `mailto:` or `https:` contact push services may use to reach you; web push stays off without one |
+
 Rate limits count in the cache store (`CACHE_STORE`, memory by default, so one process). `gitura users:admit N` lets in the N users who have waited longest. `gitura users:prune-idle` deletes idle accounts; the scheduler runs it daily, so run `gitura schedule:run` from cron every minute. Users delete their own account in **Settings → Account**, which also revokes the app's GitHub grant.
 
 Agents reach the server build's tools at `<APP_URL>/mcp`. They sign in with MCP sign-in: gitura is the OAuth 2.1 authorization server (dynamic client registration, PKCE, refreshing tokens), so an MCP client that supports OAuth opens the browser, you allow it on a consent page, and it gets a token for your account only. Settings → **Agents** lists the agents you signed in and signs them out. Any other agent connects through the remote bridge, which signs in the same way once, keeps its token in the system keyring, and sends the files that `html_path` and `tour_path` name, since the server never reads its own disk or runs commands for you. For the same reason the server refuses `reply_command` on a direct connection, while the bridge keeps it on the agent's machine: the server only learns that the item has a command there, queues your response for that bridge's sign-in (even while it is offline), and the bridge runs the command when it collects the response and reports the exit code and output, which show in the item's history. The item shows whether your response waits for the bridge or runs on its machine, with **Stop** to take it off the queue or stop the run; the bridge stops a run after 1 hour. A bridge told to exit (SIGTERM, Ctrl-C or the agent session ending) waits for its running reply commands; a second SIGTERM or Ctrl-C stops them. The bridge keeps its state in `$XDG_STATE_HOME/gitura` (by default `~/.local/state/gitura`):
@@ -350,6 +359,7 @@ cd frontend && bun run typecheck && bun run test && bun run build
 │   ├── keyring/            # OS keychain: the desktop's APP_KEY and the remote bridge's sign-ins (go-keyring, or a file on headless hosts)
 │   ├── logger/             # Structured slog logger (GITURA_LOG_LEVEL)
 │   ├── model/              # Shared DTO types (Go ↔ Vue boundary)
+│   ├── push/               # Server build: web push to subscribed browsers (VAPID)
 │   ├── remote/             # `gitura mcp --server`: the remote bridge to a gitura server's /mcp
 │   ├── runner/             # CLI command execution for review comments
 │   ├── settings/           # User preferences (settings.toml)

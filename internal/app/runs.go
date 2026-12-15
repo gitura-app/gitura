@@ -97,6 +97,7 @@ func (a *App) RunCommands(commandNames []string, input string, runCtx model.RunC
 			result.ThreadRootID = rc.ThreadRootID
 			result.CommentID = rc.CommentID
 			a.emit("command:run:complete", result)
+			a.runNotice(result)
 			logger.L.Info("run complete",
 				"run_id", rID,
 				"command", c.Name,

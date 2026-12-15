@@ -184,6 +184,7 @@ import { onEvent } from '@/lib/events'
 import { wails } from '@/lib/desktop'
 import { openExternal } from '@/lib/openExternal'
 import { serverBuild } from '@/lib/serverBuild'
+import { dropForeignPushSubscription, turnOffPushHere } from '@/composables/usePush'
 import SideRail from '@/components/shell/SideRail.vue'
 import BottomNav from '@/components/shell/BottomNav.vue'
 import TitleStrip from '@/components/shell/TitleStrip.vue'
@@ -397,6 +398,42 @@ onMounted(async () => {
   else void desktop().then((d) => d.IsFocused()).then((f) => (focused.value = f), () => (focused.value = false))
   await refreshAuthState()
   authChecked.value = true
+  if (serverBuild()) openNoticeParam()
+})
+
+interface Notice {
+  kind: string
+  id?: string
+}
+
+/** Opens what a notification names; a finished run has nothing to open. */
+function openNotice({ kind, id }: Notice) {
+  if (kind === 'inbox') openInbox()
+  else if (kind === 'review' && id) openGuide(id)
+  else if (kind === 'grill' && id) openGrill(id)
+}
+
+function isNotice(data: unknown): data is Notice & { type: 'notice' } {
+  return typeof data === 'object' && data !== null && 'type' in data && data.type === 'notice' && 'kind' in data && typeof data.kind === 'string'
+}
+
+// The service worker opens a new tab on ?notice=kind:id when no gitura tab is open, and messages an open one.
+function openNoticeParam() {
+  const url = new URL(location.href)
+  const notice = url.searchParams.get('notice')
+  if (notice === null) return
+  url.searchParams.delete('notice')
+  history.replaceState(history.state, '', url)
+  const at = notice.indexOf(':')
+  openNotice(at < 0 ? { kind: notice } : { kind: notice.slice(0, at), id: notice.slice(at + 1) })
+}
+function isPing(data: unknown): boolean {
+  return typeof data === 'object' && data !== null && 'type' in data && data.type === 'ping'
+}
+// The service worker pings before showing or opening a notice, to skip tabs that can't open one.
+if (serverBuild()) navigator.serviceWorker?.addEventListener('message', (e: MessageEvent<unknown>) => {
+  if (isPing(e.data) && authState.value.is_authenticated) e.ports[0]?.postMessage('ready')
+  else if (isNotice(e.data)) openNotice(e.data)
 })
 
 // Opens what the command line asked for (`gitura 123`, `gitura my-branch`, `gitura --local`) once signed in.
@@ -409,6 +446,7 @@ async function openLaunch() {
     else if (launch?.local_path) handleOpenLocal(launch.local_path)
     else if (launch?.guide_id) openGuide(launch.guide_id)
     else if (launch?.grill_id) openGrill(launch.grill_id)
+    else if (launch?.inbox) openInbox()
   } catch (e) {
     toast.error('Could not open: ' + errorMessage(e))
   }
@@ -416,7 +454,26 @@ async function openLaunch() {
 watch(() => authState.value.is_authenticated, openLaunch)
 if (!serverBuild()) onEvent('launch', openLaunch)
 
+// The browser's push subscription may still belong to whoever signed in here before.
+async function dropForeignPush() {
+  if (!serverBuild() || !authChecked.value || !authState.value.is_authenticated) return
+  try {
+    await dropForeignPushSubscription()
+  } catch {
+    // Retried on the next load; Settings → Notifications shows push off meanwhile.
+  }
+}
+watch([authChecked, () => authState.value.login], dropForeignPush)
+
 async function handleLogout() {
+  if (serverBuild()) {
+    try {
+      // A hung request must not keep the user signed in.
+      await Promise.race([turnOffPushHere(), new Promise((resolve) => setTimeout(resolve, 3000))])
+    } catch {
+      // Signing out matters more; the next account's load drops a subscription left behind.
+    }
+  }
   await logout()
   if (authState.value.is_authenticated) return
   myOpenPRs.value = []

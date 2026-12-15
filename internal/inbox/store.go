@@ -3,18 +3,21 @@
 package inbox
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
 	"app/internal/guide"
+	"app/internal/logger"
 	imodel "app/internal/model"
 	"app/models"
 )
@@ -61,6 +64,10 @@ type Store struct {
 	OnChange func(itemID string)
 	// Limits caps the items not done and the size of an item's body.
 	Limits guide.Limits
+	// OnNotice, when set, is called for each item posted, outside any lock.
+	OnNotice func(imodel.Notice)
+	// following is set by Follow, whose poll then reports every post, this process's too.
+	following atomic.Bool
 }
 
 // NewStore returns the inbox store of the user with ID user.
@@ -109,7 +116,69 @@ func (s *Store) Post(ctx context.Context, p imodel.InboxPost) (imodel.InboxItem,
 	}
 	s.changed(id)
 	it, err := s.Get(ctx, id)
+	if err == nil && created {
+		s.noticeNew(it)
+	}
 	return it, seq, err
+}
+
+// noticeNew reports a new item this store posted, unless Follow's poll will.
+func (s *Store) noticeNew(it imodel.InboxItem) {
+	if !s.following.Load() {
+		s.notice(it)
+	}
+}
+
+func (s *Store) notice(it imodel.InboxItem) {
+	if s.OnNotice != nil {
+		s.OnNotice(imodel.Notice{Kind: imodel.NoticeInbox, Title: it.Title, Body: cmp.Or(it.Summary, it.Source), ID: it.ID})
+	}
+}
+
+// startup is where the inbox log stood when Follow began: posts up to it are old news.
+type startup struct {
+	// seq is the log's last event then, when it could be read; known says whether it was.
+	seq   int64
+	known bool
+	// at is when following began, the boundary when seq is unknown.
+	at time.Time
+}
+
+func (b startup) before(r models.InboxEvent) bool {
+	if b.known {
+		return r.ID <= b.seq
+	}
+	return r.CreatedAt.Before(b.at)
+}
+
+// startupOf reads where the log stands now; a failed read leaves the time as the boundary.
+func (s *Store) startupOf(ctx context.Context) startup {
+	b := startup{at: s.stamp()}
+	last, err := s.events().Max[*int64](ctx, "id")
+	if err != nil {
+		logger.L.Warn("inbox: can't read the event log; posts made in the same millisecond as startup may notify", "err", err)
+		return b
+	}
+	b.known = true
+	if last != nil {
+		b.seq = *last
+	}
+	return b
+}
+
+// noticePosted reports the items rows posted after b; a following store learns of posts only through here.
+func (s *Store) noticePosted(ctx context.Context, rows []models.InboxEvent, b startup) {
+	for _, r := range rows {
+		if r.Kind != KindPosted || s.OnNotice == nil || b.before(r) {
+			continue
+		}
+		it, err := s.item(ctx, r.ItemID)
+		if err != nil {
+			logger.L.Warn("inbox: no notification for a posted item", "item", r.ItemID, "err", err)
+			continue
+		}
+		s.notice(it)
+	}
 }
 
 // upsert replaces the content of the item p's key names when it is not done, else inserts a new item, and logs
@@ -562,6 +631,9 @@ func (s *Store) changed(id string) {
 // Follow reports, like its own, the changes other processes sharing the database make: `gitura inbox post`
 // from a scheduled script, or an agent's MCP server running while the app was closed. See guide.FollowTables.
 func (s *Store) Follow(ctx context.Context, every time.Duration) {
+	s.following.Store(true)
+	// Posts from before following are old news, even when the first reads fail and a later one finds them.
+	since := s.startupOf(ctx)
 	guide.FollowTables(ctx, every, "inbox", guide.Tables{
 		Fingerprint: func(ctx context.Context) (string, string, error) {
 			ids, err := s.items().OrderBy("id").Pluck[string](ctx, "id")
@@ -583,6 +655,9 @@ func (s *Store) Follow(ctx context.Context, every time.Duration) {
 		},
 		ChangesAfter: func(ctx context.Context, seq int64) ([]guide.Change, error) {
 			rows, err := s.events().WhereGt("id", seq).OrderBy("id").Get(ctx)
+			if err == nil {
+				s.noticePosted(ctx, rows, since)
+			}
 			out := make([]guide.Change, len(rows))
 			for i, r := range rows {
 				out[i] = guide.Change{ID: r.ItemID, Seq: r.ID}

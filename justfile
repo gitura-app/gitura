@@ -34,7 +34,7 @@ bindings:
 typecheck:
     cd frontend && bun run typecheck
 
-# Regenerate the app icons (PNG, Windows .ico, macOS .icns) from frontend/src/assets/images/logo.svg.
+# Regenerate the app icons (PNG, Windows .ico, macOS .icns, the web push icon) from frontend/src/assets/images/logo.svg.
 icons:
     #!/usr/bin/env sh
     set -eu
@@ -45,6 +45,8 @@ icons:
     resvg -w 824 "$src" "$tmp/824.png"
     magick "$tmp/824.png" -background none -gravity center -extent 1024x1024 build/appicon.png
     for s in 16 24 32 48 64 128 256; do resvg -w "$s" "$src" "$tmp/$s.png"; done
+    # Web push notifications show this one.
+    resvg -w 192 "$src" frontend/public/icon.png
     icotool -c -o build/windows/icon.ico "$tmp/16.png" "$tmp/24.png" "$tmp/32.png" "$tmp/48.png" "$tmp/64.png" "$tmp/128.png" -r "$tmp/256.png"
     # wails3 always writes a .ico too; the full-bleed one above is kept instead.
     wails3 generate icons -input build/appicon.png -macfilename build/darwin/icons.icns -windowsfilename "$tmp/unused.ico"

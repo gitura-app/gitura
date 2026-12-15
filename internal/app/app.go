@@ -14,6 +14,7 @@ import (
 	"github.com/google/go-github/v93/github"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 	laravel "go.laravel.com"
 	"golang.org/x/oauth2"
 
@@ -58,6 +59,12 @@ type App struct {
 	user int64
 	// Emit, when set, delivers the frontend's events instead of Wails: the server build's event streams.
 	Emit func(name string, data any)
+	// Push, when set, sends the notices the user keeps on as web push instead of desktop notifications.
+	Push func(model.Notice)
+	// notifier shows desktop notifications; nil in the server build.
+	notifier *notifications.NotificationService
+	// notices queues desktop notifications for showNotices; nil in the server build.
+	notices chan model.Notice
 
 	// clientID is the GitHub OAuth app client ID used for the device flow.
 	clientID string
@@ -137,6 +144,8 @@ type App struct {
 	// cfg is the cached settings.toml, nil until loadConfig. A snapshot is swapped whole and never
 	// changed, so readers need no lock; read it once through conf() per use.
 	cfg atomic.Pointer[settings.Config]
+	// cfgFallback is set while cfg is the empty stand-in loadConfig caches for a settings.toml it couldn't read.
+	cfgFallback atomic.Bool
 
 	// repoIndex caches gitlocal.FindRepos over projectDirs; repoIndexAt is when it was built.
 	repoIndexMu sync.Mutex
@@ -208,6 +217,7 @@ func New(clientID string) *App {
 // under UIPrefix, into opts; it is a function, not a method, so Wails doesn't bind it.
 func Configure(opts *application.Options, a *App, web *laravel.App) {
 	a.web = web
+	configureNotices(opts, a)
 	proxy := assetProxyMiddleware(a)
 	opts.Assets.Middleware = func(next http.Handler) http.Handler {
 		assets := proxy(next)
@@ -248,7 +258,9 @@ func (a *App) loadConfig() error {
 	}
 	cfg, err := settings.Load()
 	if err != nil {
-		a.cfg.CompareAndSwap(nil, &settings.Config{IgnoredCommenters: []model.IgnoredCommenterDTO{}, Commands: []model.CommandDTO{}})
+		if a.cfg.CompareAndSwap(nil, &settings.Config{IgnoredCommenters: []model.IgnoredCommenterDTO{}, Commands: []model.CommandDTO{}}) {
+			a.cfgFallback.Store(true)
+		}
 		return err
 	}
 	// CompareAndSwap: a setter that saved while this read ran has already cached the newer config.
@@ -272,6 +284,7 @@ func (a *App) conf() *settings.Config {
 // repo index together under repoIndexMu, so a lookup never pairs the new folders with the old index.
 // Callers hold configMu.
 func (a *App) applyConfig(cfg settings.Config) {
+	a.cfgFallback.Store(false)
 	old := a.cfg.Load()
 	if old != nil && slices.Equal(old.ProjectDirs, cfg.ProjectDirs) {
 		a.cfg.Store(&cfg)

@@ -20,7 +20,8 @@ import Reveal from '@/components/motion/Reveal.vue'
 import { Switch } from '@/components/ui/switch'
 import CommandComposer from '@/components/run/CommandComposer.vue'
 import { loadIgnoredPRs, unignorePR, useIgnoredPRs } from '@/composables/useIgnoredPRs'
-import { Trash2, EyeOff, UserX, Terminal, Plus, Pencil, ChevronDown, ChevronLeft, Palette, Keyboard, RotateCcw, GitMerge, FileDiff, List, FolderGit2, CircleUser, Bot, Server } from '@lucide/vue'
+import { Trash2, EyeOff, UserX, Terminal, Plus, Pencil, ChevronDown, ChevronLeft, Palette, Keyboard, RotateCcw, GitMerge, FileDiff, List, FolderGit2, CircleUser, Bot, Server, Bell } from '@lucide/vue'
+import { usePush } from '@/composables/usePush'
 import { TOGGLES, TOGGLE_SECTIONS, setToggle, toggleLock, useToggles, type ToggleId } from '@/composables/useToggles'
 import {
   useAppearance,
@@ -41,6 +42,7 @@ const ALL_SECTIONS = [
   { value: 'review', label: TOGGLE_SECTIONS.review, icon: GitMerge },
   { value: 'diff', label: TOGGLE_SECTIONS.diff, icon: FileDiff },
   { value: 'prList', label: TOGGLE_SECTIONS.prList, icon: List },
+  { value: 'notifications', label: TOGGLE_SECTIONS.notifications, icon: Bell },
   { value: 'commenters', label: 'Ignored commenters', icon: UserX },
   { value: 'commands', label: 'Commands', icon: Terminal },
   { value: 'projects', label: 'Project folders', icon: FolderGit2 },
@@ -110,6 +112,8 @@ const { toggles } = useToggles()
 type ToggleSection = keyof typeof TOGGLE_SECTIONS
 // Commands and Keybindings have their own tab content, with their toggles in it.
 const toggleSections = (Object.keys(TOGGLE_SECTIONS) as ToggleSection[]).filter((s) => s !== 'commands' && s !== 'keybindings')
+// Only the desktop runs commands.
+const sectionToggles = (key: ToggleSection) => TOGGLES.filter((t) => t.section === key && (onDesktop || t.id !== 'notify_run'))
 const [DefineToggles, ReuseToggles] = createReusableTemplate<{ section: ToggleSection }>()
 
 async function saveToggle(id: ToggleId, value: boolean): Promise<void> {
@@ -119,6 +123,8 @@ async function saveToggle(id: ToggleId, value: boolean): Promise<void> {
 }
 
 const { ignoredPRs } = useIgnoredPRs()
+
+const push = onDesktop ? null : usePush()
 
 // ── Ignored Commenters ─────────────────────────────────────────────────────
 // null until loaded, so the empty state is never painted before the list arrives.
@@ -542,7 +548,7 @@ const headerActions = computed(() => [
 
         <DefineToggles v-slot="{ section: key }">
           <ul :class="card">
-            <li v-for="(t, i) in TOGGLES.filter((t) => t.section === key)" :key="t.id" :class="[row, 'wow-rise']" :style="{ '--i': i }">
+            <li v-for="(t, i) in sectionToggles(key)" :key="t.id" :class="[row, 'wow-rise']" :style="{ '--i': i }">
               <div class="min-w-0 flex-1">
                 <p :id="`toggle-${t.id}-label`" class="text-sm font-medium">{{ t.label }}</p>
                 <p class="grid text-xs text-muted-foreground">
@@ -565,6 +571,15 @@ const headerActions = computed(() => [
         </DefineToggles>
 
         <TabsContent v-for="key in toggleSections" :key="key" :value="key" class="space-y-3">
+          <div v-if="key === 'notifications' && push" :class="card">
+            <div :class="[row, 'wow-rise']">
+              <div class="min-w-0 flex-1">
+                <p id="push-label" class="text-sm font-medium">This browser</p>
+                <p class="text-xs text-muted-foreground">{{ push.blocked.value || 'Shows notifications here while no gitura tab is in view.' }}</p>
+              </div>
+              <Switch :model-value="push.on.value" :disabled="push.disabled.value" aria-labelledby="push-label" @update:model-value="push.setPush($event)" />
+            </div>
+          </div>
           <ReuseToggles :section="key" />
           <template v-if="key === 'prList'">
             <p class="pt-3 text-xs text-muted-foreground">

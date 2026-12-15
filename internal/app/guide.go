@@ -67,12 +67,14 @@ func (a *App) openInbox(user int64) {
 	a.user = user
 	a.inbox = inbox.NewStore(user)
 	a.inbox.OnChange = func(id string) { a.emit("inbox:updated", model.InboxUpdate{ItemID: id}) }
+	a.inbox.OnNotice = a.agentNotice
 }
 
 // openGuides opens user's guided reviews as the ones a serves.
 func (a *App) openGuides(user int64) {
 	a.guides = guide.NewStore(user)
 	a.guides.OnChange = func(id string) { a.emit("guide:updated", model.GuideUpdate{ReviewID: id}) }
+	a.guides.OnNotice = a.agentNotice
 }
 
 // openGuide brings the window forward and asks the frontend to show guided review id.

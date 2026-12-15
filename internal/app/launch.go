@@ -22,15 +22,18 @@ type launchTarget struct {
 	local, tour    bool
 	// guideID and grillID are a stored guided review or design grill to show.
 	guideID, grillID string
+	// inbox shows the inbox.
+	inbox bool
 }
 
 // Launch is what the command line asked to open: a PR, local changes at LocalPath, the guided review
-// GuideID (imported from a tour.json file or started by an agent), or the design grill GrillID.
+// GuideID (imported from a tour.json file or started by an agent), the design grill GrillID, or the inbox.
 type Launch struct {
 	PR        *model.PullRequestSummary `json:"pr,omitempty"`
 	LocalPath string                    `json:"local_path,omitempty"`
 	GuideID   string                    `json:"guide_id,omitempty"`
 	GrillID   string                    `json:"grill_id,omitempty"`
+	Inbox     bool                      `json:"inbox,omitempty"`
 }
 
 type launchArgs struct {
@@ -194,8 +197,8 @@ func (a *App) TakeLaunch() (*Launch, error) {
 	if t == nil {
 		return nil, nil
 	}
-	if t.guideID != "" || t.grillID != "" {
-		return &Launch{GuideID: t.guideID, GrillID: t.grillID}, nil
+	if t.guideID != "" || t.grillID != "" || t.inbox {
+		return &Launch{GuideID: t.guideID, GrillID: t.grillID, Inbox: t.inbox}, nil
 	}
 	if t.tour {
 		id, err := a.importGuide(absIn(t.dir, t.ref))
