@@ -234,7 +234,7 @@ func (a *App) discard(s *remote.Server, err error) error {
 // discardSignIn signs out s's sign-in, which a connect that failed with err got, unless s is followed, the
 // server the app follows, and shares its sign-in; it returns err, with why the sign-out failed when it did.
 func discardSignIn(ctx context.Context, s *remote.Server, followed string, err error) error {
-	if followed == s.URL() {
+	if names(followed, s.URL()) {
 		return err
 	}
 	if serr := s.SignOut(ctx); serr != nil {
@@ -272,18 +272,32 @@ func UnlinkServer(ctx context.Context) (string, error) {
 	if err != nil || cfg.Server == "" {
 		return "", err
 	}
-	// Built before the setting is cleared, so a failure leaves it for a retry to sign out.
 	s, err := newServer(cfg.Server, 0)
 	if err != nil {
 		return "", err
 	}
-	if _, err := settings.Update(func(cfg *settings.Config) error {
-		cfg.Server = ""
-		return nil
-	}); err != nil {
+	// Signed out before the setting is cleared, so a sign-out that fails here leaves it for a retry; one only the
+	// server failed to revoke ("server:") still disconnects, as Settings does.
+	err = signOutServer(ctx, s)
+	if err != nil && !strings.HasPrefix(err.Error(), "server:") {
 		return "", err
 	}
-	return s.URL(), signOutServer(ctx, s)
+	if _, uerr := settings.Update(func(cfg *settings.Config) error {
+		// A `gitura connect` meanwhile may have saved another server, whose sign-ins stay.
+		if names(cfg.Server, s.URL()) {
+			cfg.Server = ""
+		}
+		return nil
+	}); uerr != nil {
+		return "", errors.Join(err, uerr)
+	}
+	return s.URL(), err
+}
+
+// names reports whether setting, the server as settings.toml keeps it, names the server at url.
+func names(setting, url string) bool {
+	u, err := remote.ServerURL(setting)
+	return err == nil && u == url
 }
 
 // signOutServer signs the app, and `gitura mcp` on this machine, out of s; the error says which sign-out failed.
@@ -303,7 +317,7 @@ func signOutServer(ctx context.Context, s *remote.Server) error {
 func (a *App) stopFollowing() (*remote.Server, error) {
 	if _, err := a.updateConfig(func(cfg *settings.Config) error {
 		// `gitura connect` may have saved another server since startup; its sign-ins stay, so its setting does too.
-		if f := a.server(); f != nil && cfg.Server == f.URL() {
+		if f := a.server(); f != nil && names(cfg.Server, f.URL()) {
 			cfg.Server = ""
 		}
 		return nil

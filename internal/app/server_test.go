@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -111,6 +112,7 @@ func TestUnlinkServer_FollowingNone_ReturnsEmpty(t *testing.T) {
 func TestUnlinkServer_FollowingOne_ClearsTheSetting(t *testing.T) {
 	isolateConfig(t)
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	gokeyring.MockInit()
 	srv := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(srv.Close)
 	_, err := settings.Update(func(cfg *settings.Config) error {
@@ -167,4 +169,45 @@ func TestDisconnectServer_SettingNamesTheFollowedServer_ClearsIt(t *testing.T) {
 	cfg, err := settings.Load()
 	require.NoError(t, err)
 	assert.Empty(t, cfg.Server)
+}
+
+func TestDisconnectServer_SettingHasATrailingSlash_ClearsIt(t *testing.T) {
+	isolateConfig(t)
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	gokeyring.MockInit()
+	a := New("")
+	a.ctx = t.Context()
+	a.Emit = func(string, any) {}
+	s := newTestServer(t)
+	a.follow(s)
+	_, err := settings.Update(func(cfg *settings.Config) error {
+		cfg.Server = s.URL() + "/"
+		return nil
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, a.DisconnectServer())
+	cfg, err := settings.Load()
+	require.NoError(t, err)
+	assert.Empty(t, cfg.Server)
+}
+
+func TestUnlinkServer_KeyringFails_KeepsTheSetting(t *testing.T) {
+	isolateConfig(t)
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	gokeyring.MockInitWithError(errors.New("locked"))
+	t.Cleanup(gokeyring.MockInit)
+	srv := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(srv.Close)
+	_, err := settings.Update(func(cfg *settings.Config) error {
+		cfg.Server = srv.URL
+		return nil
+	})
+	require.NoError(t, err)
+
+	_, err = UnlinkServer(t.Context())
+	require.ErrorContains(t, err, "locked")
+	cfg, err := settings.Load()
+	require.NoError(t, err)
+	assert.Equal(t, srv.URL, cfg.Server)
 }
