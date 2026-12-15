@@ -31,10 +31,12 @@ coverage.html
 
 build/linux/gitura.desktop
 
-# Demo recording overlay files (see .agents/skills/demo-videos); the web push service worker and icon are tracked
+# Demo recording overlay files (see .agents/skills/demo-videos); the service worker, icons and manifest are tracked
 frontend/public/*
 !frontend/public/sw.js
 !frontend/public/icon.png
+!frontend/public/icon-512.png
+!frontend/public/manifest.json
 
 # Media-pack recordings and renders: the videos ship on the website and in releases, not in git
 press/videos/**/*.mp4
