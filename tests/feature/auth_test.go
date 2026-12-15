@@ -57,7 +57,7 @@ func TestSignIn_GitHub_CreatesThenReusesTheUserByGitHubID(t *testing.T) {
 	raw, err := db.SelectOne[string](c.Context(), "select github_token from users where github_id = ?", 583231)
 	require.NoError(t, err)
 	assert.NotContains(t, raw, "ghu_second")
-	tok, err := models.GitHubToken(c.Context(), 1)
+	tok, err := models.GitHubToken(c.Context(), userID(t, c, 583231))
 	require.NoError(t, err)
 	assert.Equal(t, "ghu_second", tok.Access)
 	assert.Equal(t, "ghr_refresh", tok.Refresh)
@@ -82,9 +82,17 @@ func TestLogout_Server_EndsTheSessionAndKeepsTheToken(t *testing.T) {
 	c.PostJSON("/ui/auth/logout", nil).AssertNoContent()
 
 	c.GetJSON("/ui/me").AssertUnauthorized()
-	tok, err := models.GitHubToken(c.Context(), 1)
+	tok, err := models.GitHubToken(c.Context(), userID(t, c, 583231))
 	require.NoError(t, err)
 	assert.Equal(t, "ghu_first", tok.Access)
+}
+
+// userID returns the ID of the user with githubID; MySQL doesn't reuse the IDs a rolled-back test used.
+func userID(t *testing.T, c *laraveltest.Client, githubID int64) int64 {
+	t.Helper()
+	id, err := db.SelectOne[int64](c.Context(), "select id from users where github_id = ?", githubID)
+	require.NoError(t, err)
+	return id
 }
 
 // memKeyring is an in-memory keyring.Store.

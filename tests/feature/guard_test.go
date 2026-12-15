@@ -141,7 +141,7 @@ func TestWaitlist_CapReached_WaitlistsNewUsersUntilAdmitted(t *testing.T) {
 	c.PostJSON("/ui/auth/logout", nil).AssertNoContent()
 	c.FakeSocial(social.GitHub, bob).Get("/auth/github/callback").AssertRedirect("/?waitlisted")
 	c.GetJSON("/ui/me").AssertUnauthorized()
-	tok, err := models.GitHubToken(c.Context(), 2)
+	tok, err := models.GitHubToken(c.Context(), userID(t, c, 42))
 	require.NoError(t, err)
 	assert.Nil(t, tok, "a waitlisted user's token is not kept")
 
@@ -218,6 +218,9 @@ func TestPruneIdleUsers_IdleAccounts_AreDeletedWithTheirData(t *testing.T) {
 // userTables returns every table with a user_id column, and whether its user_id cascades from users.
 func userTables(t *testing.T, c *laraveltest.Client) map[string]bool {
 	t.Helper()
+	if db.From(c.Context()).Dialect() == db.MySQL {
+		return mysqlUserTables(t, c)
+	}
 	names, err := db.Select[string](c.Context(), "select name from sqlite_master where type = 'table' and name not like 'sqlite_%'")
 	require.NoError(t, err)
 	out := map[string]bool{}
@@ -229,6 +232,23 @@ func userTables(t *testing.T, c *laraveltest.Client) map[string]bool {
 		}
 		cascades, err := db.SelectOne[int](c.Context(),
 			"select count(*) from pragma_foreign_key_list(?) where \"from\" = 'user_id' and \"table\" = 'users' and on_delete = 'CASCADE'", name)
+		require.NoError(t, err)
+		out[name] = cascades == 1
+	}
+	return out
+}
+
+func mysqlUserTables(t *testing.T, c *laraveltest.Client) map[string]bool {
+	t.Helper()
+	names, err := db.Select[string](c.Context(),
+		"select table_name from information_schema.columns where table_schema = database() and column_name = 'user_id'")
+	require.NoError(t, err)
+	out := map[string]bool{}
+	for _, name := range names {
+		cascades, err := db.SelectOne[int](c.Context(), `select count(*) from information_schema.referential_constraints rc
+			join information_schema.key_column_usage k on k.constraint_schema = rc.constraint_schema and k.constraint_name = rc.constraint_name
+			where rc.constraint_schema = database() and rc.table_name = ? and rc.referenced_table_name = 'users'
+			and k.column_name = 'user_id' and rc.delete_rule = 'CASCADE'`, name)
 		require.NoError(t, err)
 		out[name] = cascades == 1
 	}
