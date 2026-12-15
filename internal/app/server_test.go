@@ -3,6 +3,7 @@ package app
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"runtime"
 	"testing"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	gokeyring "github.com/zalando/go-keyring"
 
+	"app/internal/keyring"
 	"app/internal/model"
 	"app/internal/remote"
 	"app/internal/settings"
@@ -192,23 +194,30 @@ func TestDisconnectServer_SettingHasATrailingSlash_ClearsIt(t *testing.T) {
 	assert.Empty(t, cfg.Server)
 }
 
-func TestUnlinkServer_NoStateDirectory_KeepsTheSetting(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("settings.toml follows HOME off Linux")
+func TestUnlinkServer_SignOutFailsHere_KeepsTheSetting(t *testing.T) {
+	if runtime.GOOS != "linux" || os.Geteuid() == 0 {
+		t.Skip("needs a directory its owner can't write to, and settings.toml under XDG_CONFIG_HOME")
 	}
 	isolateConfig(t)
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
 	srv := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(srv.Close)
-	_, err := settings.Update(func(cfg *settings.Config) error {
+	keys, err := keyring.SignInStore(srv.URL+"/api", true)
+	require.NoError(t, err)
+	require.NoError(t, keyring.SaveServerSignIn(keys, srv.URL+"/api", `{"client_id":"c1","token":{"access_token":"at","token_type":"Bearer"}}`))
+	_, err = settings.Update(func(cfg *settings.Config) error {
 		cfg.Server = srv.URL
 		return nil
 	})
 	require.NoError(t, err)
-	t.Setenv("XDG_STATE_HOME", "")
-	t.Setenv("HOME", "")
+	dir, err := keyring.StateDir()
+	require.NoError(t, err)
+	require.NoError(t, os.Chmod(dir, 0o500))
+	t.Cleanup(func() { require.NoError(t, os.Chmod(dir, 0o700)) })
 
 	_, err = UnlinkServer(t.Context())
-	require.ErrorContains(t, err, "state directory")
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "server:")
 	cfg, err := settings.Load()
 	require.NoError(t, err)
 	assert.Equal(t, srv.URL, cfg.Server)
