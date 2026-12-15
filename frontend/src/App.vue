@@ -468,7 +468,8 @@ watch([authChecked, () => authState.value.login], dropForeignPush)
 async function handleLogout() {
   if (serverBuild()) {
     try {
-      await turnOffPushHere()
+      // A hung request must not keep the user signed in.
+      await Promise.race([turnOffPushHere(), new Promise((resolve) => setTimeout(resolve, 3000))])
     } catch {
       // Signing out matters more; the next account's load drops a subscription left behind.
     }

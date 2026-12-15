@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import SettingsPage from './SettingsPage.vue'
+import { useAuth } from '@/composables/useAuth'
 
 const build = vi.hoisted(() => ({ server: false }))
 
@@ -22,6 +23,11 @@ const push = vi.hoisted(() => ({
   UnsubscribePush: vi.fn(async () => undefined),
 }))
 vi.mock('@/api/push', () => push)
+const auth = vi.hoisted(() => ({
+  GetAuthState: vi.fn(async () => ({ is_authenticated: true, login: 'me', avatar_url: '' })),
+  Logout: vi.fn(async () => undefined),
+}))
+vi.mock('@/api/auth', () => auth)
 
 const endpoint = 'https://push.example/1'
 const json = { endpoint, keys: { p256dh: 'p', auth: 'a' } }
@@ -38,10 +44,12 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.clearAllMocks()
   push.GetPushKey.mockResolvedValue({ public_key: '', subscribed: false })
+  auth.GetAuthState.mockResolvedValue({ is_authenticated: true, login: 'me', avatar_url: '' })
   build.server = false
 })
 
 async function openNotifications() {
+  await useAuth().refreshAuthState()
   const wrapper = mount(SettingsPage, { attachTo: document.body, global: { stubs: { DialogTitle: true } } })
   await flushPromises()
   await wrapper.get('[role="tab"][id$="notifications"]').trigger('mousedown', { button: 0 })
@@ -134,5 +142,40 @@ describe('SettingsPage notifications', () => {
 
     expect(order).toEqual(['unsubscribe', 'subscribe'])
     expect(push.SubscribePush).toHaveBeenCalledWith(json)
+  })
+
+  it('drops the new subscription when another account signed in before it was saved', async () => {
+    build.server = true
+    push.GetPushKey.mockResolvedValue({ public_key: 'key', subscribed: false })
+    const created = { endpoint, toJSON: () => json, unsubscribe: vi.fn(async () => true) }
+    let activate = () => {}
+    const ready = new Promise((resolve) => (activate = () => resolve({ pushManager: { subscribe: async () => created, getSubscription: async () => null } })))
+    stubBrowserPush(false, { register: vi.fn(async () => ({})), ready })
+    const wrapper = await openNotifications()
+    await wrapper.get('[aria-labelledby="push-label"]').trigger('click')
+    await flushPromises()
+    auth.GetAuthState.mockResolvedValue({ is_authenticated: true, login: 'other', avatar_url: '' })
+    activate()
+    await flushPromises()
+
+    expect(created.unsubscribe).toHaveBeenCalled()
+    expect(push.SubscribePush).not.toHaveBeenCalled()
+    expect(wrapper.get('[aria-labelledby="push-label"]').attributes('aria-checked')).toBe('false')
+  })
+
+  it('turns off the browser\'s current subscription, not the one it loaded with', async () => {
+    build.server = true
+    push.GetPushKey.mockResolvedValue({ public_key: 'key', subscribed: true })
+    let current: { endpoint: string; unsubscribe: () => Promise<boolean> } = { endpoint, unsubscribe: vi.fn(async () => true) }
+    stubBrowserPush(false, { getRegistration: async () => ({ pushManager: { getSubscription: async () => current } }) })
+    const wrapper = await openNotifications()
+    const replacement = { endpoint: 'https://push.example/2', unsubscribe: vi.fn(async () => true) }
+    current = replacement
+    await wrapper.get('[aria-labelledby="push-label"]').trigger('click')
+    await flushPromises()
+
+    expect(push.UnsubscribePush).toHaveBeenCalledWith(replacement.endpoint)
+    expect(replacement.unsubscribe).toHaveBeenCalled()
+    expect(wrapper.get('[aria-labelledby="push-label"]').attributes('aria-checked')).toBe('false')
   })
 })

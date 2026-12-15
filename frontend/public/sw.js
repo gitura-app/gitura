@@ -43,18 +43,15 @@ self.addEventListener('notificationclick', (event) => {
   const { kind, id } = event.notification.data || {}
   event.waitUntil(
     (async () => {
-      const { windows, apps } = await findWindows()
+      const { apps } = await findWindows()
       const app = apps.find((w) => w.visibilityState === 'visible') || apps[0]
       if (app) {
         await app.focus()
         app.postMessage({ type: 'notice', kind, id })
         return
       }
-      const url = '/?notice=' + encodeURIComponent(kind + ':' + (id || ''))
-      // navigate() rejects for a window this worker doesn't control.
-      const moved = windows[0] && (await windows[0].navigate(url).catch(() => null))
-      if (moved) await moved.focus()
-      else await self.clients.openWindow(url)
+      // A tab that didn't answer may still be the app, slow to reply; navigating it would discard its drafts.
+      await self.clients.openWindow('/?notice=' + encodeURIComponent(kind + ':' + (id || '')))
     })(),
   )
 })

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import App from './App.vue'
+import swSource from '../public/sw.js?raw'
 
 const listOpenPRs = vi.fn()
 const isFocused = vi.fn(() => Promise.resolve(false))
@@ -303,6 +304,31 @@ describe('App and push in the server build', () => {
     expect(logout).toHaveBeenCalled()
   })
 
+  it('keeps the browser\'s subscription when push is off on the server', async () => {
+    stubPush(true)
+    push.GetPushKey.mockResolvedValue({ public_key: '', subscribed: false })
+    await mountApp()
+
+    expect(unsubscribe).not.toHaveBeenCalled()
+  })
+
+  it('signs out when turning push off hangs', async () => {
+    stubPush(true)
+    push.GetPushKey.mockResolvedValue({ public_key: 'key', subscribed: true })
+    push.UnsubscribePush.mockReturnValueOnce(new Promise(() => {}))
+    const wrapper = await mountApp()
+    vi.useFakeTimers()
+    try {
+      wrapper.findComponent({ name: 'SideRail' }).vm.$emit('logout')
+      await vi.advanceTimersByTimeAsync(2900)
+      expect(logout).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(100)
+      expect(logout).toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('answers the service worker\'s ping on its port', async () => {
     stubPush(false)
     await mountApp()
@@ -333,5 +359,33 @@ describe('App opening a notification in the server build', () => {
     wrapper.unmount()
     vi.unstubAllGlobals()
     build.server = false
+  })
+})
+
+describe('service worker opening a notification', () => {
+  it('opens a new window instead of navigating a tab that didn\'t answer the ping', async () => {
+    vi.useFakeTimers()
+    try {
+      const listeners: Record<string, (e: unknown) => void> = {}
+      const silent = { postMessage: vi.fn(), navigate: vi.fn(), focus: vi.fn() }
+      const openWindow = vi.fn(async () => null)
+      const self = {
+        addEventListener: (name: string, fn: (e: unknown) => void) => (listeners[name] = fn),
+        clients: { matchAll: async () => [silent], openWindow },
+      }
+      new Function('self', swSource)(self)
+      let done: Promise<unknown> = Promise.resolve()
+      listeners.notificationclick?.({
+        notification: { close: vi.fn(), data: { kind: 'inbox', id: 'i1' } },
+        waitUntil: (p: Promise<unknown>) => (done = p),
+      })
+      await vi.advanceTimersByTimeAsync(300)
+      await done
+
+      expect(silent.navigate).not.toHaveBeenCalled()
+      expect(openWindow).toHaveBeenCalledWith('/?notice=' + encodeURIComponent('inbox:i1'))
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

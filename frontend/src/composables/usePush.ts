@@ -1,6 +1,8 @@
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { toast } from 'vue-sonner'
+import { GetAuthState } from '@/api/auth'
 import { GetPushKey, SubscribePush, UnsubscribePush } from '@/api/push'
+import { useAuth } from '@/composables/useAuth'
 import { errorMessage } from '@/lib/utils'
 
 function decodeKey(key: string): Uint8Array<ArrayBuffer> {
@@ -24,7 +26,10 @@ async function browserSubscription(): Promise<PushSubscription | null> {
  */
 export async function dropForeignPushSubscription(): Promise<void> {
   const existing = await browserSubscription()
-  if (existing && !(await GetPushKey(existing.endpoint)).subscribed) await existing.unsubscribe()
+  if (!existing) return
+  const answer = await GetPushKey(existing.endpoint)
+  // With push off on the server, subscribed is false for every endpoint, this account's too.
+  if (answer.public_key && !answer.subscribed) await existing.unsubscribe()
 }
 
 /** Turns push off for this browser before signing out. */
@@ -46,6 +51,9 @@ export function usePush() {
   const subscription = ref<PushSubscription | null>(null)
   const permission = ref<NotificationPermission>(supported ? Notification.permission : 'default')
   const busy = ref(false)
+  const { authState } = useAuth()
+  let mounted = true
+  onUnmounted(() => (mounted = false))
 
   const blocked = computed(() => {
     if (key.value === '') return 'Push notifications are off on this server.'
@@ -69,6 +77,7 @@ export function usePush() {
   async function enable(publicKey: string): Promise<void> {
     // Asked first, while the click still counts as a user gesture.
     const asked = Notification.requestPermission()
+    const login = authState.value.login
     let created: PushSubscription | null = null
     try {
       await navigator.serviceWorker.register('/sw.js', { scope: '/' })
@@ -76,9 +85,16 @@ export function usePush() {
       if (permission.value !== 'granted') return
       // register() can resolve while the worker is still installing, and subscribe() needs an active one.
       const registration = await navigator.serviceWorker.ready
+      if (!mounted) return
       // The switch is off, so a subscription already here isn't saved for this account; a fresh endpoint is.
       await (await registration.pushManager.getSubscription())?.unsubscribe()
       created = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decodeKey(publicKey) })
+      // Another tab may have signed in someone else while the worker activated; only who clicked opts in.
+      const now = await GetAuthState()
+      if (!mounted || !now.is_authenticated || now.login !== login) {
+        await created.unsubscribe()
+        return
+      }
       await SubscribePush(created.toJSON())
       subscription.value = created
     } catch (e: unknown) {
@@ -88,10 +104,10 @@ export function usePush() {
     }
   }
 
-  async function disable(current: PushSubscription): Promise<void> {
+  async function disable(): Promise<void> {
     try {
-      await UnsubscribePush(current.endpoint)
-      await current.unsubscribe()
+      // Another tab may have re-enabled push with a new endpoint since this one loaded.
+      await turnOffPushHere()
       subscription.value = null
     } catch (e: unknown) {
       toast.error('Couldn’t turn off push notifications: ' + errorMessage(e))
@@ -103,7 +119,7 @@ export function usePush() {
     busy.value = true
     try {
       if (on) await enable(key.value)
-      else if (subscription.value) await disable(subscription.value)
+      else if (subscription.value) await disable()
     } finally {
       busy.value = false
     }
