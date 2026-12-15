@@ -140,11 +140,16 @@ func (s *Server) SignedIn() (bool, error) {
 // fails, which the error then says.
 func (s *Server) SignOut(ctx context.Context) error {
 	s.sign.mu.Lock()
-	err := s.sign.load()
-	sv := s.sign.saved
+	// The lock refreshes take, so another process's refresh can't save a rotated token after this deletes it.
+	unlock, err := s.sign.lock()
+	var sv *saved
 	if err == nil {
-		s.sign.saved = nil
-		err = s.sign.persist()
+		if err = s.sign.load(); err == nil {
+			sv = s.sign.saved
+			s.sign.saved = nil
+			err = s.sign.persist()
+		}
+		unlock()
 	}
 	s.sign.mu.Unlock()
 	s.forget()
