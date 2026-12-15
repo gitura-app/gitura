@@ -126,3 +126,45 @@ func TestUnlinkServer_FollowingOne_ClearsTheSetting(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, cfg.Server)
 }
+
+func TestDisconnectServer_SettingNamesAnotherServer_KeepsIt(t *testing.T) {
+	isolateConfig(t)
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	gokeyring.MockInit()
+	a := New("")
+	a.ctx = t.Context()
+	a.Emit = func(string, any) {}
+	a.follow(newTestServer(t))
+	_, err := settings.Update(func(cfg *settings.Config) error {
+		cfg.Server = "https://other.example.com"
+		return nil
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, a.DisconnectServer())
+	cfg, err := settings.Load()
+	require.NoError(t, err)
+	assert.Equal(t, "https://other.example.com", cfg.Server)
+	assert.Nil(t, a.server())
+}
+
+func TestDisconnectServer_SettingNamesTheFollowedServer_ClearsIt(t *testing.T) {
+	isolateConfig(t)
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	gokeyring.MockInit()
+	a := New("")
+	a.ctx = t.Context()
+	a.Emit = func(string, any) {}
+	s := newTestServer(t)
+	a.follow(s)
+	_, err := settings.Update(func(cfg *settings.Config) error {
+		cfg.Server = s.URL()
+		return nil
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, a.DisconnectServer())
+	cfg, err := settings.Load()
+	require.NoError(t, err)
+	assert.Empty(t, cfg.Server)
+}

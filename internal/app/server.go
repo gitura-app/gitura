@@ -298,11 +298,14 @@ func signOutServer(ctx context.Context, s *remote.Server) error {
 	return err
 }
 
-// stopFollowing clears the server setting and stops following, and returns the server a followed; nil when none.
-// The caller holds serverMu.
+// stopFollowing stops following, clears the server setting when it names the server a followed, and returns that
+// server; nil when none. The caller holds serverMu.
 func (a *App) stopFollowing() (*remote.Server, error) {
 	if _, err := a.updateConfig(func(cfg *settings.Config) error {
-		cfg.Server = ""
+		// `gitura connect` may have saved another server since startup; its sign-ins stay, so its setting does too.
+		if f := a.server(); f != nil && cfg.Server == f.URL() {
+			cfg.Server = ""
+		}
 		return nil
 	}); err != nil {
 		return nil, err
