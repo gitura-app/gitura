@@ -1,5 +1,24 @@
 # Changelog
 
+## [2.6.0](https://github.com/gitura-app/gitura/compare/v2.5.0...v2.6.0) (2026-12-15)
+
+
+### Features
+
+* **desktop:** connect to a gitura server from the command line ([f371a8b](https://github.com/gitura-app/gitura/commit/f371a8b9361fce540403aa25bfcdfac9092afbc5))
+* **desktop:** connect to a gitura server from the command line ([#191](https://github.com/gitura-app/gitura/issues/191)) ([fe56b8d](https://github.com/gitura-app/gitura/commit/fe56b8d14c5d757752eebaf6346a0d2966689214))
+
+
+### Bug Fixes
+
+* **desktop:** compare the saved server by its normalized address ([5229846](https://github.com/gitura-app/gitura/commit/52298462cc66da212537b5a4d2e7225fdd9c91a0))
+* **desktop:** keep a server gitura connect saved when Settings disconnects ([41d5c5b](https://github.com/gitura-app/gitura/commit/41d5c5b2eee97f8699d94eec2a20d68dd8a9a773))
+* **desktop:** keep the server setting until gitura disconnect can sign out ([387e62e](https://github.com/gitura-app/gitura/commit/387e62e3af4b55612b780659ed9c0323177e1bf6))
+* **desktop:** keep the setting when gitura disconnect can't sign the bridge out here ([14e33ab](https://github.com/gitura-app/gitura/commit/14e33abb6846b5525c162ce712e18b2e4087353c))
+* **desktop:** sign the app out under the sign-in lock refreshes take ([e8ac0d0](https://github.com/gitura-app/gitura/commit/e8ac0d05550b66312ad689d97031d16b59d0a29d))
+* **desktop:** warn when gitura disconnect finds no sign-in to revoke ([7bc924b](https://github.com/gitura-app/gitura/commit/7bc924bb74e2da9c8f112a1ac35641cb325fafb8))
+* **remote:** forget a sign-in another process deleted ([72e6fcf](https://github.com/gitura-app/gitura/commit/72e6fcf34f672779bd2c8571062577bc5f64b41f))
+
 ## [2.5.0](https://github.com/gitura-app/gitura/compare/v2.4.0...v2.5.0) (2026-12-15)
 
 
