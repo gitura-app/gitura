@@ -154,8 +154,8 @@ func TestPushSend_GoneEndpoint_DeletesItsSubscription(t *testing.T) {
 	private, public, err := webpush.GenerateVAPIDKeys()
 	require.NoError(t, err)
 
-	push.Send(c.Context(), push.VAPID{PublicKey: public, PrivateKey: private, Subject: "mailto:ops@example.com"}, alice.ID,
-		imodel.Notice{Kind: imodel.NoticeInbox, Title: "Approve deploy", ID: "it-1"})
+	push.Send(c.Context(), push.VAPID{PublicKey: public, PrivateKey: private, Subject: "mailto:ops@example.com", HTTPClient: srv.Client()},
+		alice.ID, imodel.Notice{Kind: imodel.NoticeInbox, Title: "Approve deploy", ID: "it-1"})
 
 	require.Contains(t, service.got, "/live")
 	assert.Equal(t, "86400", service.got["/live"].Get("TTL"))
@@ -163,4 +163,22 @@ func TestPushSend_GoneEndpoint_DeletesItsSubscription(t *testing.T) {
 	assert.Contains(t, service.got["/live"].Get("Authorization"), "vapid ")
 	c.AssertDatabaseMissing("push_subscriptions", db.Values{"endpoint": srv.URL + "/gone"})
 	c.AssertDatabaseHas("push_subscriptions", db.Values{"endpoint": srv.URL + "/live"})
+}
+
+func TestPushSend_LoopbackEndpoint_IsRefused(t *testing.T) {
+	c := tests.New(t)
+	alice := githubUser(t, c, 1, "alice")
+	service := &pushService{statuses: map[string]int{"/gone": http.StatusGone}, got: map[string]http.Header{}}
+	srv := service.serve(t)
+	subscribe(t, c, alice.ID, srv.URL+"/gone")
+	private, public, err := webpush.GenerateVAPIDKeys()
+	require.NoError(t, err)
+
+	push.Send(c.Context(), push.VAPID{PublicKey: public, PrivateKey: private, Subject: "mailto:ops@example.com"}, alice.ID,
+		imodel.Notice{Kind: imodel.NoticeInbox, Title: "Approve deploy", ID: "it-1"})
+
+	service.mu.Lock()
+	defer service.mu.Unlock()
+	assert.Empty(t, service.got)
+	c.AssertDatabaseHas("push_subscriptions", db.Values{"endpoint": srv.URL + "/gone"})
 }

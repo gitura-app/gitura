@@ -2,11 +2,17 @@
 package push
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
+	"net/netip"
 	"strings"
+	"sync"
+	"syscall"
+	"time"
 
 	"github.com/SherClockHolmes/webpush-go"
 
@@ -24,6 +30,54 @@ type VAPID struct {
 	PrivateKey string
 	// Subject is a mailto: or https: URL.
 	Subject string
+	// HTTPClient sends the pushes; nil sends through the client that only reaches public addresses. Tests set it
+	// to reach httptest.
+	HTTPClient *http.Client
+}
+
+// guarded sends pushes to subscriber-chosen endpoints. It dials only public addresses, so an endpoint can't
+// reach the server's own network, and follows no redirect, which could lead there or carry the VAPID token
+// over plain HTTP.
+var guarded = &http.Client{
+	Timeout:       30 * time.Second,
+	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	Transport: &http.Transport{
+		DialContext:         (&net.Dialer{Timeout: 10 * time.Second, Control: dialPublic}).DialContext,
+		TLSHandshakeTimeout: 10 * time.Second,
+		ForceAttemptHTTP2:   true,
+	},
+}
+
+// internal holds the non-public ranges netip's predicates miss.
+var internal = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"),
+	netip.MustParsePrefix("100.64.0.0/10"),
+}
+
+// dialPublic refuses to connect to an address that isn't public. It runs on the resolved address, after DNS.
+func dialPublic(_, address string, _ syscall.RawConn) error {
+	ap, err := netip.ParseAddrPort(address)
+	if err != nil {
+		return err
+	}
+	if !public(ap.Addr()) {
+		return fmt.Errorf("push: refusing to dial non-public address %s", ap.Addr())
+	}
+	return nil
+}
+
+// public reports whether ip is a public unicast address.
+func public(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	if !ip.IsGlobalUnicast() || ip.IsPrivate() {
+		return false
+	}
+	for _, p := range internal {
+		if p.Contains(ip) {
+			return false
+		}
+	}
+	return true
 }
 
 // Enabled reports whether both keys are set.
@@ -32,7 +86,7 @@ func (v VAPID) Enabled() bool {
 	return v.PublicKey != "" && v.PrivateKey != "" && contact
 }
 
-// Send pushes n to each of user's browsers, dropping subscriptions their push service says are gone, and logs
+// Send pushes n to each of user's browsers at once, dropping subscriptions their push service says are gone, and logs
 // what fails.
 func Send(ctx context.Context, v VAPID, user int64, n model.Notice) {
 	subs, err := models.PushSubscriptions(ctx, user)
@@ -48,16 +102,25 @@ func Send(ctx context.Context, v VAPID, user int64, n model.Notice) {
 		logger.L.Warn("push: encode the notice", "err", err)
 		return
 	}
+	var wg sync.WaitGroup
 	for _, s := range subs {
-		if err := send(ctx, v, s, payload); err != nil {
-			logger.L.Warn("push: send", "user", user, "err", err)
-		}
+		wg.Go(func() {
+			if err := send(ctx, v, s, payload); err != nil {
+				logger.L.Warn("push: send", "user", user, "err", err)
+			}
+		})
 	}
+	wg.Wait()
 }
 
 // send pushes payload to s, deleting s when its push service answers 404 or 410.
 func send(ctx context.Context, v VAPID, s models.PushSubscription, payload []byte) error {
-	res, err := webpush.SendNotificationWithContext(ctx, payload, &webpush.Subscription{
+	client := v.HTTPClient
+	if client == nil {
+		client = guarded
+	}
+	// webpush pads the message by appending to it, so each concurrent send needs its own copy.
+	res, err := webpush.SendNotificationWithContext(ctx, bytes.Clone(payload), &webpush.Subscription{
 		Endpoint: s.Endpoint,
 		Keys:     webpush.Keys{P256dh: s.P256dh, Auth: s.Auth},
 	}, &webpush.Options{
@@ -66,6 +129,7 @@ func send(ctx context.Context, v VAPID, s models.PushSubscription, payload []byt
 		VAPIDPrivateKey: v.PrivateKey,
 		TTL:             ttl,
 		Urgency:         webpush.UrgencyNormal,
+		HTTPClient:      client,
 	})
 	if err != nil {
 		return err
