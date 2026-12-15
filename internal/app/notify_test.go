@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -88,4 +89,22 @@ func TestNotify_DaemonBehind_QueuesThenDrops(t *testing.T) {
 
 	assert.Len(t, a.notices, 1)
 	assert.Equal(t, "first", (<-a.notices).Title)
+}
+
+// brokenPrefs is a prefStore that can't be read.
+type brokenPrefs struct{}
+
+func (brokenPrefs) load() (models.Preferences, error) {
+	return models.Preferences{}, errors.New("settings: parse settings.toml: bad")
+}
+
+func (brokenPrefs) update(func(*models.Preferences)) error { return nil }
+
+func TestNotify_SettingsUnreadable_SendsNothing(t *testing.T) {
+	a, sent := pushed(nil)
+	a.prefs = brokenPrefs{}
+
+	a.notify(model.Notice{Kind: model.NoticeInbox, Title: "x"})
+
+	assert.Empty(t, *sent)
 }

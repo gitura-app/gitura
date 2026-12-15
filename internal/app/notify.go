@@ -67,7 +67,8 @@ func (a *App) notify(n model.Notice) {
 func (a *App) showNotices() {
 	asked := false
 	for n := range a.notices {
-		if w, ok := mainWindow(); ok && w.IsFocused() {
+		// The user may have turned the kind off while the notice waited.
+		if w, ok := mainWindow(); (ok && w.IsFocused()) || !a.noticeOn(n.Kind) {
 			continue
 		}
 		if !asked {
@@ -87,11 +88,13 @@ func (a *App) showNotices() {
 	}
 }
 
-// noticeOn reports whether the user keeps notifications of kind on; they are on until turned off.
+// noticeOn reports whether the user keeps notifications of kind on; they are on until turned off, and off while
+// the settings can't be read, as the user may have turned them off.
 func (a *App) noticeOn(kind string) bool {
 	p, err := a.preferences().load()
 	if err != nil {
-		logger.L.Warn("notification settings unavailable", "err", err)
+		logger.L.Warn("notification settings unavailable; not notifying", "err", err)
+		return false
 	}
 	on, set := p.Toggles["notify_"+kind]
 	return on || !set
