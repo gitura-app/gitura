@@ -41,6 +41,8 @@ func TestPublic_Addresses_RefusesInternalOnes(t *testing.T) {
 		"2001:db8::1":          false,
 		"2002:a00:1::1":        false,
 		"2001::1":              false,
+		"100::1":               false,
+		"100:0:0:1::1":         false,
 		"8.8.8.8":              true,
 		"142.250.80.10":        true,
 		"2001:4860:4860::8888": true,
