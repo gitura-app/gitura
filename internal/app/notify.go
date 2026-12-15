@@ -67,16 +67,19 @@ func (a *App) notify(n model.Notice) {
 func (a *App) showNotices() {
 	asked := false
 	for n := range a.notices {
-		// The user may have turned the kind off while the notice waited.
-		if w, ok := mainWindow(); (ok && w.IsFocused()) || !a.noticeOn(n.Kind) {
+		if w, ok := mainWindow(); ok && w.IsFocused() {
 			continue
 		}
 		if !asked {
-			// macOS asks the user the first time; the other platforms always allow.
+			// macOS asks the user the first time, and can wait minutes for an answer; the other platforms always allow.
 			if _, err := a.notifier.RequestNotificationAuthorization(); err != nil {
 				logger.L.Warn("notifications not authorized", "err", err)
 			}
 			asked = true
+		}
+		// The user may have turned the kind off while the notice waited.
+		if !a.noticeOn(n.Kind) {
+			continue
 		}
 		err := a.notifier.SendNotification(notifications.NotificationOptions{
 			ID: uuid.NewString(), Title: n.Title, Body: n.Body,
