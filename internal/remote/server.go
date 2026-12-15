@@ -291,7 +291,10 @@ func (s *Server) SignOutBridge(ctx context.Context, keys keyring.Store) error {
 	if err != nil || sv == nil {
 		return err
 	}
-	return s.revoke(ctx, sv)
+	if err := s.revoke(ctx, sv); err != nil {
+		return fmt.Errorf("server: Signed out here, but couldn’t revoke gitura mcp’s sign-in on %s. Sign it out in the server’s Settings. (%w)", s.URL(), err)
+	}
+	return nil
 }
 
 // takeToken removes b's token from its saved sign-in and returns the sign-in it had; nil when it had none.

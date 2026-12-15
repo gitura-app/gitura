@@ -304,13 +304,17 @@ func names(setting, url string) bool {
 	return err == nil && u == url
 }
 
-// signOutServer signs the app, and `gitura mcp` on this machine, out of s; the error says which sign-out failed.
+// signOutServer signs the app, and `gitura mcp` on this machine, out of s; the error says which sign-out failed,
+// prefixed "server:" only when every sign-out here went through and the server failed to revoke one.
 func signOutServer(ctx context.Context, s *remote.Server) error {
 	err := s.SignOut(ctx)
 	if berr := signOutBridge(ctx, s); berr != nil {
 		logger.L.Warn("could not sign gitura mcp out of the server", "server", s.URL(), "err", berr)
+		if !strings.HasPrefix(berr.Error(), "server:") {
+			return errors.Join(berr, err) // this machine's failure first, so the error doesn't read "server:"
+		}
 		if err == nil {
-			err = fmt.Errorf("server: Signed out here, but couldn’t revoke gitura mcp’s sign-in on %s. Sign it out in the server’s Settings. (%w)", s.URL(), berr)
+			err = berr
 		}
 	}
 	return err
