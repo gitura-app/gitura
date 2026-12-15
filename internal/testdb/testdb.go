@@ -84,7 +84,8 @@ func mysqlDatabase(t testing.TB, server, dir string) string {
 	}
 	sum := sha256.Sum256([]byte(dir))
 	name := "gitura_test_" + hex.EncodeToString(sum[:8])
-	ctx := open(t, dir, server).Context(context.Background())
+	u.Path = ""
+	ctx := open(t, dir, u.String()).Context(context.Background())
 	if _, err := db.Exec(ctx, "CREATE DATABASE IF NOT EXISTS "+name); err != nil {
 		t.Fatal(err)
 	}
