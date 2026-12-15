@@ -108,6 +108,8 @@ const placedDrafts = computed(() =>
 const unplacedDrafts = computed(() =>
   indexedDrafts.value.filter((d) => !placedDrafts.value.includes(d) && !fileDrafts.value.includes(d)),
 )
+const unplacedSettled = computed(() => !unplacedDrafts.value.length && unplacedThreads.value.every((t) => t.resolved))
+watch([() => fileKey(props.file), unplacedSettled], () => (unplacedOpen.value = !unplacedSettled.value), { immediate: true })
 
 // ── Comment form ───────────────────────────────────────────────────────────
 
