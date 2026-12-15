@@ -24,7 +24,7 @@ const html = computed(() => renderGitHubMarkdown(props.content, { ...props, task
 <template>
   <div
     ref="container"
-    class="markdown-body text-sm text-foreground"
+    class="markdown-body text-sm break-words text-foreground"
     @change="onTaskChange($event, toggleTask)"
     @click="glideDetails"
     @transitionend="settleDetails"

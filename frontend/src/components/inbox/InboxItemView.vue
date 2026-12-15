@@ -77,7 +77,7 @@ function onKeydown(e: KeyboardEvent): void {
             class="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
           >{{ l.label }}<ExternalLink class="size-3" aria-hidden="true" /></a>
         </div>
-        <PlainMarkdownBody v-if="item.body_md" class="mt-4 max-md:break-words" :content="item.body_md" />
+        <PlainMarkdownBody v-if="item.body_md" class="mt-4" :content="item.body_md" />
         <div class="mt-8 space-y-4 border-t border-border pt-4">
           <section aria-labelledby="inbox-history">
             <SectionHeading id="inbox-history" as="h2" class="mb-2">History</SectionHeading>
