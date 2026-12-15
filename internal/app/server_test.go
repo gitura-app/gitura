@@ -3,14 +3,18 @@ package app
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	gokeyring "github.com/zalando/go-keyring"
 
+	"app/internal/keyring"
 	"app/internal/model"
 	"app/internal/remote"
+	"app/internal/settings"
 )
 
 type emitted struct {
@@ -52,7 +56,7 @@ func newTestServer(t *testing.T) *remote.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(srv.Close)
-	s, err := remote.NewServer(srv.URL, mapKeys{}, nil)
+	s, err := remote.NewServer(srv.URL, mapKeys{}, nil, 0)
 	require.NoError(t, err)
 	return s
 }
@@ -84,4 +88,137 @@ func TestConnect_DisconnectedMeanwhile_StaysDisconnected(t *testing.T) {
 	_, err := a.connect(gen, newTestServer(t))
 	assert.ErrorContains(t, err, "server: Didn’t connect")
 	assert.Nil(t, a.server())
+}
+
+func TestLinkServer_NotAGituraServer_LeavesSettingsAlone(t *testing.T) {
+	isolateConfig(t)
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	srv := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(srv.Close)
+
+	_, err := LinkServer(t.Context(), srv.URL, 0)
+	assert.ErrorContains(t, err, "isn’t a gitura server")
+	cfg, err := settings.Load()
+	require.NoError(t, err)
+	assert.Empty(t, cfg.Server)
+}
+
+func TestUnlinkServer_FollowingNone_ReturnsEmpty(t *testing.T) {
+	isolateConfig(t)
+
+	got, err := UnlinkServer(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, got)
+}
+
+func TestUnlinkServer_FollowingOne_ClearsTheSetting(t *testing.T) {
+	isolateConfig(t)
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	gokeyring.MockInit()
+	srv := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(srv.Close)
+	_, err := settings.Update(func(cfg *settings.Config) error {
+		cfg.Server = srv.URL
+		return nil
+	})
+	require.NoError(t, err)
+
+	got, err := UnlinkServer(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, srv.URL, got)
+	cfg, err := settings.Load()
+	require.NoError(t, err)
+	assert.Empty(t, cfg.Server)
+}
+
+func TestDisconnectServer_SettingNamesAnotherServer_KeepsIt(t *testing.T) {
+	isolateConfig(t)
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	gokeyring.MockInit()
+	a := New("")
+	a.ctx = t.Context()
+	a.Emit = func(string, any) {}
+	a.follow(newTestServer(t))
+	_, err := settings.Update(func(cfg *settings.Config) error {
+		cfg.Server = "https://other.example.com"
+		return nil
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, a.DisconnectServer())
+	cfg, err := settings.Load()
+	require.NoError(t, err)
+	assert.Equal(t, "https://other.example.com", cfg.Server)
+	assert.Nil(t, a.server())
+}
+
+func TestDisconnectServer_SettingNamesTheFollowedServer_ClearsIt(t *testing.T) {
+	isolateConfig(t)
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	gokeyring.MockInit()
+	a := New("")
+	a.ctx = t.Context()
+	a.Emit = func(string, any) {}
+	s := newTestServer(t)
+	a.follow(s)
+	_, err := settings.Update(func(cfg *settings.Config) error {
+		cfg.Server = s.URL()
+		return nil
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, a.DisconnectServer())
+	cfg, err := settings.Load()
+	require.NoError(t, err)
+	assert.Empty(t, cfg.Server)
+}
+
+func TestDisconnectServer_SettingHasATrailingSlash_ClearsIt(t *testing.T) {
+	isolateConfig(t)
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	gokeyring.MockInit()
+	a := New("")
+	a.ctx = t.Context()
+	a.Emit = func(string, any) {}
+	s := newTestServer(t)
+	a.follow(s)
+	_, err := settings.Update(func(cfg *settings.Config) error {
+		cfg.Server = s.URL() + "/"
+		return nil
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, a.DisconnectServer())
+	cfg, err := settings.Load()
+	require.NoError(t, err)
+	assert.Empty(t, cfg.Server)
+}
+
+func TestUnlinkServer_SignOutFailsHere_KeepsTheSetting(t *testing.T) {
+	if runtime.GOOS != "linux" || os.Geteuid() == 0 {
+		t.Skip("needs a directory its owner can't write to, and settings.toml under XDG_CONFIG_HOME")
+	}
+	isolateConfig(t)
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	srv := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(srv.Close)
+	keys, err := keyring.SignInStore(srv.URL+"/api", true)
+	require.NoError(t, err)
+	require.NoError(t, keyring.SaveServerSignIn(keys, srv.URL+"/api", `{"client_id":"c1","token":{"access_token":"at","token_type":"Bearer"}}`))
+	_, err = settings.Update(func(cfg *settings.Config) error {
+		cfg.Server = srv.URL
+		return nil
+	})
+	require.NoError(t, err)
+	dir, err := keyring.StateDir()
+	require.NoError(t, err)
+	require.NoError(t, os.Chmod(dir, 0o500))
+	t.Cleanup(func() { require.NoError(t, os.Chmod(dir, 0o700)) })
+
+	_, err = UnlinkServer(t.Context())
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "server:")
+	cfg, err := settings.Load()
+	require.NoError(t, err)
+	assert.Equal(t, srv.URL, cfg.Server)
 }

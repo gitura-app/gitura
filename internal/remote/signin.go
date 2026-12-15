@@ -62,6 +62,9 @@ type signIn struct {
 }
 
 func newSignIn(endpoint string, keys keyring.Store, open func(string) error, client *http.Client, port int) (*signIn, error) {
+	if port < 0 || port > 65535 {
+		return nil, fmt.Errorf("--callback-port %d is not a port", port)
+	}
 	s := &signIn{endpoint: endpoint, keys: keys, open: open, http: client, port: port, name: "gitura mcp"}
 	return s, s.load()
 }
@@ -73,6 +76,8 @@ func (s *signIn) load() error {
 	if err != nil {
 		return err
 	}
+	// Gone from keys means signed out, as `gitura disconnect` does from another process.
+	s.saved = nil
 	var sv saved
 	if v != "" && json.Unmarshal([]byte(v), &sv) == nil && sv.ClientID != "" {
 		s.saved = &sv

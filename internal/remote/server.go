@@ -75,8 +75,8 @@ func loopback(host string) bool {
 }
 
 // NewServer returns the link to the gitura server at server, with its sign-in kept in keys; open shows the
-// sign-in page in the browser.
-func NewServer(server string, keys keyring.Store, open func(string) error) (*Server, error) {
+// sign-in page in the browser, which comes back to callbackPort on 127.0.0.1 (0 picks a free one).
+func NewServer(server string, keys keyring.Store, open func(string) error, callbackPort int) (*Server, error) {
 	base, err := ServerURL(server)
 	if err != nil {
 		return nil, err
@@ -86,7 +86,7 @@ func NewServer(server string, keys keyring.Store, open func(string) error) (*Ser
 		return nil, err
 	}
 	s.api = &url.URL{Scheme: s.base.Scheme, Host: s.base.Host, Path: apiPath}
-	if s.sign, err = newSignIn(s.api.String(), keys, open, &http.Client{Timeout: signInTimeout, CheckRedirect: sameServer}, 0); err != nil {
+	if s.sign, err = newSignIn(s.api.String(), keys, open, &http.Client{Timeout: signInTimeout, CheckRedirect: sameServer}, callbackPort); err != nil {
 		return nil, err
 	}
 	s.sign.scope, s.sign.name = appScope, "gitura app"
@@ -140,11 +140,16 @@ func (s *Server) SignedIn() (bool, error) {
 // fails, which the error then says.
 func (s *Server) SignOut(ctx context.Context) error {
 	s.sign.mu.Lock()
-	err := s.sign.load()
-	sv := s.sign.saved
+	// The lock refreshes take, so another process's refresh can't save a rotated token after this deletes it.
+	unlock, err := s.sign.lock()
+	var sv *saved
 	if err == nil {
-		s.sign.saved = nil
-		err = s.sign.persist()
+		if err = s.sign.load(); err == nil {
+			sv = s.sign.saved
+			s.sign.saved = nil
+			err = s.sign.persist()
+		}
+		unlock()
 	}
 	s.sign.mu.Unlock()
 	s.forget()
@@ -291,7 +296,10 @@ func (s *Server) SignOutBridge(ctx context.Context, keys keyring.Store) error {
 	if err != nil || sv == nil {
 		return err
 	}
-	return s.revoke(ctx, sv)
+	if err := s.revoke(ctx, sv); err != nil {
+		return fmt.Errorf("server: Signed out here, but couldn’t revoke gitura mcp’s sign-in on %s. Sign it out in the server’s Settings. (%w)", s.URL(), err)
+	}
+	return nil
 }
 
 // takeToken removes b's token from its saved sign-in and returns the sign-in it had; nil when it had none.

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -52,13 +53,9 @@ func (a *App) startFollowing() {
 	if err == nil && cfg.Server == "" {
 		return
 	}
-	var keys keyring.Store
-	if err == nil {
-		keys, err = remote.SignInStore(cfg.Server)
-	}
 	if err == nil {
 		var s *remote.Server
-		if s, err = remote.NewServer(cfg.Server, keys, remote.OpenBrowser); err == nil {
+		if s, err = newServer(cfg.Server, 0); err == nil {
 			a.follow(s)
 			return
 		}
@@ -134,24 +131,63 @@ func (a *App) GetServerLink() (model.ServerLink, error) {
 // Error prefixes: "validation:", "server:", "keyring:".
 func (a *App) ConnectServer(url string) (model.ServerLink, error) {
 	gen := a.serverGen.Add(1)
-	keys, err := remote.SignInStore(url)
-	if err != nil {
-		return model.ServerLink{}, err
-	}
-	s, err := remote.NewServer(url, keys, remote.OpenBrowser)
-	if err != nil {
-		return model.ServerLink{}, err
-	}
-	if err := s.SignIn(a.ctx); err != nil {
-		return model.ServerLink{}, err
-	}
-	// A server older than the desktop's /api routes still signs the app in, with an agent's sign-in.
-	if err := s.Call(a.ctx, http.MethodGet, "/inbox/count", nil, nil); err != nil {
+	s, err := signInServer(a.ctx, url, 0, func(s *remote.Server, err error) error {
 		a.serverMu.Lock()
 		defer a.serverMu.Unlock()
-		return model.ServerLink{}, a.discard(s, fmt.Errorf("server: %s signed the app in but doesn’t serve desktop apps. It may need an update. (%w)", s.URL(), err))
+		return a.discard(s, err)
+	})
+	if err != nil {
+		return model.ServerLink{}, err
 	}
 	return a.connect(gen, s)
+}
+
+// LinkServer does what ConnectServer does from the command line, for `gitura connect`, with the browser coming
+// back to callbackPort (0 picks a free one), and returns the server's address: a running app follows it from its
+// next start. It is a function, not a method, so Wails doesn't bind it.
+func LinkServer(ctx context.Context, url string, callbackPort int) (string, error) {
+	// Read when discarding, not before the browser wait: another process may have connected meanwhile.
+	discard := func(s *remote.Server, err error) error {
+		cfg, lerr := settings.Load()
+		if lerr != nil {
+			return errors.Join(err, lerr)
+		}
+		return discardSignIn(ctx, s, cfg.Server, err)
+	}
+	s, err := signInServer(ctx, url, callbackPort, discard)
+	if err != nil {
+		return "", err
+	}
+	if err := saveServer(ctx, s, settings.Update); err != nil {
+		return "", discard(s, err)
+	}
+	return s.URL(), nil
+}
+
+// newServer returns the link to the gitura server at url, with the app's sign-in to it.
+func newServer(url string, callbackPort int) (*remote.Server, error) {
+	keys, err := remote.SignInStore(url)
+	if err != nil {
+		return nil, err
+	}
+	return remote.NewServer(url, keys, remote.OpenBrowser, callbackPort)
+}
+
+// signInServer signs the app in to the gitura server at url in the browser, waiting up to five minutes, and
+// checks that the server serves desktop apps; when it doesn't, discard gets the sign-in to sign out.
+func signInServer(ctx context.Context, url string, callbackPort int, discard func(*remote.Server, error) error) (*remote.Server, error) {
+	s, err := newServer(url, callbackPort)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.SignIn(ctx); err != nil {
+		return nil, err
+	}
+	// A server older than the desktop's /api routes still signs the app in, with an agent's sign-in.
+	if err := s.Call(ctx, http.MethodGet, "/inbox/count", nil, nil); err != nil {
+		return nil, discard(s, fmt.Errorf("server: %s signed the app in but doesn’t serve desktop apps. It may need an update. (%w)", s.URL(), err))
+	}
+	return s, nil
 }
 
 // connect follows s, signed in, unless a connect or disconnect started after this one (generation gen): the
@@ -163,26 +199,45 @@ func (a *App) connect(gen uint64, s *remote.Server) (model.ServerLink, error) {
 	if a.serverGen.Load() != gen {
 		return model.ServerLink{}, a.discard(s, fmt.Errorf("server: Didn’t connect to %s, since you connected or disconnected meanwhile", s.URL()))
 	}
-	if _, err := a.updateConfig(func(cfg *settings.Config) error {
-		cfg.Server = s.URL()
-		return nil
-	}); err != nil {
+	if err := saveServer(a.ctx, s, a.updateConfig); err != nil {
 		return model.ServerLink{}, a.discard(s, err)
-	}
-	if err := signInBridge(a.ctx, s); err != nil {
-		logger.L.Warn("could not sign gitura mcp in with the app's sign-in; it signs in through the browser on first use", "server", s.URL(), "err", err)
 	}
 	a.follow(s)
 	return model.ServerLink{URL: s.URL(), SignedIn: true}, nil
 }
 
+// saveServer saves s as the server in settings.toml through update, and signs the bridge on this machine in to
+// it with the app's sign-in.
+func saveServer(ctx context.Context, s *remote.Server, update func(func(*settings.Config) error) (settings.Config, error)) error {
+	if _, err := update(func(cfg *settings.Config) error {
+		cfg.Server = s.URL()
+		return nil
+	}); err != nil {
+		return err
+	}
+	if err := signInBridge(ctx, s); err != nil {
+		logger.L.Warn("could not sign gitura mcp in with the app's sign-in; it signs in through the browser on first use", "server", s.URL(), "err", err)
+	}
+	return nil
+}
+
 // discard signs out s's sign-in, which a connect that failed with err got, unless a follows that server and
 // shares it; it returns err, with why the sign-out failed when it did. The caller holds serverMu.
 func (a *App) discard(s *remote.Server, err error) error {
-	if f := a.server(); f != nil && f.URL() == s.URL() {
+	followed := ""
+	if f := a.server(); f != nil {
+		followed = f.URL()
+	}
+	return discardSignIn(a.ctx, s, followed, err)
+}
+
+// discardSignIn signs out s's sign-in, which a connect that failed with err got, unless s is followed, the
+// server the app follows, and shares its sign-in; it returns err, with why the sign-out failed when it did.
+func discardSignIn(ctx context.Context, s *remote.Server, followed string, err error) error {
+	if names(followed, s.URL()) {
 		return err
 	}
-	if serr := s.SignOut(a.ctx); serr != nil {
+	if serr := s.SignOut(ctx); serr != nil {
 		return fmt.Errorf("%w. %s", err, strings.TrimPrefix(serr.Error(), "server: "))
 	}
 	return err
@@ -206,21 +261,73 @@ func (a *App) DisconnectServer() error {
 	if s == nil {
 		return nil
 	}
-	err = s.SignOut(a.ctx)
-	if berr := signOutBridge(a.ctx, s); berr != nil {
+	return signOutServer(a.ctx, s)
+}
+
+// UnlinkServer does what DisconnectServer does from the command line, for `gitura disconnect`, and returns the
+// server it disconnected from; "" when the app followed none. A running app stops following it at its next start.
+// It is a function, not a method, so Wails doesn't bind it.
+func UnlinkServer(ctx context.Context) (string, error) {
+	cfg, err := settings.Load()
+	if err != nil || cfg.Server == "" {
+		return "", err
+	}
+	s, err := newServer(cfg.Server, 0)
+	if err != nil {
+		return "", err
+	}
+	if in, serr := s.SignedIn(); serr == nil && !in {
+		// Over ssh, say, this terminal may not reach the keyring the app signed in with.
+		logger.L.Warn("found no sign-in to the server to revoke here; if the app signed in from another session, sign it out in the server's Settings → Agents", "server", s.URL())
+	}
+	// Signed out before the setting is cleared, so a sign-out that fails here leaves it for a retry; one only the
+	// server failed to revoke ("server:") still disconnects, as Settings does.
+	err = signOutServer(ctx, s)
+	if err != nil && !strings.HasPrefix(err.Error(), "server:") {
+		return "", err
+	}
+	if _, uerr := settings.Update(func(cfg *settings.Config) error {
+		// A `gitura connect` meanwhile may have saved another server, whose sign-ins stay.
+		if names(cfg.Server, s.URL()) {
+			cfg.Server = ""
+		}
+		return nil
+	}); uerr != nil {
+		return "", errors.Join(err, uerr)
+	}
+	return s.URL(), err
+}
+
+// names reports whether setting, the server as settings.toml keeps it, names the server at url.
+func names(setting, url string) bool {
+	u, err := remote.ServerURL(setting)
+	return err == nil && u == url
+}
+
+// signOutServer signs the app, and `gitura mcp` on this machine, out of s; the error says which sign-out failed,
+// prefixed "server:" only when every sign-out here went through and the server failed to revoke one.
+func signOutServer(ctx context.Context, s *remote.Server) error {
+	err := s.SignOut(ctx)
+	if berr := signOutBridge(ctx, s); berr != nil {
 		logger.L.Warn("could not sign gitura mcp out of the server", "server", s.URL(), "err", berr)
+		if !strings.HasPrefix(berr.Error(), "server:") {
+			return errors.Join(berr, err) // this machine's failure first, so the error doesn't read "server:"
+		}
 		if err == nil {
-			err = fmt.Errorf("server: Signed out here, but couldn’t revoke gitura mcp’s sign-in on %s. Sign it out in the server’s Settings. (%w)", s.URL(), berr)
+			err = berr
 		}
 	}
 	return err
 }
 
-// stopFollowing clears the server setting and stops following, and returns the server a followed; nil when none.
-// The caller holds serverMu.
+// stopFollowing stops following, clears the server setting when it names the server a followed, and returns that
+// server; nil when none. The caller holds serverMu.
 func (a *App) stopFollowing() (*remote.Server, error) {
 	if _, err := a.updateConfig(func(cfg *settings.Config) error {
-		cfg.Server = ""
+		// `gitura connect` may have saved another server since startup; its sign-ins stay, so its setting does too.
+		if f := a.server(); f != nil && names(cfg.Server, f.URL()) {
+			cfg.Server = ""
+		}
 		return nil
 	}); err != nil {
 		return nil, err
