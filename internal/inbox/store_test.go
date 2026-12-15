@@ -138,6 +138,13 @@ func TestStorePost_SameKeyAfterDone_CreatesNewItem(t *testing.T) {
 	assert.Len(t, items, 2)
 }
 
+func TestStorePost_KeysDifferingInCase_StaySeparate(t *testing.T) {
+	s := newTestStore(t)
+	a := mustPost(t, s, post("Deploy", "Upper"))
+	b := mustPost(t, s, post("deploy", "Lower"))
+	assert.NotEqual(t, a.ID, b.ID)
+}
+
 func TestStorePost_NoKey_NeverMerges(t *testing.T) {
 	s := newTestStore(t)
 	a := mustPost(t, s, post("", "Same"))
