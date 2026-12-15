@@ -4,6 +4,7 @@ import (
 	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/base64"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -208,4 +209,16 @@ func TestPushSend_LoopbackEndpoint_IsRefused(t *testing.T) {
 	defer service.mu.Unlock()
 	assert.Empty(t, service.got)
 	c.AssertDatabaseHas("push_subscriptions", db.Values{"endpoint": srv.URL + "/gone"})
+}
+
+func TestPushSubscribe_PastTheCap_DropsTheOldest(t *testing.T) {
+	c := tests.New(t)
+	alice := githubUser(t, c, 1, "alice")
+	for i := range models.MaxPushSubscriptions + 1 {
+		subscribe(t, c, alice.ID, fmt.Sprintf("https://push.example.com/%d", i))
+	}
+
+	c.AssertDatabaseCount("push_subscriptions", models.MaxPushSubscriptions)
+	c.AssertDatabaseMissing("push_subscriptions", db.Values{"endpoint": "https://push.example.com/0"})
+	c.AssertDatabaseHas("push_subscriptions", db.Values{"endpoint": fmt.Sprintf("https://push.example.com/%d", models.MaxPushSubscriptions)})
 }

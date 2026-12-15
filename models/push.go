@@ -23,6 +23,10 @@ type PushSubscription struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+// MaxPushSubscriptions is how many browsers one user keeps push on in; enrolling another drops the oldest, so
+// one account can't grow the sends behind every notice.
+const MaxPushSubscriptions = 10
+
 // ErrPushEndpointTaken refuses a subscription whose endpoint another user enrolled.
 var ErrPushEndpointTaken = errors.New("conflict: this browser is subscribed to another account's notifications")
 
@@ -37,10 +41,20 @@ func SavePushSubscription(ctx context.Context, s PushSubscription) error {
 	case held.UserID != s.UserID:
 		return ErrPushEndpointTaken
 	case created:
-		return nil
+		return pruneOldestPush(ctx, s.UserID)
 	}
 	_, err = model.Query[PushSubscription]().WhereEq("user_id", s.UserID).WhereEq("endpoint", s.Endpoint).
 		Update(ctx, db.Values{"p256dh": s.P256dh, "auth": s.Auth})
+	return err
+}
+
+// pruneOldestPush deletes user's subscriptions beyond the newest MaxPushSubscriptions.
+func pruneOldestPush(ctx context.Context, user int64) error {
+	ids, err := model.Query[PushSubscription]().WhereEq("user_id", user).OrderByDesc("id").Pluck[int64](ctx, "id")
+	if err != nil || len(ids) <= MaxPushSubscriptions {
+		return err
+	}
+	_, err = model.Query[PushSubscription]().WhereIn("id", ids[MaxPushSubscriptions:]).Delete(ctx)
 	return err
 }
 
