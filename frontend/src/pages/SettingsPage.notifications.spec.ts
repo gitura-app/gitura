@@ -16,9 +16,27 @@ vi.mock('@/api/preferences', () => ({
 }))
 vi.mock('@/api/mcp', () => ({ ListMCPSignIns: vi.fn(async () => []) }))
 vi.mock('@/lib/serverBuild', () => ({ serverBuild: () => build.server }))
-vi.mock('@/api/push', () => ({ GetPushKey: vi.fn(async () => ({ public_key: '' })) }))
+const push = vi.hoisted(() => ({
+  GetPushKey: vi.fn(async () => ({ public_key: '' })),
+  SubscribePush: vi.fn(async () => undefined),
+  UnsubscribePush: vi.fn(async () => undefined),
+}))
+vi.mock('@/api/push', () => push)
+
+function stubBrowserPush(json: PushSubscriptionJSON | null) {
+  const sub = json && { endpoint: json.endpoint, toJSON: () => json }
+  vi.stubGlobal('PushManager', class {})
+  vi.stubGlobal('Notification', { permission: 'granted' })
+  vi.stubGlobal('navigator', { ...navigator, serviceWorker: { getRegistration: async () => ({ pushManager: { getSubscription: async () => sub } }) } })
+}
 
 enableAutoUnmount(afterEach)
+afterEach(() => {
+  vi.unstubAllGlobals()
+  push.SubscribePush.mockClear()
+  push.GetPushKey.mockResolvedValue({ public_key: '' })
+  build.server = false
+})
 
 async function openNotifications() {
   const wrapper = mount(SettingsPage, { attachTo: document.body, global: { stubs: { DialogTitle: true } } })
@@ -47,5 +65,26 @@ describe('SettingsPage notifications', () => {
     expect(wrapper.text()).toContain('Push notifications are off on this server.')
     expect(wrapper.get('[aria-labelledby="push-label"]').attributes('disabled')).toBeDefined()
     build.server = false
+  })
+
+  it('saves the browser\'s existing subscription for this user before showing push on', async () => {
+    build.server = true
+    push.GetPushKey.mockResolvedValue({ public_key: 'key' })
+    const json = { endpoint: 'https://push.example/1', keys: { p256dh: 'p', auth: 'a' } }
+    stubBrowserPush(json)
+    const wrapper = await openNotifications()
+
+    expect(push.SubscribePush).toHaveBeenCalledWith(json)
+    expect(wrapper.get('[aria-labelledby="push-label"]').attributes('aria-checked')).toBe('true')
+  })
+
+  it('keeps push off and saves nothing when the browser has no subscription', async () => {
+    build.server = true
+    push.GetPushKey.mockResolvedValue({ public_key: 'key' })
+    stubBrowserPush(null)
+    const wrapper = await openNotifications()
+
+    expect(push.SubscribePush).not.toHaveBeenCalled()
+    expect(wrapper.get('[aria-labelledby="push-label"]').attributes('aria-checked')).toBe('false')
   })
 })

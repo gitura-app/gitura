@@ -184,6 +184,7 @@ import { onEvent } from '@/lib/events'
 import { wails } from '@/lib/desktop'
 import { openExternal } from '@/lib/openExternal'
 import { serverBuild } from '@/lib/serverBuild'
+import { claimPushSubscription } from '@/composables/usePush'
 import SideRail from '@/components/shell/SideRail.vue'
 import BottomNav from '@/components/shell/BottomNav.vue'
 import TitleStrip from '@/components/shell/TitleStrip.vue'
@@ -447,6 +448,17 @@ async function openLaunch() {
 }
 watch(() => authState.value.is_authenticated, openLaunch)
 if (!serverBuild()) onEvent('launch', openLaunch)
+
+// The browser's push subscription may still belong to whoever signed in here before.
+async function claimPush() {
+  if (!serverBuild() || !authChecked.value || !authState.value.is_authenticated) return
+  try {
+    await claimPushSubscription()
+  } catch {
+    // Settings → Notifications claims it again and reports the failure.
+  }
+}
+watch([authChecked, () => authState.value.login], claimPush)
 
 async function handleLogout() {
   await logout()

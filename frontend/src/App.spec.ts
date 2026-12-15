@@ -22,6 +22,9 @@ vi.mock('@/api/preferences', () => ({ GetKeybindings: () => Promise.resolve({}),
 
 vi.mock('@/api/pr', () => ({ ListOpenPRs: (...args: unknown[]) => listOpenPRs(...args) }))
 
+const subscribePush = vi.hoisted(() => vi.fn(async () => undefined))
+vi.mock('@/api/push', () => ({ SubscribePush: subscribePush }))
+
 vi.mock('@/api/inbox', () => ({ CountOpenInboxItems: () => Promise.resolve(0) }))
 vi.mock('@/api/guide', () => ({ ImportGuide: vi.fn(), TakeGuideOpen: () => Promise.resolve('') }))
 vi.mock('@/api/grill', () => ({ TakeGrillOpen: () => Promise.resolve(''), ListGrills: () => Promise.resolve([]) }))
@@ -208,6 +211,43 @@ describe('App in the server build', () => {
     wrapper.unmount()
     vi.unstubAllGlobals()
     build.server = false
+  })
+})
+
+describe('App claiming push in the server build', () => {
+  function stubPush(json: PushSubscriptionJSON | null) {
+    const sub = json && { toJSON: () => json }
+    vi.stubGlobal('EventSource', class { addEventListener() {} removeEventListener() {} })
+    vi.stubGlobal('PushManager', class {})
+    vi.stubGlobal('Notification', { permission: 'granted' })
+    vi.stubGlobal('navigator', { ...navigator, serviceWorker: { getRegistration: async () => ({ pushManager: { getSubscription: async () => sub } }), addEventListener() {} } })
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    subscribePush.mockClear()
+    build.server = false
+  })
+
+  it('saves the browser\'s existing subscription for the signed-in user', async () => {
+    build.server = true
+    const json = { endpoint: 'https://push.example/1', keys: { p256dh: 'p', auth: 'a' } }
+    stubPush(json)
+    listOpenPRs.mockResolvedValue({ items: [] })
+    mount(App, { global: { stubs: { SideRail: true, TitleStrip: true } } })
+    await flushPromises()
+
+    expect(subscribePush).toHaveBeenCalledWith(json)
+  })
+
+  it('saves nothing when the browser has no subscription', async () => {
+    build.server = true
+    stubPush(null)
+    listOpenPRs.mockResolvedValue({ items: [] })
+    mount(App, { global: { stubs: { SideRail: true, TitleStrip: true } } })
+    await flushPromises()
+
+    expect(subscribePush).not.toHaveBeenCalled()
   })
 })
 

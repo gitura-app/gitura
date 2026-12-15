@@ -8,9 +8,25 @@ function decodeKey(key: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
 }
 
+function pushSupported(): boolean {
+  return typeof navigator !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
+}
+
+/**
+ * Saves this browser's existing push subscription for the signed-in user and returns it, or null when there is none.
+ * The server moves an endpoint to whoever saves it, so after switching accounts the previous user's notices stop arriving here.
+ */
+export async function claimPushSubscription(): Promise<PushSubscription | null> {
+  if (!pushSupported()) return null
+  const registration = await navigator.serviceWorker.getRegistration('/')
+  const existing = (await registration?.pushManager.getSubscription()) ?? null
+  if (existing) await SubscribePush(existing.toJSON())
+  return existing
+}
+
 /** Web push for this browser in the server build: whether it's on, why it can't be, and the switch. */
 export function usePush() {
-  const supported = typeof navigator !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
+  const supported = pushSupported()
   // null until the server answers.
   const key = ref<string | null>(null)
   const subscription = ref<PushSubscription | null>(null)
@@ -28,8 +44,7 @@ export function usePush() {
     try {
       key.value = (await GetPushKey()).public_key
       if (!supported || !key.value) return
-      const registration = await navigator.serviceWorker.getRegistration('/')
-      subscription.value = (await registration?.pushManager.getSubscription()) ?? null
+      subscription.value = await claimPushSubscription()
     } catch (e: unknown) {
       toast.error('Couldn’t check push notifications: ' + errorMessage(e))
     }
