@@ -1,0 +1,81 @@
+import { computed, onMounted, ref } from 'vue'
+import { toast } from 'vue-sonner'
+import { GetPushKey, SubscribePush, UnsubscribePush } from '@/api/push'
+import { errorMessage } from '@/lib/utils'
+
+function decodeKey(key: string): Uint8Array<ArrayBuffer> {
+  const base64 = key.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (key.length % 4)) % 4)
+  return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
+}
+
+/** Web push for this browser in the server build: whether it's on, why it can't be, and the switch. */
+export function usePush() {
+  const supported = typeof navigator !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
+  // null until the server answers.
+  const key = ref<string | null>(null)
+  const subscription = ref<PushSubscription | null>(null)
+  const permission = ref<NotificationPermission>(supported ? Notification.permission : 'default')
+  const busy = ref(false)
+
+  const blocked = computed(() => {
+    if (key.value === '') return 'Push notifications are off on this server.'
+    if (!supported) return 'This browser can’t show push notifications.'
+    if (permission.value === 'denied') return 'Your browser blocks notifications from this site. Allow them in its site settings.'
+    return ''
+  })
+
+  onMounted(async () => {
+    try {
+      key.value = (await GetPushKey()).public_key
+      if (!supported || !key.value) return
+      const registration = await navigator.serviceWorker.getRegistration('/')
+      subscription.value = (await registration?.pushManager.getSubscription()) ?? null
+    } catch (e: unknown) {
+      toast.error('Couldn’t check push notifications: ' + errorMessage(e))
+    }
+  })
+
+  async function enable(publicKey: string): Promise<void> {
+    // Asked first, while the click still counts as a user gesture.
+    const asked = Notification.requestPermission()
+    let created: PushSubscription | null = null
+    try {
+      const registration = await navigator.serviceWorker.register('/sw.js', { scope: '/' })
+      permission.value = await asked
+      if (permission.value !== 'granted') return
+      created = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: decodeKey(publicKey) })
+      await SubscribePush(created.toJSON())
+      subscription.value = created
+    } catch (e: unknown) {
+      // A subscription the server never saved would leave the switch off but the browser subscribed.
+      await created?.unsubscribe().catch(() => false)
+      toast.error('Couldn’t turn on push notifications: ' + errorMessage(e))
+    }
+  }
+
+  async function disable(current: PushSubscription): Promise<void> {
+    try {
+      await UnsubscribePush(current.endpoint)
+      await current.unsubscribe()
+      subscription.value = null
+    } catch (e: unknown) {
+      toast.error('Couldn’t turn off push notifications: ' + errorMessage(e))
+    }
+  }
+
+  async function setPush(on: boolean): Promise<void> {
+    if (busy.value || !key.value || (on && blocked.value)) return
+    busy.value = true
+    try {
+      if (on) await enable(key.value)
+      else if (subscription.value) await disable(subscription.value)
+    } finally {
+      busy.value = false
+    }
+  }
+
+  const on = computed(() => subscription.value !== null)
+  // A blocked browser can still turn off a subscription it already has.
+  const disabled = computed(() => key.value === null || busy.value || (!on.value && !!blocked.value))
+  return { on, disabled, blocked, setPush }
+}

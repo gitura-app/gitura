@@ -60,6 +60,8 @@ vi.mock('@/pages/GrillPage.vue', () => ({
   default: defineComponent({ props: { grillId: { type: String, required: true } }, setup: () => () => h('div', { id: 'grill' }, 'grill') }),
 }))
 
+vi.mock('@/pages/InboxPage.vue', () => ({ default: defineComponent({ setup: () => () => h('div', { id: 'inbox' }, 'inbox') }) }))
+
 enableAutoUnmount(afterEach)
 
 // TitleStrip is stubbed, so the PR list's title actions need their teleport target here.
@@ -203,6 +205,27 @@ describe('App in the server build', () => {
     expect(isFocused).not.toHaveBeenCalled()
     expect(takeLaunch).not.toHaveBeenCalled()
     expect(onEvent).not.toHaveBeenCalled()
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+    build.server = false
+  })
+})
+
+describe('App opening a notification in the server build', () => {
+  it.each([
+    ['inbox:', '#inbox'],
+    ['review:g1', '#guide'],
+    ['grill:r1', '#grill'],
+  ])('opens what ?notice=%s names and drops the param', async (notice, page) => {
+    build.server = true
+    vi.stubGlobal('EventSource', class { addEventListener() {} removeEventListener() {} })
+    listOpenPRs.mockResolvedValue({ items: [] })
+    history.replaceState(null, '', `/?notice=${encodeURIComponent(notice)}`)
+    const wrapper = mount(App, { global: { stubs: { SideRail: true, TitleStrip: true, GuideListPage: true, GrillListPage: true } } })
+    await flushPromises()
+
+    expect(wrapper.find(page).exists()).toBe(true)
+    expect(location.search).toBe('')
     wrapper.unmount()
     vi.unstubAllGlobals()
     build.server = false

@@ -397,6 +397,37 @@ onMounted(async () => {
   else void desktop().then((d) => d.IsFocused()).then((f) => (focused.value = f), () => (focused.value = false))
   await refreshAuthState()
   authChecked.value = true
+  if (serverBuild()) openNoticeParam()
+})
+
+interface Notice {
+  kind: string
+  id?: string
+}
+
+/** Opens what a notification names; a finished run has nothing to open. */
+function openNotice({ kind, id }: Notice) {
+  if (kind === 'inbox') openInbox()
+  else if (kind === 'review' && id) openGuide(id)
+  else if (kind === 'grill' && id) openGrill(id)
+}
+
+function isNotice(data: unknown): data is Notice & { type: 'notice' } {
+  return typeof data === 'object' && data !== null && 'type' in data && data.type === 'notice' && 'kind' in data && typeof data.kind === 'string'
+}
+
+// The service worker opens a new tab on ?notice=kind:id when no gitura tab is open, and messages an open one.
+function openNoticeParam() {
+  const url = new URL(location.href)
+  const notice = url.searchParams.get('notice')
+  if (notice === null) return
+  url.searchParams.delete('notice')
+  history.replaceState(history.state, '', url)
+  const at = notice.indexOf(':')
+  openNotice(at < 0 ? { kind: notice } : { kind: notice.slice(0, at), id: notice.slice(at + 1) })
+}
+if (serverBuild()) navigator.serviceWorker?.addEventListener('message', (e: MessageEvent<unknown>) => {
+  if (isNotice(e.data)) openNotice(e.data)
 })
 
 // Opens what the command line asked for (`gitura 123`, `gitura my-branch`, `gitura --local`) once signed in.
@@ -409,6 +440,7 @@ async function openLaunch() {
     else if (launch?.local_path) handleOpenLocal(launch.local_path)
     else if (launch?.guide_id) openGuide(launch.guide_id)
     else if (launch?.grill_id) openGrill(launch.grill_id)
+    else if (launch?.inbox) openInbox()
   } catch (e) {
     toast.error('Could not open: ' + errorMessage(e))
   }
