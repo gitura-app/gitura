@@ -135,10 +135,41 @@ func (s *Store) notice(it imodel.InboxItem) {
 	}
 }
 
-// noticePosted reports the items rows posted from since on; a following store learns of posts only through here.
-func (s *Store) noticePosted(ctx context.Context, rows []models.InboxEvent, since time.Time) {
+// startup is where the inbox log stood when Follow began: posts up to it are old news.
+type startup struct {
+	// seq is the log's last event then, when it could be read; known says whether it was.
+	seq   int64
+	known bool
+	// at is when following began, the boundary when seq is unknown.
+	at time.Time
+}
+
+func (b startup) before(r models.InboxEvent) bool {
+	if b.known {
+		return r.ID <= b.seq
+	}
+	return r.CreatedAt.Before(b.at)
+}
+
+// startupOf reads where the log stands now; a failed read leaves the time as the boundary.
+func (s *Store) startupOf(ctx context.Context) startup {
+	b := startup{at: s.stamp()}
+	last, err := s.events().Max[*int64](ctx, "id")
+	if err != nil {
+		logger.L.Warn("inbox: can't read the event log; posts made in the same millisecond as startup may notify", "err", err)
+		return b
+	}
+	b.known = true
+	if last != nil {
+		b.seq = *last
+	}
+	return b
+}
+
+// noticePosted reports the items rows posted after b; a following store learns of posts only through here.
+func (s *Store) noticePosted(ctx context.Context, rows []models.InboxEvent, b startup) {
 	for _, r := range rows {
-		if r.Kind != KindPosted || s.OnNotice == nil || r.CreatedAt.Before(since) {
+		if r.Kind != KindPosted || s.OnNotice == nil || b.before(r) {
 			continue
 		}
 		it, err := s.item(ctx, r.ItemID)
@@ -602,7 +633,7 @@ func (s *Store) changed(id string) {
 func (s *Store) Follow(ctx context.Context, every time.Duration) {
 	s.following.Store(true)
 	// Posts from before following are old news, even when the first reads fail and a later one finds them.
-	since := s.stamp()
+	since := s.startupOf(ctx)
 	guide.FollowTables(ctx, every, "inbox", guide.Tables{
 		Fingerprint: func(ctx context.Context) (string, string, error) {
 			ids, err := s.items().OrderBy("id").Pluck[string](ctx, "id")

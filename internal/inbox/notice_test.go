@@ -60,3 +60,21 @@ func TestStoreFollow_PostsFromAnyProcess_NoticedOnceAfterStart(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	assert.ElementsMatch(t, []string{"From a script", "From this window"}, got.titles())
 }
+
+func TestStoreFollow_PostInStartupMillisecond_NotNoticed(t *testing.T) {
+	s := newTestStore(t)
+	frozen := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	s.now = func() time.Time { return frozen }
+	other := NewStore(s.user)
+	other.now = s.now
+	mustPost(t, other, post("old", "Same millisecond as startup"))
+	var got notices
+	s.OnNotice = got.add
+	s.Follow(testCtx(t), 10*time.Millisecond)
+
+	mustPost(t, other, post("new", "After startup"))
+
+	assert.Eventually(t, func() bool { return len(got.titles()) == 1 }, 2*time.Second, 10*time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
+	assert.Equal(t, []string{"After startup"}, got.titles())
+}
