@@ -2,6 +2,7 @@
 package tests
 
 import (
+	"os"
 	"testing"
 	"testing/fstest"
 
@@ -29,8 +30,11 @@ var spa = fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>gitura
 // landing stands in for the landing page the server build shows guests.
 var landing = []byte(`<html lang="en"><img src="media/brand/gitura-mark.svg">`)
 
-// New builds the server build's application.
+// New builds the server build's application, on TEST_DATABASE_URL's server when it is set.
 func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
+	if server := os.Getenv("TEST_DATABASE_URL"); server != "" {
+		with = append(with, laraveltest.Env(map[string]string{"DATABASE_URL": server}))
+	}
 	return build(t, bootstrap.Options(spa, landing), with)
 }
 

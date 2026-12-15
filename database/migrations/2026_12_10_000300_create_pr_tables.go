@@ -22,7 +22,8 @@ func createPRTables(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return schema.Create(ctx, "viewed_submodule_files", func(table *schema.Blueprint) {
+	mysql := db.From(ctx).Dialect() == db.MySQL
+	err = schema.Create(ctx, "viewed_submodule_files", func(table *schema.Blueprint) {
 		table.ID()
 		table.ForeignID("user_id").Constrained().CascadeOnDelete()
 		table.String("owner")
@@ -34,8 +35,17 @@ func createPRTables(ctx context.Context) error {
 		table.String("fingerprint")
 		table.Timestamps()
 
-		table.Unique("user_id", "owner", "repo", "number", "submodule", "path", "pointer")
+		if !mysql {
+			table.Unique("user_id", "owner", "repo", "number", "submodule", "path", "pointer")
+		}
 	})
+	if err != nil || !mysql {
+		return err
+	}
+	// MySQL can't put a TEXT column in a key, and the strings alone exceed its 3072-byte key limit.
+	_, err = db.Exec(ctx, "CREATE UNIQUE INDEX viewed_submodule_files_unique ON viewed_submodule_files "+
+		"(user_id, number, pointer, (CAST(SHA2(CONCAT_WS(CHAR(0), owner, repo, submodule, path), 256) AS CHAR(64))))")
+	return err
 }
 
 func importLegacyPRState(ctx context.Context) error {

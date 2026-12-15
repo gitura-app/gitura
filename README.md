@@ -166,7 +166,7 @@ An item has a title, a markdown body, links, up to eight action buttons and a re
 | --- | --- |
 | `APP_KEY` | `base64:` and 32 random bytes in base64 (`head -c 32 /dev/urandom \| base64`); it encrypts sessions and stored GitHub tokens |
 | `APP_URL` | The public URL, such as `https://gitura.example.com`; the server answers only that host |
-| `DATABASE_URL` | `sqlite:gitura.sqlite` (relative to `APP_BASE_PATH`) or a `postgres://` URL |
+| `DATABASE_URL` | `sqlite:gitura.sqlite` (relative to `APP_BASE_PATH`) or a `postgres://` or `mysql://` URL; add `?tls=true` to a `mysql://` URL that crosses a network, so the connection is encrypted and the server's certificate checked |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | The GitHub OAuth App users sign in with |
 | `SERVER_HOST`, `SERVER_PORT` | Where it listens; `127.0.0.1:8000` by default |
 

@@ -29,8 +29,13 @@ func createInboxTables(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	// A key names one item that is not done; the schema builder has no partial index.
-	if _, err := db.Exec(ctx, `CREATE UNIQUE INDEX inbox_items_live_key ON inbox_items (user_id, key) WHERE key <> '' AND status <> 'done'`); err != nil {
+	// A key names one item that is not done; the schema builder has no partial index. MySQL has none either,
+	// so it indexes an expression that is NULL for the rows the partial index leaves out.
+	liveKey := `CREATE UNIQUE INDEX inbox_items_live_key ON inbox_items (user_id, key) WHERE key <> '' AND status <> 'done'`
+	if db.From(ctx).Dialect() == db.MySQL {
+		liveKey = "CREATE UNIQUE INDEX inbox_items_live_key ON inbox_items (user_id, (CASE WHEN `key` <> '' AND status <> 'done' THEN `key` END))"
+	}
+	if _, err := db.Exec(ctx, liveKey); err != nil {
 		return err
 	}
 	return schema.Create(ctx, "inbox_events", func(table *schema.Blueprint) {

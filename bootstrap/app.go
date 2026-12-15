@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
 	"go.laravel.com/db"
+	"go.laravel.com/db/mysql"
 	"go.laravel.com/db/postgres"
 	"go.laravel.com/db/sqlite"
 	"go.laravel.com/middleware"
@@ -41,7 +42,7 @@ func Options(spa fs.FS, landing []byte) laravel.Options {
 			removeInputRewrites(m)
 			m.Web.Append(auth.Session[models.User]{})
 		},
-		Drivers:    []db.Driver{sqlite.Driver, postgres.Driver},
+		Drivers:    []db.Driver{sqlite.Driver, postgres.Driver, mysql.Driver},
 		Migrations: migrations.All,
 		Services:   laravel.BuildServices(services.New),
 		Commands:   commands.All,

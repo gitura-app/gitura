@@ -192,7 +192,7 @@ func (s *Store) Respond(ctx context.Context, id, actionID, text string) (Respons
 	}
 	var out Response
 	err := db.Transaction(ctx, func(ctx context.Context) error {
-		row, err := s.row(ctx, id)
+		row, err := s.lockedRow(ctx, id)
 		if err != nil {
 			return err
 		}
@@ -269,7 +269,7 @@ func (s *Store) RecordCommand(ctx context.Context, id string, r imodel.RunResult
 }
 
 func (s *Store) recordCommand(ctx context.Context, id string, r imodel.RunResult) error {
-	row, err := s.row(ctx, id)
+	row, err := s.lockedRow(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -321,6 +321,9 @@ func (s *Store) Close(ctx context.Context, ref, note string) (imodel.InboxItem, 
 	var id string
 	err := db.Transaction(ctx, func(ctx context.Context) error {
 		r, err := s.lookup(ctx, ref)
+		if err == nil {
+			r, err = s.lockedRow(ctx, r.ID)
+		}
 		id = r.ID
 		if err != nil || r.Status == StatusDone {
 			return err
@@ -338,8 +341,8 @@ func (s *Store) Close(ctx context.Context, ref, note string) (imodel.InboxItem, 
 // An item already done is left alone.
 func (s *Store) Dismiss(ctx context.Context, id string) error {
 	err := db.Transaction(ctx, func(ctx context.Context) error {
-		it, err := s.item(ctx, id)
-		if err != nil || it.Status == StatusDone {
+		r, err := s.lockedRow(ctx, id)
+		if err != nil || r.Status == StatusDone {
 			return err
 		}
 		return s.finish(ctx, id, KindDismissed, "")
@@ -418,6 +421,17 @@ func (s *Store) item(ctx context.Context, id string) (imodel.InboxItem, error) {
 
 func (s *Store) row(ctx context.Context, id string) (models.InboxItem, error) {
 	r, err := s.items().WhereEq("id", id).First(ctx)
+	if db.IsNotFound(err) {
+		return r, ErrNotFound
+	}
+	return r, err
+}
+
+// lockedRow is row, also taking the item's row lock for the rest of the transaction.
+// Write transactions take it first: a write logs an event and then updates the row, and on MySQL the event's
+// foreign-key check takes a shared lock on the row, which two writers deadlock upgrading.
+func (s *Store) lockedRow(ctx context.Context, id string) (models.InboxItem, error) {
+	r, err := s.items().WhereEq("id", id).LockForUpdate().First(ctx)
 	if db.IsNotFound(err) {
 		return r, ErrNotFound
 	}
