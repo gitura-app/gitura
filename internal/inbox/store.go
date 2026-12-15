@@ -135,10 +135,10 @@ func (s *Store) notice(it imodel.InboxItem) {
 	}
 }
 
-// noticePosted reports the items rows posted; a following store learns of posts only through here.
-func (s *Store) noticePosted(ctx context.Context, rows []models.InboxEvent) {
+// noticePosted reports the items rows posted from since on; a following store learns of posts only through here.
+func (s *Store) noticePosted(ctx context.Context, rows []models.InboxEvent, since time.Time) {
 	for _, r := range rows {
-		if r.Kind != KindPosted || s.OnNotice == nil {
+		if r.Kind != KindPosted || s.OnNotice == nil || r.CreatedAt.Before(since) {
 			continue
 		}
 		it, err := s.item(ctx, r.ItemID)
@@ -601,8 +601,8 @@ func (s *Store) changed(id string) {
 // from a scheduled script, or an agent's MCP server running while the app was closed. See guide.FollowTables.
 func (s *Store) Follow(ctx context.Context, every time.Duration) {
 	s.following.Store(true)
-	// The first read only finds where the log stands; the posts it finds are old.
-	primed := false
+	// Posts from before following are old news, even when the first reads fail and a later one finds them.
+	since := s.stamp()
 	guide.FollowTables(ctx, every, "inbox", guide.Tables{
 		Fingerprint: func(ctx context.Context) (string, string, error) {
 			ids, err := s.items().OrderBy("id").Pluck[string](ctx, "id")
@@ -624,10 +624,9 @@ func (s *Store) Follow(ctx context.Context, every time.Duration) {
 		},
 		ChangesAfter: func(ctx context.Context, seq int64) ([]guide.Change, error) {
 			rows, err := s.events().WhereGt("id", seq).OrderBy("id").Get(ctx)
-			if err == nil && primed {
-				s.noticePosted(ctx, rows)
+			if err == nil {
+				s.noticePosted(ctx, rows, since)
 			}
-			primed = primed || err == nil
 			out := make([]guide.Change, len(rows))
 			for i, r := range rows {
 				out[i] = guide.Change{ID: r.ItemID, Seq: r.ID}

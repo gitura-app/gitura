@@ -47,6 +47,7 @@ func TestStorePost_NotFollowing_NoticesNewItemsOnly(t *testing.T) {
 func TestStoreFollow_PostsFromAnyProcess_NoticedOnceAfterStart(t *testing.T) {
 	s := newTestStore(t)
 	other := NewStore(s.user)
+	other.now = s.now
 	mustPost(t, other, post("old", "Before following"))
 	var got notices
 	s.OnNotice = got.add
