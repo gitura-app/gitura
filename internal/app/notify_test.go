@@ -1,0 +1,79 @@
+package app
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+
+	"app/internal/model"
+	"app/internal/remote"
+	"app/models"
+)
+
+// fixedPrefs is a prefStore holding the toggles it was given.
+type fixedPrefs map[string]bool
+
+func (f fixedPrefs) load() (models.Preferences, error) {
+	return models.Preferences{Toggles: f}, nil
+}
+
+func (fixedPrefs) update(func(*models.Preferences)) error { return nil }
+
+// pushed returns an App whose web push records the notices it sends.
+func pushed(toggles map[string]bool) (*App, *[]model.Notice) {
+	a := New("")
+	a.prefs = fixedPrefs(toggles)
+	var sent []model.Notice
+	a.Push = func(n model.Notice) { sent = append(sent, n) }
+	return a, &sent
+}
+
+func TestAgentNotice_DesktopWindowNotServingAgents_StaysQuiet(t *testing.T) {
+	a, sent := pushed(nil)
+	a.agentNotice(model.Notice{Kind: model.NoticeInbox, Title: "x"})
+	assert.Empty(t, *sent)
+
+	a.serveMCP = true
+	a.agentNotice(model.Notice{Kind: model.NoticeInbox, Title: "x"})
+	assert.Len(t, *sent, 1)
+}
+
+func TestAgentNotice_ServerBuild_StreamsEveryNoticePushesOnlyKindsOn(t *testing.T) {
+	a, sent := pushed(map[string]bool{"notify_grill": false, "notify_review": true})
+	var streamed []string
+	a.Emit = func(name string, data any) { streamed = append(streamed, name+":"+data.(model.Notice).Kind) }
+
+	for _, kind := range []string{model.NoticeGrill, model.NoticeReview, model.NoticeInbox} {
+		a.agentNotice(model.Notice{Kind: kind, Title: "x"})
+	}
+
+	assert.Equal(t, []string{"notice:grill", "notice:review", "notice:inbox"}, streamed)
+	kinds := []string{}
+	for _, n := range *sent {
+		kinds = append(kinds, n.Kind)
+	}
+	assert.Equal(t, []string{model.NoticeReview, model.NoticeInbox}, kinds)
+}
+
+func TestRunNotice_Results_FailedNamesExitCodeStoppedSkipped(t *testing.T) {
+	a, sent := pushed(nil)
+	a.runNotice(model.RunResult{CommandName: "lint", Cancelled: true, ExitCode: -1})
+	a.runNotice(model.RunResult{CommandName: "lint", ExitCode: 2})
+	a.runNotice(model.RunResult{CommandName: "test"})
+
+	assert.Equal(t, []model.Notice{
+		{Kind: model.NoticeRun, Title: "lint failed", Body: "Exit code 2."},
+		{Kind: model.NoticeRun, Title: "test finished"},
+	}, *sent)
+}
+
+func TestRelay_ServerNotice_ShownByWindowServingAgents(t *testing.T) {
+	a, sent := pushed(nil)
+	e := remote.Event{Name: "notice", Data: []byte(`{"kind":"inbox","title":"Deploy?","id":"i1"}`)}
+	a.relay(e)
+	assert.Empty(t, *sent)
+
+	a.serveMCP = true
+	a.relay(e)
+	assert.Equal(t, []model.Notice{{Kind: model.NoticeInbox, Title: "Deploy?", ID: "i1"}}, *sent)
+}

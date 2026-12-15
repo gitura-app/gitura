@@ -24,6 +24,7 @@ func (a *App) openGrill(id string) {
 func (a *App) openGrills(user int64) {
 	a.grills = grill.NewStore(user)
 	a.grills.OnChange = func(id string) { a.emit("grill:updated", model.GrillUpdate{SessionID: id}) }
+	a.grills.OnNotice = a.agentNotice
 }
 
 // grillStore returns the design grill store, or a "db:" error when the state database is unavailable.

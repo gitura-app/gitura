@@ -1,0 +1,114 @@
+package app
+
+import (
+	"fmt"
+
+	"github.com/google/uuid"
+	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
+
+	"app/internal/logger"
+	"app/internal/model"
+)
+
+// noticeData keys in a desktop notification's data, read back when it is clicked.
+const (
+	noticeKindKey = "kind"
+	noticeIDKey   = "id"
+)
+
+// configureNotices adds the desktop notification service to opts, starting before a, which may notify as soon
+// as it starts.
+func configureNotices(opts *application.Options, a *App) {
+	a.notifier = notifications.New()
+	a.notifier.OnNotificationResponse(a.noticeClicked)
+	opts.Services = append([]application.Service{application.NewService(a.notifier)}, opts.Services...)
+}
+
+// agentNotice is the stores' OnNotice. On the desktop only the window serving agents notifies, so other
+// windows following the same database stay quiet; the server build also passes every notice to the user's
+// event streams, where desktops following the server show it under their own settings.
+func (a *App) agentNotice(n model.Notice) {
+	if a.Emit != nil {
+		a.Emit("notice", n)
+	} else if !a.serveMCP {
+		return
+	}
+	a.notify(n)
+}
+
+// notify tells the user about n, unless they turned its kind off: as web push in the server build, else as a
+// desktop notification while the window isn't focused.
+func (a *App) notify(n model.Notice) {
+	if !a.noticeOn(n.Kind) {
+		return
+	}
+	if a.Push != nil {
+		a.Push(n)
+		return
+	}
+	if a.notifier == nil {
+		return
+	}
+	if w, ok := mainWindow(); ok && w.IsFocused() {
+		return
+	}
+	// macOS asks the user the first time; the other platforms always allow.
+	a.noticeAuth.Do(func() {
+		if _, err := a.notifier.RequestNotificationAuthorization(); err != nil {
+			logger.L.Warn("notifications not authorized", "err", err)
+		}
+	})
+	err := a.notifier.SendNotification(notifications.NotificationOptions{
+		ID: uuid.NewString(), Title: n.Title, Body: n.Body,
+		Data: map[string]any{noticeKindKey: n.Kind, noticeIDKey: n.ID},
+	})
+	if err != nil {
+		logger.L.Warn("notification failed", "kind", n.Kind, "err", err)
+	}
+}
+
+// noticeOn reports whether the user keeps notifications of kind on; they are on until turned off.
+func (a *App) noticeOn(kind string) bool {
+	p, err := a.preferences().load()
+	if err != nil {
+		logger.L.Warn("notification settings unavailable", "err", err)
+	}
+	on, set := p.Toggles["notify_"+kind]
+	return on || !set
+}
+
+// noticeClicked brings the window forward and opens what the clicked notification is about.
+func (a *App) noticeClicked(r notifications.NotificationResult) {
+	if r.Error != nil || r.Response.ActionIdentifier != notifications.DefaultActionIdentifier {
+		return
+	}
+	kind, _ := r.Response.UserInfo[noticeKindKey].(string)
+	id, _ := r.Response.UserInfo[noticeIDKey].(string)
+	raiseWindow()
+	var t launchTarget
+	switch kind {
+	case model.NoticeInbox:
+		t.inbox = true
+	case model.NoticeReview:
+		t.guideID = id
+	case model.NoticeGrill:
+		t.grillID = id
+	default:
+		return
+	}
+	a.launch.Store(&t)
+	a.emit("launch")
+}
+
+// runNotice tells the user a command run ended, unless they stopped it.
+func (a *App) runNotice(r model.RunResult) {
+	if r.Cancelled {
+		return
+	}
+	title, body := r.CommandName+" finished", ""
+	if r.ExitCode != 0 {
+		title, body = r.CommandName+" failed", fmt.Sprintf("Exit code %d.", r.ExitCode)
+	}
+	a.notify(model.Notice{Kind: model.NoticeRun, Title: title, Body: body})
+}

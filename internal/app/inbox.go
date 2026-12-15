@@ -99,6 +99,7 @@ func (a *App) runReply(s *inbox.Store, r inbox.Response) {
 		result.RunID = runID
 		// The run ends here even when recording it fails, so the run panel never spins forever.
 		a.emit("command:run:complete", result)
+		a.runNotice(result)
 		if err := s.RecordCommand(context.WithoutCancel(a.ctx), r.Item.ID, result); err != nil {
 			logger.L.Warn("inbox: could not record the reply command's result", "item", r.Item.ID, "err", err)
 		}

@@ -482,7 +482,7 @@ export function GuideEffectiveVerdict(pr: string, verdict: string): $Cancellable
  * IgnorePR hides a repository ("owner/repo") or pull request ("owner/repo#12") from the PR list and returns the
  * saved list. An entry already there, in any case, is kept once.
  * 
- * Error prefixes: "validation:" — entry is neither form; "settings:" — save failure.
+ * Error prefixes: "validation:" — entry is neither form, or the list is full; "settings:" — save failure.
  */
 export function IgnorePR(entry: string): $CancellablePromise<string[]> {
     return $Call.ByID(866371561, entry).then(($result: any) => {

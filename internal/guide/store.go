@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
+	"app/internal/logger"
 	imodel "app/internal/model"
 	"app/models"
 )
@@ -58,6 +59,8 @@ type Store struct {
 	OnChange func(reviewID string)
 	// Limits caps the reviews not finished and the size of a tour, or of the stops an agent adds at once.
 	Limits Limits
+	// OnNotice, when set, is called when an agent starts a review, adds stops or replies, outside any lock.
+	OnNotice func(imodel.Notice)
 }
 
 // NewStore returns the guided review store of the user with ID user.
@@ -107,21 +110,29 @@ func (s *Store) Create(ctx context.Context, t imodel.GuideTour, agent, imported 
 		if agent {
 			return nil
 		}
-		for _, m := range t.Messages {
-			kind := KindUserMessage
-			if m.Author == "agent" {
-				kind = KindAgentMessage
-			}
-			if _, err := s.appendEvent(ctx, id, m.StopID, kind, map[string]any{"body": m.Body, "imported": true}, now); err != nil {
-				return err
-			}
-		}
-		return nil
+		return s.keepMessages(ctx, id, t.Messages, now)
 	})
 	if err != nil {
 		return imodel.GuideReview{}, err
 	}
+	if agent && !imported {
+		s.notice(id, t.Title, "An agent started a guided review.")
+	}
 	return s.Get(ctx, id)
+}
+
+// keepMessages logs the conversation a saved tour carries on review id.
+func (s *Store) keepMessages(ctx context.Context, id string, msgs []imodel.GuideMessage, now time.Time) error {
+	for _, m := range msgs {
+		kind := KindUserMessage
+		if m.Author == "agent" {
+			kind = KindAgentMessage
+		}
+		if _, err := s.appendEvent(ctx, id, m.StopID, kind, map[string]any{"body": m.Body, "imported": true}, now); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) insertStops(ctx context.Context, id string, stops []imodel.GuideStop, from int, keepResults bool) error {
@@ -154,7 +165,25 @@ func (s *Store) AddStops(ctx context.Context, id string, stops []imodel.GuideSto
 	if err != nil {
 		return imodel.GuideReview{}, err
 	}
-	return s.Get(ctx, id)
+	r, err := s.Get(ctx, id)
+	if err == nil {
+		s.notice(id, r.Title, stopsAdded(len(stops)))
+	}
+	return r, err
+}
+
+func stopsAdded(n int) string {
+	if n == 1 {
+		return "An agent added a stop."
+	}
+	return fmt.Sprintf("An agent added %d stops.", n)
+}
+
+// notice reports what an agent did on review id, titled title.
+func (s *Store) notice(id, title, body string) {
+	if s.OnNotice != nil {
+		s.OnNotice(imodel.Notice{Kind: imodel.NoticeReview, Title: title, Body: body, ID: id})
+	}
 }
 
 // insertAfter inserts stops into open review id after the stop afterID, moving the stops behind them along.
@@ -458,6 +487,13 @@ func (s *Store) AddMessage(ctx context.Context, id, stopID, author, body string)
 		seq, err = s.appendEvent(ctx, id, stopID, kind, map[string]string{"body": body}, now)
 		return err
 	})
+	if err == nil && author == "agent" {
+		if r, rerr := s.review(ctx, id); rerr != nil {
+			logger.L.Warn("guide: no notification for an agent's reply", "review", id, "err", rerr)
+		} else {
+			s.notice(id, r.Title, imodel.Excerpt(body))
+		}
+	}
 	return imodel.GuideMessage{Seq: seq, StopID: stopID, Author: author, Body: body, CreatedAt: format(now)}, err
 }
 

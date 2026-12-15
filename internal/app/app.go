@@ -14,6 +14,7 @@ import (
 	"github.com/google/go-github/v93/github"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 	laravel "go.laravel.com"
 	"golang.org/x/oauth2"
 
@@ -58,6 +59,11 @@ type App struct {
 	user int64
 	// Emit, when set, delivers the frontend's events instead of Wails: the server build's event streams.
 	Emit func(name string, data any)
+	// Push, when set, sends the notices the user keeps on as web push instead of desktop notifications.
+	Push func(model.Notice)
+	// notifier shows desktop notifications; nil in the server build.
+	notifier   *notifications.NotificationService
+	noticeAuth sync.Once
 
 	// clientID is the GitHub OAuth app client ID used for the device flow.
 	clientID string
@@ -208,6 +214,7 @@ func New(clientID string) *App {
 // under UIPrefix, into opts; it is a function, not a method, so Wails doesn't bind it.
 func Configure(opts *application.Options, a *App, web *laravel.App) {
 	a.web = web
+	configureNotices(opts, a)
 	proxy := assetProxyMiddleware(a)
 	opts.Assets.Middleware = func(next http.Handler) http.Handler {
 		assets := proxy(next)

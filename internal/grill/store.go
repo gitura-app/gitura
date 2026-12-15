@@ -56,6 +56,8 @@ type Store struct {
 	OnChange func(sessionID string)
 	// Limits caps the grills not finished and the size of a visual's HTML.
 	Limits guide.Limits
+	// OnNotice, when set, is called when an agent starts a grill, asks questions or replies, outside any lock.
+	OnNotice func(imodel.Notice)
 }
 
 // NewStore returns the design grill store of the user with ID user.
@@ -134,7 +136,15 @@ func (s *Store) Create(ctx context.Context, in Start) (imodel.GrillSession, erro
 	if err != nil {
 		return imodel.GrillSession{}, err
 	}
+	s.notice(g.ID, g.Topic, "An agent started a design grill.")
 	return s.Get(ctx, g.ID)
+}
+
+// notice reports what an agent did on grill id, about topic.
+func (s *Store) notice(id, topic, body string) {
+	if s.OnNotice != nil {
+		s.OnNotice(imodel.Notice{Kind: imodel.NoticeGrill, Title: topic, Body: body, ID: id})
+	}
 }
 
 // docPath returns doc relative to project, which must be absolute; doc defaults to docs/design.md and may

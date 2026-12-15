@@ -1123,6 +1123,42 @@ export interface RunResult {
 }
 
 //////////
+// source: notice.go
+
+/**
+ * Notice kinds, one per notification toggle ("notify_" + kind).
+ */
+export const NoticeInbox = "inbox";
+/**
+ * Notice kinds, one per notification toggle ("notify_" + kind).
+ */
+export const NoticeReview = "review";
+/**
+ * Notice kinds, one per notification toggle ("notify_" + kind).
+ */
+export const NoticeGrill = "grill";
+/**
+ * Notice kinds, one per notification toggle ("notify_" + kind).
+ */
+export const NoticeRun = "run";
+/**
+ * Notice is something an agent or a command did that the user may want a notification about: a desktop
+ * notification in the app, a web push in the server build. It is also the web push payload.
+ */
+export interface Notice {
+  /**
+   * Kind is one of the Notice* constants.
+   */
+  kind: string;
+  title: string;
+  body?: string;
+  /**
+   * ID is the inbox item, guided review or design grill a click opens; "" opens nothing in particular.
+   */
+  id?: string;
+}
+
+//////////
 // source: server.go
 
 /**
