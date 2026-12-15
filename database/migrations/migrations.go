@@ -1,4 +1,4 @@
-// Package migrations lists gitura's database migrations, which run on SQLite and Postgres alike.
+// Package migrations lists gitura's database migrations, which run on SQLite, Postgres and MySQL alike.
 package migrations
 
 import "go.laravel.com/db"

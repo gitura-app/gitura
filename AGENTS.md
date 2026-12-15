@@ -166,7 +166,7 @@ On the desktop, user preferences and settings MUST be stored in a **TOML config 
 This file is human-readable and may be edited directly by the user. The server build keeps each user's preferences (ignored commenters, keybindings, appearance, toggles) in `users.preferences` instead; `internal/app/prefs.go` is the one seam between the two.
 
 ### 3. Non-User-Editable App State
-App-managed state not intended for direct user editing MUST be stored through **Laravel models and migrations** (`models/`, `database/migrations/`), portable across SQLite and Postgres: the schema builder for tables, raw SQL only where it can't reach, and only SQL both engines run. SQLite is the default; the server may point `DATABASE_URL` at Postgres. The desktop's database is `app.sqlite` under `os.UserCacheDir()/gitura/` (note: `os.UserStateDir` is not available in this Go build), which resolves to:
+App-managed state not intended for direct user editing MUST be stored through **Laravel models and migrations** (`models/`, `database/migrations/`), portable across SQLite, Postgres and MySQL: the schema builder for tables, raw SQL only where it can't reach, and only SQL every engine runs, branching on `db.From(ctx).Dialect()` where MySQL can't (it has no partial indexes, keeps TEXT columns out of keys, and caps a key at 3072 bytes). SQLite is the default; the server may point `DATABASE_URL` at Postgres or MySQL. The desktop's database is `app.sqlite` under `os.UserCacheDir()/gitura/` (note: `os.UserStateDir` is not available in this Go build), which resolves to:
   - Linux: `$XDG_CACHE_HOME/gitura/` (default `~/.cache/gitura/`)
   - macOS: `~/Library/Caches/gitura/`
   - Windows: `%LocalAppData%\gitura\`
@@ -203,6 +203,7 @@ Do not update docs for bug fixes unless the fix changes behavior that was previo
 After any code change, run the same checks used by CI before handing off work.
 
 - **Go tests (CI-equivalent)**: `CGO_ENABLED=1 go test -race -count=1 -coverprofile=coverage.out ./internal/... ./tests/... ./database/...`
+- **Go tests on MySQL**: set `TEST_DATABASE_URL` to a MySQL server URL whose user can create databases (e.g. `mysql://root:root@127.0.0.1:3306/gitura`); the server build's tests and `internal/testdb` then run on it instead of SQLite. The desktop build's tests stay on SQLite.
 - **Go lint (CI-equivalent)**: `CGO_ENABLED=1 GOFLAGS='-tags=dev' golangci-lint run`
 - **Server build vet (CI-equivalent)**: `go vet -tags purego,dev ./...`
 - **Frontend check (CI-equivalent)**: from `frontend/`, run `bun run typecheck && bun run test && bun run build`
