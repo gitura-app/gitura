@@ -1,5 +1,39 @@
 # Changelog
 
+## [2.7.0](https://github.com/gitura-app/gitura/compare/v2.6.0...v2.7.0) (2026-12-15)
+
+
+### Features
+
+* **desktop:** notify when agents need you or a command run ends ([56f29c5](https://github.com/gitura-app/gitura/commit/56f29c584192fee153f43eead7b7c64146a40e3d))
+* **frontend:** add notification settings and a web push switch ([a0b3da0](https://github.com/gitura-app/gitura/commit/a0b3da068810a40b9a4b8e4247ca6d92656cd950))
+* **frontend:** keep web push per account and turn it off on sign-out ([59a5eb9](https://github.com/gitura-app/gitura/commit/59a5eb9f25802b7bca6dc2640f44c25c8fadaab5))
+* notify you when an agent needs you, on the desktop and in the browser ([#193](https://github.com/gitura-app/gitura/issues/193)) ([89ee3d8](https://github.com/gitura-app/gitura/commit/89ee3d85604e708aa01fa16373febfae4e366d2b))
+* **server:** send notifications to browsers with web push ([dfe4339](https://github.com/gitura-app/gitura/commit/dfe4339b9f13491ec4b8928693c8dac16af0d714))
+
+
+### Bug Fixes
+
+* **desktop:** check the notification switch after macOS answers the permission prompt ([b94be6d](https://github.com/gitura-app/gitura/commit/b94be6d8ed1ca3895be8a2b5adc61c40c3001b03))
+* **desktop:** keep inbox posts made after startup when the first poll fails ([d391e29](https://github.com/gitura-app/gitura/commit/d391e29658a3e6292c7aa41f20896adefca384c8))
+* **desktop:** keep notifications off while settings.toml couldn't be read ([5d75dbf](https://github.com/gitura-app/gitura/commit/5d75dbf13434ad54372d774dfe6490a811695331))
+* **desktop:** notify when an agent reopens grill questions ([43d33f5](https://github.com/gitura-app/gitura/commit/43d33f593b5086505405fe4208e3e810a7087cfd))
+* **desktop:** show notifications off the path of the write that raised them ([7d3dc34](https://github.com/gitura-app/gitura/commit/7d3dc347a92d9a63e20f4d259942ddf981385b72))
+* **desktop:** skip notifications the user turned off, or whose settings can't be read ([20ce1a7](https://github.com/gitura-app/gitura/commit/20ce1a7c08cee275d8fa86afea3978313af89708))
+* **desktop:** tell old inbox posts apart by the event log, not the clock ([b96bbd4](https://github.com/gitura-app/gitura/commit/b96bbd448527c5395ab4431193135c20347efb88))
+* **frontend:** bound push cleanup on sign-out and enroll only the account that opted in ([a9f9c86](https://github.com/gitura-app/gitura/commit/a9f9c86609713551766a59e23aae602160faf063))
+* **frontend:** claim this browser's push subscription for the signed-in user ([04cc6b6](https://github.com/gitura-app/gitura/commit/04cc6b677e6791c9cb1695617b47d28e59ea77c1))
+* **frontend:** drop a leftover push subscription before turning push on ([f985075](https://github.com/gitura-app/gitura/commit/f9850754e1eeca7415479576e04874ea202a9233))
+* **frontend:** track the web push service worker and icon ([8f89791](https://github.com/gitura-app/gitura/commit/8f89791860e43bb60ffaa647ef21dcd4dd20f001))
+* **frontend:** wrap long words in comment and thread markdown ([4f2d7c7](https://github.com/gitura-app/gitura/commit/4f2d7c74332776b53c1893259d37a5c87cef0bc5))
+* **frontend:** wrap long words in markdown bodies ([a8c6d54](https://github.com/gitura-app/gitura/commit/a8c6d546538bec4e379bc949b3b44093cee5f1d8))
+* **frontend:** wrap long words in markdown bodies ([#194](https://github.com/gitura-app/gitura/issues/194)) ([0cd39e4](https://github.com/gitura-app/gitura/commit/0cd39e4dbed80786d104b37fd5a562c2bc7b36be))
+* **server:** keep each web push endpoint with the account that enrolled it ([f56f588](https://github.com/gitura-app/gitura/commit/f56f588993ab47c6698c24bca415f86f83afef91))
+* **server:** keep push on in at most 10 browsers per account ([98dc855](https://github.com/gitura-app/gitura/commit/98dc8550cf4986cafe7b81c111edf807f19330d2))
+* **server:** keep web push on public addresses and send to each browser at once ([a2e4e94](https://github.com/gitura-app/gitura/commit/a2e4e94ba47b6aac66b712d96c2ed15e54190a36))
+* **server:** refuse IANA's dummy IPv6 prefix for push endpoints ([2a96ef8](https://github.com/gitura-app/gitura/commit/2a96ef88664a135294ca4981c50e13bc7b6aa3b0))
+* **server:** refuse special-purpose ranges for push endpoints and log redirects ([f6de97b](https://github.com/gitura-app/gitura/commit/f6de97b3352771f4e60ad7979b286b600b06db63))
+
 ## [2.6.0](https://github.com/gitura-app/gitura/compare/v2.5.0...v2.6.0) (2026-12-15)
 
 
