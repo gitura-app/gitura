@@ -1,9 +1,9 @@
 package app
 
 import (
-	"errors"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -192,11 +192,11 @@ func TestDisconnectServer_SettingHasATrailingSlash_ClearsIt(t *testing.T) {
 	assert.Empty(t, cfg.Server)
 }
 
-func TestUnlinkServer_KeyringFails_KeepsTheSetting(t *testing.T) {
+func TestUnlinkServer_NoStateDirectory_KeepsTheSetting(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("settings.toml follows HOME off Linux")
+	}
 	isolateConfig(t)
-	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	gokeyring.MockInitWithError(errors.New("locked"))
-	t.Cleanup(gokeyring.MockInit)
 	srv := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(srv.Close)
 	_, err := settings.Update(func(cfg *settings.Config) error {
@@ -204,9 +204,11 @@ func TestUnlinkServer_KeyringFails_KeepsTheSetting(t *testing.T) {
 		return nil
 	})
 	require.NoError(t, err)
+	t.Setenv("XDG_STATE_HOME", "")
+	t.Setenv("HOME", "")
 
 	_, err = UnlinkServer(t.Context())
-	require.ErrorContains(t, err, "locked")
+	require.ErrorContains(t, err, "state directory")
 	cfg, err := settings.Load()
 	require.NoError(t, err)
 	assert.Equal(t, srv.URL, cfg.Server)
