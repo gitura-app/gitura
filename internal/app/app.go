@@ -62,8 +62,9 @@ type App struct {
 	// Push, when set, sends the notices the user keeps on as web push instead of desktop notifications.
 	Push func(model.Notice)
 	// notifier shows desktop notifications; nil in the server build.
-	notifier   *notifications.NotificationService
-	noticeAuth sync.Once
+	notifier *notifications.NotificationService
+	// notices queues desktop notifications for showNotices; nil in the server build.
+	notices chan model.Notice
 
 	// clientID is the GitHub OAuth app client ID used for the device flow.
 	clientID string

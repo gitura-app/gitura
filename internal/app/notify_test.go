@@ -77,3 +77,15 @@ func TestRelay_ServerNotice_ShownByWindowServingAgents(t *testing.T) {
 	a.relay(e)
 	assert.Equal(t, []model.Notice{{Kind: model.NoticeInbox, Title: "Deploy?", ID: "i1"}}, *sent)
 }
+
+func TestNotify_DaemonBehind_QueuesThenDrops(t *testing.T) {
+	a := New("")
+	a.prefs = fixedPrefs(nil)
+	a.notices = make(chan model.Notice, 1)
+
+	a.notify(model.Notice{Kind: model.NoticeInbox, Title: "first"})
+	a.notify(model.Notice{Kind: model.NoticeInbox, Title: "second"})
+
+	assert.Len(t, a.notices, 1)
+	assert.Equal(t, "first", (<-a.notices).Title)
+}

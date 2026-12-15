@@ -17,12 +17,17 @@ const (
 	noticeIDKey   = "id"
 )
 
+// noticeQueue is how many desktop notifications may wait for the notification daemon before new ones are dropped.
+const noticeQueue = 16
+
 // configureNotices adds the desktop notification service to opts, starting before a, which may notify as soon
 // as it starts.
 func configureNotices(opts *application.Options, a *App) {
 	a.notifier = notifications.New()
 	a.notifier.OnNotificationResponse(a.noticeClicked)
 	opts.Services = append([]application.Service{application.NewService(a.notifier)}, opts.Services...)
+	a.notices = make(chan model.Notice, noticeQueue)
+	go a.showNotices()
 }
 
 // agentNotice is the stores' OnNotice. On the desktop only the window serving agents notifies, so other
@@ -47,24 +52,38 @@ func (a *App) notify(n model.Notice) {
 		a.Push(n)
 		return
 	}
-	if a.notifier == nil {
+	if a.notices == nil {
 		return
 	}
-	if w, ok := mainWindow(); ok && w.IsFocused() {
-		return
+	select {
+	case a.notices <- n:
+	default:
+		logger.L.Warn("notification dropped: the notification daemon is not keeping up", "kind", n.Kind)
 	}
-	// macOS asks the user the first time; the other platforms always allow.
-	a.noticeAuth.Do(func() {
-		if _, err := a.notifier.RequestNotificationAuthorization(); err != nil {
-			logger.L.Warn("notifications not authorized", "err", err)
+}
+
+// showNotices shows queued notices one at a time, so a notification daemon that stops answering (D-Bus calls
+// have no deadline) holds up only this loop, never the write that raised the notice.
+func (a *App) showNotices() {
+	asked := false
+	for n := range a.notices {
+		if w, ok := mainWindow(); ok && w.IsFocused() {
+			continue
 		}
-	})
-	err := a.notifier.SendNotification(notifications.NotificationOptions{
-		ID: uuid.NewString(), Title: n.Title, Body: n.Body,
-		Data: map[string]any{noticeKindKey: n.Kind, noticeIDKey: n.ID},
-	})
-	if err != nil {
-		logger.L.Warn("notification failed", "kind", n.Kind, "err", err)
+		if !asked {
+			// macOS asks the user the first time; the other platforms always allow.
+			if _, err := a.notifier.RequestNotificationAuthorization(); err != nil {
+				logger.L.Warn("notifications not authorized", "err", err)
+			}
+			asked = true
+		}
+		err := a.notifier.SendNotification(notifications.NotificationOptions{
+			ID: uuid.NewString(), Title: n.Title, Body: n.Body,
+			Data: map[string]any{noticeKindKey: n.Kind, noticeIDKey: n.ID},
+		})
+		if err != nil {
+			logger.L.Warn("notification failed", "kind", n.Kind, "err", err)
+		}
 	}
 }
 
