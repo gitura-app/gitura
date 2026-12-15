@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -145,11 +146,14 @@ func (a *App) ConnectServer(url string) (model.ServerLink, error) {
 // back to callbackPort (0 picks a free one), and returns the server's address: a running app follows it from its
 // next start. It is a function, not a method, so Wails doesn't bind it.
 func LinkServer(ctx context.Context, url string, callbackPort int) (string, error) {
-	cfg, err := settings.Load()
-	if err != nil {
-		return "", err
+	// Read when discarding, not before the browser wait: another process may have connected meanwhile.
+	discard := func(s *remote.Server, err error) error {
+		cfg, lerr := settings.Load()
+		if lerr != nil {
+			return errors.Join(err, lerr)
+		}
+		return discardSignIn(ctx, s, cfg.Server, err)
 	}
-	discard := func(s *remote.Server, err error) error { return discardSignIn(ctx, s, cfg.Server, err) }
 	s, err := signInServer(ctx, url, callbackPort, discard)
 	if err != nil {
 		return "", err
@@ -264,18 +268,22 @@ func (a *App) DisconnectServer() error {
 // server it disconnected from; "" when the app followed none. A running app stops following it at its next start.
 // It is a function, not a method, so Wails doesn't bind it.
 func UnlinkServer(ctx context.Context) (string, error) {
-	var url string
-	if _, err := settings.Update(func(cfg *settings.Config) error {
-		url, cfg.Server = cfg.Server, ""
-		return nil
-	}); err != nil || url == "" {
+	cfg, err := settings.Load()
+	if err != nil || cfg.Server == "" {
 		return "", err
 	}
-	s, err := newServer(url, 0)
+	// Built before the setting is cleared, so a failure leaves it for a retry to sign out.
+	s, err := newServer(cfg.Server, 0)
 	if err != nil {
-		return url, err
+		return "", err
 	}
-	return url, signOutServer(ctx, s)
+	if _, err := settings.Update(func(cfg *settings.Config) error {
+		cfg.Server = ""
+		return nil
+	}); err != nil {
+		return "", err
+	}
+	return s.URL(), signOutServer(ctx, s)
 }
 
 // signOutServer signs the app, and `gitura mcp` on this machine, out of s; the error says which sign-out failed.

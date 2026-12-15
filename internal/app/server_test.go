@@ -88,8 +88,8 @@ func TestConnect_DisconnectedMeanwhile_StaysDisconnected(t *testing.T) {
 }
 
 func TestLinkServer_NotAGituraServer_LeavesSettingsAlone(t *testing.T) {
+	isolateConfig(t)
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	srv := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(srv.Close)
 
@@ -101,7 +101,7 @@ func TestLinkServer_NotAGituraServer_LeavesSettingsAlone(t *testing.T) {
 }
 
 func TestUnlinkServer_FollowingNone_ReturnsEmpty(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfig(t)
 
 	got, err := UnlinkServer(t.Context())
 	require.NoError(t, err)
@@ -109,8 +109,8 @@ func TestUnlinkServer_FollowingNone_ReturnsEmpty(t *testing.T) {
 }
 
 func TestUnlinkServer_FollowingOne_ClearsTheSetting(t *testing.T) {
+	isolateConfig(t)
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	srv := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(srv.Close)
 	_, err := settings.Update(func(cfg *settings.Config) error {
