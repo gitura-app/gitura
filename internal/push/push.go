@@ -48,10 +48,26 @@ var guarded = &http.Client{
 	},
 }
 
-// internal holds the non-public ranges netip's predicates miss.
+// internal holds the ranges netip's predicates miss that IANA's special-purpose registries mark not globally
+// reachable, or that carry an IPv4 address a translator could route inward.
 var internal = []netip.Prefix{
 	netip.MustParsePrefix("0.0.0.0/8"),
 	netip.MustParsePrefix("100.64.0.0/10"),
+	netip.MustParsePrefix("192.0.0.0/24"),
+	netip.MustParsePrefix("192.0.2.0/24"),
+	netip.MustParsePrefix("192.88.99.0/24"),
+	netip.MustParsePrefix("198.18.0.0/15"),
+	netip.MustParsePrefix("198.51.100.0/24"),
+	netip.MustParsePrefix("203.0.113.0/24"),
+	netip.MustParsePrefix("240.0.0.0/4"),
+	netip.MustParsePrefix("64:ff9b::/96"),
+	netip.MustParsePrefix("64:ff9b:1::/48"),
+	netip.MustParsePrefix("100::/64"),
+	netip.MustParsePrefix("2001::/23"),
+	netip.MustParsePrefix("2001:db8::/32"),
+	netip.MustParsePrefix("2002::/16"),
+	netip.MustParsePrefix("3fff::/20"),
+	netip.MustParsePrefix("5f00::/16"),
 }
 
 // dialPublic refuses to connect to an address that isn't public. It runs on the resolved address, after DNS.
@@ -138,7 +154,8 @@ func send(ctx context.Context, v VAPID, s models.PushSubscription, payload []byt
 	switch {
 	case res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusGone:
 		return models.DeletePushEndpoint(ctx, s.Endpoint)
-	case res.StatusCode >= http.StatusBadRequest:
+	case res.StatusCode >= http.StatusMultipleChoices:
+		// Redirects aren't followed, so one is a failed send too.
 		return fmt.Errorf("push service answered %s", res.Status)
 	}
 	return nil
