@@ -83,16 +83,43 @@ func TestPushSubscriptions_SubscribeThenUnsubscribe_StoresThenDeletesTheRow(t *t
 	c.AssertDatabaseMissing("push_subscriptions", db.Values{"endpoint": endpoint})
 }
 
-func TestPushSubscriptions_SameEndpointAnotherUser_MovesItToThem(t *testing.T) {
+func TestPushSubscriptions_AnotherUsersEndpoint_IsRefused(t *testing.T) {
 	c := tests.New(t)
 	alice, bob := githubUser(t, c, 1, "alice"), githubUser(t, c, 2, "bob")
 	endpoint := "https://push.example/send/abc"
 	c.ActingAs(alice).PostJSON("/ui/push/subscriptions", subscription(endpoint)).AssertNoContent()
 
-	c.ActingAs(bob).PostJSON("/ui/push/subscriptions", subscription(endpoint)).AssertNoContent()
+	body := map[string]any{"endpoint": endpoint, "keys": map[string]string{"p256dh": "BPbob", "auth": "bob"}}
+	c.ActingAs(bob).PostJSON("/ui/push/subscriptions", body).AssertConflict()
 
 	c.AssertDatabaseCount("push_subscriptions", 1)
-	c.AssertDatabaseHas("push_subscriptions", db.Values{"user_id": bob.ID, "endpoint": endpoint})
+	c.AssertDatabaseHas("push_subscriptions", db.Values{"user_id": alice.ID, "endpoint": endpoint, "p256dh": "BPkey", "auth": "secret"})
+}
+
+func TestPushSubscriptions_SameUserAgain_UpdatesTheKeys(t *testing.T) {
+	c := tests.New(t)
+	alice := githubUser(t, c, 1, "alice")
+	as := c.ActingAs(alice)
+	endpoint := "https://push.example/send/abc"
+	as.PostJSON("/ui/push/subscriptions", subscription(endpoint)).AssertNoContent()
+
+	as.PostJSON("/ui/push/subscriptions", map[string]any{"endpoint": endpoint, "keys": map[string]string{"p256dh": "BPnew", "auth": "new"}}).AssertNoContent()
+
+	c.AssertDatabaseCount("push_subscriptions", 1)
+	c.AssertDatabaseHas("push_subscriptions", db.Values{"user_id": alice.ID, "endpoint": endpoint, "p256dh": "BPnew", "auth": "new"})
+}
+
+func TestPushConfig_Endpoint_ReportsWhetherTheUserHoldsIt(t *testing.T) {
+	c := withEnv(t, map[string]string{"GITURA_VAPID_PUBLIC_KEY": "pub", "GITURA_VAPID_PRIVATE_KEY": "priv", "GITURA_VAPID_SUBJECT": "mailto:ops@example.com"})
+	alice, bob := githubUser(t, c, 1, "alice"), githubUser(t, c, 2, "bob")
+	endpoint := "https://push.example/send/abc"
+	c.ActingAs(alice).PostJSON("/ui/push/subscriptions", subscription(endpoint)).AssertNoContent()
+	path := func(e string) string { return "/ui/push?endpoint=" + url.QueryEscape(e) }
+
+	c.ActingAs(alice).GetJSON(path(endpoint)).AssertOK().AssertJSONPath("public_key", "pub").AssertJSONPath("subscribed", true)
+	c.ActingAs(bob).GetJSON(path(endpoint)).AssertOK().AssertJSONPath("subscribed", false)
+	c.ActingAs(alice).GetJSON(path("https://push.example/send/other")).AssertOK().AssertJSONPath("subscribed", false)
+	c.ActingAs(alice).GetJSON("/ui/push").AssertOK().AssertJSONPath("subscribed", false)
 }
 
 func TestPushSubscriptions_AnotherUsersEndpoint_IsNotDeleted(t *testing.T) {

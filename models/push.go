@@ -2,8 +2,10 @@ package models
 
 import (
 	"context"
+	"errors"
 	"time"
 
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 )
 
@@ -21,11 +23,30 @@ type PushSubscription struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// SavePushSubscription stores s for its user, taking its endpoint over from whoever held it: a browser signed
-// in as someone else keeps the same endpoint.
+// ErrPushEndpointTaken refuses a subscription whose endpoint another user enrolled.
+var ErrPushEndpointTaken = errors.New("conflict: this browser is subscribed to another account's notifications")
+
+// SavePushSubscription stores s for its user, or updates its keys if they already hold its endpoint. An
+// endpoint never changes hands: ErrPushEndpointTaken if another user holds it.
 func SavePushSubscription(ctx context.Context, s PushSubscription) error {
-	_, err := model.Upsert(ctx, []PushSubscription{s}, []string{"endpoint"}, "user_id", "p256dh", "auth")
+	held, created, err := model.FirstOrCreate[PushSubscription](ctx,
+		db.Values{"endpoint": s.Endpoint}, db.Values{"user_id": s.UserID, "p256dh": s.P256dh, "auth": s.Auth})
+	switch {
+	case err != nil:
+		return err
+	case held.UserID != s.UserID:
+		return ErrPushEndpointTaken
+	case created:
+		return nil
+	}
+	_, err = model.Query[PushSubscription]().WhereEq("user_id", s.UserID).WhereEq("endpoint", s.Endpoint).
+		Update(ctx, db.Values{"p256dh": s.P256dh, "auth": s.Auth})
 	return err
+}
+
+// HasPushSubscription reports whether user holds the subscription at endpoint.
+func HasPushSubscription(ctx context.Context, user int64, endpoint string) (bool, error) {
+	return model.Query[PushSubscription]().WhereEq("user_id", user).WhereEq("endpoint", endpoint).Exists(ctx)
 }
 
 // PushSubscriptions returns user's subscriptions.

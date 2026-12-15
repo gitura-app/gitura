@@ -11,18 +11,38 @@ import (
 	"app/services"
 )
 
-// Config tells the frontend the key to subscribe with; an empty key means web push is off.
+// Config tells the frontend the key to subscribe with, an empty key meaning web push is off, and whether the
+// asked-about endpoint is the signed-in user's.
 type Config struct {
-	PublicKey string `json:"public_key"`
+	PublicKey  string `json:"public_key"`
+	Subscribed bool   `json:"subscribed"`
 }
 
-// Show returns the server's VAPID public key.
+// ShowQuery optionally names the browser's current endpoint.
+type ShowQuery struct {
+	Endpoint string `json:"endpoint"`
+}
+
+// Rules cap the endpoint at what a subscription holds.
+func (q *ShowQuery) Rules() validation.Rules {
+	return validation.For(q, rule.Field(&q.Endpoint, rule.Max(models.MaxPushEndpoint)))
+}
+
+// Show returns the server's VAPID public key and whether the signed-in user holds the endpoint.
 func Show(r *web.Request) *web.Response {
+	in, err := r.Query[ShowQuery]()
+	if err != nil {
+		return web.Fail(err)
+	}
 	v := services.From(r).WebPush
 	if !v.Enabled() {
 		return web.JSON(Config{})
 	}
-	return web.JSON(Config{PublicKey: v.PublicKey})
+	cfg := Config{PublicKey: v.PublicKey}
+	if in.Endpoint != "" {
+		cfg.Subscribed, err = models.HasPushSubscription(r, r.User[models.User]().ID, in.Endpoint)
+	}
+	return ui.Reply(cfg, err)
 }
 
 // Subscription is a browser's PushSubscription.toJSON().
