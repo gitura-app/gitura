@@ -552,6 +552,7 @@ export interface PullRequestSummary {
   title: string;
   state: string;
   is_draft: boolean;
+  has_conflicts: boolean; // false while GitHub is still computing mergeability
   body: string;
   head_branch: string;
   head_owner: string;
