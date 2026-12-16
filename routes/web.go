@@ -27,16 +27,20 @@ type Build struct {
 	Server bool `json:"server"`
 }
 
+// devRoutes registers the routes of a `dev`-tagged build, such as signing in without GitHub.
+var devRoutes = func(*routing.Router, *config.Config) {}
+
 // Web returns the web routes: the frontend's JSON routes under UIPrefix and, in the server build (spa is not
 // nil), the frontend itself for every other GET, with the landing page, when given, for guests at /.
 func Web(spa fs.FS, landing []byte) func(*routing.Router, *config.Config) {
-	return func(route *routing.Router, _ *config.Config) {
+	return func(route *routing.Router, cfg *config.Config) {
 		route.Get(UIPrefix+"/build", func(*web.Request) *web.Response {
 			return web.JSON(Build{Server: spa != nil})
 		})
 		Auth(route)
 		if spa != nil {
 			mcpConsent(route)
+			devRoutes(route, cfg)
 		}
 		route.Prefix(UIPrefix).Middleware(auth.Authenticate{}, account.Throttle{}, account.SeenAt{}).Group(func(route *routing.Router) {
 			route.Get("/me", me.Show)
