@@ -36,7 +36,7 @@ func MCPTools(store *Store, open func(sessionID string)) guide.MCPTools {
 	t := tools{store: store, open: open}
 	return guide.MCPTools{Instructions: instructions, Add: func(s *mcp.Server) {
 		mcp.AddTool(s, &mcp.Tool{Name: "start_grill", Description: "Start a design grill and show it to the user, with its first round of questions."}, t.start)
-		mcp.AddTool(s, &mcp.Tool{Name: "update_grill", Description: "Add or revise questions, reply in discussions, write explore rows, reopen questions, update terms and the note. Send everything from one send in one call."}, t.update)
+		mcp.AddTool(s, &mcp.Tool{Name: "update_grill", Description: "Add or revise questions, reply in discussions, write explore rows, reopen questions, update terms and the note. Send everything from one wait's sends in one call, with its last_seq as after_seq."}, t.update)
 		mcp.AddTool(s, &mcp.Tool{Name: "wait_for_grill_events", Description: "Wait for the user's sends after after_seq; acknowledges every send up to after_seq. Returns no sends when the timeout passes first."}, t.wait)
 		mcp.AddTool(s, &mcp.Tool{Name: "set_visual", Description: "Publish a new version of the grill's visual (html or html_path), or mark a draw started or failed."}, t.setVisual)
 		mcp.AddTool(s, &mcp.Tool{Name: "finish_grill", Description: "End the grill once the design doc is written."}, t.finish)
