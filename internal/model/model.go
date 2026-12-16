@@ -9,6 +9,7 @@ type PullRequestSummary struct {
 	Title           string     `json:"title"`
 	State           string     `json:"state"`
 	IsDraft         bool       `json:"is_draft"`
+	HasConflicts    bool       `json:"has_conflicts"` // false while GitHub is still computing mergeability
 	Body            string     `json:"body"`
 	HeadBranch      string     `json:"head_branch"`
 	HeadOwner       string     `json:"head_owner"`

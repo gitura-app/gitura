@@ -2776,6 +2776,11 @@ export class PullRequestSummary {
     "title": string;
     "state": string;
     "is_draft": boolean;
+
+    /**
+     * false while GitHub is still computing mergeability
+     */
+    "has_conflicts": boolean;
     "body": string;
     "head_branch": string;
     "head_owner": string;
@@ -2807,6 +2812,9 @@ export class PullRequestSummary {
         }
         if (!("is_draft" in $$source)) {
             this["is_draft"] = false;
+        }
+        if (!("has_conflicts" in $$source)) {
+            this["has_conflicts"] = false;
         }
         if (!("body" in $$source)) {
             this["body"] = "";

@@ -86,6 +86,22 @@ func TestFetchPR_Draft_SetsDraftTrue(t *testing.T) {
 	assert.True(t, summary.IsDraft)
 }
 
+func TestFetchPR_Dirty_SetsHasConflicts(t *testing.T) {
+	prJSON := makePRJSON(1, "T", "open", "N1", "https://github.com/o/r/pull/1", "b", "main", "sha1", false)
+	prJSON["mergeable_state"] = "dirty"
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		b, _ := json.Marshal(prJSON)
+		_, _ = fmt.Fprint(w, string(b))
+	}))
+	defer srv.Close()
+
+	summary, err := FetchPR(context.Background(), newTestClient(t, srv), "o", "r", 1)
+	require.NoError(t, err)
+	assert.True(t, summary.HasConflicts)
+}
+
 // TestFetchPR_NotFound_ReturnsNotFoundError verifies HTTP 404 produces a
 // "notfound:" prefixed error.
 func TestFetchPR_NotFound_ReturnsNotFoundError(t *testing.T) {

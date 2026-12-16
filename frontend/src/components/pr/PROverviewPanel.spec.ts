@@ -8,7 +8,7 @@ vi.mock('@wailsio/runtime', async (importOriginal) => ({ ...(await importOrigina
 
 function overview(review: Partial<model.ReviewDTO>): model.PROverviewDTO {
   const summary: model.PullRequestSummary = {
-    id: 0, number: 0, title: '', state: '', is_draft: false, body: '', head_branch: '', head_owner: '', head_repo: '', base_branch: '',
+    id: 0, number: 0, title: '', state: '', is_draft: false, has_conflicts: false, body: '', head_branch: '', head_owner: '', head_repo: '', base_branch: '',
     head_sha: '', node_id: '', html_url: '', author_login: '', owner: '', repo: '', comment_count: 0, unresolved_count: 0, labels: [],
   }
   const base: model.ReviewDTO = {

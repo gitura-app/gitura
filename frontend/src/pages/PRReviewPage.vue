@@ -2,7 +2,7 @@
 import { errorMessage } from '@/lib/utils'
 import { serverBuild } from '@/lib/serverBuild'
 import { nextTick, onMounted, reactive, ref, computed, watch, watchEffect, provide } from 'vue'
-import { RefreshCw, ChevronLeft, ChevronRight, FolderOpen, ChevronDown, GitMerge } from '@lucide/vue'
+import { RefreshCw, ChevronLeft, ChevronRight, FolderOpen, ChevronDown, GitMerge, TriangleAlert } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -31,6 +31,7 @@ import type * as model from '@/types/model'
 import { useToggles } from '@/composables/useToggles'
 import { commands as sharedCommands, loadCommands } from '@/composables/useCommands'
 import { desktop } from '@/lib/desktop'
+import { openExternal } from '@/lib/openExternal'
 import { GetPROverview, GetPRTimeline, MergePR, ClosePR } from '@/api/pr'
 import { toast } from 'vue-sonner'
 import { useReviewTabs, type ReviewTab } from '@/composables/useReviewTabs'
@@ -231,6 +232,7 @@ const STAMP_MS = 2600
 
 const prOpen = computed(() => (prSummary.value?.state ?? props.prItem.state ?? 'open') === 'open')
 const mergeMenuOpen = ref(false)
+const conflicted = computed(() => !!prSummary.value?.has_conflicts)
 useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   if (event.defaultPrevented || !shown.value || !prOpen.value || chordOf(event) !== bindings.value.merge || document.activeElement?.closest('[role="dialog"]')) return
   event.preventDefault()
@@ -403,19 +405,24 @@ watch(
                 <Button
                   variant="outline"
                   size="xs"
-                  class="gap-1.5 px-2.5 border-success/40 bg-success/15 text-success hover:bg-success/25 hover:text-success"
-                  aria-label="Merge or close pull request"
+                  :class="['gap-1.5 px-2.5', conflicted
+                    ? 'border-warning/40 bg-warning/15 text-warning hover:bg-warning/25 hover:text-warning'
+                    : 'border-success/40 bg-success/15 text-success hover:bg-success/25 hover:text-success']"
+                  :aria-label="conflicted ? 'Merge conflicts: resolve or close pull request' : 'Merge or close pull request'"
                   :aria-keyshortcuts="bindings.merge.replace('Ctrl', 'Control') || undefined"
-                  :title="bindings.merge ? `Merge or close pull request (${keyLabel(bindings.merge)})` : 'Merge or close pull request'"
+                  :title="conflicted
+                    ? `This branch has conflicts with ${prSummary?.base_branch}. Resolve them before you merge.`
+                    : bindings.merge ? `Merge or close pull request (${keyLabel(bindings.merge)})` : 'Merge or close pull request'"
                 >
-                  <GitMerge class="h-3.5 w-3.5" />
-                  <span class="max-md:sr-only">Merge</span>
+                  <component :is="conflicted ? TriangleAlert : GitMerge" class="h-3.5 w-3.5" />
+                  <span class="max-md:sr-only">{{ conflicted ? 'Conflicts' : 'Merge' }}</span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem :disabled="!prSummary || prSummary.is_draft" @select="askAction('merge')">{{ prActionLabels.merge }}</DropdownMenuItem>
-                <DropdownMenuItem :disabled="!prSummary || prSummary.is_draft" @select="askAction('squash')">{{ prActionLabels.squash }}</DropdownMenuItem>
-                <DropdownMenuItem :disabled="!prSummary || prSummary.is_draft" @select="askAction('rebase')">{{ prActionLabels.rebase }}</DropdownMenuItem>
+                <DropdownMenuItem :disabled="!prSummary || prSummary.is_draft || conflicted" @select="askAction('merge')">{{ prActionLabels.merge }}</DropdownMenuItem>
+                <DropdownMenuItem :disabled="!prSummary || prSummary.is_draft || conflicted" @select="askAction('squash')">{{ prActionLabels.squash }}</DropdownMenuItem>
+                <DropdownMenuItem :disabled="!prSummary || prSummary.is_draft || conflicted" @select="askAction('rebase')">{{ prActionLabels.rebase }}</DropdownMenuItem>
+                <DropdownMenuItem v-if="conflicted" @select="openExternal(`${prSummary!.html_url}/conflicts`)">Resolve on GitHub</DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive" :disabled="!prSummary" @select="askAction('close')">{{ prActionLabels.close }}</DropdownMenuItem>
               </DropdownMenuContent>
