@@ -1,4 +1,4 @@
-import { computed, reactive, readonly, ref, watchEffect } from 'vue'
+import { computed, reactive, readonly, ref, watch, watchEffect } from 'vue'
 import { useColorMode } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import { desktop } from '@/lib/desktop'
@@ -93,6 +93,11 @@ export function applyAppearance(root: HTMLElement = document.documentElement) {
     colorMode.value = state.theme === 'light' || state.theme === 'dark' ? state.theme : 'auto'
     root.dataset.effects = state.effects
   })
+  // Android paints the status and navigation bars of an installed app in theme-color, so it follows the theme.
+  const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
+  if (themeColor) {
+    watch(isDark, () => { themeColor.content = getComputedStyle(document.body).backgroundColor }, { flush: 'post', immediate: true })
+  }
 }
 
 /** Reads the saved settings; unknown or missing values (settings.toml is hand-editable) fall back to defaults. */

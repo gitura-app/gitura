@@ -38,6 +38,20 @@ describe('useAppearance', () => {
     expect(root.style.fontSize).toBe('')
   })
 
+  it('paints theme-color with the background of the theme showing', async () => {
+    const meta = Object.assign(document.createElement('meta'), { name: 'theme-color', content: '#ffffff' })
+    const css = Object.assign(document.createElement('style'), { textContent: 'body { background-color: rgb(255, 255, 255) } .dark body { background-color: rgb(9, 9, 11) }' })
+    document.head.append(meta, css)
+    backend.GetAppearance.mockResolvedValue({ text_font: '', code_font: '', text_size: '', theme: 'dark', effects: '' })
+    const { applyAppearance, loadAppearance } = await load()
+    applyAppearance()
+    await loadAppearance()
+    await nextTick()
+    expect(meta.content).toBe('rgb(9, 9, 11)')
+    meta.remove()
+    css.remove()
+  })
+
   it('applies saved choices and ignores unknown values', async () => {
     backend.GetAppearance.mockResolvedValue({ text_font: 'atkinson', code_font: 'comic-mono', text_size: 'large' })
     const { applyAppearance, loadAppearance, useAppearance } = await load()
