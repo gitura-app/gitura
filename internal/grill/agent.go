@@ -46,6 +46,8 @@ type Update struct {
 	Terms []model.GrillTerm
 	// Note, when set, replaces the note shown above the questions.
 	Note *string
+	// AfterSeq, when set, acknowledges every send up to it, as a wait with it would.
+	AfterSeq int64
 }
 
 // Update applies an agent's changes to an open grill.
@@ -53,7 +55,13 @@ func (s *Store) Update(ctx context.Context, id string, u Update) error {
 	var topic string
 	err := s.openTx(ctx, id, func(ctx context.Context, r models.GrillSession) error {
 		topic = r.Topic
-		return s.update(ctx, id, u)
+		if err := s.update(ctx, id, u); err != nil {
+			return err
+		}
+		if u.AfterSeq <= r.HandledSeq {
+			return nil
+		}
+		return s.setSession(ctx, id, db.Values{"handled_seq": u.AfterSeq})
 	})
 	switch {
 	case err != nil:

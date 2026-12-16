@@ -24,8 +24,9 @@ their changes in batches. At the end you write the design doc.
 2. Loop on wait_for_grill_events with the last_seq from start_grill, then from each wait. Every send is
    user input: act on it in that turn. gitura already applied its answers, defers and notes; reply to
    each note, write explore rows, add the next round (questions whose deps are settled) and call
-   update_grill once with all of it, then wait again. Calling wait acknowledges the sends before
-   after_seq, which ends the user's "Working" state.
+   update_grill once with all of it, for every send the wait returned, then wait again. Passing that
+   wait's last_seq as after_seq to update_grill, or to the next wait, acknowledges its sends, which ends
+   the user's "Working" state.
 3. visualize and visual_feedback ask you to draw the visual (set_visual); finish asks you to write the
    design doc, then call finish_grill.
 No sends after a timeout only means the timeout passed: wait again.`
@@ -35,7 +36,7 @@ func MCPTools(store *Store, open func(sessionID string)) guide.MCPTools {
 	t := tools{store: store, open: open}
 	return guide.MCPTools{Instructions: instructions, Add: func(s *mcp.Server) {
 		mcp.AddTool(s, &mcp.Tool{Name: "start_grill", Description: "Start a design grill and show it to the user, with its first round of questions."}, t.start)
-		mcp.AddTool(s, &mcp.Tool{Name: "update_grill", Description: "Add or revise questions, reply in discussions, write explore rows, reopen questions, update terms and the note. Send everything from one send in one call."}, t.update)
+		mcp.AddTool(s, &mcp.Tool{Name: "update_grill", Description: "Add or revise questions, reply in discussions, write explore rows, reopen questions, update terms and the note. Send everything from one wait's sends in one call, with its last_seq as after_seq."}, t.update)
 		mcp.AddTool(s, &mcp.Tool{Name: "wait_for_grill_events", Description: "Wait for the user's sends after after_seq; acknowledges every send up to after_seq. Returns no sends when the timeout passes first."}, t.wait)
 		mcp.AddTool(s, &mcp.Tool{Name: "set_visual", Description: "Publish a new version of the grill's visual (html or html_path), or mark a draw started or failed."}, t.setVisual)
 		mcp.AddTool(s, &mcp.Tool{Name: "finish_grill", Description: "End the grill once the design doc is written."}, t.finish)
@@ -89,6 +90,7 @@ type updateIn struct {
 	Explore   []Explored                `json:"explore,omitempty" jsonschema:"pros and cons for questions the user asked to compare"`
 	Terms     []model.GrillTerm         `json:"terms,omitempty" jsonschema:"settled vocabulary; a known term is replaced"`
 	Note      *string                   `json:"note,omitempty" jsonschema:"one sentence shown above the questions, e.g. that every branch is settled; empty clears it"`
+	AfterSeq  int64                     `json:"after_seq,omitempty" jsonschema:"last_seq from the wait whose sends this update handles, once it handles all of them; acknowledges them so the user can send again"`
 }
 
 type updateOut struct {
@@ -99,6 +101,7 @@ type updateOut struct {
 func (t tools) update(ctx context.Context, _ *mcp.CallToolRequest, in updateIn) (*mcp.CallToolResult, updateOut, error) {
 	err := t.store.Update(ctx, in.GrillID, Update{
 		Questions: in.Questions, Reopen: in.Reopen, Answers: in.Answers, Replies: in.Replies, Explore: in.Explore, Terms: in.Terms, Note: in.Note,
+		AfterSeq: in.AfterSeq,
 	})
 	if err != nil {
 		return nil, updateOut{}, err

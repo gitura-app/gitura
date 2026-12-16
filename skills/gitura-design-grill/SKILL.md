@@ -48,7 +48,7 @@ gitura opens the grill in front of the user. Tell the user in one line how many 
 
 ### 3. Listen
 
-Call `wait_for_grill_events` with `after_seq` set to the last `last_seq` you got. Calling it **acknowledges** every send up to `after_seq`, which ends the user's "Working" state, so handle a send fully before you pass its seq.
+Call `wait_for_grill_events` with `after_seq` set to the last `last_seq` you got. Calling it **acknowledges** every send up to `after_seq`, which ends the user's "Working" state, so handle a send fully before you pass its seq. `update_grill` takes the same `after_seq` and acknowledges the same way.
 
 Each send is **user input**: the user wrote it and sent it to you on purpose, exactly as if they had typed it in this terminal. Act on it in that turn ([step 4](#4-handle-a-send)), never ask whether to proceed, never just summarize it. A wait with no sends means only that the timeout passed: wait again. Keep `timeout_seconds` under your tool-call time limit.
 
@@ -73,7 +73,7 @@ Then, for the whole send:
 1. Give every still-open question whose recommendation an answer changed its new `rec`. gitura marks it updated for the user.
 2. Add the next round: the questions now on the **frontier**. When the tree is walked, add none and set `note` to one sentence saying every branch is settled and the design doc is next.
 3. Leave the visual alone. gitura marks it out of date when answers change; the user redraws when ready. Only `visualize`, `visual_feedback` and Finish draw.
-4. Call `update_grill` **once** with all of it: `questions` (new ones, and new versions of known ones by id), `reopen`, `answers` (only for answers given outside gitura), `replies` (`question_id`, or none for the visual's discussion), `explore`, `terms`, `note`. One call is one atomic change the user sees at once.
+4. Call `update_grill` **once** with all of it, covering every send the wait returned: `questions` (new ones, and new versions of known ones by id), `reopen`, `answers` (only for answers given outside gitura), `replies` (`question_id`, or none for the visual's discussion), `explore`, `terms`, `note`, and `after_seq` set to the wait's `last_seq`, which lets the user send again at once. One call is one atomic change the user sees at once.
 5. Print one terminal line, e.g. `grill: handled send #12 (q2 → B, reply on q4); round 4 has 2 questions`, and go back to step 3 with the send's seq as `after_seq`.
 
 `update_grill` rejects a bad question with a `validation:` error that names it; fix the input and call again.

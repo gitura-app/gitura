@@ -124,10 +124,22 @@ describe('GrillPage', () => {
   it('asks before writing the design doc and warns about open questions', async () => {
     const w = await open(session({ questions: session().questions.map((q) => ({ ...q, status: 'answered', answer: { kind: 'accept' } })) }))
     await buttonNamed('Write design doc')?.trigger('click')
-    expect(w.text()).toContain('and end the grill?')
-    expect(w.text()).not.toContain('no answer yet')
+    expect(document.body.textContent).toContain('and ends the grill.')
+    expect(document.body.textContent).not.toContain('no answer yet')
     await new DOMWrapper(document.body).findAll('button').filter((b) => b.text().includes('Write design doc')).at(-1)?.trigger('click')
     expect(api.SendGrill).toHaveBeenCalledWith('g', true)
+    w.unmount()
+  })
+
+  it('returns focus to More actions after cancelling a dialog the menu opened', async () => {
+    const w = await open(session())
+    const more = new DOMWrapper(document.body).get('button[aria-label="More actions"]')
+    await more.trigger('click')
+    await flushPromises()
+    await new DOMWrapper(document.body).findAll('[role="menuitem"]').find((i) => i.text() === 'Write design doc now')?.trigger('click')
+    await flushPromises()
+    await buttonNamed('Cancel')?.trigger('click')
+    await vi.waitFor(() => expect(document.activeElement).toBe(more.element))
     w.unmount()
   })
 
