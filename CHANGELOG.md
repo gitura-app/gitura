@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.8.1](https://github.com/gitura-app/gitura/compare/v2.8.0...v2.8.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* **frontend:** keep long grill topics from widening the grills page on phones ([655fcda](https://github.com/gitura-app/gitura/commit/655fcda4e59c4cfd75302c1d0fe9928b9b24afe3))
+* **frontend:** keep long grill topics from widening the grills page on phones ([#200](https://github.com/gitura-app/gitura/issues/200)) ([1298989](https://github.com/gitura-app/gitura/commit/1298989bf92654ae92a54da63ac686467b44dfc4))
+
 ## [2.8.0](https://github.com/gitura-app/gitura/compare/v2.7.0...v2.8.0) (2026-12-15)
 
 
