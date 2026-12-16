@@ -391,6 +391,29 @@ func TestStoreWait_SendArrives_ReturnsItAndAcknowledges(t *testing.T) {
 	assert.False(t, g.Working)
 }
 
+func TestStoreUpdate_AfterSeq_AcknowledgesSendsUpToIt(t *testing.T) {
+	s := newTestStore(t)
+	ctx := testCtx(t)
+	g := newGrill(t, s, question("q1", 1, "A"))
+	require.NoError(t, s.Ask(ctx, g.ID, "q1", "why?"))
+	sends, err := s.Wait(ctx, g.ID, g.LastSeq, time.Second)
+	require.NoError(t, err)
+	require.Len(t, sends, 1)
+	require.NoError(t, s.Ask(ctx, g.ID, "q1", "and?"))
+
+	require.NoError(t, s.Update(ctx, g.ID, Update{Questions: []model.GrillQuestionSpec{question("q2", 2, "A")}}))
+	g, err = s.Get(ctx, g.ID)
+	require.NoError(t, err)
+	assert.Len(t, g.Pending, 2, "an update without after_seq acknowledges nothing")
+
+	require.NoError(t, s.Update(ctx, g.ID, Update{AfterSeq: sends[0].Seq}))
+	g, err = s.Get(ctx, g.ID)
+	require.NoError(t, err)
+	assert.Equal(t, sends[0].Seq, g.HandledSeq)
+	require.Len(t, g.Pending, 1)
+	assert.Equal(t, "and?", g.Pending[0].Text)
+}
+
 func TestStoreWait_ContextCancelled_StopsListening(t *testing.T) {
 	s := newTestStore(t)
 	g := newGrill(t, s, question("q1", 1, "A"))
