@@ -61,7 +61,7 @@ onUnmounted(off)
     <ul v-if="grills?.length" class="divide-y divide-border rounded-md border border-border">
       <GlideList v-slot="{ item: g }" :items="grills" :item-key="(g) => g.id">
         <li class="grid" :class="arriving && grills.indexOf(g) < 15 && 'wow-rise'" :style="arriving ? { '--i': grills.indexOf(g) } : undefined">
-          <div class="min-h-0">
+          <div class="min-h-0 min-w-0">
             <div class="group flex items-center gap-3 transition-colors duration-fast" :class="[ROW_PAD, rowTone()]">
               <button type="button" data-vim-item class="flex min-w-0 flex-1 items-center gap-3 text-left" @click="emit('open', g.id)">
                 <MessageCircleQuestion class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
