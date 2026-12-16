@@ -4,6 +4,7 @@ import { ArrowLeft, ChevronDown, Eye, FileText, Loader2, RotateCcw, Send } from 
 import { useEventListener, useIntervalFn, useNow } from '@vueuse/core'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { PageState, PageToolbar, TitleActions } from '@/components/layout'
@@ -12,7 +13,7 @@ import GrillQuestionList from '@/components/grill/GrillQuestionList.vue'
 import GrillVisual from '@/components/grill/GrillVisual.vue'
 import { act, pending } from '@/components/grill/act'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
-import { SWAP, TEXT_SWAP } from '@/components/motion/motion'
+import { SWAP } from '@/components/motion/motion'
 import { desktop } from '@/lib/desktop'
 import { GetGrill, SendGrill, SetGrillSubagent, VisualizeGrill } from '@/api/grill'
 import type * as model from '@/types/model'
@@ -79,8 +80,22 @@ const action = computed(() =>
 const { busy: sending, start: send } = pending(() => act(() => SendGrill(props.grillId, false), 'send'))
 const openDoc = () => act(async () => (await desktop()).OpenGrillDoc(props.grillId), 'open the design doc')
 const askFinish = () => (confirming.value = true)
+// Opened from the menu, the dialog would return focus to the menu item, which is gone by then.
+const moreActions = ref<{ $el: HTMLElement } | null>(null)
+let refocus: HTMLElement | null = null
+const askFinishFromMenu = () => {
+  refocus = moreActions.value?.$el ?? null
+  askFinish()
+}
+function restoreFocus(e: Event) {
+  const el = refocus
+  refocus = null
+  if (!el?.isConnected) return
+  e.preventDefault()
+  el.focus()
+}
 
-// The confirm step stays up until the send answers, so a failed one can be retried from it.
+// The dialog stays up until the send answers, so a failed one can be retried from it.
 const { busy: finishing, start: finish } = pending(async () => {
   if (!(await act(() => SendGrill(props.grillId, true), 'send'))) return
   confirming.value = false
@@ -100,8 +115,8 @@ const MAIN: Record<GrillMain, { label: () => string; short: () => string; icon: 
   finish: { label: () => 'Write design doc', short: () => 'Write doc', icon: FileText, run: askFinish },
 }
 const MENU: Record<Exclude<GrillMenu, null>, { label: string; run: () => unknown }> = {
-  sendAndFinish: { label: 'Send and write design doc', run: askFinish },
-  finishNow: { label: 'Write design doc now', run: askFinish },
+  sendAndFinish: { label: 'Send and write design doc', run: askFinishFromMenu },
+  finishNow: { label: 'Write design doc now', run: askFinishFromMenu },
   sendOnly: { label: 'Send only', run: send },
 }
 const main = computed(() => MAIN[action.value.main])
@@ -139,68 +154,64 @@ onUnmounted(off)
   <PageState v-if="loadError && !grill" class="h-full" :error="loadError" @retry="load" />
   <div v-else-if="grill" class="flex h-full flex-col">
     <TitleActions>
-      <!-- The confirm step takes the main action's place, so writing the doc is confirmed where it was asked for. -->
-      <div class="ml-1 grid justify-items-end">
-        <Transition v-bind="TEXT_SWAP">
-          <div v-if="confirming" key="confirm" class="flex gap-2 [grid-area:1/1]">
-            <Button size="xs" variant="ghost"  :disabled="finishing" @click="confirming = false">Cancel</Button>
-            <Button size="xs" @click="finish"><FileText class="size-3.5" aria-hidden="true" /> <BusyLabel :busy="finishing"><span class="max-md:hidden">Write design doc</span><span class="md:hidden">Write doc</span></BusyLabel></Button>
-          </div>
-          <div v-else key="main" class="flex justify-end [grid-area:1/1]">
-            <Button size="xs" :variant="main.run ? 'default' : 'secondary'" :class="menu && 'rounded-r-none'" :disabled="!main.run" @click="main.run?.()">
-              <component :is="main.icon" class="size-3.5" :class="action.main === 'working' && 'animate-spin'" aria-hidden="true" />
-              <BusyLabel :busy="sending"><span class="max-md:hidden">{{ main.label() }}</span><span class="md:hidden">{{ main.short() }}</span></BusyLabel>
+      <div class="ml-1 flex justify-end">
+        <Button size="xs" :variant="main.run ? 'default' : 'secondary'" :class="menu && 'rounded-r-none'" :disabled="!main.run" @click="main.run?.()">
+          <component :is="main.icon" class="size-3.5" :class="action.main === 'working' && 'animate-spin'" aria-hidden="true" />
+          <BusyLabel :busy="sending"><span class="max-md:hidden">{{ main.label() }}</span><span class="md:hidden">{{ main.short() }}</span></BusyLabel>
+        </Button>
+        <DropdownMenu v-if="menu">
+          <DropdownMenuTrigger as-child>
+            <Button ref="moreActions" size="xs" :variant="main.run ? 'default' : 'secondary'" class="rounded-l-none border-l border-background/20 px-2" aria-label="More actions">
+              <ChevronDown class="size-3.5" />
             </Button>
-            <DropdownMenu v-if="menu">
-              <DropdownMenuTrigger as-child>
-                <Button size="xs" :variant="main.run ? 'default' : 'secondary'" class="rounded-l-none border-l border-background/20 px-2" aria-label="More actions">
-                  <ChevronDown class="size-3.5" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem @select="menu.run()">{{ menu.label }}</DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-        </Transition>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem @select="menu.run()">{{ menu.label }}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </TitleActions>
-    <PageToolbar class="grid">
-      <Transition v-bind="TEXT_SWAP">
-        <div v-if="confirming" key="confirm" class="flex min-w-0 items-center gap-2 [grid-area:1/1]">
-          <p class="min-w-0 flex-1 truncate max-md:line-clamp-2 max-md:whitespace-normal">
-            Write <code class="font-mono">{{ grill.doc }}</code> and end the grill?
+    <Dialog :open="confirming" @update:open="confirming = finishing || $event">
+      <DialogContent class="max-w-sm" @close-auto-focus="restoreFocus">
+        <DialogHeader>
+          <DialogTitle>Write design doc?</DialogTitle>
+          <DialogDescription>
+            The agent writes <code class="font-mono">{{ grill.doc }}</code> and ends the grill.
             <span v-if="openWarning" class="text-warning">{{ openWarning }}</span>
-          </p>
-        </div>
-        <div v-else key="main" class="flex min-w-0 items-center gap-2 [grid-area:1/1]">
-          <!-- The note replaces the intent rather than adding a third bar under the title strip. -->
-          <p v-if="!showVisual && grill.note" class="min-w-0 flex-1 line-clamp-2 text-success animate-in fade-in-0" :title="grill.note">{{ grill.note }}</p>
-          <p v-else-if="!showVisual" class="min-w-0 flex-1 truncate text-muted-foreground max-md:line-clamp-2 max-md:whitespace-normal animate-in fade-in-0" :title="grill.intent">{{ grill.intent }}</p>
-          <template v-else-if="visual">
-            <p class="min-w-0 flex-1 truncate text-muted-foreground animate-in fade-in-0">
-              <span v-if="visual.version" class="font-mono">v{{ visual.version }}</span> {{ visual.note }}
-            </p>
-            <span v-if="visual.drawing" class="flex items-center gap-1.5 text-muted-foreground" role="status">
-              <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> Drawing…
-            </span>
-            <Button v-else-if="!finished && (visual.out_of_date || !visual.version)" size="xs" variant="outline"  :title="visual.version ? 'Decisions changed since this was drawn' : undefined" @click="redraw">
-              <RotateCcw class="size-3.5" aria-hidden="true" /> <BusyLabel :busy="redrawing">{{ visual.version ? 'Redraw' : 'Draw' }}</BusyLabel>
-            </Button>
-          </template>
-          <span v-if="nobodyListens" role="img" class="size-2 shrink-0 rounded-full bg-warning animate-in fade-in-0" title="No agent is listening. Sends wait until one resumes." aria-label="No agent is listening. Sends wait until one resumes." />
-          <label v-if="!finished" class="flex items-center gap-1.5 text-muted-foreground" title="The agent runs drawing and research in a subagent, which keeps the interview’s context small.">
-            <Checkbox :model-value="grill.use_subagent" @update:model-value="(v) => setSubagent(v === true)" /> <span class="max-md:hidden">Use subagent</span><span class="md:hidden">Subagent</span>
-          </label>
-          <Button v-if="!finished || visual?.version" :variant="showVisual ? 'secondary' : 'outline'" size="xs" @click="toggleVisual">
-            <ArrowLeft v-if="showVisual" class="size-3.5" aria-hidden="true" />
-            <Loader2 v-else-if="visual?.drawing" class="size-3.5 animate-spin" aria-hidden="true" />
-            <Eye v-else class="size-3.5" aria-hidden="true" />
-            <BusyLabel :busy="opening">{{ showVisual ? 'Questions' : 'Visualize' }}</BusyLabel>
-            <span v-if="!showVisual && visual?.out_of_date && !visual.drawing" class="size-1.5 rounded-full bg-warning" title="Out of date" />
-          </Button>
-        </div>
-      </Transition>
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="ghost" :disabled="finishing" @click="confirming = false">Cancel</Button>
+          <Button @click="finish"><FileText class="size-3.5" aria-hidden="true" /> <BusyLabel :busy="finishing">Write design doc</BusyLabel></Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    <PageToolbar>
+      <!-- The note replaces the intent rather than adding a third bar under the title strip. -->
+      <p v-if="!showVisual && grill.note" class="min-w-0 flex-1 line-clamp-2 text-success animate-in fade-in-0" :title="grill.note">{{ grill.note }}</p>
+      <p v-else-if="!showVisual" class="min-w-0 flex-1 truncate text-muted-foreground max-md:line-clamp-2 max-md:whitespace-normal animate-in fade-in-0" :title="grill.intent">{{ grill.intent }}</p>
+      <template v-else-if="visual">
+        <p class="min-w-0 flex-1 truncate text-muted-foreground animate-in fade-in-0">
+          <span v-if="visual.version" class="font-mono">v{{ visual.version }}</span> {{ visual.note }}
+        </p>
+        <span v-if="visual.drawing" class="flex items-center gap-1.5 text-muted-foreground" role="status">
+          <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> Drawing…
+        </span>
+        <Button v-else-if="!finished && (visual.out_of_date || !visual.version)" size="xs" variant="outline"  :title="visual.version ? 'Decisions changed since this was drawn' : undefined" @click="redraw">
+          <RotateCcw class="size-3.5" aria-hidden="true" /> <BusyLabel :busy="redrawing">{{ visual.version ? 'Redraw' : 'Draw' }}</BusyLabel>
+        </Button>
+      </template>
+      <span v-if="nobodyListens" role="img" class="size-2 shrink-0 rounded-full bg-warning animate-in fade-in-0" title="No agent is listening. Sends wait until one resumes." aria-label="No agent is listening. Sends wait until one resumes." />
+      <label v-if="!finished" class="flex items-center gap-1.5 text-muted-foreground" title="The agent runs drawing and research in a subagent, which keeps the interview’s context small.">
+        <Checkbox :model-value="grill.use_subagent" @update:model-value="(v) => setSubagent(v === true)" /> <span class="max-md:hidden">Use subagent</span><span class="md:hidden">Subagent</span>
+      </label>
+      <Button v-if="!finished || visual?.version" :variant="showVisual ? 'secondary' : 'outline'" size="xs" @click="toggleVisual">
+        <ArrowLeft v-if="showVisual" class="size-3.5" aria-hidden="true" />
+        <Loader2 v-else-if="visual?.drawing" class="size-3.5 animate-spin" aria-hidden="true" />
+        <Eye v-else class="size-3.5" aria-hidden="true" />
+        <BusyLabel :busy="opening">{{ showVisual ? 'Questions' : 'Visualize' }}</BusyLabel>
+        <span v-if="!showVisual && visual?.out_of_date && !visual.drawing" class="size-1.5 rounded-full bg-warning" title="Out of date" />
+      </Button>
     </PageToolbar>
 
     <div class="relative min-h-0 flex-1">
