@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.8.2](https://github.com/gitura-app/gitura/compare/v2.8.1...v2.8.2) (2026-12-16)
+
+
+### Bug Fixes
+
+* **frontend:** paint the phone's system bars in the theme's background ([ac2bcd4](https://github.com/gitura-app/gitura/commit/ac2bcd47159e51ff2493421fcf6d200f51e9984d))
+* **frontend:** paint the phone's system bars in the theme's background ([#202](https://github.com/gitura-app/gitura/issues/202)) ([135379a](https://github.com/gitura-app/gitura/commit/135379ad663076edf9abab3f1c5002fc3d97fa4e))
+
 ## [2.8.1](https://github.com/gitura-app/gitura/compare/v2.8.0...v2.8.1) (2026-12-16)
 
 
