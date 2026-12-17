@@ -56,7 +56,7 @@ func postBridged(t *testing.T, c *laraveltest.Client, token string) models.Inbox
 	return it
 }
 
-func TestBridgeReplies_OnlyThePostingClientGetsAndFinishesThem(t *testing.T) {
+func TestBridgeReplies_PostedThroughBridge_OnlyThePostingClientGetsAndFinishesThem(t *testing.T) {
 	c := tests.New(t)
 	alice, bob := githubUser(t, c, 1, "alice"), githubUser(t, c, 2, "bob")
 	client, poster := signIn(t, c, alice)
