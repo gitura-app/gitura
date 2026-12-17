@@ -25,6 +25,10 @@ export default defineConfig({
       ? { '^/(ui|auth|mcp|oauth|\\.well-known|__avatar|__markdown-image)(/|\\?|$)': { target: backend } }
       : undefined,
   },
+  staged: {
+    '**/*.{ts,vue}': 'vp lint --no-error-on-unmatched-pattern',
+    '../**/*.go': `sh -c 'out=$(gofmt -l "$@"); echo "$out"; test -z "$out"' gofmt`,
+  },
   lint: {
     ignorePatterns: ['dist/**', 'src/bindings/**', 'src/types/model.ts'],
     jsPlugins: [{ name: 'vite-plus', specifier: 'vite-plus/oxlint-plugin' }],
@@ -36,10 +40,19 @@ export default defineConfig({
       'typescript/ban-ts-comment': 'error',
       'eslint/no-unused-vars': 'error',
       // A value import loads the Wails runtime into a server build's tab; `import type` is erased.
-      'eslint/no-restricted-imports': ['error', {
-        paths: [{ name: '@wailsio/runtime', allowTypeImports: true, message: 'Import it through desktop.ts.' }],
-        patterns: [{ group: ['@/bindings/app/internal/app/*'], allowTypeImports: true, message: 'Import it through desktop.ts.' }],
-      }],
+      'eslint/no-restricted-imports': [
+        'error',
+        {
+          paths: [{ name: '@wailsio/runtime', allowTypeImports: true, message: 'Import it through desktop.ts.' }],
+          patterns: [
+            {
+              group: ['@/bindings/app/internal/app/*'],
+              allowTypeImports: true,
+              message: 'Import it through desktop.ts.',
+            },
+          ],
+        },
+      ],
     },
     overrides: [
       { files: ['src/lib/platform/desktop.ts', 'src/**/*.spec.ts'], rules: { 'eslint/no-restricted-imports': 'off' } },
