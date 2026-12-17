@@ -383,7 +383,7 @@ just check         # the checks CI runs: Go tests, lint and vets, then the front
 ├── docs/                   # architecture.md: how the builds, the bridge and a followed server fit together
 ├── frontend/src/
 │   ├── api/                # Typed clients for the JSON routes
-│   ├── components/         # comment/, diff/, grill/, guide/, inbox/, layout/, markdown/, motion/, pr/, run/, shell/, ui/ (shadcn-vue)
+│   ├── components/         # comment/, diff/, grill/, guide/, inbox/, layout/, markdown/, motion/, pr/, run/, settings/, shell/, ui/ (shadcn-vue)
 │   ├── composables/        # useAuth, useCommentThreads, useDiffReview, usePRFilters, …
 │   ├── lib/                # Framework-free helpers (markdown, highlight, fileTree, …)
 │   ├── pages/              # AuthPage, PRListPage, PRReviewPage, LocalReviewPage, GuideListPage, GuidePage, GrillListPage, GrillPage, InboxPage, SettingsPage
