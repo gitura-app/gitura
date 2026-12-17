@@ -43,7 +43,7 @@ export function deferShown(q: model.GrillQuestion, staged: model.GrillAction[]):
   return choice ? choice.type === 'defer' : q.status === 'deferred'
 }
 
-export function recKeys(q: model.GrillQuestion): string[] {
+function recKeys(q: model.GrillQuestion): string[] {
   return q.multi ? (q.rec.options ?? []) : q.rec.option ? [q.rec.option] : []
 }
 

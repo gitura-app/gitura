@@ -9,7 +9,7 @@ export interface SubmoduleChoice {
 }
 
 /** Whether the user picks where a submodule's drafts go: it has an open PR with some of them in its diff. */
-export const routable = (d: model.SubmoduleDraftsDTO): boolean => !!d.pr && d.to_pr > 0
+const routable = (d: model.SubmoduleDraftsDTO): boolean => !!d.pr && d.to_pr > 0
 
 const isMode = (m: unknown): m is SubmoduleChoice['mode'] => m === 'review' || m === 'comments' || m === 'fold'
 
@@ -18,7 +18,7 @@ export const inFlightReview = (r?: model.InFlightReviewDTO | null): Pick<Submodu
   r && isVerdict(r.verdict) ? { verdict: r.verdict, body: r.body } : null
 
 // Own properties only: a submodule at a path such as `constructor` must not read Object.prototype.
-export const choiceOf = (choices: Record<string, SubmoduleChoice>, path: string): SubmoduleChoice | undefined =>
+const choiceOf = (choices: Record<string, SubmoduleChoice>, path: string): SubmoduleChoice | undefined =>
   Object.hasOwn(choices, path) ? choices[path] : undefined
 const newChoice = (): SubmoduleChoice => ({ mode: 'review', verdict: 'COMMENT', body: '' })
 

@@ -5,7 +5,7 @@ type Authored = { author_login: string; body: string }
 const SEPARATOR = '\n\n---\n\n'
 
 /** Comments as one text, each under its author, for a command run on a whole conversation. */
-export function conversationInput(comments: Authored[]): string {
+function conversationInput(comments: Authored[]): string {
   return comments
     .filter((c) => c.body.trim())
     .map((c) => `@${c.author_login}:\n${c.body.trim()}`)

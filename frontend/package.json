@@ -8,7 +8,8 @@
     "test": "vp test run",
     "build": "vp build",
     "typecheck": "vue-tsc --noEmit && vue-tsc --noEmit -p tsconfig.node.json",
-    "lint": "vp lint"
+    "lint": "vp lint",
+    "knip": "knip"
   },
   "dependencies": {
     "@fontsource-variable/atkinson-hyperlegible-next": "5.3.0",
@@ -37,6 +38,7 @@
     "@vitejs/plugin-vue": "^6.0.11",
     "@vue/test-utils": "^2.5.1",
     "jsdom": "^31.0.0",
+    "knip": "6.55.0",
     "typescript": "^6.0.3",
     "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
     "vite-plus": "1.10.0",
@@ -44,5 +46,20 @@
   },
   "overrides": {
     "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000"
+  },
+  "knip": {
+    "ignore": [
+      "src/bindings/**",
+      "src/types/model.ts"
+    ],
+    "ignoreIssues": {
+      "src/components/ui/**": [
+        "exports"
+      ]
+    },
+    "ignoreExportsUsedInFile": {
+      "interface": true,
+      "type": true
+    }
   }
 }
