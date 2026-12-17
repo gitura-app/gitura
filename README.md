@@ -330,8 +330,10 @@ just dev           # hot-reload dev server (injects GITHUB_CLIENT_ID from .env; 
 just build         # build for the current platform → bin/
 just build-server  # multi-user server build (-tags purego) → bin/gitura-server
 just bindings      # regenerate frontend/src/bindings/ after changing a bound method or its types
-just check         # the checks CI runs: Go tests, lint and vets, then the frontend's type-check, tests and build
+just check         # the checks CI runs: Go tests, lint and vets, then the frontend's lint, dead-code check, type-check, tests and build
 ```
+
+`bun install` in `frontend/` also installs a git pre-commit hook that lints the staged frontend files and checks staged Go files with `gofmt -l`; `VP_GIT_HOOKS=0 git commit` skips it.
 
 `just --list` shows the rest. Builds run through the Taskfiles (`Taskfile.yml`, `build/`), which skip steps whose inputs haven't changed.
 

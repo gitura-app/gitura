@@ -1,6 +1,6 @@
 # Frontend guidelines
 
-Vue 3 + TypeScript (strict mode), Vite, shadcn-vue and Tailwind CSS v4. Run every script with Bun (`bun run …`).
+Vue 3 + TypeScript (strict mode), Vite+ (Vite, Vitest, Oxlint), shadcn-vue and Tailwind CSS v4. Run every script with Bun (`bun run …`). `bun run lint` (Oxlint) and `bun run knip` (dead code) run in `just check`; fix what they find rather than disabling a rule inline.
 
 ## Structure
 
@@ -25,7 +25,7 @@ Below Tailwind `md` (`useMobile()` in `composables/useMobile.ts`), `BottomNav` r
 
 ## Colour
 
-Success, warning, danger, info and diff colours are the `success`, `warning`, `danger`, `info`, `diff-add|del` (text) and `danger-bg`, `info-bg`, `diff-add-bg|del-bg` (tints, with an opacity) tokens; `destructive` is a button fill, too dark for text in dark mode in `style.css`, never palette classes such as `text-green-600`.
+Success, warning, danger, info and diff colours are the `success`, `warning`, `danger`, `info`, `diff-add|del` (text) and `danger-bg`, `info-bg`, `diff-add-bg|del-bg` (tints, with an opacity) tokens; `destructive` is a button fill, too dark for text in dark mode in `style.css`, never palette classes such as `text-green-600` (`style.spec.ts` flags them; its allow-list holds the few that mean no status).
 
 ## Motion
 

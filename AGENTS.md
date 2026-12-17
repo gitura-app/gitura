@@ -5,13 +5,13 @@
 - **Language**: Go 1.27+; the Go module is `app`, as Laravel Go requires
 - **Backend**: Laravel Go (`go.laravel.com`, beta 0.x: pin the version, budget upgrades). One `http.Handler` serves both builds: `gitura serve` (the server build, many GitHub users in browser tabs) and the desktop window, which hands `/ui/*` to the same handler in-process
 - **UI Framework**: Wails v3.1 (WebView-based desktop app; GTK4 + WebKitGTK 6.0 on Linux). The `wails3` CLI is a Go tool dependency in `go.mod` (the Nix shell wraps it; elsewhere `go install tool` puts it on `PATH`); builds run through `Taskfile.yml`, `build/**/Taskfile.yml` and `build/config.yml`. The server build is the same binary built with `-tags purego` (which keeps Wails' GTK/WebKit code out) and run as `gitura serve`: Laravel serves `frontend/dist` and the JSON routes to browser tabs, with no Wails runtime in the tab
-- **Frontend**: Vue 3 + TypeScript 6 (Vite); runtime from `@wailsio/runtime`. TypeScript stays on 6.x because vue-tsc cannot run on TypeScript 7 yet
+- **Frontend**: Vue 3 + TypeScript 6, built and tested with Vite+ (`vite-plus`: Vite, Vitest, Oxlint); runtime from `@wailsio/runtime`. TypeScript stays on 6.x because vue-tsc cannot run on TypeScript 7 yet
 - **Component Library**: shadcn-vue + Tailwind CSS v4; icons from `@lucide/vue`
 - **GitHub API Client**: `github.com/google/go-github/v93`
 - **Auth**: desktop, GitHub OAuth 2.0 Device Flow; server, an OAuth App's web flow with the `repo` scope through Laravel's social login
 - **Frontend types**: `tygo` generates `frontend/src/types/model.ts` from `internal/model` (`just types`)
 - **Testing**: `go test` + `testify`; `httptest` for HTTP fixture recording
-- **Linting**: `golangci-lint` with `.golangci.yml`
+- **Linting**: `golangci-lint` with `.golangci.yml`; the frontend, Oxlint (`bun run lint`, rules in `frontend/vite.config.ts`) and knip (`bun run knip`). `bun install` installs a pre-commit hook that runs Oxlint on staged `.ts`/`.vue` files and `gofmt -l` on staged `.go` files
 
 ## Project Structure
 
