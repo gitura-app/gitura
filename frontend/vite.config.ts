@@ -27,7 +27,7 @@ export default defineConfig({
   },
   staged: {
     '**/*.{ts,vue}': 'vp lint --no-error-on-unmatched-pattern',
-    '../**/*.go': `sh -c 'out=$(gofmt -l "$@"); echo "$out"; test -z "$out"' gofmt`,
+    '../**/*.go': `sh -c 'out=$(gofmt -l "$@") || exit $?; echo "$out"; test -z "$out"' gofmt`,
   },
   fmt: {
     singleQuote: true,
