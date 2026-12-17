@@ -9,7 +9,7 @@ const props = defineProps<{ verdict?: string }>()
 const ICONS = {
   approve: { icon: CircleCheck, class: 'text-success' },
   comment: { icon: MessageCircle, class: 'text-info' },
-  request_changes: { icon: CircleX, class: 'text-destructive' },
+  request_changes: { icon: CircleX, class: 'text-danger' },
   skip: { icon: CircleSlash, class: 'text-muted-foreground' },
 }
 const shown = computed(() => ICONS[props.verdict as keyof typeof ICONS] ?? { icon: CircleDashed, class: 'text-muted-foreground/60' })

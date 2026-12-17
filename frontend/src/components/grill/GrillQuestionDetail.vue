@@ -17,7 +17,7 @@ const props = defineProps<{ grill: model.GrillSession; question: model.GrillQues
 const RATING_CLASS: Record<string, string> = {
   good: 'bg-success/15 text-success',
   mixed: 'bg-warning/15 text-warning',
-  poor: 'bg-destructive/15 text-destructive',
+  poor: 'bg-danger-bg/15 text-danger',
 }
 const LEVEL_CLASS = { careful: 'text-warning', yours: 'text-info', check: '', skim: '' }
 

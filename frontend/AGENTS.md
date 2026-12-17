@@ -25,7 +25,7 @@ Below Tailwind `md` (`useMobile()` in `composables/useMobile.ts`), `BottomNav` r
 
 ## Colour
 
-Success, warning, info and diff colours are the `success`, `warning`, `info`, `diff-add|del` (text) and `info-bg`, `diff-add-bg|del-bg` (tints, with an opacity) tokens in `style.css`, never palette classes such as `text-green-600`.
+Success, warning, danger, info and diff colours are the `success`, `warning`, `danger`, `info`, `diff-add|del` (text) and `danger-bg`, `info-bg`, `diff-add-bg|del-bg` (tints, with an opacity) tokens; `destructive` is a button fill, too dark for text in dark mode in `style.css`, never palette classes such as `text-green-600`.
 
 ## Motion
 
