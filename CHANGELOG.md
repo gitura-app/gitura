@@ -1,5 +1,28 @@
 # Changelog
 
+## [2.9.0](https://github.com/gitura-app/gitura/compare/v2.8.2...v2.9.0) (2026-12-17)
+
+
+### Features
+
+* **dev:** sign in to the server build without GitHub ([16f1566](https://github.com/gitura-app/gitura/commit/16f156689349be22f521398c25a59500b48d3aac))
+* **dev:** sign in to the server build without GitHub ([#205](https://github.com/gitura-app/gitura/issues/205)) ([f74809c](https://github.com/gitura-app/gitura/commit/f74809c1f028c4922c274762c2f2283838c4e6aa))
+* **review:** show merge conflicts in place of the merge button ([f108c18](https://github.com/gitura-app/gitura/commit/f108c185bd637b76685c524f8a3456412f124d2d))
+* **review:** warn about merge conflicts before you try to merge ([#207](https://github.com/gitura-app/gitura/issues/207)) ([f108c18](https://github.com/gitura-app/gitura/commit/f108c185bd637b76685c524f8a3456412f124d2d))
+
+
+### Bug Fixes
+
+* **frontend:** fail the staged Go check on files gofmt can't parse ([288c7ba](https://github.com/gitura-app/gitura/commit/288c7ba05c6e429cc9d7d541a9180704bdb58763))
+* **frontend:** give danger text a colour that reads in dark mode ([21703ec](https://github.com/gitura-app/gitura/commit/21703ec9b7f8e500db27bec67fcfbe3289707301))
+* **grill:** confirm writing the design doc in a dialog ([8ba7523](https://github.com/gitura-app/gitura/commit/8ba7523d08aa210a1b4c7cdc64dc8c3ba6a3ca5a))
+* **grill:** let update_grill acknowledge the sends it handles ([5e5df51](https://github.com/gitura-app/gitura/commit/5e5df514bbdf1ba225be0bc32f1d26eda050abe4))
+* **grill:** unblock sending after a round and confirm the doc in a dialog ([#204](https://github.com/gitura-app/gitura/issues/204)) ([e5494f6](https://github.com/gitura-app/gitura/commit/e5494f64bd506e72b9c582579b599c9a5d584f12))
+* **hooks:** report Go files gofmt can't parse back to the agent ([b2c9306](https://github.com/gitura-app/gitura/commit/b2c930695e903744f620888f0be6d7dec4e3c844))
+* **inbox:** reject posts that aren't valid UTF-8 ([e3d113d](https://github.com/gitura-app/gitura/commit/e3d113d0b0955d7054c0c73f4a4c6e5f3e4d515b))
+* **markdown:** copy code blocks through copyText ([d59800d](https://github.com/gitura-app/gitura/commit/d59800dbebe676c7912f9a697dea22ffd4e3a703))
+* **release:** stamp the release version into the platform build files ([7744e11](https://github.com/gitura-app/gitura/commit/7744e111072baa6776d8e51c99112be96f08014e))
+
 ## [2.8.2](https://github.com/gitura-app/gitura/compare/v2.8.1...v2.8.2) (2026-12-16)
 
 
