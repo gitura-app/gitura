@@ -8,8 +8,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode/utf8"
 
+	"app/internal/guide"
 	"app/internal/model"
 )
 
@@ -42,22 +42,12 @@ var (
 	optionPattern = regexp.MustCompile(`^[A-Z]$`)
 )
 
-func checkLen(name, v string, limit int) error {
-	if !utf8.ValidString(v) {
-		return fmt.Errorf("validation: %s is not valid UTF-8", name)
-	}
-	if len(v) > limit {
-		return fmt.Errorf("validation: %s is longer than %d bytes", name, limit)
-	}
-	return nil
-}
-
 func checkList(name string, items []string, limit int) error {
 	if len(items) > maxList {
 		return fmt.Errorf("validation: %s has more than %d entries", name, maxList)
 	}
 	for i, s := range items {
-		if err := checkLen(fmt.Sprintf("%s[%d]", name, i), s, limit); err != nil {
+		if err := guide.CheckLen(fmt.Sprintf("%s[%d]", name, i), s, limit); err != nil {
 			return err
 		}
 	}
@@ -81,7 +71,7 @@ func normalizeAxes(axes []model.GrillAxis) ([]model.GrillAxis, error) {
 		if strings.TrimSpace(a.Name) == "" {
 			return nil, fmt.Errorf("validation: axes[%d].name is required", i)
 		}
-		if err := checkLen(fmt.Sprintf("axes[%d].name", i), a.Name, maxTitle); err != nil {
+		if err := guide.CheckLen(fmt.Sprintf("axes[%d].name", i), a.Name, maxTitle); err != nil {
 			return nil, err
 		}
 	}
@@ -126,12 +116,12 @@ func checkFields(q model.GrillQuestionSpec) error {
 		return fmt.Errorf("deps has more than %d entries", maxList)
 	}
 	for _, f := range []struct{ name, v string }{{"title", q.Title}, {"level_reason", q.LevelReason}} {
-		if err := checkLen(f.name, f.v, maxTitle); err != nil {
+		if err := guide.CheckLen(f.name, f.v, maxTitle); err != nil {
 			return err
 		}
 	}
 	for _, f := range []struct{ name, v string }{{"body", q.Body}, {"rec.why", q.Rec.Why}, {"rec.text", q.Rec.Text}} {
-		if err := checkLen(f.name, f.v, maxText); err != nil {
+		if err := guide.CheckLen(f.name, f.v, maxText); err != nil {
 			return err
 		}
 	}
@@ -151,10 +141,10 @@ func checkOptions(q model.GrillQuestionSpec, axes []model.GrillAxis) error {
 		if strings.TrimSpace(o.Text) == "" {
 			return fmt.Errorf("options[%d].text is required", i)
 		}
-		if err := checkLen(fmt.Sprintf("options[%d].text", i), o.Text, maxTitle); err != nil {
+		if err := guide.CheckLen(fmt.Sprintf("options[%d].text", i), o.Text, maxTitle); err != nil {
 			return err
 		}
-		if err := checkLen(fmt.Sprintf("options[%d].detail", i), o.Detail, maxText); err != nil {
+		if err := guide.CheckLen(fmt.Sprintf("options[%d].detail", i), o.Detail, maxText); err != nil {
 			return err
 		}
 		if err := checkRatings(q.Level, o.Ratings, axes); err != nil {
@@ -239,7 +229,7 @@ func checkTextAnswer(a *model.GrillAnswer) error {
 	if strings.TrimSpace(a.Text) == "" || a.Option != "" || len(a.Options) > 0 {
 		return errors.New("validation: a text answer takes only its text")
 	}
-	return checkLen("answer", a.Text, maxText)
+	return guide.CheckLen("answer", a.Text, maxText)
 }
 
 func checkOptionAnswer(q model.GrillQuestionSpec, a *model.GrillAnswer) error {
@@ -267,10 +257,10 @@ func normalizeTerms(have, terms []model.GrillTerm) ([]model.GrillTerm, error) {
 		if t.Term == "" || t.Def == "" {
 			return nil, fmt.Errorf("validation: terms[%d] needs term and def", i)
 		}
-		if err := checkLen(fmt.Sprintf("terms[%d].term", i), t.Term, maxTitle); err != nil {
+		if err := guide.CheckLen(fmt.Sprintf("terms[%d].term", i), t.Term, maxTitle); err != nil {
 			return nil, err
 		}
-		if err := checkLen(fmt.Sprintf("terms[%d].def", i), t.Def, maxText); err != nil {
+		if err := guide.CheckLen(fmt.Sprintf("terms[%d].def", i), t.Def, maxText); err != nil {
 			return nil, err
 		}
 		if err := checkList(fmt.Sprintf("terms[%d].avoid", i), t.Avoid, maxTitle); err != nil {

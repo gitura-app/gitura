@@ -100,7 +100,7 @@ func checkMessages(messages []model.GuideMessage, stops []model.GuideStop) error
 		if m.StopID != "" && !slices.ContainsFunc(stops, func(s model.GuideStop) bool { return s.ID == m.StopID }) {
 			return fmt.Errorf("validation: messages[%d].stop_id %q names no stop", i, m.StopID)
 		}
-		if err := checkLen(fmt.Sprintf("messages[%d].body", i), m.Body, maxMarkdown); err != nil {
+		if err := CheckLen(fmt.Sprintf("messages[%d].body", i), m.Body, maxMarkdown); err != nil {
 			return err
 		}
 	}
@@ -188,7 +188,7 @@ func normalizeLocal(l model.GuideLocalTarget) (model.GuideLocalTarget, error) {
 	if l.Base != "merge-base" && l.Base != "HEAD" {
 		return l, fmt.Errorf("local.base %q must be merge-base or HEAD", l.Base)
 	}
-	return l, checkLen("local.path", l.Path, maxShort)
+	return l, CheckLen("local.path", l.Path, maxShort)
 }
 
 func normalizeFocus(focus []model.GuideFocus) error {
@@ -226,7 +226,7 @@ func normalizeRange(f *model.GuideFocus) error {
 	if f.EndLine < f.StartLine {
 		return errors.New("end_line is before start_line")
 	}
-	return checkLen("path", f.Path, maxShort)
+	return CheckLen("path", f.Path, maxShort)
 }
 
 func isOwnerRepo(s string) bool {
@@ -279,14 +279,15 @@ type field struct {
 
 func checkLens(fields ...field) error {
 	for _, f := range fields {
-		if err := checkLen(f.name, f.value, f.limit); err != nil {
+		if err := CheckLen(f.name, f.value, f.limit); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func checkLen(name, v string, limit int) error {
+// CheckLen rejects v, named name in the error, when it is not valid UTF-8 or longer than limit bytes.
+func CheckLen(name, v string, limit int) error {
 	if !utf8.ValidString(v) {
 		return fmt.Errorf("validation: %s is not valid UTF-8", name)
 	}

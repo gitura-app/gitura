@@ -11,6 +11,7 @@ import (
 
 	"go.laravel.com/db"
 
+	"app/internal/guide"
 	"app/internal/model"
 	"app/models"
 )
@@ -130,7 +131,7 @@ func (s *Store) putNote(ctx context.Context, id string, note *string) error {
 		return nil
 	}
 	text := strings.TrimSpace(*note)
-	if err := checkLen("note", text, maxText); err != nil {
+	if err := guide.CheckLen("note", text, maxText); err != nil {
 		return err
 	}
 	return s.setSession(ctx, id, db.Values{"note": text})
@@ -259,7 +260,7 @@ func (s *Store) putReplies(ctx context.Context, id string, replies []Reply) erro
 		if body == "" {
 			return fmt.Errorf("validation: replies[%d].body_md is empty", i)
 		}
-		if err := checkLen(fmt.Sprintf("replies[%d].body_md", i), body, maxMarkdown); err != nil {
+		if err := guide.CheckLen(fmt.Sprintf("replies[%d].body_md", i), body, maxMarkdown); err != nil {
 			return err
 		}
 		if r.QuestionID != "" {
@@ -310,7 +311,7 @@ func (s *Store) SetVisual(ctx context.Context, id, kind, html, note string) erro
 	if strings.TrimSpace(html) == "" {
 		return errors.New("validation: the visual's HTML is empty")
 	}
-	if err := errors.Join(checkLen("html", html, maxVisual), s.Limits.CheckBytes("html", len(html)), checkLen("note", note, maxTitle)); err != nil {
+	if err := errors.Join(guide.CheckLen("html", html, maxVisual), s.Limits.CheckBytes("html", len(html)), guide.CheckLen("note", note, maxTitle)); err != nil {
 		return err
 	}
 	return s.editVisual(ctx, id, func(m *models.GrillVisualMeta) error {
@@ -329,7 +330,7 @@ func (s *Store) SetVisual(ctx context.Context, id, kind, html, note string) erro
 // leaves why, failed, in the visual's discussion.
 func (s *Store) SetDrawing(ctx context.Context, id string, drawing bool, failed string) error {
 	failed = strings.TrimSpace(failed)
-	if err := checkLen("note", failed, maxMarkdown); err != nil {
+	if err := guide.CheckLen("note", failed, maxMarkdown); err != nil {
 		return err
 	}
 	return s.editVisual(ctx, id, func(m *models.GrillVisualMeta) error {

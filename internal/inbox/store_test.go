@@ -175,6 +175,7 @@ func TestStorePost_InvalidInput_ReturnsValidationError(t *testing.T) {
 		"too many links":    func(p *model.InboxPost) { p.Links = make([]model.InboxLink, maxLinks+1) },
 		"body too long":     func(p *model.InboxPost) { p.BodyMD = strings.Repeat("x", maxMarkdown+1) },
 		"argv entry length": cmd([]string{"cat", strings.Repeat("x", 4097)}, ""),
+		"invalid utf-8":     func(p *model.InboxPost) { p.BodyMD = "ok \xff" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newTestStore(t)

@@ -256,7 +256,7 @@ type Response struct {
 // reply command gets the response queued for the bridge, which reports through FinishReply.
 func (s *Store) Respond(ctx context.Context, id, actionID, text string) (Response, error) {
 	text = strings.TrimSpace(text)
-	if err := checkLen("reply", text, maxMarkdown); err != nil {
+	if err := guide.CheckLen("reply", text, maxMarkdown); err != nil {
 		return Response{}, err
 	}
 	var out Response
@@ -384,7 +384,7 @@ func commandError(r imodel.RunResult) string {
 // returned as it is; a key names its item that is not done, else its latest one.
 func (s *Store) Close(ctx context.Context, ref, note string) (imodel.InboxItem, error) {
 	ref, note = strings.TrimSpace(ref), strings.TrimSpace(note)
-	if err := checkLen("note", note, maxMarkdown); err != nil {
+	if err := guide.CheckLen("note", note, maxMarkdown); err != nil {
 		return imodel.InboxItem{}, err
 	}
 	var id string

@@ -103,7 +103,7 @@ func (s *Store) Create(ctx context.Context, in Start) (imodel.GrillSession, erro
 	if in.Topic == "" {
 		return imodel.GrillSession{}, errors.New("validation: topic is required")
 	}
-	if err := errors.Join(checkLen("topic", in.Topic, maxTitle), checkLen("intent", in.Intent, maxText)); err != nil {
+	if err := errors.Join(guide.CheckLen("topic", in.Topic, maxTitle), guide.CheckLen("intent", in.Intent, maxText)); err != nil {
 		return imodel.GrillSession{}, err
 	}
 	doc, err := docPath(in.Project, in.Doc)
@@ -153,7 +153,7 @@ func docPath(project, doc string) (string, error) {
 	if !filepath.IsAbs(project) {
 		return "", fmt.Errorf("validation: project %q must be an absolute path", project)
 	}
-	if err := errors.Join(checkLen("project", project, maxText), checkLen("doc", doc, maxText)); err != nil {
+	if err := errors.Join(guide.CheckLen("project", project, maxText), guide.CheckLen("doc", doc, maxText)); err != nil {
 		return "", err
 	}
 	if strings.TrimSpace(doc) == "" {

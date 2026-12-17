@@ -418,7 +418,7 @@ func (s *Store) SetComment(ctx context.Context, id, stopID, comment string) erro
 // saveStop stores comment and the verdict and head pick chooses from the stop's row, logging a verdict
 // event when either changed.
 func (s *Store) saveStop(ctx context.Context, id, stopID, comment string, pick func(models.GuideStop) (string, string)) error {
-	if err := checkLen("comment", comment, maxMarkdown); err != nil {
+	if err := CheckLen("comment", comment, maxMarkdown); err != nil {
 		return err
 	}
 	return s.tx(ctx, id, false, func(ctx context.Context) error {
@@ -474,7 +474,7 @@ func (s *Store) AddMessage(ctx context.Context, id, stopID, author, body string)
 	if body == "" {
 		return imodel.GuideMessage{}, errors.New("validation: message is empty")
 	}
-	if err := checkLen("body", body, maxMarkdown); err != nil {
+	if err := CheckLen("body", body, maxMarkdown); err != nil {
 		return imodel.GuideMessage{}, err
 	}
 	now := s.stamp()
