@@ -5,6 +5,7 @@ import type * as model from '@/types/model'
 import { Badge } from '@/components/ui/badge'
 import { EmptyNote, PageState } from '@/components/layout'
 import { buildTimeline, type TimelineEntry } from '@/lib/timeline'
+import { formatShortTimestamp } from '@/lib/time'
 
 const props = defineProps<{
   timeline: model.PRTimelineDTO | null
@@ -41,10 +42,6 @@ function excerpt(e: TimelineEntry): string {
 function key(e: TimelineEntry): string {
   return e.kind === 'commit' ? `c:${e.commit.sha}` : e.kind === 'review' ? `r:${e.review.review_id}` : `${e.kind}:${e.comment.id}`
 }
-
-function formatTimestamp(iso: string): string {
-  return iso ? new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
-}
 </script>
 
 <template>
@@ -72,7 +69,7 @@ function formatTimestamp(iso: string): string {
               <Badge v-if="e.thread.resolved" variant="secondary" class="shrink-0">Resolved</Badge>
               <Badge v-if="e.thread.outdated" variant="outline" class="shrink-0">Outdated</Badge>
             </template>
-            <span class="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums" :title="e.at">{{ formatTimestamp(e.at) }}</span>
+            <span class="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums" :title="e.at">{{ formatShortTimestamp(e.at) }}</span>
           </div>
           <p v-if="excerpt(e)" class="mt-0.5 truncate text-xs text-muted-foreground">
             <a v-if="e.kind === 'commit'" :href="e.commit.html_url" class="mr-1.5 font-mono text-foreground hover:underline">{{ e.commit.sha.slice(0, 7) }}</a>{{ excerpt(e) }}

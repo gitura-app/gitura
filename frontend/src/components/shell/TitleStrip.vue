@@ -3,7 +3,7 @@
 // #title-strip-actions (right side). Both fade in their direct children, which overrides any animation class set on such a child.
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { ArrowLeft, ExternalLink } from '@lucide/vue'
-import PRStateBadge from './PRStateBadge.vue'
+import PRStateBadge from '@/components/pr/PRStateBadge.vue'
 import WindowControls from './WindowControls.vue'
 import { paneBack } from '@/composables/useMobile'
 import type { PRRef } from '@/types/pr'

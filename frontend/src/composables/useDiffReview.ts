@@ -1,6 +1,6 @@
 import { ref, computed } from 'vue'
 import { isTestFile } from '@/lib/testFiles'
-import * as App from '@/api/pr'
+import { AddDraftComment, DeleteDraftComment, DiscardPendingReview, GetFileDiff, GetPRFiles, GetViewedFiles, PostImmediateComment, SetFileViewed, SubmitReview, SyncPendingReview, UpdateDraftComment } from '@/api/pr'
 import type * as model from '@/types/model'
 import { errorMessage } from '@/lib/utils'
 import { toast } from 'vue-sonner'
@@ -81,7 +81,7 @@ export function useDiffReview(local = false) {
     filesLoading.value = true
     try {
       const pending = new Map(files.value.filter((f) => viewedSaving.value.has(fileKey(f))).map((f) => [fileKey(f), f.viewed]))
-      files.value = submodulesLast(await App.GetPRFiles()).map((f) => {
+      files.value = submodulesLast(await GetPRFiles()).map((f) => {
         const viewed = pending.get(fileKey(f))
         return viewed === undefined ? f : { ...f, viewed }
       })
@@ -101,7 +101,7 @@ export function useDiffReview(local = false) {
 
   async function loadViewed(): Promise<void> {
     try {
-      const result = await App.GetViewedFiles()
+      const result = await GetViewedFiles()
       const viewed = new Set(result.files.map((k) => keyOf(k.submodule ?? '', k.path, !!k.pointer)))
       const unknown = new Set(result.unknown_submodules)
       for (const f of files.value) {
@@ -128,7 +128,7 @@ export function useDiffReview(local = false) {
     try {
       const file = files.value.find((f) => fileKey(f) === key)
       if (!file) throw new Error('This file is no longer changed')
-      const diff = await App.GetFileDiff(repoOf(file), file.filename, isPointer(file))
+      const diff = await GetFileDiff(repoOf(file), file.filename, isPointer(file))
       if (request !== diffRequest) return
       const listed = files.value.find((f) => fileKey(f) === key && f.lines_unknown)
       if (listed) {
@@ -172,7 +172,7 @@ export function useDiffReview(local = false) {
     let rerouted = false
     try {
       // One at a time: the backend's viewed map is not safe for concurrent writes.
-      for (; i < todo.length; i++) if (await App.SetFileViewed(repoOf(todo[i]), todo[i].filename, isPointer(todo[i]), viewed)) rerouted = true
+      for (; i < todo.length; i++) if (await SetFileViewed(repoOf(todo[i]), todo[i].filename, isPointer(todo[i]), viewed)) rerouted = true
     } catch (err) {
       // Look the files up again: a refresh meanwhile replaces the file objects.
       const unsaved = new Set(saving.slice(i))
@@ -206,18 +206,18 @@ export function useDiffReview(local = false) {
 
   async function addDraftComment(comment: model.DraftCommentDTO): Promise<void> {
     try {
-      await draftWrite(() => App.AddDraftComment(comment))
+      await draftWrite(() => AddDraftComment(comment))
     } catch (err) {
       throw new Error(errorMessage(err))
     }
   }
 
   async function postImmediateComment(comment: model.DraftCommentDTO): Promise<model.ReviewCommentDTO> {
-    return App.PostImmediateComment(comment)
+    return PostImmediateComment(comment)
   }
 
   async function submitReview(req: model.ReviewSubmitRequest): Promise<model.ReviewSubmitResult> {
-    const result = await App.SubmitReview(req)
+    const result = await SubmitReview(req)
     pendingReview.value = null
     return result
   }
@@ -233,23 +233,23 @@ export function useDiffReview(local = false) {
 
   async function updateDraftComment(draft: model.DraftCommentDTO, base: string, next: string): Promise<void> {
     const id = draftIdentity(draft)
-    await draftWrite(() => App.UpdateDraftComment(draftAt(id), base, next))
+    await draftWrite(() => UpdateDraftComment(draftAt(id), base, next))
   }
 
   async function deleteDraftComment(draft: model.DraftCommentDTO): Promise<void> {
     const id = draftIdentity(draft)
-    await draftWrite(() => App.DeleteDraftComment(draftAt(id), draft.body))
+    await draftWrite(() => DeleteDraftComment(draftAt(id), draft.body))
   }
 
   async function discardPendingReview(): Promise<void> {
-    await App.DiscardPendingReview()
+    await DiscardPendingReview()
     pendingReview.value = null
   }
 
   /** Reloads the pending review; false when the sync failed and it was cleared instead. */
   async function loadPendingReview(): Promise<boolean> {
     try {
-      pendingReview.value = await App.SyncPendingReview()
+      pendingReview.value = await SyncPendingReview()
       return true
     } catch (err) {
       pendingReview.value = null

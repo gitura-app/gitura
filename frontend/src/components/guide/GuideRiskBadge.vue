@@ -6,7 +6,7 @@ defineProps<{ risk?: string }>()
 const TONE: Record<string, string> = {
   low: 'border-success/40 text-success',
   medium: 'border-warning/40 text-warning',
-  high: 'border-rose-500/40 text-rose-700 dark:text-rose-300',
+  high: 'border-destructive/40 text-destructive',
 }
 </script>
 

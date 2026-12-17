@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { DropdownMenuRadioItem } from 'reka-ui'
 import { Monitor, Moon, Sun } from '@lucide/vue'
 import {
   DropdownMenu,
@@ -7,6 +6,7 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
@@ -53,9 +53,11 @@ function setMode(value: unknown): void {
           :value="t.value"
           :aria-label="t.label"
           :title="t.label"
-          class="grid h-9 flex-1 place-items-center rounded-md text-muted-foreground outline-hidden select-none hover:bg-accent hover:text-foreground focus:bg-accent focus:text-foreground data-[state=checked]:text-foreground"
+          class="grid h-9 flex-1 place-items-center rounded-md p-0 text-muted-foreground hover:bg-accent hover:text-foreground focus:bg-accent focus:text-foreground data-[state=checked]:text-foreground"
           @select.prevent
         >
+          <!-- The sliding border marks the checked theme, so the item's own indicator stays empty. -->
+          <template #indicator-icon><span /></template>
           <component :is="t.icon" class="size-4" aria-hidden="true" />
         </DropdownMenuRadioItem>
       </DropdownMenuRadioGroup>

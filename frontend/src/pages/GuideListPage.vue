@@ -15,6 +15,7 @@ import { reducedMotion } from '@/components/motion/wow'
 import { errorMessage } from '@/lib/utils'
 import { forgetGuide } from '@/lib/guide'
 import { ROW_PAD, rowTone } from '@/lib/listRow'
+import { formatDateTime } from '@/lib/time'
 
 const emit = defineEmits<{ (e: 'open', id: string): void }>()
 
@@ -51,7 +52,6 @@ async function remove(g: model.GuideReviewSummary): Promise<void> {
   }
 }
 
-const when = (at: string) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 const off = onEvent('guide:updated', () => void load())
 onMounted(load)
@@ -69,7 +69,7 @@ onUnmounted(off)
                 <Route class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 <span class="min-w-0 flex-1">
                   <span class="block truncate text-sm font-medium">{{ g.title }}</span>
-                  <span class="block text-xs text-muted-foreground"><CountUp :value="g.decided" /> of <CountUp :value="g.stops" /> stops reviewed · {{ when(g.updated_at) }}</span>
+                  <span class="block text-xs text-muted-foreground"><CountUp :value="g.decided" /> of <CountUp :value="g.stops" /> stops reviewed · {{ formatDateTime(g.updated_at) }}</span>
                 </span>
                 <Badge v-if="g.agent" variant="outline" class="gap-1"><Bot />agent</Badge>
                 <Transition v-bind="scaleIn"><Badge v-if="g.status === 'finished'" variant="secondary">finished</Badge></Transition>

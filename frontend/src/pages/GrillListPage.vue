@@ -14,6 +14,7 @@ import { scaleIn } from '@/components/motion/motion'
 import { reducedMotion } from '@/components/motion/wow'
 import { errorMessage } from '@/lib/utils'
 import { ROW_PAD, rowTone } from '@/lib/listRow'
+import { formatDateTime } from '@/lib/time'
 
 const emit = defineEmits<{ (e: 'open', id: string): void }>()
 
@@ -49,7 +50,6 @@ async function remove(g: model.GrillSummary): Promise<void> {
   }
 }
 
-const when = (at: string) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 const off = onEvent('grill:updated', () => void load())
 onMounted(load)
@@ -67,7 +67,7 @@ onUnmounted(off)
                 <MessageCircleQuestion class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                 <span class="min-w-0 flex-1">
                   <span class="block truncate text-sm font-medium">{{ g.topic }}</span>
-                  <span class="block truncate text-xs text-muted-foreground"><CountUp :value="g.answered" /> of <CountUp :value="g.questions" /> answered · {{ when(g.updated_at) }}</span>
+                  <span class="block truncate text-xs text-muted-foreground"><CountUp :value="g.answered" /> of <CountUp :value="g.questions" /> answered · {{ formatDateTime(g.updated_at) }}</span>
                 </span>
                 <Transition v-bind="scaleIn"><Badge v-if="g.status === 'finished'" variant="secondary">Finished</Badge></Transition>
               </button>

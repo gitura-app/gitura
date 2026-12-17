@@ -142,7 +142,7 @@ const undecided = computed(() => props.review.stops.filter((s) => !s.verdict).le
         <h3 class="text-sm font-medium">Posted</h3>
         <ul class="space-y-0.5 text-sm">
           <li v-for="url in review.published" :key="url">
-            <button type="button" class="flex items-center gap-1 text-sky-600 hover:underline dark:text-sky-400" @click="openExternal(url)">
+            <button type="button" class="flex items-center gap-1 text-info hover:underline" @click="openExternal(url)">
               {{ url.replace('https://github.com/', '') }}<ExternalLink class="size-3" aria-hidden="true" />
             </button>
           </li>

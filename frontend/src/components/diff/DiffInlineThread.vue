@@ -16,6 +16,7 @@ import Reveal from '@/components/motion/Reveal.vue'
 import SplitRunButton from '@/components/run/SplitRunButton.vue'
 import { commands } from '@/composables/useCommands'
 import { threadInput } from '@/lib/runInput'
+import { formatShortTimestamp } from '@/lib/time'
 
 const props = defineProps<{
   thread: model.CommentThreadDTO
@@ -38,10 +39,6 @@ const { avatarSrc, handleAvatarError, avatarInitial } = useAvatarFallback()
 // Comments the thread opens with don't animate, replies added later do.
 let settled = false
 onMounted(() => { settled = true })
-
-function formatTimestamp(iso: string): string {
-  return iso ? new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''
-}
 
 function toggleResolved(): void {
   if (props.thread.resolved) {
@@ -103,7 +100,7 @@ function toggleResolved(): void {
                       aria-hidden="true"
                     >{{ avatarInitial(comment.author_login) }}</span>
                     <span class="font-medium">{{ comment.author_login }}</span>
-                    <span class="text-muted-foreground">{{ formatTimestamp(comment.created_at) }}</span>
+                    <span class="text-muted-foreground">{{ formatShortTimestamp(comment.created_at) }}</span>
                   </div>
                   <!-- Stays visible while its own menu is open, when the pointer has left the comment. -->
                   <div
