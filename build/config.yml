@@ -1,6 +1,7 @@
 # Project configuration for the Wails CLI.
 # After changing `info`, run `wails3 task common:update:build-assets` to regenerate the platform files
-# (Info.plist, info.json, nfpm.yaml, ...); that overwrites manual edits to them.
+# (Info.plist, info.json, nfpm.yaml, ...); that overwrites manual edits to them, including the
+# x-release-please-version markers (release-please-config.json lists the files), so put those back.
 version: '3'
 
 info:
@@ -10,7 +11,7 @@ info:
   description: "Review GitHub pull requests"
   copyright: "© gitura-app"
   comments: "GitHub PR review desktop application"
-  version: "0.14.0"
+  version: "2.8.2" # x-release-please-version
 
 dev_mode:
   root_path: .
