@@ -1,0 +1,190 @@
+package review
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/google/go-github/v93/github"
+
+	"app/internal/ghapi"
+	"app/internal/logger"
+	"app/internal/model"
+)
+
+// pendingReviewState returns the current in-memory pending review state.
+// Returns PendingReviewDTO{HasPending: false} when no pending review exists.
+func (s *Session) pendingReviewState() model.PendingReviewDTO {
+	if len(s.pendingComments) == 0 {
+		return model.PendingReviewDTO{HasPending: false, InFlightReview: s.parentAttempt.inFlight()}
+	}
+	comments := make([]model.DraftCommentDTO, len(s.pendingComments))
+	copy(comments, s.pendingComments)
+	return model.PendingReviewDTO{
+		Comments:       comments,
+		HasPending:     true,
+		HeadSHA:        s.parentHeadSHA(),
+		InFlightReview: s.parentAttempt.inFlight(),
+	}
+}
+
+// SyncPendingReview queries GitHub for any PENDING review on the current PR
+// that belongs to the authenticated user, and restores in-memory state from it.
+// This recovers pending-review state across app restarts. If in-memory state
+// already exists it is returned immediately without a network call.
+// GitHub only returns PENDING reviews to their own author, so any PENDING entry
+// in the list is guaranteed to belong to us.
+// Error prefix: "auth:" — no client; "notfound:" — no PR loaded; "github:" — API error.
+func (s *Session) SyncPendingReview() (model.PendingReviewDTO, error) {
+	s.prMu.Lock()
+	defer s.prMu.Unlock()
+	if s.local.Load() != nil {
+		return s.pendingReviewState(), nil
+	}
+	if s.ghClient() == nil {
+		return model.PendingReviewDTO{}, fmt.Errorf("auth: not authenticated")
+	}
+	if s.prCache == nil {
+		return model.PendingReviewDTO{}, fmt.Errorf("notfound: no PR loaded; call LoadPR first")
+	}
+
+	// If we already have local state, return it directly.
+	if len(s.pendingComments) > 0 || s.parentAttempt != nil {
+		return s.pendingReviewState(), nil
+	}
+	return s.restorePendingReview()
+}
+
+// restorePendingReview loads the user's PENDING review on the loaded PR from GitHub into memory.
+func (s *Session) restorePendingReview() (model.PendingReviewDTO, error) {
+	pending, err := s.findPendingReview(s.prOwner, s.prRepo, s.prNumber)
+	if err != nil {
+		return model.PendingReviewDTO{}, fmt.Errorf("github: list reviews: %w", err)
+	}
+	if pending == nil {
+		return model.PendingReviewDTO{HasPending: false}, nil
+	}
+	reviewID, reviewCommit := pending.GetID(), pending.GetCommitID()
+
+	drafts, err := ghapi.FetchPendingReviewDrafts(
+		s.ctx, s.gitHubHTTP(), s.prOwner, s.prRepo, s.prNumber, reviewID,
+	)
+	if err != nil {
+		// Adopting the review without its comments would let the next submit delete them.
+		return model.PendingReviewDTO{}, err
+	}
+	if err := s.loadPRFiles(); err != nil {
+		return model.PendingReviewDTO{}, err
+	}
+	s.pendingReviewID = reviewID
+	s.pendingHeadSHA = reviewCommit
+	s.pendingComments = nil
+	for _, d := range drafts {
+		d.Pointer = s.restoredOnPointer(d)
+		s.pendingComments = append(s.pendingComments, s.withID(d))
+	}
+
+	dtos := make([]model.DraftCommentDTO, len(s.pendingComments))
+	copy(dtos, s.pendingComments)
+	logger.L.Info("SyncPendingReview: restored pending review", "review_id", reviewID, "comments", len(dtos))
+	return model.PendingReviewDTO{
+		ReviewID:   reviewID,
+		Comments:   dtos,
+		HasPending: true,
+		HeadSHA:    s.pendingHeadSHA,
+	}, nil
+}
+
+// restoredOnPointer reports whether d, a draft restored from GitHub on the loaded PR's own files, is on a pointer
+// row. GitHub keeps no row kind, so between a pointer row and a file at its path the one whose hunks alone hold d's
+// lines wins, then the pointer if d sits on a "Subproject commit" line, else the file. Callers hold prMu.
+func (s *Session) restoredOnPointer(d model.DraftCommentDTO) bool {
+	var rows []*github.CommitFile
+	for _, f := range s.prFilesCache {
+		if s.prSubmoduleOf[f] == nil && f.GetFilename() == d.Path {
+			rows = append(rows, f)
+		}
+	}
+	if len(rows) == 1 {
+		return s.pointerOf(rows[0]) != nil
+	}
+	if d.Line == 0 {
+		return false
+	}
+	rows = slices.DeleteFunc(rows, func(f *github.CommitFile) bool { return !draftInHunks(d, ghapi.ParseCommitFileDiff(f).Hunks) })
+	if len(rows) == 1 {
+		return s.pointerOf(rows[0]) != nil
+	}
+	return len(rows) > 1 && endsOnPointerLine(d.DiffHunk)
+}
+
+// endsOnPointerLine reports whether the last line of hunk is a "Subproject commit" line.
+func endsOnPointerLine(hunk string) bool {
+	last := hunk[strings.LastIndex(hunk, "\n")+1:]
+	return len(last) > 0 && strings.HasPrefix(last[1:], "Subproject commit ")
+}
+
+// DiscardPendingReview clears the local pending review state and deletes from GitHub the synced
+// pending review and those failed submits left, if any are still pending.
+// Error prefix: "auth:" — no client; "github:" — API error, the drafts are kept.
+func (s *Session) DiscardPendingReview() error {
+	s.prMu.Lock()
+	defer s.prMu.Unlock()
+	return s.discardPendingReview()
+}
+
+// discardPendingReview is DiscardPendingReview for callers holding prMu. A review it can't read or delete
+// stays remembered, with the drafts, for the next discard or submit.
+func (s *Session) discardPendingReview() error {
+	if err := s.findUnknownPending(); err != nil {
+		return err
+	}
+	remembered := s.rememberedPending()
+	if len(remembered) > 0 && s.ghClient() == nil {
+		return fmt.Errorf("auth: not authenticated")
+	}
+	var kept []orphanReview
+	var errs []error
+	for _, p := range remembered {
+		if err := s.dropIfPending(p); err != nil {
+			kept, errs = append(kept, p), append(errs, err)
+		}
+	}
+	if len(kept) > 0 {
+		s.pendingReviewID, s.orphans = 0, kept
+		return errors.Join(errs...)
+	}
+	s.resetDrafts()
+	logger.L.Info("DiscardPendingReview: cleared state")
+	return nil
+}
+
+// rememberedPending lists the pending reviews this app may have left on GitHub: the loaded PR's, the orphans,
+// and those whose submit has an unknown outcome.
+func (s *Session) rememberedPending() []orphanReview {
+	all := slices.Clone(s.orphans)
+	if s.pendingReviewID != 0 {
+		all = append(all, orphanReview{s.prOwner, s.prRepo, s.prNumber, s.pendingReviewID})
+	}
+	for _, u := range s.attempts() {
+		if u.pending != nil && !slices.Contains(all, *u.pending) {
+			all = append(all, *u.pending)
+		}
+	}
+	return all
+}
+
+// dropIfPending deletes review p if it is still pending; one gone or submitted is left alone.
+func (s *Session) dropIfPending(p orphanReview) error {
+	r, gone, err := s.readReview(p)
+	switch {
+	case gone:
+		return nil
+	case err != nil:
+		return fmt.Errorf("github: check pending review %d on %s/%s#%d: %w", p.id, p.owner, p.repo, p.number, err)
+	case r.GetState() != "PENDING":
+		return nil
+	}
+	return s.deletePendingReview(p.owner, p.repo, p.number, p.id)
+}
