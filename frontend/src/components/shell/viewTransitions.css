@@ -1,0 +1,113 @@
+/* The shell's view transitions. Every rule is scoped to the transition's name in html[data-vt], which morph() sets. */
+/* page: the old page scales through and the new one springs forward (the other way round going back),
+   while the pull request title flies between its list row and the title strip. Nothing can be clicked
+   until the last of these animations ends, so the way back to the list is the shorter one. */
+html[data-vt='page'] [data-vt-page] {
+  view-transition-name: vt-page;
+}
+html[data-vt='page'] [data-vt-title] {
+  view-transition-name: vt-title;
+}
+html[data-vt='page']::view-transition-group(vt-page) {
+  overflow: clip;
+}
+html[data-vt='page']::view-transition-old(vt-page) {
+  mix-blend-mode: normal;
+  animation: vt-through var(--transition-duration-base) var(--ease-out) both;
+}
+html[data-vt='page']::view-transition-new(vt-page) {
+  mix-blend-mode: normal;
+  animation: vt-forward var(--transition-duration-show) var(--ease-spring) both;
+}
+html[data-vt='page'][data-vt-back]::view-transition-old(vt-page) {
+  animation-name: vt-recede;
+}
+html[data-vt='page'][data-vt-back]::view-transition-new(vt-page) {
+  animation-name: vt-return;
+  animation-duration: var(--transition-duration-slower);
+}
+html[data-vt='page']::view-transition-group(vt-title) {
+  z-index: 1;
+  animation-duration: var(--transition-duration-slower);
+  animation-timing-function: var(--ease-out);
+}
+html[data-vt='page']::view-transition-image-pair(vt-title) {
+  animation: vt-lift var(--transition-duration-slower) var(--ease-out);
+}
+/* Each end keeps its own size instead of being stretched to the other's box. */
+html[data-vt='page']::view-transition-old(vt-title),
+html[data-vt='page']::view-transition-new(vt-title) {
+  height: 100%;
+  object-fit: none;
+  object-position: left center;
+  animation-duration: var(--transition-duration-slower);
+}
+@keyframes vt-through {
+  to {
+    opacity: 0;
+    scale: 1.12;
+  }
+}
+@keyframes vt-forward {
+  from {
+    opacity: 0;
+    scale: 0.86;
+    translate: 0 2rem;
+  }
+}
+@keyframes vt-recede {
+  to {
+    opacity: 0;
+    scale: 0.86;
+  }
+}
+@keyframes vt-return {
+  from {
+    opacity: 0;
+    scale: 1.12;
+  }
+}
+@keyframes vt-lift {
+  50% {
+    scale: 1.12;
+    filter: drop-shadow(0 0 0.5rem var(--color-wow-1));
+  }
+}
+
+/* signin: the app is revealed through a circle growing out of the sign-in card; AuthPage sets --vt-x, --vt-y and --vt-r. */
+html[data-vt='signin'] .vt-rim {
+  view-transition-name: vt-rim;
+}
+html[data-vt='signin']::view-transition-old(root) {
+  animation: vt-recede var(--transition-duration-show) var(--ease-out) both;
+}
+html[data-vt='signin']::view-transition-new(root) {
+  mix-blend-mode: normal;
+  animation: vt-reveal var(--transition-duration-show) var(--ease-out) both;
+}
+html[data-vt='signin']::view-transition-new(vt-rim) {
+  animation:
+    vt-rim-grow var(--transition-duration-show) var(--ease-out) both,
+    vt-rim-fade var(--transition-duration-show) ease-in both;
+}
+@keyframes vt-reveal {
+  from {
+    clip-path: circle(0 at var(--vt-x, 50%) var(--vt-y, 50%));
+  }
+  to {
+    clip-path: circle(var(--vt-r, 150vmax) at var(--vt-x, 50%) var(--vt-y, 50%));
+  }
+}
+@keyframes vt-rim-grow {
+  from {
+    scale: 0;
+  }
+  to {
+    scale: 4;
+  }
+}
+@keyframes vt-rim-fade {
+  to {
+    opacity: 0;
+  }
+}

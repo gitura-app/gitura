@@ -14,25 +14,25 @@ import (
 // GetPRFiles returns the list of files changed in the currently loaded PR.
 // Results are cached; the cache is cleared when LoadPR is called.
 // Error prefix: "notfound:" if no PR has been loaded.
-func (a *Session) GetPRFiles() ([]model.PRFileDTO, error) {
-	if l := a.local.Load(); l != nil {
-		return l.rows(a.ctx)
+func (s *Session) GetPRFiles() ([]model.PRFileDTO, error) {
+	if l := s.local.Load(); l != nil {
+		return l.rows(s.ctx)
 	}
-	a.prMu.Lock()
-	defer a.prMu.Unlock()
-	if a.ghClient() == nil {
+	s.prMu.Lock()
+	defer s.prMu.Unlock()
+	if s.ghClient() == nil {
 		return nil, fmt.Errorf("auth: not authenticated")
 	}
-	if a.prCache == nil {
+	if s.prCache == nil {
 		return nil, fmt.Errorf("notfound: no PR loaded; call LoadPR first")
 	}
-	if err := a.loadPRFiles(); err != nil {
+	if err := s.loadPRFiles(); err != nil {
 		return nil, err
 	}
-	a.retryFailedSubmodules()
-	result := make([]model.PRFileDTO, 0, len(a.prFilesCache))
-	for _, f := range a.prFilesCache {
-		result = append(result, a.prFileDTO(f))
+	s.retryFailedSubmodules()
+	result := make([]model.PRFileDTO, 0, len(s.prFilesCache))
+	for _, f := range s.prFilesCache {
+		result = append(result, s.prFileDTO(f))
 	}
 	return result, nil
 }
@@ -47,32 +47,32 @@ type fileID struct {
 // GetViewedFiles returns the files the user has marked as viewed on GitHub for the loaded PR,
 // marks on submodule files included, and the submodules whose PR's marks couldn't be read.
 // It is separate from GetPRFiles so the file list still loads when this lookup fails.
-func (a *Session) GetViewedFiles() (model.ViewedFilesDTO, error) {
-	if l := a.local.Load(); l != nil {
+func (s *Session) GetViewedFiles() (model.ViewedFilesDTO, error) {
+	if l := s.local.Load(); l != nil {
 		return model.ViewedFilesDTO{Files: l.viewedKeys()}, nil
 	}
-	a.prMu.Lock()
-	defer a.prMu.Unlock()
-	if a.ghClient() == nil {
+	s.prMu.Lock()
+	defer s.prMu.Unlock()
+	if s.ghClient() == nil {
 		return model.ViewedFilesDTO{}, fmt.Errorf("auth: not authenticated")
 	}
-	if a.prCache == nil {
+	if s.prCache == nil {
 		return model.ViewedFilesDTO{}, fmt.Errorf("notfound: no PR loaded; call LoadPR first")
 	}
-	if err := a.loadPRFiles(); err != nil {
+	if err := s.loadPRFiles(); err != nil {
 		return model.ViewedFilesDTO{}, err
 	}
-	if err := a.loadViewed(); err != nil {
+	if err := s.loadViewed(); err != nil {
 		return model.ViewedFilesDTO{}, err
 	}
 	out := model.ViewedFilesDTO{Files: []model.FileKeyDTO{}}
-	for _, f := range a.prFilesCache {
-		if dto := a.prFileDTO(f); dto.Viewed {
+	for _, f := range s.prFilesCache {
+		if dto := s.prFileDTO(f); dto.Viewed {
 			out.Files = append(out.Files, model.FileKeyDTO{Submodule: dto.Repo, Path: dto.Filename, Pointer: dto.Status == "submodule"})
 		}
 	}
-	for p, s := range a.prSubmodules {
-		if s.viewedUnknown {
+	for p, sub := range s.prSubmodules {
+		if sub.viewedUnknown {
 			out.UnknownSubmodules = append(out.UnknownSubmodules, p)
 		}
 	}
@@ -81,25 +81,25 @@ func (a *Session) GetViewedFiles() (model.ViewedFilesDTO, error) {
 
 // loadViewed fills viewedFiles on first use, and otherwise reads again the marks of the submodule PRs
 // whose read failed, once their backoff has passed.
-func (a *Session) loadViewed() error {
-	if a.viewedFiles != nil {
-		for _, s := range a.prSubmodules {
-			if s.viewedUnknown && s.due() {
-				a.fetchViewedOf(s)
+func (s *Session) loadViewed() error {
+	if s.viewedFiles != nil {
+		for _, sub := range s.prSubmodules {
+			if sub.viewedUnknown && sub.due() {
+				s.fetchViewedOf(sub)
 			}
 		}
 		return nil
 	}
-	viewed, err := ghapi.FetchViewedFiles(a.ctx, a.gitHubHTTP(), a.prOwner, a.prRepo, a.prNumber)
+	viewed, err := ghapi.FetchViewedFiles(s.ctx, s.gitHubHTTP(), s.prOwner, s.prRepo, s.prNumber)
 	if err != nil {
 		return err
 	}
-	a.viewedFiles = make(map[fileID]bool, len(viewed))
+	s.viewedFiles = make(map[fileID]bool, len(viewed))
 	for p, v := range viewed {
-		a.viewedFiles[fileID{path: p}] = v
+		s.viewedFiles[fileID{path: p}] = v
 	}
-	for _, s := range a.prSubmodules {
-		a.fetchViewedOf(s)
+	for _, sub := range s.prSubmodules {
+		s.fetchViewedOf(sub)
 	}
 	return nil
 }
@@ -109,33 +109,33 @@ func (a *Session) loadViewed() error {
 // so on the loaded PR's own files a pointer row and a regular file at its path share it. rerouted reports that the submodule's PR, checked again,
 // changed whether it takes the mark or gitura keeps it, so that submodule's rows in GetPRFiles changed.
 // Error prefix: "notfound:" — no such file in the loaded change.
-func (a *Session) SetFileViewed(submodule, path string, pointer, viewed bool) (rerouted bool, err error) {
-	if l := a.local.Load(); l != nil {
+func (s *Session) SetFileViewed(submodule, path string, pointer, viewed bool) (rerouted bool, err error) {
+	if l := s.local.Load(); l != nil {
 		return false, l.setViewed(fileID{submodule, path, pointer}, viewed)
 	}
-	a.prMu.Lock()
-	defer a.prMu.Unlock()
-	if a.ghClient() == nil {
+	s.prMu.Lock()
+	defer s.prMu.Unlock()
+	if s.ghClient() == nil {
 		return false, fmt.Errorf("auth: not authenticated")
 	}
-	if a.prCache == nil {
+	if s.prCache == nil {
 		return false, fmt.Errorf("notfound: no PR loaded; call LoadPR first")
 	}
-	if err := a.loadPRFiles(); err != nil {
+	if err := s.loadPRFiles(); err != nil {
 		return false, err
 	}
 	if submodule != "" {
-		s, f, err := a.submoduleFile(fileID{submodule, path, pointer})
+		sub, f, err := s.submoduleFile(fileID{submodule, path, pointer})
 		if err != nil {
 			return false, err
 		}
-		return a.setSubmoduleFileViewed(s, f, viewed)
+		return s.setSubmoduleFileViewed(sub, f, viewed)
 	}
-	if err := ghapi.SetFileViewed(a.ctx, a.gitHubHTTP(), a.prCache.NodeID, path, viewed); err != nil {
+	if err := ghapi.SetFileViewed(s.ctx, s.gitHubHTTP(), s.prCache.NodeID, path, viewed); err != nil {
 		return false, err
 	}
-	if a.viewedFiles != nil {
-		a.viewedFiles[fileID{path: path}] = viewed
+	if s.viewedFiles != nil {
+		s.viewedFiles[fileID{path: path}] = viewed
 	}
 	return false, nil
 }
@@ -143,20 +143,20 @@ func (a *Session) SetFileViewed(submodule, path string, pointer, viewed bool) (r
 // GetFileAtHead returns the text of a file at the loaded PR's head commit; for a file inside a
 // bumped submodule (submodule set), at the commit the submodule is bumped to.
 // Error prefix: "notfound:" if no PR is loaded or the file is not at the head commit.
-func (a *Session) GetFileAtHead(submodule, path string) (string, error) {
-	owner, repo, ref, path, err := a.headOf(submodule, path)
+func (s *Session) GetFileAtHead(submodule, path string) (string, error) {
+	owner, repo, ref, path, err := s.headOf(submodule, path)
 	if err != nil {
 		return "", err
 	}
-	key := fileAt{a.ghClient(), owner, repo, ref, path}
-	if content, ok := a.headFiles.get(key); ok {
+	key := fileAt{s.ghClient(), owner, repo, ref, path}
+	if content, ok := s.headFiles.get(key); ok {
 		return content, nil
 	}
-	content, _, err := ghapi.FetchFileContent(a.ctx, a.ghClient(), owner, repo, path, ref)
+	content, _, err := ghapi.FetchFileContent(s.ctx, s.ghClient(), owner, repo, path, ref)
 	if err != nil {
 		return "", err
 	}
-	a.headFiles.put(key, content)
+	s.headFiles.put(key, content)
 	return content, nil
 }
 
@@ -194,66 +194,66 @@ func (c *fileCache) put(k fileAt, s string) {
 }
 
 // headOf returns the repository, commit and path that GetFileAtHead reads path from.
-func (a *Session) headOf(submodule, path string) (owner, repo, ref, rel string, err error) {
-	a.prMu.Lock()
-	defer a.prMu.Unlock()
-	if a.ghClient() == nil {
+func (s *Session) headOf(submodule, path string) (owner, repo, ref, rel string, err error) {
+	s.prMu.Lock()
+	defer s.prMu.Unlock()
+	if s.ghClient() == nil {
 		return "", "", "", "", fmt.Errorf("auth: not authenticated")
 	}
-	if a.prCache == nil {
+	if s.prCache == nil {
 		return "", "", "", "", fmt.Errorf("notfound: no PR loaded; call LoadPR first")
 	}
-	if err := a.loadPRFiles(); err != nil {
+	if err := s.loadPRFiles(); err != nil {
 		return "", "", "", "", err
 	}
 	if submodule == "" {
-		return a.prOwner, a.prRepo, a.prCache.HeadSHA, path, nil
+		return s.prOwner, s.prRepo, s.prCache.HeadSHA, path, nil
 	}
-	s := a.prSubmodules[submodule]
+	sub := s.prSubmodules[submodule]
 	switch {
-	case s == nil || !strings.HasPrefix(path, submodule+"/"):
+	case sub == nil || !strings.HasPrefix(path, submodule+"/"):
 		return "", "", "", "", fmt.Errorf("notfound: file %q is not in a submodule %s this pull request changes", path, submodule)
-	case s.to == "":
+	case sub.to == "":
 		return "", "", "", "", fmt.Errorf("notfound: file %q: its submodule is removed", path)
 	}
-	return s.Owner, s.Repo, s.to, s.rel(path), nil
+	return sub.Owner, sub.Repo, sub.to, sub.rel(path), nil
 }
 
 // GetFileDiff fetches and parses the diff for a single file in the loaded PR; submodule is the file's
 // PRFileDTO.Repo and pointer is set for a submodule's pointer row.
 // Binary files return ParsedDiffDTO{IsBinary: true} with no hunks, no error.
 // Error prefix: "notfound:" if no PR is loaded or the file is not in the diff.
-func (a *Session) GetFileDiff(submodule, path string, pointer bool) (model.ParsedDiffDTO, error) {
-	if l := a.local.Load(); l != nil {
+func (s *Session) GetFileDiff(submodule, path string, pointer bool) (model.ParsedDiffDTO, error) {
+	if l := s.local.Load(); l != nil {
 		f, err := l.file(fileID{submodule, path, pointer})
 		return f.Diff, err
 	}
-	a.prMu.Lock()
-	defer a.prMu.Unlock()
-	if a.ghClient() == nil {
+	s.prMu.Lock()
+	defer s.prMu.Unlock()
+	if s.ghClient() == nil {
 		return model.ParsedDiffDTO{}, fmt.Errorf("auth: not authenticated")
 	}
-	if a.prCache == nil {
+	if s.prCache == nil {
 		return model.ParsedDiffDTO{}, fmt.Errorf("notfound: no PR loaded; call LoadPR first")
 	}
-	if err := a.loadPRFiles(); err != nil {
+	if err := s.loadPRFiles(); err != nil {
 		return model.ParsedDiffDTO{}, err
 	}
-	f, err := a.prFile(fileID{submodule, path, pointer})
+	f, err := s.prFile(fileID{submodule, path, pointer})
 	if err != nil {
 		return model.ParsedDiffDTO{}, err
 	}
-	return a.prFileDiff(f)
+	return s.prFileDiff(f)
 }
 
 // prFile returns the listed file id names. Callers hold prMu.
-func (a *Session) prFile(id fileID) (*github.CommitFile, error) {
+func (s *Session) prFile(id fileID) (*github.CommitFile, error) {
 	if id.repo != "" {
-		_, f, err := a.submoduleFile(id)
+		_, f, err := s.submoduleFile(id)
 		return f, err
 	}
-	for _, f := range a.prFilesCache {
-		if a.prSubmoduleOf[f] == nil && a.idOf(nil, f) == id {
+	for _, f := range s.prFilesCache {
+		if s.prSubmoduleOf[f] == nil && s.idOf(nil, f) == id {
 			return f, nil
 		}
 	}
@@ -261,18 +261,18 @@ func (a *Session) prFile(id fileID) (*github.CommitFile, error) {
 }
 
 // submoduleFile returns the bump of submodule id.repo and its listed file id names. Callers hold prMu.
-func (a *Session) submoduleFile(id fileID) (*prSubmodule, *github.CommitFile, error) {
-	s := a.prSubmodules[id.repo]
-	if f := a.bumpFile(s, id.path, id.pointer); f != nil {
-		return s, f, nil
+func (s *Session) submoduleFile(id fileID) (*prSubmodule, *github.CommitFile, error) {
+	sub := s.prSubmodules[id.repo]
+	if f := s.bumpFile(sub, id.path, id.pointer); f != nil {
+		return sub, f, nil
 	}
 	return nil, nil, fmt.Errorf("notfound: file %q is not among the changes of a submodule %s this pull request bumps", id.path, id.repo)
 }
 
 // prFileDiff parses f's diff, first loading the content of a whole-tree submodule file still without it.
-func (a *Session) prFileDiff(f *github.CommitFile) (model.ParsedDiffDTO, error) {
-	if s := a.prSubmoduleOf[f]; s != nil && s.TreeRef != "" && f.Patch == nil && f.GetChanges() == 0 {
-		if err := ghapi.FillWholeFile(a.ctx, a.ghClient(), s.Owner, s.Repo, f.GetSHA(), f); err != nil {
+func (s *Session) prFileDiff(f *github.CommitFile) (model.ParsedDiffDTO, error) {
+	if sub := s.prSubmoduleOf[f]; sub != nil && sub.TreeRef != "" && f.Patch == nil && f.GetChanges() == 0 {
+		if err := ghapi.FillWholeFile(s.ctx, s.ghClient(), sub.Owner, sub.Repo, f.GetSHA(), f); err != nil {
 			return model.ParsedDiffDTO{}, err
 		}
 	}
