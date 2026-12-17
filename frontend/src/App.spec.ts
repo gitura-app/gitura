@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { defineComponent, h } from 'vue'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import App from './App.vue'
@@ -55,12 +55,12 @@ vi.mock('@/pages/PRReviewPage.vue', () => ({
 }))
 
 // Stands in for a guided review with unsent drafts: leaving waits until the reviewer chooses.
-const leaving = vi.hoisted(() => ({ then: null as null | (() => void) }))
+const leaving = vi.hoisted(() => ({ proceed: null as null | (() => void) }))
 vi.mock('@/pages/GuidePage.vue', () => ({
   default: defineComponent({
     props: { guideId: { type: String, required: true } },
     setup(_, { expose }) {
-      expose({ leave: (then: () => void) => (leaving.then = then) })
+      expose({ leave: (then: () => void) => (leaving.proceed = then) })
       return () => h('div', { id: 'guide' }, 'guide')
     },
   }),
@@ -194,7 +194,7 @@ describe('App leaving a guided review', () => {
     await flushPromises()
     expect(wrapper.find('#guide').exists()).toBe(true)
 
-    leaving.then?.()
+    leaving.proceed?.()
     await flushPromises()
     expect(wrapper.find('#guide').exists()).toBe(false)
   })

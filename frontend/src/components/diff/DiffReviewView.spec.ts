@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vite-plus/test'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, reactive } from 'vue'
 import type * as model from '@/types/model'
@@ -252,9 +252,9 @@ describe('DiffReviewView submit dialog', () => {
     api.SubmitReview.mockResolvedValueOnce({})
     submit()?.click()
     await flushPromises()
-    const [token] = wrapper.emitted('submitting')![0] as [symbol]
+    const token = wrapper.emitted<[symbol]>('submitting')?.[0][0]
     expect(typeof token).toBe('symbol')
-    expect(wrapper.emitted('sent')![0]).toEqual([token, [subDraft('lib/a.c'), draft('main.go')]])
+    expect(wrapper.emitted('sent')?.[0]).toEqual([token, [subDraft('lib/a.c'), draft('main.go')]])
     wrapper.unmount()
   })
 })

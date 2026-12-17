@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { flushPromises, mount } from '@vue/test-utils'
 import { nextTick, ref } from 'vue'
 import type * as model from '@/types/model'
@@ -8,7 +8,7 @@ const api = vi.hoisted(() => ({
   ListInboxItems: vi.fn(),
   GetInboxItem: vi.fn(),
   RespondInboxItem: vi.fn(),
-  DismissInboxItem: vi.fn(async (..._: unknown[]) => {}),
+  DismissInboxItem: vi.fn<(...args: unknown[]) => Promise<void>>(async () => {}),
 }))
 const events = vi.hoisted(() => ({ handlers: new Map<string, (e: { data: unknown }) => void>() }))
 

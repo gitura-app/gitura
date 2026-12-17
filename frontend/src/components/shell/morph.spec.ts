@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { morph, morphing } from './morph'
 
 const flag = () => document.documentElement.dataset.vt

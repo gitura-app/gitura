@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect } from 'vite-plus/test'
 import type * as model from '@/types/model'
 import { fileKey, flattenFileTree, keyOf } from './fileTree'
 import { BACKWARDS_NOTICE, DIVERGED_NOTICE, groupedTree, groupSubmodules, noticeText, prLabel, submoduleNotices, submoduleRouting, submodulesLast } from './submodules'

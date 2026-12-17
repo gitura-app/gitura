@@ -30,12 +30,13 @@ let runDraft: model.DraftCommentDTO | null = null
 const holdDraft = () => { runDraft = props.draft }
 
 async function handleRan(runs: model.RunResult[]): Promise<void> {
-  actions!.ran()
+  if (!actions) return
+  actions.ran()
   const target = runDraft
   // An edit or removal landing while the run started replaces the draft, which is then kept.
-  if (!toggles.value.remove_draft_after_run || !target || actions!.indexOf(target) < 0 || runs[0].input !== target.body) return
+  if (!toggles.value.remove_draft_after_run || !target || actions.indexOf(target) < 0 || runs[0].input !== target.body) return
   try {
-    await actions!.remove(target)
+    await actions.remove(target)
   } catch (err) {
     toast.error('Could not remove the pending comment: ' + errorMessage(err))
   }

@@ -72,6 +72,9 @@ linters:
             - pkg: app/commands
               desc: internal packages sit below the Laravel layer
   exclusions:
+    # Some npm packages (flatted, through Vite+) ship Go sources.
+    paths:
+      - frontend/node_modules
     rules:
       - path: "_test\\.go"
         linters:
@@ -82,3 +85,6 @@ linters:
 formatters:
   enable:
     - gofmt
+  exclusions:
+    paths:
+      - frontend/node_modules

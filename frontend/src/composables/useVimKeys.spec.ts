@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vite-plus/test'
 import { effectScope, type EffectScope } from 'vue'
 import { useVimKeys, type VimActions } from './useVimKeys'
 import { DEFAULT_KEYBINDINGS, type Keybindings } from './useKeybindings'

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect } from 'vite-plus/test'
 import { currentCode } from './currentCode'
 
 const file = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join('\n') + '\n'

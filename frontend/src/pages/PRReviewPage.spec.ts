@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vite-plus/test'
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import PRReviewPage from './PRReviewPage.vue'
 import DiffReviewView from '@/components/diff/DiffReviewView.vue'

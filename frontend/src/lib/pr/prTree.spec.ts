@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 import { prTree } from './prTree'
 import type * as model from '@/types/model'
 

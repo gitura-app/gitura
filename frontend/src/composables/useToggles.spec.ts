@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 
 const backend = vi.hoisted(() => ({ GetToggles: vi.fn(), SetToggles: vi.fn() }))
 vi.mock('@/api/preferences', () => backend)

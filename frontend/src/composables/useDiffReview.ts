@@ -201,7 +201,7 @@ export function useDiffReview(local = false) {
   }
   /** Settles once no draft add, edit or delete is on its way, including ones issued while it waits. */
   async function draftsSettled(): Promise<void> {
-    while (draftWrites.size) await Promise.allSettled([...draftWrites])
+    while (draftWrites.size) await Promise.allSettled(draftWrites)
   }
 
   async function addDraftComment(comment: model.DraftCommentDTO): Promise<void> {

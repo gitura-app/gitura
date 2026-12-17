@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vite-plus/test'
 import { mount } from '@vue/test-utils'
 import type * as model from '@/types/model'
 import GuideStopPanel from './GuideStopPanel.vue'
@@ -64,11 +64,11 @@ describe('GuideStopPanel', () => {
   it('keeps a message typed while the previous one was sending', async () => {
     const w = mount(GuideStopPanel, { props: { stop: stop(), messages: [], agent: true } })
     await box(w).setValue('first')
-    await w.findAll('button').find((b) => b.text() === 'Ask')!.trigger('click')
-    const [body, done] = w.emitted('message')![0] as [string, (sent: boolean) => void]
-    expect(body).toBe('first')
+    await w.findAll('button').find((b) => b.text() === 'Ask')?.trigger('click')
+    const message = w.emitted<[string, (sent: boolean) => void]>('message')?.[0]
+    expect(message?.[0]).toBe('first')
     await box(w).setValue('second')
-    done(true)
+    message?.[1](true)
     await w.vm.$nextTick()
     expect((box(w).element as HTMLTextAreaElement).value).toBe('second')
   })
@@ -85,7 +85,7 @@ describe('GuideStopPanel', () => {
     expect(w.text()).toContain('a.go:3–9')
     expect(w.find('[aria-label="Message to the agent"]').exists()).toBe(false)
     await w.find('[title="Show a.go:3–9"]').trigger('click')
-    expect(w.emitted('focus')?.[0]).toEqual([stop().focus![0]])
+    expect(w.emitted('focus')?.[0]).toEqual([stop().focus?.[0]])
 
     await w.setProps({ agent: true, messages: [{ seq: 1, stop_id: 'api', author: 'agent', body: 'Look at the retry.', created_at: '' }] })
     expect(w.text()).toContain('Look at the retry.')
@@ -114,7 +114,7 @@ describe('GuideStopPanel', () => {
   it('hands an unsent message to the guide and shows it again when the stop is reopened', async () => {
     const w = mount(GuideStopPanel, { props: { stop: stop(), messages: [], agent: true } })
     await w.find('[aria-label="Message to the agent"]').setValue('Why the retry?')
-    const kept = w.emitted('update:draft')!.at(-1)![0] as string
+    const kept = w.emitted('update:draft')?.at(-1)?.[0] as string
     expect(kept).toBe('Why the retry?')
     w.unmount()
 

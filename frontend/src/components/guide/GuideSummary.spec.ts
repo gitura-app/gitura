@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vite-plus/test'
 import { flushPromises, mount } from '@vue/test-utils'
 import type * as model from '@/types/model'
 import GuideSummary from './GuideSummary.vue'
@@ -68,7 +68,7 @@ describe('GuideSummary', () => {
     expect(w.text()).toContain('needs a comment to comment')
 
     await w.find('textarea').setValue('mine')
-    await w.findAll('button').find((b) => b.text().includes('Post 1 review'))!.trigger('click')
+    await w.findAll('button').find((b) => b.text().includes('Post 1 review'))?.trigger('click')
     expect(w.emitted('publish')).toEqual([[[{ pr: 'acme/mine#1', verdict: 'APPROVE', effective: 'COMMENT', body: 'mine' }]]])
   })
 
@@ -77,7 +77,7 @@ describe('GuideSummary', () => {
     const w = mount(GuideSummary, { props: { review: review([{ pr: 'acme/flaky#1', verdict: 'approve' }]), busy: false } })
     await flushPromises()
     expect(w.text()).toContain('offline')
-    await w.findAll('button').find((b) => b.text() === 'Retry')!.trigger('click')
+    await w.findAll('button').find((b) => b.text() === 'Retry')?.trigger('click')
     await flushPromises()
     expect(w.text()).not.toContain('offline')
     expect(w.text()).toContain("Comment — GitHub doesn't let you approve")

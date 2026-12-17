@@ -32,13 +32,13 @@
 
           installPhase = ''
             export HOME=$(mktemp -d)
-            bun install --frozen-lockfile
+            bun install --frozen-lockfile --ignore-scripts
             cp -r node_modules $out
           '';
 
           outputHashMode = "recursive";
           outputHashAlgo = "sha256";
-          outputHash = "sha256-RndNGGyAmgoR1+RoJpQ0G+DuCPdAYDEMnil9TN+GAR8=";
+          outputHash = "sha256-s9F5A6gnT280KZtjsBwGLrkeQ7Vfn+Su8i1lCLcCDbw=";
         };
 
         # Build the Vue/Vite frontend and expose the dist directory.

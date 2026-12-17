@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect } from 'vite-plus/test'
 import { buildFileTree, fileKey, flattenFileTree, keyOf } from './fileTree'
 
 const files = ['README.md', 'frontend/src/components/A.vue', 'frontend/src/components/B.vue', 'frontend/src/lib/c.ts', 'internal/ghapi/d.go']

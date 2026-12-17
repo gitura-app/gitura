@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect } from 'vite-plus/test'
 import coderabbitRateLimit from './__fixtures__/coderabbit-rate-limit.md?raw'
 import { markdownPreview, proxyMermaidImages, renderGitHubMarkdown, setTaskListItem } from './markdown'
 

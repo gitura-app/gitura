@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect } from 'vite-plus/test'
 import { buildSplitLayout } from '@/lib/diff/diffLayout'
 import { unifyLayout, type UnifiedItem } from './unifiedLayout'
 import type * as model from '@/types/model'
