@@ -9,10 +9,10 @@
  */
 import { ref, readonly, computed } from 'vue'
 import type { ComputedRef } from 'vue'
-import { desktop } from '@/lib/desktop'
+import { desktop } from '@/lib/platform/desktop'
 import type * as model from '@/types/model'
-import { serverBuild } from '@/lib/serverBuild'
-import { onEvent } from '@/lib/events'
+import { serverBuild } from '@/lib/platform/serverBuild'
+import { onEvent } from '@/lib/platform/events'
 
 export type Run = model.RunResult
 

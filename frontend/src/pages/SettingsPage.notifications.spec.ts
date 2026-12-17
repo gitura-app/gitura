@@ -16,7 +16,7 @@ vi.mock('@/api/preferences', () => ({
   GetToggles: vi.fn(async () => ({})),
 }))
 vi.mock('@/api/mcp', () => ({ ListMCPSignIns: vi.fn(async () => []) }))
-vi.mock('@/lib/serverBuild', () => ({ serverBuild: () => build.server }))
+vi.mock('@/lib/platform/serverBuild', () => ({ serverBuild: () => build.server }))
 const push = vi.hoisted(() => ({
   GetPushKey: vi.fn(async (_endpoint?: string) => ({ public_key: '', subscribed: false })),
   SubscribePush: vi.fn(async () => undefined),

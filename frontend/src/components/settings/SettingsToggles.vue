@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Switch } from '@/components/ui/switch'
-import { serverBuild } from '@/lib/serverBuild'
+import { serverBuild } from '@/lib/platform/serverBuild'
 import { TOGGLES, TOGGLE_SECTIONS, setToggle, toggleLock, useToggles, type ToggleId } from '@/composables/useToggles'
 import { card, fade, ring, row } from './styles'
 

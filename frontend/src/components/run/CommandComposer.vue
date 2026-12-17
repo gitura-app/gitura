@@ -16,7 +16,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { desktop } from '@/lib/desktop'
+import { desktop } from '@/lib/platform/desktop'
 import type * as model from '@/types/model'
 
 const props = defineProps<{

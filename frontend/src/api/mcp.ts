@@ -1,4 +1,4 @@
-import { call } from '@/lib/http'
+import { call } from '@/lib/platform/http'
 import type * as model from '@/types/model'
 
 /** The agents the user signed in to the server build's MCP endpoint, newest first. */

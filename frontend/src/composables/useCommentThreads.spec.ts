@@ -7,7 +7,7 @@ vi.mock('@/api/pr', () => ({
   LoadPR: (...a: unknown[]) => LoadPR(...a),
   GetCommentThreads: (...a: unknown[]) => GetCommentThreads(...a),
 }))
-vi.mock('@/lib/events', () => ({ onEvent: () => () => {} }))
+vi.mock('@/lib/platform/events', () => ({ onEvent: () => () => {} }))
 
 const { useCommentThreads } = await import('./useCommentThreads')
 

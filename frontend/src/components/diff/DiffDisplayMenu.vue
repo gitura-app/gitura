@@ -10,7 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { isTestFile } from '@/lib/testFiles'
+import { isTestFile } from '@/lib/diff/testFiles'
 import type * as model from '@/types/model'
 import Reveal from '@/components/motion/Reveal.vue'
 

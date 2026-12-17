@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { renderGitHubMarkdown } from '@/lib/markdown'
-import { onTaskChange, type TaskToggle } from '@/lib/taskList'
+import { renderGitHubMarkdown } from '@/lib/markdown/markdown'
+import { onTaskChange, type TaskToggle } from '@/lib/markdown/taskList'
 import { glideDetails, keepDetailsOpen, settleDetails } from './detailsGlide'
 import { renderMermaid } from './mermaid'
 

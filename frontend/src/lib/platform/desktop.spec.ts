@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-const sources = import.meta.glob<string>(['../**/*.{ts,vue}', '!../bindings/**', '!../**/*.spec.ts', '!./desktop.ts'], {
+const sources = import.meta.glob<string>(['../../**/*.{ts,vue}', '!../../bindings/**', '!../../**/*.spec.ts', '!./desktop.ts'], {
   query: '?raw',
   import: 'default',
   eager: true,

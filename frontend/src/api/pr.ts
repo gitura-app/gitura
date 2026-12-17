@@ -1,4 +1,4 @@
-import { call, seg } from '@/lib/http'
+import { call, seg } from '@/lib/platform/http'
 import type * as model from '@/types/model'
 
 function query(params: Record<string, string | number | boolean>): string {

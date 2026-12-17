@@ -1,7 +1,7 @@
 <script lang="ts">
 import { ref } from 'vue'
 import { toast } from 'vue-sonner'
-import { desktop } from '@/lib/desktop'
+import { desktop } from '@/lib/platform/desktop'
 import { errorMessage } from '@/lib/utils'
 import type * as model from '@/types/model'
 

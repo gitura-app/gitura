@@ -445,8 +445,8 @@ import { usePaneBack } from '@/composables/useMobile'
 import { ListOpenPRs } from '@/api/pr'
 import type * as model from '@/types/model'
 import type { PRRef } from '@/types/pr'
-import { myOpenPRs } from '@/lib/prQuery'
-import { prTree, type PRTreeRow } from '@/lib/prTree'
+import { myOpenPRs } from '@/lib/pr/prQuery'
+import { prTree, type PRTreeRow } from '@/lib/pr/prTree'
 
 const props = defineProps<{
   /** Latest PR data seen in the review view, keyed `owner/repo#number`; overrides search results until search catches up. */

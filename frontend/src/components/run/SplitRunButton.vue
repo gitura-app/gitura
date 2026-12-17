@@ -18,7 +18,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuLabel,
 } from '@/components/ui/dropdown-menu'
-import { desktop } from '@/lib/desktop'
+import { desktop } from '@/lib/platform/desktop'
 import type * as model from '@/types/model'
 import { defaultCommandFor, type RunKind } from '@/composables/useCommands'
 

@@ -11,11 +11,11 @@
 import { computed } from 'vue'
 import MarkdownBody from '@/components/markdown/MarkdownBody.vue'
 import CodeBlockWithRunner from '@/components/run/CodeBlockWithRunner.vue'
-import { parseCodeBlocks } from '@/lib/codeBlocks'
-import { countTaskListItems } from '@/lib/markdown'
-import type { TaskToggle } from '@/lib/taskList'
+import { parseCodeBlocks } from '@/lib/markdown/codeBlocks'
+import { countTaskListItems } from '@/lib/markdown/markdown'
+import type { TaskToggle } from '@/lib/markdown/taskList'
 import type * as model from '@/types/model'
-import { desktop } from '@/lib/desktop'
+import { desktop } from '@/lib/platform/desktop'
 
 const props = defineProps<{
   content: string

@@ -1,7 +1,7 @@
 import { nextTick } from 'vue'
 import { toast } from 'vue-sonner'
 import { UpdateBodyIfUnchanged } from '@/api/pr'
-import { setTaskListItem } from '@/lib/markdown'
+import { setTaskListItem } from '@/lib/markdown/markdown'
 import { errorMessage } from '@/lib/utils'
 
 export type TaskToggle = (index: number, checked: boolean) => Promise<void>
