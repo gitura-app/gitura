@@ -63,7 +63,7 @@ Stop in the tab (`Store.StopReplies`) deletes a queued reply or flags a running 
 
 ## A desktop following a server
 
-Settings → Server (`ConnectServer`/`DisconnectServer`/`GetServerLink` in `internal/app/server.go`) signs the app in to a gitura server with an OAuth sign-in of scope `app` (`models.ScopeApp`; agents' sign-ins are `mcp`), saves the server's address as `server` in `settings.toml`, and keeps the token in the keyring under the server's `/api` (`remote.Server`, `internal/remote/server.go`). `gitura connect [--callback-port N] <url>` and `gitura disconnect` do the same through `app.LinkServer`/`app.UnlinkServer`, which a running app picks up at its next start.
+Settings → Server (`ConnectServer`/`DisconnectServer`/`GetServerLink` in `internal/app/desktop_server_link.go`) signs the app in to a gitura server with an OAuth sign-in of scope `app` (`models.ScopeApp`; agents' sign-ins are `mcp`), saves the server's address as `server` in `settings.toml`, and keeps the token in the keyring under the server's `/api` (`remote.Server`, `internal/remote/server.go`). `gitura connect [--callback-port N] <url>` and `gitura disconnect` do the same through `app.LinkServer`/`app.UnlinkServer`, which a running app picks up at its next start.
 
 Connecting also signs in the bridge on that machine without a second consent: `Server.SignInBridge` trades the app's access token at `/oauth/token` (RFC 8693 token exchange, `models.ExchangeAppToken`; only an `app` token can be traded, and only for an `mcp` sign-in) and saves the result where `gitura mcp` keeps its sign-in. Disconnecting revokes both, keeping the bridge's client ID so replies queued for it still reach it after a later sign-in.
 
