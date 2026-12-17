@@ -17,7 +17,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { desktop } from '@/lib/desktop'
-import type * as model from '@/bindings/app/internal/model'
+import type * as model from '@/types/model'
 
 const props = defineProps<{
   /** The command being edited; null composes a new one. */

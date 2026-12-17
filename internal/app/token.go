@@ -17,8 +17,7 @@ import (
 	"app/models"
 )
 
-// UseGitHubToken points a's GitHub clients at token, as a fresh sign-in does; it is a function, not a method, so
-// Wails doesn't bind it.
+// UseGitHubToken points a's GitHub clients at token, as a fresh sign-in does.
 func UseGitHubToken(a *App, token social.Token) error {
 	return a.useToken(token)
 }

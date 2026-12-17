@@ -23,8 +23,7 @@ type followed struct {
 }
 
 // ServerForward returns the handler that forwards a's inbox, guided review and design grill routes to the
-// gitura server a follows; nil when a follows none, and on the server build. It is a function, not a method,
-// so Wails doesn't bind it.
+// gitura server a follows; nil when a follows none, and on the server build.
 func ServerForward(a *App) http.Handler {
 	if f := a.followed.Load(); f != nil {
 		return f.proxy
@@ -162,7 +161,7 @@ func (a *App) ConnectServer(url string) (model.ServerLink, error) {
 
 // LinkServer does what ConnectServer does from the command line, for `gitura connect`, with the browser coming
 // back to callbackPort (0 picks a free one), and returns the server's address: a running app follows it from its
-// next start. It is a function, not a method, so Wails doesn't bind it.
+// next start.
 func LinkServer(ctx context.Context, url string, callbackPort int) (string, error) {
 	// Read when discarding, not before the browser wait: another process may have connected meanwhile.
 	discard := func(s *remote.Server, err error) error {
@@ -284,7 +283,6 @@ func (a *App) DisconnectServer() error {
 
 // UnlinkServer does what DisconnectServer does from the command line, for `gitura disconnect`, and returns the
 // server it disconnected from; "" when the app followed none. A running app stops following it at its next start.
-// It is a function, not a method, so Wails doesn't bind it.
 func UnlinkServer(ctx context.Context) (string, error) {
 	cfg, err := settings.Load()
 	if err != nil || cfg.Server == "" {

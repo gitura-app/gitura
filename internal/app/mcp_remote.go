@@ -17,7 +17,7 @@ import (
 
 // AgentServer returns the MCP server a's user's agents reach at the server build's /mcp: a's stores, with
 // the tool parameters that would read the server's files or run commands on it refused, and waits capped at
-// maxWait seconds (0 is no cap). It is a function, not a method, so Wails doesn't bind it.
+// maxWait seconds (0 is no cap).
 func AgentServer(a *App, maxWait int) *mcp.Server {
 	a.agentsOnce.Do(func() {
 		a.agents = guide.NewMCPServer(a.guides, a.openGuide, grill.MCPTools(a.grills, a.openGrill), inbox.MCPTools(a.inbox))

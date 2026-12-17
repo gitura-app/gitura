@@ -31,7 +31,7 @@ var avatarHTTPClient = &http.Client{
 }
 
 // AssetProxy returns the handler of a's /__avatar and /__markdown-image proxies, built once per App so its image
-// cache lasts; it is a function, not a method, so Wails doesn't bind it.
+// cache lasts.
 func AssetProxy(a *App) http.Handler {
 	a.assetsOnce.Do(func() {
 		images := newRepoImageCache()

@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { reactive, ref } from 'vue'
 import type { UnsentComments } from '@/lib/diffLayout'
-import * as model from '@/bindings/app/internal/model'
+import type * as model from '@/types/model'
 
 vi.mock('@vueuse/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@vueuse/core')>()),
@@ -53,15 +53,15 @@ describe('DiffReviewView on a phone', () => {
 
 describe('DiffFileView on a phone', () => {
   it('lists both sides of a modified file in one pane', () => {
-    const file = model.PRFileDTO.createFrom({ filename: 'a.ts', status: 'modified', additions: 1, deletions: 1, changes: 2, is_binary: false })
-    const diff = model.ParsedDiffDTO.createFrom({
+    const file = { filename: 'a.ts', status: 'modified', additions: 1, deletions: 1, changes: 2, is_binary: false } as model.PRFileDTO
+    const diff = {
       filename: 'a.ts', status: 'modified', is_binary: false, total_additions: 1, total_deletions: 1,
       hunks: [{ header: '@@', old_start: 1, old_lines: 2, new_start: 1, new_lines: 2, lines: [
         { type: 'context', old_no: 1, new_no: 1, content: 'same' },
         { type: 'delete', old_no: 2, new_no: 0, content: 'old' },
         { type: 'add', old_no: 0, new_no: 2, content: 'new' },
       ] }],
-    })
+    } as model.ParsedDiffDTO
     const wrapper = mount(DiffFileView, {
       props: { file, diff, threads: [], drafts: [], showThreads: true, wrapLines: true, commentable: true,
         postComment: vi.fn(), unsentComments: reactive(new Map()) as UnsentComments },

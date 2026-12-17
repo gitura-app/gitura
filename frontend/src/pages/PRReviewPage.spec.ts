@@ -12,7 +12,7 @@ vi.mock('@/api/pr', () => ({
   GetCommentThreads: vi.fn(async () => []),
   GetPROverview: vi.fn(async () => ({ reviews: [] })),
 }))
-vi.mock('@/bindings/app/internal/app/app', () => api)
+vi.mock('@/bindings/app/internal/app/desktop', () => api)
 vi.mock('@/api/preferences', () => ({
   GetToggles: vi.fn(async () => ({})),
   GetKeybindings: vi.fn(async () => ({})),

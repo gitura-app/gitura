@@ -1,4 +1,5 @@
-// Package app holds the Wails-bound App: every exported App method is a frontend binding.
+// Package app holds App, one user's workspace behind the JSON routes and the MCP tools, and Desktop, the Wails
+// service that binds the few methods only the desktop window calls.
 package app
 
 import (
@@ -50,7 +51,7 @@ func init() {
 	application.RegisterEvent[model.InboxUpdate]("inbox:updated")
 }
 
-// App is the main application struct exposed to Wails.
+// App is one user's workspace: the local user on the desktop, or one signed-in user in the server build.
 type App struct {
 	// ctx carries the Laravel application web, whose database the stores use.
 	ctx context.Context
@@ -231,9 +232,8 @@ func Configure(opts *application.Options, a *App, web *laravel.App) {
 	}
 }
 
-// ServiceStartup is called by Wails when the application starts; Wails does not bind it.
-// The context is cancelled on shutdown.
-func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
+// startup starts the desktop window's App; ctx is cancelled on shutdown.
+func (a *App) startup(ctx context.Context) {
 	a.ctx = a.web.Context(ctx)
 	logger.L.Info("app started", "client_id", a.clientID)
 	if err := a.startLocal(); err != nil {
@@ -247,7 +247,6 @@ func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) 
 	if err := a.loadConfig(); err != nil {
 		logger.L.Warn("failed to pre-load config", "err", err)
 	}
-	return nil
 }
 
 // loadConfig loads the full settings config from disk if not yet loaded.
@@ -364,7 +363,6 @@ type Quotas struct {
 
 // ForUser returns an App serving user's data in the server build; ctx carries the Laravel application and lasts
 // as long as the App, quotas cap what the user stores, and emit delivers its events to the user's event streams.
-// It is a function, not a method, so Wails doesn't bind it.
 func ForUser(ctx context.Context, clientID string, user *models.User, quotas Quotas, emit func(name string, data any)) *App {
 	a := New(clientID)
 	a.ctx = ctx

@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 
 const run = vi.fn(async (_names: string[], input: string) => [{ input }])
-vi.mock('@/bindings/app/internal/app/app', () => ({
+vi.mock('@/bindings/app/internal/app/desktop', () => ({
   RunCommands: (...a: [string[], string]) => run(...a),
 }))
 vi.mock('@/api/preferences', () => ({ SetToggles: vi.fn(async () => {}) }))

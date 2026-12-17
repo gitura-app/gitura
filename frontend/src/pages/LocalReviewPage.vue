@@ -14,7 +14,7 @@ import { reducedMotion } from '@/components/motion/wow'
 import type { UnsentComments } from '@/lib/diffLayout'
 import { desktop } from '@/lib/desktop'
 import { onEvent } from '@/lib/events'
-import type * as model from '@/bindings/app/internal/model'
+import type * as model from '@/types/model'
 import { loadCommands } from '@/composables/useCommands'
 
 const props = withDefaults(defineProps<{

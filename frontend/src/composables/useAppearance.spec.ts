@@ -6,7 +6,7 @@ const backend = vi.hoisted(() => ({
   SetAppearance: vi.fn(),
   ListSystemFonts: vi.fn(),
 }))
-vi.mock('@/bindings/app/internal/app/app', () => backend)
+vi.mock('@/bindings/app/internal/app/desktop', () => backend)
 vi.mock('@/api/preferences', () => backend)
 vi.mock('vue-sonner', () => ({ toast: { error: vi.fn() } }))
 

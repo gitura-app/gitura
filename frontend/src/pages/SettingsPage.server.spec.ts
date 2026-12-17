@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import SettingsPage from './SettingsPage.vue'
-import * as bindings from '@/bindings/app/internal/app/app'
+import * as bindings from '@/bindings/app/internal/app/desktop'
 
-vi.mock('@/bindings/app/internal/app/app', async (importOriginal) => {
+vi.mock('@/bindings/app/internal/app/desktop', async (importOriginal) => {
   const real = await importOriginal<Record<string, unknown>>()
   const stubs: Record<string, unknown> = Object.fromEntries(Object.keys(real).map((name) => [name, vi.fn(async () => null)]))
   stubs.GetServerLink = vi.fn(async () => ({ url: '', signed_in: false }))

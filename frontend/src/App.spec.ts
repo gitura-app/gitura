@@ -11,7 +11,7 @@ const takeLaunch = vi.fn((): Promise<unknown> => Promise.resolve(null))
 const onEvent = vi.hoisted(() => vi.fn())
 const build = vi.hoisted(() => ({ server: false }))
 
-vi.mock('@/bindings/app/internal/app/app', () => ({
+vi.mock('@/bindings/app/internal/app/desktop', () => ({
   IsFocused: () => isFocused(),
   TakeLaunch: () => takeLaunch(),
 }))

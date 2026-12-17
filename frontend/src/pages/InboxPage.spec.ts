@@ -19,7 +19,7 @@ vi.mock('@/composables/useMobile', () => ({
   useMobile: () => phone.mobile,
   usePaneBack: (open: () => boolean, _label: string, go: () => void) => phone.back.push({ open, go }),
 }))
-vi.mock('@/bindings/app/internal/app/app', () => ({ CancelRun: vi.fn() }))
+vi.mock('@/bindings/app/internal/app/desktop', () => ({ CancelRun: vi.fn() }))
 vi.mock('@wailsio/runtime', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   Events: {
