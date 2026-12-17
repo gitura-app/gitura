@@ -57,7 +57,7 @@ const html = computed(() => {
 const LINE_BG: Record<BlockKind, string> = {
   added: 'bg-diff-add-bg/15',
   deleted: 'bg-diff-del-bg/15',
-  modified: 'bg-sky-500/15',
+  modified: 'bg-info-bg/15',
 }
 // The selection bar sits on the line-number side of the row.
 const SELECTED_BAR = {
@@ -72,14 +72,14 @@ const FOCUS_BAR = {
 const STICKY_TINT: Record<BlockKind, string> = {
   added: 'before:bg-diff-add-bg/15',
   deleted: 'before:bg-diff-del-bg/15',
-  modified: 'before:bg-sky-500/15',
+  modified: 'before:bg-info-bg/15',
 }
 // Only modified blocks pair lines, so changed words always sit on a modified-tinted line.
-const CHANGE_MARK = 'rounded-sm bg-sky-500/35 text-inherit'
+const CHANGE_MARK = 'rounded-sm bg-info-bg/35 text-inherit'
 const MARK_BG: Record<BlockKind, string> = {
   added: 'bg-diff-add-bg/70',
   deleted: 'bg-diff-del-bg/70',
-  modified: 'bg-sky-500/70',
+  modified: 'bg-info-bg/70',
 }
 
 type Line = Extract<UnifiedItem, { type: 'line' }>

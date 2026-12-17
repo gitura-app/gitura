@@ -17,6 +17,7 @@ import (
 	"github.com/google/go-github/v93/github"
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"app/internal/fsutil"
 	"app/internal/ghapi"
 	"app/internal/gitlocal"
 	"app/internal/grill"
@@ -231,7 +232,7 @@ func (a *App) ResolveGuideLocal(id, stopID string) (string, error) {
 // repository (when it names one), else a known clone that still holds that repository, else "".
 func (a *App) checkoutOf(l model.GuideLocalTarget, usePath bool) string {
 	owner, repo, hasRepo := strings.Cut(l.Repo, "/")
-	if usePath && l.Path != "" && isDir(l.Path) && (!hasRepo || a.isCloneOf(l.Path, owner, repo)) {
+	if usePath && l.Path != "" && fsutil.IsDir(l.Path) && (!hasRepo || a.isCloneOf(l.Path, owner, repo)) {
 		return l.Path
 	}
 	if !hasRepo {

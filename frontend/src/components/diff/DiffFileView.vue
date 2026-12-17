@@ -496,7 +496,7 @@ defineExpose({ jumpChange, focus, commentOnFile, stash: () => stashForm(fileKey(
 const SHAPE: Record<BlockKind, string> = {
   added: 'fill-diff-add-bg/20 stroke-diff-add-bg/70',
   deleted: 'fill-diff-del-bg/20 stroke-diff-del-bg/70',
-  modified: 'fill-sky-500/20 stroke-sky-500/70',
+  modified: 'fill-info-bg/20 stroke-info-bg/70',
 }
 
 const connectors = computed(() => {
@@ -579,7 +579,7 @@ const Connectors = () => h('svg', { class: 'absolute inset-0 overflow-visible', 
     <div v-else-if="pathChange && diff && hunks.length === 0" class="flex flex-1 items-center justify-center p-6">
       <div class="w-full max-w-2xl rounded-lg border border-border bg-muted/30 p-5">
         <div class="flex items-center gap-3">
-          <span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-sky-500/15 text-sky-600 dark:text-sky-400">
+          <span class="flex size-9 shrink-0 items-center justify-center rounded-full bg-info-bg/15 text-info">
             <FileSymlink class="size-4.5" />
           </span>
           <div>

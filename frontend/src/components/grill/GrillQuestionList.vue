@@ -94,7 +94,7 @@ const discard = (q: model.GrillQuestion) => act(() => DiscardGrillQuestion(props
                     <span
                       v-if="level(q) === 'careful' || level(q) === 'yours'"
                       class="shrink-0 text-[11px]"
-                      :class="level(q) === 'careful' ? 'text-warning' : 'text-sky-600 dark:text-sky-400'"
+                      :class="level(q) === 'careful' ? 'text-warning' : 'text-info'"
                       :title="LEVELS[level(q)].help"
                     >{{ LEVELS[level(q)].label }}</span>
                   </div>
@@ -103,7 +103,7 @@ const discard = (q: model.GrillQuestion) => act(() => DiscardGrillQuestion(props
                     <span v-if="q.answer" class="flex min-w-0 items-center gap-1"><Check class="size-3 shrink-0 text-success" aria-hidden="true" /><span class="truncate">{{ answerLabel(q) }}</span></span>
                     <span v-else-if="q.status === 'deferred'">Deferred</span>
                     <span v-if="q.messages.length" class="flex items-center gap-1" :aria-label="`${q.messages.length} ${q.messages.length === 1 ? 'message' : 'messages'}`"><MessageSquare class="size-3" aria-hidden="true" /> {{ q.messages.length }}</span>
-                    <Transition v-bind="scaleIn"><span v-if="q.updated" class="text-sky-600 dark:text-sky-400">Recommendation updated</span></Transition>
+                    <Transition v-bind="scaleIn"><span v-if="q.updated" class="text-info">Recommendation updated</span></Transition>
                     <Transition v-bind="scaleIn">
                       <span v-if="stagedFor(grill.staged, q.id).length" class="flex items-center gap-1 text-primary">
                         Ready to send

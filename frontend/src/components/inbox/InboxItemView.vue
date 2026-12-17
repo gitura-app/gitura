@@ -11,6 +11,7 @@ import { age, awaitingCommand, lastCommandError, replyStatus, sourceHue } from '
 import InboxSourceChip from './InboxSourceChip.vue'
 import InboxHistory from './InboxHistory.vue'
 import InboxReplyCommand from './InboxReplyCommand.vue'
+import { formatDateTime } from '@/lib/time'
 
 /** One inbox item in the reading pane: its body in full, links, history, and the response composer at its end. */
 const props = defineProps<{
@@ -38,7 +39,6 @@ const variant = (style?: string) => VARIANT[(style ?? 'default') as keyof typeof
 const failure = computed(() => lastCommandError(props.item))
 const waiting = computed(() => awaitingCommand(props.item))
 const busy = computed(() => props.sending !== null)
-const exact = (at: string) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 function respond(actionId: string): void {
   if (busy.value) return
@@ -65,7 +65,7 @@ function onKeydown(e: KeyboardEvent): void {
       <div class="mx-auto max-w-3xl px-6 py-5 max-md:px-4">
         <div class="flex items-center gap-2 text-xs text-muted-foreground">
           <InboxSourceChip :source="item.source" :hue="sourceHue(item.source)" @pick="emit('filter', item.source)" />
-          <time :datetime="item.created_at" :title="exact(item.created_at)">{{ age(item.created_at) }}</time>
+          <time :datetime="item.created_at" :title="formatDateTime(item.created_at)">{{ age(item.created_at) }}</time>
         </div>
         <h1 class="mt-1 text-lg font-semibold break-words">{{ item.title }}</h1>
         <div v-if="item.links.length" class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">

@@ -4,26 +4,26 @@ import { reactive } from 'vue'
 import type { UnsentComments } from '@/lib/diffLayout'
 import DiffFileView from './DiffFileView.vue'
 import { fileKey } from '@/lib/fileTree'
-import * as model from '@/bindings/app/internal/model'
+import type * as model from '@/types/model'
 
 const ctx = (n: number) => ({ type: 'context', old_no: n, new_no: n, content: `line ${n}` })
-const file = model.PRFileDTO.createFrom({ filename: 'a.ts', status: 'modified', additions: 0, deletions: 0, changes: 0, is_binary: false })
-const diff = model.ParsedDiffDTO.createFrom({
+const file = { filename: 'a.ts', status: 'modified', additions: 0, deletions: 0, changes: 0, is_binary: false } as model.PRFileDTO
+const diff = {
   filename: 'a.ts',
   status: 'modified',
   is_binary: false,
   total_additions: 0,
   total_deletions: 0,
   hunks: [{ header: '@@', old_start: 1, old_lines: 3, new_start: 1, new_lines: 3, lines: [ctx(1), ctx(2), ctx(3)] }],
-})
+} as model.ParsedDiffDTO
 
 describe('DiffFileView', () => {
   it('collapses unplaced comments together without losing an unsent reply', async () => {
-    const thread = model.CommentThreadDTO.createFrom({
+    const thread = {
       root_id: 1, line: 99, side: 'RIGHT', resolved: false, outdated: false,
       comments: [{ id: 1, body: 'outside', author_login: 'dev' }],
-    })
-    const draft = model.DraftCommentDTO.createFrom({ path: 'a.ts', line: 100, side: 'RIGHT', body: 'pending' })
+    } as model.CommentThreadDTO
+    const draft = { path: 'a.ts', line: 100, side: 'RIGHT', body: 'pending' } as model.DraftCommentDTO
     const wrapper = mount(DiffFileView, {
       props: { file, diff, threads: [thread], drafts: [draft], showThreads: true, wrapLines: true,
         postComment: vi.fn(), unsentComments: reactive(new Map()) as UnsentComments },
@@ -44,10 +44,10 @@ describe('DiffFileView', () => {
   })
 
   it('starts collapsed when every unplaced comment is resolved', async () => {
-    const thread = model.CommentThreadDTO.createFrom({
+    const thread = {
       root_id: 1, line: 99, side: 'RIGHT', resolved: true, outdated: true,
       comments: [{ id: 1, body: 'outside', author_login: 'dev' }],
-    })
+    } as model.CommentThreadDTO
     const wrapper = mount(DiffFileView, {
       props: { file, diff, threads: [thread], drafts: [], showThreads: true, wrapLines: true,
         postComment: vi.fn(), unsentComments: reactive(new Map()) as UnsentComments },
@@ -59,7 +59,7 @@ describe('DiffFileView', () => {
   })
 
   it('offers the strip toggle when only pending comments are outside the diff', () => {
-    const draft = model.DraftCommentDTO.createFrom({ path: 'a.ts', line: 100, side: 'RIGHT', body: 'pending' })
+    const draft = { path: 'a.ts', line: 100, side: 'RIGHT', body: 'pending' } as model.DraftCommentDTO
     const wrapper = mount(DiffFileView, {
       props: { file, diff, threads: [], drafts: [draft], showThreads: true, wrapLines: true,
         postComment: vi.fn(), unsentComments: reactive(new Map()) as UnsentComments },
@@ -99,7 +99,7 @@ describe('DiffFileView', () => {
 
   it('extends a comment range in its hunk after an earlier hunk is dropped', async () => {
     const hunk = (start: number) => ({ header: '@@', old_start: start, old_lines: 3, new_start: start, new_lines: 3, lines: [ctx(start), ctx(start + 1), ctx(start + 2)] })
-    const two = model.ParsedDiffDTO.createFrom({ ...diff, hunks: [hunk(1), hunk(10)] })
+    const two = { ...diff, hunks: [hunk(1), hunk(10)] } as model.ParsedDiffDTO
     const wrapper = mount(DiffFileView, {
       props: { file, diff: two, commentable: true, threads: [], drafts: [], showThreads: true,
         wrapLines: true, postComment: vi.fn(), unsentComments: reactive(new Map()) as UnsentComments },
@@ -112,7 +112,7 @@ describe('DiffFileView', () => {
     }
 
     await press(11)
-    await wrapper.setProps({ diff: model.ParsedDiffDTO.createFrom({ ...diff, hunks: [hunk(10)] }) })
+    await wrapper.setProps({ diff: { ...diff, hunks: [hunk(10)] } as model.ParsedDiffDTO })
     await press(12, true)
 
     const selected = wrapper.findAll('button[aria-label^="Comment on new line"]').filter((b) =>
@@ -126,14 +126,14 @@ describe('DiffFileView', () => {
     const hunk = (start: number) => ({ header: '@@', old_start: start, old_lines: 3, new_start: start, new_lines: 3, lines: [ctx(start), ctx(start + 1), ctx(start + 2)] })
     const props = { file, commentable: true, threads: [], drafts: [], showThreads: true, wrapLines: true,
       postComment: vi.fn(), unsentComments: reactive(new Map()) as UnsentComments }
-    const first = mount(DiffFileView, { props: { ...props, diff: model.ParsedDiffDTO.createFrom({ ...diff, hunks: [hunk(1), hunk(10)] }) }, attachTo: document.body })
+    const first = mount(DiffFileView, { props: { ...props, diff: { ...diff, hunks: [hunk(1), hunk(10)] } as model.ParsedDiffDTO }, attachTo: document.body })
     await first.find('button[aria-label="Comment on new line 11"]').trigger('mousedown', { button: 0 })
     window.dispatchEvent(new MouseEvent('mouseup'))
     await flushPromises()
     await first.find('textarea').setValue('half a thought')
     first.unmount()
 
-    const second = mount(DiffFileView, { props: { ...props, diff: model.ParsedDiffDTO.createFrom({ ...diff, hunks: [hunk(10)] }) }, attachTo: document.body })
+    const second = mount(DiffFileView, { props: { ...props, diff: { ...diff, hunks: [hunk(10)] } as model.ParsedDiffDTO }, attachTo: document.body })
     await second.find('button[aria-label="Comment on new line 12"]').trigger('mousedown', { button: 0, shiftKey: true })
     window.dispatchEvent(new MouseEvent('mouseup'))
     await flushPromises()
@@ -148,7 +148,7 @@ describe('DiffFileView', () => {
   it('sends a comment with the head, submodule range and file its form was opened on, and keeps the text when that send fails', async () => {
     const postComment = vi.fn(() => Promise.resolve(false))
     const unsentComments: UnsentComments = reactive(new Map())
-    const inner = model.PRFileDTO.createFrom({ ...file, filename: 'lib/a.ts', repo: 'lib', submodule: 'lib' })
+    const inner = { ...file, filename: 'lib/a.ts', repo: 'lib', submodule: 'lib' } as model.PRFileDTO
     const wrapper = mount(DiffFileView, {
       props: { file: inner, diff, commentable: true, threads: [], drafts: [], showThreads: true, wrapLines: true, postComment, unsentComments, headSha: 'old', submoduleRange: 'a..b' },
       attachTo: document.body,
@@ -169,7 +169,7 @@ describe('DiffFileView', () => {
 
   it('closes the form as soon as a comment on a submodule file is posted now, with no inline thread to wait for', async () => {
     const postComment = vi.fn(() => Promise.resolve(true))
-    const inner = model.PRFileDTO.createFrom({ ...file, filename: 'lib/a.ts', repo: 'lib', submodule: 'lib' })
+    const inner = { ...file, filename: 'lib/a.ts', repo: 'lib', submodule: 'lib' } as model.PRFileDTO
     const wrapper = mount(DiffFileView, {
       props: { file: inner, diff, commentable: true, threads: [], drafts: [], showThreads: true, wrapLines: true,
         postComment, unsentComments: reactive(new Map()) as UnsentComments, submoduleRange: 'a..b' },
@@ -188,8 +188,8 @@ describe('DiffFileView', () => {
   })
 
   it('lists a draft pinned to another submodule range with the unplaced ones instead of at its line', async () => {
-    const inner = model.PRFileDTO.createFrom({ ...file, filename: 'lib/a.ts', repo: 'lib', submodule: 'lib' })
-    const draft = model.DraftCommentDTO.createFrom({ path: 'lib/a.ts', submodule: 'lib', range: 'a..b', line: 2, side: 'RIGHT', body: 'pinned' })
+    const inner = { ...file, filename: 'lib/a.ts', repo: 'lib', submodule: 'lib' } as model.PRFileDTO
+    const draft = { path: 'lib/a.ts', submodule: 'lib', range: 'a..b', line: 2, side: 'RIGHT', body: 'pinned' } as model.DraftCommentDTO
     const wrapper = mount(DiffFileView, {
       props: { file: inner, diff, commentable: true, threads: [], drafts: [draft], showThreads: true, wrapLines: true,
         postComment: vi.fn(), unsentComments: reactive(new Map()) as UnsentComments, submoduleRange: 'a..b' },
@@ -363,7 +363,7 @@ describe('DiffFileView', () => {
         attachTo: document.body,
       })
       // A new layout gets measured, which sets up the points the panes sync through.
-      await wrapper.setProps({ diff: model.ParsedDiffDTO.createFrom({ ...shown, hunks: [...shown.hunks] }) })
+      await wrapper.setProps({ diff: { ...shown, hunks: [...shown.hunks] } as model.ParsedDiffDTO })
       await flushPromises()
       const [left, right] = wrapper.findAll('.\\@container').map((w) => w.element)
       if (!left || !right) throw new Error('no split panes')
@@ -388,7 +388,7 @@ describe('DiffFileView', () => {
         Array.from({ length: to - from + 1 }, (_, i) => ({ type: 'context', old_no: from + i, new_no: from + i - shift, content: `line ${from + i}` }))
       const gone = (n: number) => ({ type: 'delete', old_no: n, new_no: 0, content: `gone ${n}` })
       const lines = [...kept(1, 20, 0), gone(21), ...kept(22, 40, 1), gone(41)]
-      const deletions = model.ParsedDiffDTO.createFrom({ ...diff, hunks: [{ header: '@@', old_start: 1, old_lines: 41, new_start: 1, new_lines: 39, lines }] })
+      const deletions = { ...diff, hunks: [{ header: '@@', old_start: 1, old_lines: 41, new_start: 1, new_lines: 39, lines }] } as model.ParsedDiffDTO
       const { wrapper, left } = await panes(2000, 400, deletions)
       const rows = left.firstElementChild?.children ?? []
       Array.from(rows).forEach((row, i) => Object.defineProperty(row, 'offsetTop', { value: i * 20 }))
@@ -426,7 +426,7 @@ describe('DiffFileView', () => {
   it('shows the review notices and the rename in one strip, and none when neither applies', () => {
     const props = { diff, commentable: true, threads: [], drafts: [], showThreads: true,
       wrapLines: true, postComment: vi.fn(), unsentComments: reactive(new Map()) as UnsentComments }
-    const moved = model.PRFileDTO.createFrom({ ...file, status: 'renamed', previous_filename: 'old/a.ts' })
+    const moved = { ...file, status: 'renamed', previous_filename: 'old/a.ts' } as model.PRFileDTO
     const both = mount(DiffFileView, { props: { ...props, file: moved }, slots: { notices: '<p>diverged</p>' } })
     const strip = both.find('p').element.parentElement
     expect(strip?.textContent).toContain('diverged')

@@ -89,14 +89,12 @@
           ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
             pkgs.webkitgtk_6_0.dev
             pkgs.gtk4.dev
-            pkgs.libsecret.dev
             pkgs.glib.dev
           ];
 
         # Runtime build inputs (native libraries linked into the binary).
         buildInputs = pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [
           pkgs.webkitgtk_6_0
-          pkgs.libsecret
           pkgs.gtk4
           pkgs.glib
           # WebKitGTK paints nothing when no GSettings schemas are found (e.g. launched from a desktop entry).

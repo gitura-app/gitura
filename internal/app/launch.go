@@ -107,7 +107,7 @@ func pickLaunch(fs *flag.FlagSet, dir, repo, tour string, local bool, guideID, g
 
 // ConfigureLaunch applies the command line: it queues the PR or local changes to open and, unless
 // --new-window or --focus is given, makes later launches hand their PR to this window and exit.
-// It returns flag.ErrHelp for -h. It is a function, not a method, so Wails doesn't bind it.
+// It returns flag.ErrHelp for -h.
 func ConfigureLaunch(opts *application.Options, a *App, args []string, dir string, usage io.Writer) error {
 	la, err := parseArgs(args, dir, usage)
 	if err != nil {

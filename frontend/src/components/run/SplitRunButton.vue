@@ -19,7 +19,7 @@ import {
   DropdownMenuLabel,
 } from '@/components/ui/dropdown-menu'
 import { desktop } from '@/lib/desktop'
-import type * as model from '@/bindings/app/internal/model'
+import type * as model from '@/types/model'
 import { defaultCommandFor, type RunKind } from '@/composables/useCommands'
 
 const props = defineProps<{

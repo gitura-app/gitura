@@ -17,9 +17,9 @@ const props = defineProps<{ grill: model.GrillSession; question: model.GrillQues
 const RATING_CLASS: Record<string, string> = {
   good: 'bg-success/15 text-success',
   mixed: 'bg-warning/15 text-warning',
-  poor: 'bg-red-500/15 text-red-700 dark:text-red-300',
+  poor: 'bg-danger-bg/15 text-danger',
 }
-const LEVEL_CLASS = { careful: 'text-warning', yours: 'text-sky-600 dark:text-sky-400', check: '', skim: '' }
+const LEVEL_CLASS = { careful: 'text-warning', yours: 'text-info', check: '', skim: '' }
 
 const finished = computed(() => props.grill.status === 'finished')
 const q = computed(() => props.question)
@@ -80,7 +80,7 @@ const mark = (on: boolean, dashed = false) =>
         <span class="font-mono">{{ q.id.toUpperCase() }}</span>
         <span :class="LEVEL_CLASS[lvl]" :title="LEVELS[lvl].help">{{ LEVELS[lvl].label }}</span>
         <span v-if="q.level_reason">· {{ q.level_reason }}</span>
-        <Transition v-bind="scaleIn"><span v-if="q.updated" class="ml-auto text-sky-600 dark:text-sky-400">Recommendation updated</span></Transition>
+        <Transition v-bind="scaleIn"><span v-if="q.updated" class="ml-auto text-info">Recommendation updated</span></Transition>
       </p>
       <h2 class="text-lg font-semibold">{{ q.title }}</h2>
       <p v-if="q.body || q.multi" class="text-sm text-muted-foreground">{{ q.body }}<template v-if="q.multi"> Pick one or more.</template></p>

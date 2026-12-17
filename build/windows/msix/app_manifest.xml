@@ -7,11 +7,13 @@
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
   IgnorableNamespaces="uap3">
   
+  <!-- x-release-please-start-version -->
   <Identity 
     Name="io.github.gituraapp.gitura"
     Publisher="CN=gitura-app"
-    Version="0.14.0.0"
+    Version="2.8.2.0"
     ProcessorArchitecture="x64" />
+  <!-- x-release-please-end -->
   
   <Properties>
     <DisplayName>gitura</DisplayName>

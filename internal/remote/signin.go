@@ -20,6 +20,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 	"golang.org/x/oauth2"
 
+	"app/internal/filelock"
 	"app/internal/keyring"
 )
 
@@ -94,8 +95,7 @@ func (s *signIn) lock() (func(), error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	unlock, _, err := lockFile(filepath.Join(dir, "sign-in.lock"), true)
-	return unlock, err
+	return filelock.Lock(filepath.Join(dir, "sign-in.lock"))
 }
 
 // TokenSource returns the saved token, refreshed when it has expired; none when there is no usable sign-in,

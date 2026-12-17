@@ -17,14 +17,13 @@ import (
 	"app/models"
 )
 
-// UseGitHubToken points a's GitHub clients at token, as a fresh sign-in does; it is a function, not a method, so
-// Wails doesn't bind it.
+// UseGitHubToken points a's GitHub clients at token, as a fresh sign-in does.
 func UseGitHubToken(a *App, token social.Token) error {
 	return a.useToken(token)
 }
 
-// useToken points the GitHub clients at tok. With the server build's OAuth credentials, a token that expires (as a
-// GitHub App's does) is refreshed shortly before it does, and each new one saved to the user's row.
+// useToken points the GitHub clients at tok. With the server build's OAuth credentials, a token that expires is
+// refreshed shortly before it does, and each new one saved to the user's row.
 func (a *App) useToken(tok social.Token) error {
 	ts := tokenSource(a.ctx, refreshConfig(a.ctx), a.user, tok)
 	client, err := ghapi.NewClientFrom(ts, tok.Access)

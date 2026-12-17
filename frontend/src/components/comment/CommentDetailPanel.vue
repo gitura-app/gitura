@@ -23,6 +23,7 @@ import { langFromPath } from '@/lib/highlight'
 import { useAvatarFallback } from '@/composables/useAvatarFallback'
 import { taskToggler } from '@/lib/taskList'
 import { collapse, collapsible, crossfade } from '@/components/motion/motion'
+import { formatTimestamp } from '@/lib/time'
 
 const props = defineProps<{
   thread: model.CommentThreadDTO | null
@@ -51,18 +52,6 @@ watch(() => [props.thread?.root_id, props.index] as const, ([rootId, index], [ol
   swap.at = now
   swap.back = index < oldIndex
 })
-
-function formatTimestamp(iso: string): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  return d.toLocaleString([], {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
 
 const rootComment = computed(() => props.thread?.comments?.[0] ?? null)
 const replies = computed(() => props.thread?.comments?.slice(1) ?? [])

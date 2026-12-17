@@ -48,7 +48,7 @@ func main() {
 	opts := application.Options{
 		Name:        "gitura",
 		Description: "Review GitHub pull requests",
-		Services:    []application.Service{application.NewService(a)},
+		Services:    []application.Service{application.NewService(app.NewDesktop(a))},
 		Assets:      application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
 		Icon:        appIcon,
 		Mac:         application.MacOptions{ApplicationShouldTerminateAfterLastWindowClosed: true},

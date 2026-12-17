@@ -10,6 +10,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"app/internal/fsutil"
 	"app/internal/gitlocal"
 	"app/internal/logger"
 	"app/internal/settings"
@@ -67,7 +68,7 @@ func (a *App) prLocalPath(owner, repo string, number int) string {
 
 // repoClone returns a local clone of owner/repo, or an empty string when none is known.
 func (a *App) repoClone(owner, repo string) string {
-	if p, err := a.savedRepoPath(owner, repo); err == nil && p != "" && isDir(p) {
+	if p, err := a.savedRepoPath(owner, repo); err == nil && p != "" && fsutil.IsDir(p) {
 		return p
 	}
 	if err := a.loadConfig(); err != nil {
@@ -81,7 +82,7 @@ func (a *App) repoClone(owner, repo string) string {
 	if len(projectDirs) == 0 {
 		return ""
 	}
-	if p := a.repoIndex[key]; p != "" && isDir(p) {
+	if p := a.repoIndex[key]; p != "" && fsutil.IsDir(p) {
 		return p
 	}
 	if time.Since(a.repoIndexAt) < rescanInterval {
@@ -94,11 +95,6 @@ func (a *App) repoClone(owner, repo string) string {
 	a.repoIndex = gitlocal.FindRepos(dirs)
 	a.repoIndexAt = time.Now()
 	return a.repoIndex[key]
-}
-
-func isDir(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
 }
 
 func expandHome(path string) string {

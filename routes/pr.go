@@ -50,8 +50,8 @@ func PR(route *routing.Router) {
 	route.Post("/pr/comments", pr.PostComment)
 }
 
-// PRAssets registers the avatar and markdown image proxies the frontend's images load through. The desktop
-// window's asset middleware answers these paths before they reach the application.
+// PRAssets registers the avatar and markdown image proxies the frontend's images load through; the desktop window
+// forwards these paths here (app.Configure).
 func PRAssets(route *routing.Router) {
 	route.Get("/__avatar", pr.Asset)
 	route.Get("/__markdown-image", pr.Asset)

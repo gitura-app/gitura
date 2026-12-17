@@ -3,7 +3,19 @@
     ".": {
       "release-type": "go",
       "extra-files": [
-        "flake.nix"
+        "flake.nix",
+        { "type": "generic", "path": "build/config.yml" },
+        { "type": "generic", "path": "build/linux/nfpm/nfpm.yaml" },
+        { "type": "generic", "path": "build/darwin/Info.plist" },
+        { "type": "generic", "path": "build/darwin/Info.dev.plist" },
+        { "type": "generic", "path": "build/windows/wails.exe.manifest" },
+        { "type": "generic", "path": "build/windows/msix/app_manifest.xml" },
+        { "type": "generic", "path": "build/windows/msix/template.xml" },
+        { "type": "generic", "path": "build/windows/nsis/wails_tools.nsh" },
+        { "type": "json", "path": "build/windows/info.json", "jsonpath": "$.fixed.file_version" },
+        { "type": "json", "path": "build/windows/info.json", "jsonpath": "$.fixed.product_version" },
+        { "type": "json", "path": "build/windows/info.json", "jsonpath": "$.info['0409'].FileVersion" },
+        { "type": "json", "path": "build/windows/info.json", "jsonpath": "$.info['0409'].ProductVersion" }
       ]
     }
   }

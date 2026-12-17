@@ -14,6 +14,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"app/internal/fsutil"
 	"app/internal/logger"
 )
 
@@ -25,7 +26,7 @@ func SocketPath() (string, error) {
 		dir := os.Getenv("XDG_RUNTIME_DIR")
 		if dir == "" {
 			// Hosts that strip the environment (MCP gateways, services) must still meet the app here.
-			if d := fmt.Sprintf("/run/user/%d", os.Getuid()); isDir(d) {
+			if d := fmt.Sprintf("/run/user/%d", os.Getuid()); fsutil.IsDir(d) {
 				dir = d
 			}
 		}
@@ -38,11 +39,6 @@ func SocketPath() (string, error) {
 		return "", err
 	}
 	return filepath.Join(dir, "gitura", "mcp.sock"), nil
-}
-
-func isDir(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
 }
 
 // Listening reports whether an app answers on the socket at path.

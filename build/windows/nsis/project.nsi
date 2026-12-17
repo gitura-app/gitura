@@ -22,7 +22,7 @@ Unicode true
 ## !define INFO_PROJECTNAME    "my-project" # Default "gitura"
 ## !define INFO_COMPANYNAME    "My Company" # Default "gitura-app"
 ## !define INFO_PRODUCTNAME    "My Product Name" # Default "gitura"
-## !define INFO_PRODUCTVERSION "1.0.0"     # Default "0.14.0"
+## !define INFO_PRODUCTVERSION "1.0.0"     # Default from wails_tools.nsh
 ## !define INFO_COPYRIGHT      "(c) Now, My Company" # Default "© 2026, My Company"
 ###
 ## !define PRODUCT_EXECUTABLE  "Application.exe"      # Default "${INFO_PROJECTNAME}.exe"

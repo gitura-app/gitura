@@ -3,7 +3,7 @@ import { mount, flushPromises } from '@vue/test-utils'
 import { ref, toRaw } from 'vue'
 
 const run = vi.fn()
-vi.mock('@/bindings/app/internal/app/app', () => ({
+vi.mock('@/bindings/app/internal/app/desktop', () => ({
   RunCommands: (...a: unknown[]) => run(...a),
 }))
 vi.mock('@/api/preferences', () => ({ SetToggles: vi.fn(async () => {}) }))

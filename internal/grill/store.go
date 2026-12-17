@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"go.laravel.com/db"
@@ -25,9 +24,6 @@ const (
 	// KindMessage is a discussion message on a question, or on the visual when its thread is "".
 	KindMessage = "message"
 )
-
-// timeLayout has a fixed width so timestamps sort as text.
-const timeLayout = "2006-01-02T15:04:05.000Z"
 
 // listenGrace is how long an agent counts as listening after a wait returns, for it to call the next one.
 const listenGrace = 15 * time.Second
@@ -50,8 +46,7 @@ type Store struct {
 	user int64
 	now  func() time.Time
 
-	mu       sync.Mutex
-	watchers map[string]chan struct{}
+	watchers guide.Watchers
 	// OnChange, when set, is called after every change to a grill, outside any lock; "" is the list changing.
 	OnChange func(sessionID string)
 	// Limits caps the grills not finished and the size of a visual's HTML.
@@ -62,11 +57,7 @@ type Store struct {
 
 // NewStore returns the design grill store of the user with ID user.
 func NewStore(user int64) *Store {
-	return &Store{user: user, now: time.Now, watchers: map[string]chan struct{}{}}
-}
-
-func (s *Store) stamp() time.Time {
-	return s.now().UTC().Truncate(time.Millisecond)
+	return &Store{user: user, now: time.Now}
 }
 
 func (s *Store) sessions() *model.Builder[models.GrillSession] {
@@ -103,7 +94,7 @@ func (s *Store) Create(ctx context.Context, in Start) (imodel.GrillSession, erro
 	if in.Topic == "" {
 		return imodel.GrillSession{}, errors.New("validation: topic is required")
 	}
-	if err := errors.Join(checkLen("topic", in.Topic, maxTitle), checkLen("intent", in.Intent, maxText)); err != nil {
+	if err := errors.Join(guide.CheckLen("topic", in.Topic, maxTitle), guide.CheckLen("intent", in.Intent, maxText)); err != nil {
 		return imodel.GrillSession{}, err
 	}
 	doc, err := docPath(in.Project, in.Doc)
@@ -114,7 +105,7 @@ func (s *Store) Create(ctx context.Context, in Start) (imodel.GrillSession, erro
 	if err != nil {
 		return imodel.GrillSession{}, err
 	}
-	now := s.stamp()
+	now := guide.Stamp(s.now())
 	g := models.GrillSession{
 		UserID: s.user, Topic: in.Topic, Intent: in.Intent, Doc: doc, Project: in.Project, Status: "open", UseSubagent: true,
 		Axes: db.JSON[[]imodel.GrillAxis]{V: axes}, Terms: db.JSON[[]imodel.GrillTerm]{V: []imodel.GrillTerm{}},
@@ -153,7 +144,7 @@ func docPath(project, doc string) (string, error) {
 	if !filepath.IsAbs(project) {
 		return "", fmt.Errorf("validation: project %q must be an absolute path", project)
 	}
-	if err := errors.Join(checkLen("project", project, maxText), checkLen("doc", doc, maxText)); err != nil {
+	if err := errors.Join(guide.CheckLen("project", project, maxText), guide.CheckLen("doc", doc, maxText)); err != nil {
 		return "", err
 	}
 	if strings.TrimSpace(doc) == "" {
@@ -218,20 +209,16 @@ func toSession(r models.GrillSession) imodel.GrillSession {
 	out := imodel.GrillSession{
 		ID: r.ID, Topic: r.Topic, Intent: r.Intent, Doc: r.Doc, Project: r.Project, Status: r.Status, Note: r.Note,
 		UseSubagent: r.UseSubagent, Axes: r.Axes.V, Terms: r.Terms.V, Staged: r.Staged.V, HandledSeq: r.HandledSeq,
-		CreatedAt: format(r.CreatedAt), UpdatedAt: format(r.UpdatedAt), Pending: []imodel.GrillAction{},
+		CreatedAt: guide.FormatStamp(r.CreatedAt), UpdatedAt: guide.FormatStamp(r.UpdatedAt), Pending: []imodel.GrillAction{},
 		Visual: imodel.GrillVisual{
 			Kind: m.Kind, Version: m.Version, Note: m.Note, HTML: r.VisualHTML, OutOfDate: m.OutOfDate, Drawing: m.Drawing,
 			Messages: []imodel.GrillMessage{},
 		},
 	}
 	if r.ListenUntil != nil {
-		out.ListenUntil = format(*r.ListenUntil)
+		out.ListenUntil = guide.FormatStamp(*r.ListenUntil)
 	}
 	return out
-}
-
-func format(t time.Time) string {
-	return t.UTC().Format(timeLayout)
 }
 
 // addEvent adds e to the grill it belongs to: a message to its thread, a send not yet handled to Pending.
@@ -239,7 +226,7 @@ func addEvent(out *imodel.GrillSession, e models.GrillEvent, handled int64) {
 	d := e.Data.V
 	switch e.Kind {
 	case KindMessage:
-		msg := imodel.GrillMessage{Seq: e.ID, Author: d.Author, Body: d.Body, CreatedAt: format(e.CreatedAt)}
+		msg := imodel.GrillMessage{Seq: e.ID, Author: d.Author, Body: d.Body, CreatedAt: guide.FormatStamp(e.CreatedAt)}
 		if e.Thread == "" {
 			out.Visual.Messages = append(out.Visual.Messages, msg)
 			return
@@ -252,7 +239,7 @@ func addEvent(out *imodel.GrillSession, e models.GrillEvent, handled int64) {
 			return
 		}
 		if !out.Working {
-			out.Working, out.WorkingSince = true, format(e.CreatedAt)
+			out.Working, out.WorkingSince = true, guide.FormatStamp(e.CreatedAt)
 		}
 		out.Pending = append(out.Pending, d.Actions...)
 	}
@@ -309,7 +296,7 @@ func (s *Store) List(ctx context.Context) ([]imodel.GrillSummary, error) {
 	out := make([]imodel.GrillSummary, len(rows))
 	for i, r := range rows {
 		out[i] = imodel.GrillSummary{
-			ID: r.ID, Topic: r.Topic, Intent: r.Intent, Status: r.Status, Questions: r.Questions, Answered: r.Answered, UpdatedAt: format(r.UpdatedAt),
+			ID: r.ID, Topic: r.Topic, Intent: r.Intent, Status: r.Status, Questions: r.Questions, Answered: r.Answered, UpdatedAt: guide.FormatStamp(r.UpdatedAt),
 		}
 	}
 	return out, nil
@@ -338,7 +325,7 @@ func (s *Store) tx(ctx context.Context, id string, fn func(ctx context.Context) 
 		if id, err = fn(ctx); err != nil {
 			return err
 		}
-		now := s.stamp()
+		now := guide.Stamp(s.now())
 		_, err = s.sessions().WhereEq("id", id).Update(ctx, db.Values{"updated_at": now, "touched_at": now})
 		return err
 	})
@@ -403,27 +390,8 @@ func (s *Store) appendEvent(ctx context.Context, id, thread, kind string, d mode
 	return e.ID, nil
 }
 
-func (s *Store) watch(id string) <-chan struct{} {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	c, ok := s.watchers[id]
-	if !ok {
-		c = make(chan struct{})
-		s.watchers[id] = c
-	}
-	return c
-}
-
 func (s *Store) changed(id string) {
-	s.mu.Lock()
-	for w, c := range s.watchers {
-		// "" is the list changing, maybe by another process deleting a grill whose waiters must see it gone.
-		if id == "" || w == id {
-			close(c)
-			delete(s.watchers, w)
-		}
-	}
-	s.mu.Unlock()
+	s.watchers.Wake(id)
 	if s.OnChange != nil {
 		s.OnChange(id)
 	}
@@ -442,10 +410,10 @@ func (s *Store) Follow(ctx context.Context, every time.Duration) {
 			if err != nil || latest == nil {
 				return strings.Join(ids, ","), "", err
 			}
-			return strings.Join(ids, ","), format(*latest), nil
+			return strings.Join(ids, ","), guide.FormatStamp(*latest), nil
 		},
 		UpdatedAfter: func(ctx context.Context, after string) ([]string, error) {
-			t, err := parseStamp(after)
+			t, err := guide.ParseStamp(after)
 			if err != nil {
 				return nil, err
 			}
@@ -460,11 +428,4 @@ func (s *Store) Follow(ctx context.Context, every time.Duration) {
 			return out, err
 		},
 	}, s.changed)
-}
-
-func parseStamp(s string) (time.Time, error) {
-	if s == "" {
-		return time.Time{}, nil
-	}
-	return time.Parse(timeLayout, s)
 }

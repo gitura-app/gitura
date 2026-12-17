@@ -4,7 +4,6 @@ vars:
   APP_NAME: "gitura"
   BIN_DIR: "bin"
   PACKAGE_MANAGER: "bun"
-  VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
   # Target OS for build/package/run; `wails3 build GOOS=...` overrides it to cross-compile.
   GOOS: '{{.GOOS | default OS}}'
   # Baked into the binary as main.githubClientID when set.
@@ -31,11 +30,6 @@ tasks:
     summary: Runs the application
     cmds:
       - task: "{{.GOOS}}:run"
-
-  dev:
-    summary: Runs the application in development mode
-    cmds:
-      - wails3 dev -config ./build/config.yml -port {{.VITE_PORT}}
 
   install:msix:tools:
     summary: Installs tools required for Windows MSIX packaging

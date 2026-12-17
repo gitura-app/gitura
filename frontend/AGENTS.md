@@ -1,0 +1,34 @@
+# Frontend guidelines
+
+Vue 3 + TypeScript (strict mode), Vite, shadcn-vue and Tailwind CSS v4. Run every script with Bun (`bun run …`).
+
+## Structure
+
+- Components are grouped by feature folder under `src/components/`.
+- shadcn-vue components are the single source of UI primitives, with no ad-hoc inline styles.
+
+## Server build
+
+`serverBuild()` (`lib/serverBuild.ts`) is true in a server build's tab, which has no Wails runtime: nothing reachable there may call a Wails binding or `@wailsio/runtime`, at mount or on a click. Hide what only the desktop can do (local reviews and checkouts, commands and the run panel, project folders, window buttons, the launch and `--focus` paths), or use the browser's equivalent: open links with `openExternal(url)` and copy with `copyText(text)` (`lib/openExternal.ts`), import a tour through a file input and `ImportGuide(content)`, save one as a download from `ExportGuide(id, withResults)`. Specs cover the branches (`App.spec.ts`, `SettingsPage.account.spec.ts`, `GuidePage.spec.ts`).
+
+## Layout
+
+Build pages from `components/layout/` so screens stay uniform. Page actions go in the title strip through `TitleActions`, never in a bar of their own. Under it a page or pane gets at most one `PageToolbar` (40px, controls are Button `size="xs"` / `"icon-xs"`). A list pane on the left is a `SidePane`, its rows styled with `lib/listRow.ts`; a page that lists things of one kind is an `IndexPage`, with an `EmptyNote` while empty; a centred error (with Retry), loading, empty or message fill is a `PageState`. A box where the user writes to an agent is a `Composer`, the last child of its scrolling pane's content (no bottom padding on the scroller, or it floats short of the edge). Two- or three-way switches are a `SegmentedSwitch`, small uppercase headings a `SectionHeading`, and key hints a `ShortcutHint`. Never hand-set a Button's height or a Badge's text size: use their size variants.
+
+## Vim keys
+
+`composables/useVimKeys.ts`: mark each new page region `data-vim-pane` so Ctrl+H / Ctrl+L can reach it, and mark the focusable rows of a list that has no arrow-key handling of its own `data-vim-item` so `j` / `k` step through them.
+
+## Phones
+
+Below Tailwind `md` (`useMobile()` in `composables/useMobile.ts`), `BottomNav` replaces the rail, and a list pane beside a detail pane shows one at a time. Hide the list with `SidePane`'s `mobile-hidden` and the detail with `max-md:hidden` while nothing is selected, don't auto-select on a phone, and call `usePaneBack(open, 'Back to …', close)` so the title strip's arrow closes the detail (nested views stack, innermost first). Small Button sizes, `PageToolbar`, `SegmentedSwitch` and the title strip grow to touch size below `md` on their own, and the strip puts a PR's title on a row of its own. Use `useMobile()` for behaviour and `max-md:` classes for layout; hover-only controls get `max-md:opacity-100`. Desktop must not change.
+
+## Colour
+
+Success, warning, danger, info and diff colours are the `success`, `warning`, `danger`, `info`, `diff-add|del` (text) and `danger-bg`, `info-bg`, `diff-add-bg|del-bg` (tints, with an opacity) tokens; `destructive` is a button fill, too dark for text in dark mode in `style.css`, never palette classes such as `text-green-600`.
+
+## Motion
+
+Durations and easing come from the tokens in `src/style.css` (`duration-faster|fast|base|slow|slower`; `ease-out` is the default). Time `animate-in` / `animate-out` with `animation-duration-*`, since a bare `duration-*` turns on `transition: all`. Name the properties in every transition. Shared transition presets and helpers (collapse, crossfade, `Reveal`, `GlideList`, `SwapBox`, `BusyLabel`) live in `src/components/motion/`; reuse them before writing a new one. The `ui-flow` skill covers motion for state changes.
+
+Showpiece effects use the `wow-*` utilities in `style.css` (spring `ease-spring`, `duration-show`) and `motion/wow.ts` (`v-pointer`, `confetti`, `viewTransition`, `reducedMotion()`). Effect colours are only the `wow-1|2|3` tokens (emerald family from the logo). A view transition sets `html[data-vt="<name>"]` while it runs and scopes its `::view-transition-*` rules to it. Settings → Appearance → Effects is off by default; off sets `html[data-effects="off"]`: `reducedMotion()` then returns true, and `style.css` keeps only `animate-in` / `animate-out` and transitions, so gate script effects on `reducedMotion()`. Backdrop blur only goes behind the `glass:` variant (Effects on, and not on WebKitGTK without DMA-BUF).

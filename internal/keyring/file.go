@@ -12,6 +12,8 @@ import (
 
 	"github.com/godbus/dbus/v5"
 	"github.com/zalando/go-keyring"
+
+	"app/internal/fsutil"
 )
 
 // File is a Store that keeps each entry in its own 0600 file in Dir, for hosts without a Secret Service.
@@ -43,23 +45,7 @@ func (f File) Set(_, acct, pwd string) error {
 	if err := os.Chmod(f.Dir, 0o700); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(f.Dir, ".tmp-*")
-	if err != nil {
-		return err
-	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
-	if _, err := tmp.WriteString(pwd); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), f.path(acct))
+	return fsutil.WriteFileAtomic(f.path(acct), []byte(pwd))
 }
 
 // Get reads acct's file; a missing one is keyring.ErrNotFound, as in the keyring.

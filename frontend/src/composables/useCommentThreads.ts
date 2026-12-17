@@ -1,6 +1,6 @@
 import { ref, computed, watch } from 'vue'
 import { onEvent } from '@/lib/events'
-import * as App from '@/api/pr'
+import { GetCommentThreads, LoadPR, ReloadReviewActivity, ResolveThread, UnresolveThread } from '@/api/pr'
 import type * as model from '@/types/model'
 import type { PRRef } from '@/types/pr'
 import { toast } from 'vue-sonner'
@@ -68,8 +68,8 @@ export function useCommentThreads(prItem: PRRef) {
     const unsubscribeProgress = onEvent<LoadProgress>('pr:load-progress', progressHandler)
 
     try {
-      const summary = await App.LoadPR(prItem.owner, prItem.repo, prItem.number)
-      threads.value = await App.GetCommentThreads(true)
+      const summary = await LoadPR(prItem.owner, prItem.repo, prItem.number)
+      threads.value = await GetCommentThreads(true)
       // Set last: the page shows its content once there is a summary, and the threads must already be there.
       prSummary.value = summary
       error.value = ''
@@ -99,7 +99,7 @@ export function useCommentThreads(prItem: PRRef) {
   /** Re-fetches threads and reviews from GitHub so newly posted comments and reviews show up. */
   async function reloadReviewActivity(): Promise<void> {
     try {
-      threads.value = await App.ReloadReviewActivity()
+      threads.value = await ReloadReviewActivity()
     } catch (err) {
       toast.error('Could not refresh comments: ' + errorMessage(err))
     }
@@ -114,7 +114,7 @@ export function useCommentThreads(prItem: PRRef) {
     if (!thread) return
     thread.resolved = true
     try {
-      await App.ResolveThread(rootId)
+      await ResolveThread(rootId)
     } catch (err) {
       thread.resolved = false
       toast.error('Could not resolve conversation: ' + errorMessage(err))
@@ -130,7 +130,7 @@ export function useCommentThreads(prItem: PRRef) {
     if (!thread) return
     thread.resolved = false
     try {
-      await App.UnresolveThread(rootId)
+      await UnresolveThread(rootId)
     } catch (err) {
       thread.resolved = true
       toast.error('Could not unresolve conversation: ' + errorMessage(err))
@@ -151,7 +151,7 @@ export function useCommentThreads(prItem: PRRef) {
     // Fallback: if the thread is not currently present in local state,
     // refresh from backend cache to avoid dropping the reply in UI.
     try {
-      threads.value = await App.GetCommentThreads(true)
+      threads.value = await GetCommentThreads(true)
     } catch (err) {
       toast.error('Could not refresh comments: ' + errorMessage(err))
     }

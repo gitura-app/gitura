@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Runs the server build for recording demos at http://localhost:9311: Vite serves the frontend there and proxies the
 # server's routes to `gitura serve` on port 9312. The database and APP_KEY live in $GITURA_DEMO_HOME, so the demo
-# account never touches your own data. GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET (from .env) are a GitHub App whose
-# callback URL is http://localhost:9311/auth/github/callback; without them GitHub sign-in fails, but
+# account never touches your own data. GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET (from .env) are a GitHub OAuth App
+# whose callback URL is http://localhost:9311/auth/github/callback; without them GitHub sign-in fails, but
 # http://localhost:9311/auth/dev/login still signs you in as a test user.
 set -euo pipefail
 

@@ -442,7 +442,7 @@ import { reducedMotion } from '@/components/motion/wow'
 import { usePRFilters } from '@/composables/usePRFilters'
 import { toggleRef } from '@/composables/useToggles'
 import { usePaneBack } from '@/composables/useMobile'
-import * as App from '@/api/pr'
+import { ListOpenPRs } from '@/api/pr'
 import type * as model from '@/types/model'
 import type { PRRef } from '@/types/pr'
 import { myOpenPRs } from '@/lib/prQuery'
@@ -753,7 +753,7 @@ async function fetchPRs(background = false, entrance = false): Promise<void> {
 
   try {
     // Only include_drafts is meaningful server-side; other filter fields are ignored.
-    const res = await App.ListOpenPRs(filters.toFilters())
+    const res = await ListOpenPRs(filters.toFilters())
 
     if (thisId !== filters.requestId.value) return
 

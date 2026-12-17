@@ -19,6 +19,16 @@ func isolateConfig(t *testing.T) {
 	t.Setenv("AppData", dir)
 }
 
+func seedSettings(t *testing.T, cfg settings.Config) {
+	t.Helper()
+	if _, err := settings.Update(func(c *settings.Config) error {
+		*c = cfg
+		return nil
+	}); err != nil {
+		t.Fatalf("seed settings: %v", err)
+	}
+}
+
 func TestSetAppearance_OtherSettingsAndRestart_BothPersist(t *testing.T) {
 	isolateConfig(t)
 
@@ -27,9 +37,7 @@ func TestSetAppearance_OtherSettingsAndRestart_BothPersist(t *testing.T) {
 		Commands:          []model.CommandDTO{{Name: "agent", Command: "opencode run"}},
 		DefaultCommands:   map[string]string{"all": "agent"},
 	}
-	if err := settings.Save(others); err != nil {
-		t.Fatalf("seed settings: %v", err)
-	}
+	seedSettings(t, others)
 
 	want := model.AppearanceDTO{TextFont: "atkinson", CodeFont: "system", TextSize: "large", Theme: "dark", Effects: "off"}
 	a := New("")
@@ -93,9 +101,7 @@ func TestUpdateCommand_RenameDefault_PersistsAndKeepsDefault(t *testing.T) {
 		Commands:        []model.CommandDTO{{Name: "fix", Command: "t3 thread start . x"}, {Name: "other", Command: "echo"}},
 		DefaultCommands: map[string]string{"all": "fix", "pr": "other", "thread": "fix"},
 	}
-	if err := settings.Save(seed); err != nil {
-		t.Fatalf("seed settings: %v", err)
-	}
+	seedSettings(t, seed)
 	a := New("")
 
 	if _, err := a.UpdateCommand("fix", model.CommandDTO{Name: "other", Command: "echo"}); err == nil {
@@ -118,9 +124,7 @@ func TestUpdateCommand_RenameDefault_PersistsAndKeepsDefault(t *testing.T) {
 
 func TestSetDefaultCommand_PerKindThenRemove_ClearsOnlyRemovedKinds(t *testing.T) {
 	isolateConfig(t)
-	if err := settings.Save(settings.Config{Commands: []model.CommandDTO{{Name: "fix", Command: "a"}, {Name: "eval", Command: "b"}}}); err != nil {
-		t.Fatalf("seed settings: %v", err)
-	}
+	seedSettings(t, settings.Config{Commands: []model.CommandDTO{{Name: "fix", Command: "a"}, {Name: "eval", Command: "b"}}})
 	a := New("")
 	if err := a.SetDefaultCommand("pr", "missing"); err == nil {
 		t.Fatal("unknown command: want error")
@@ -144,9 +148,7 @@ func TestSetDefaultCommand_PerKindThenRemove_ClearsOnlyRemovedKinds(t *testing.T
 
 func TestSetDefaultCommand_TwoWindows_KeepsBothChanges(t *testing.T) {
 	isolateConfig(t)
-	if err := settings.Save(settings.Config{Commands: []model.CommandDTO{{Name: "fix", Command: "a"}, {Name: "eval", Command: "b"}}}); err != nil {
-		t.Fatalf("seed settings: %v", err)
-	}
+	seedSettings(t, settings.Config{Commands: []model.CommandDTO{{Name: "fix", Command: "a"}, {Name: "eval", Command: "b"}}})
 	first, second := New(""), New("")
 	if _, err := first.GetCommands(); err != nil {
 		t.Fatalf("load first: %v", err)

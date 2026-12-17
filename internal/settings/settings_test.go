@@ -31,9 +31,9 @@ func TestLoad_MissingFile_ReturnsEmptyConfig(t *testing.T) {
 	assert.Empty(t, cfg.IgnoredCommenters)
 }
 
-// TestSave_RoundTrip_PreservesAllFields verifies that saving and loading
+// TestUpdate_RoundTrip_PreservesAllFields verifies that saving and loading
 // produces an identical Config.
-func TestSave_RoundTrip_PreservesAllFields(t *testing.T) {
+func TestUpdate_RoundTrip_PreservesAllFields(t *testing.T) {
 	tmp := t.TempDir()
 	overrideConfigDir(t, tmp)
 
@@ -47,7 +47,7 @@ func TestSave_RoundTrip_PreservesAllFields(t *testing.T) {
 		Toggles:     map[string]bool{"wrap_lines": false, "hide_tests": true},
 	}
 
-	require.NoError(t, Save(input))
+	require.NoError(t, save(input))
 
 	got, err := Load()
 	require.NoError(t, err)
@@ -59,13 +59,13 @@ func TestSave_RoundTrip_PreservesAllFields(t *testing.T) {
 	assert.Equal(t, input.Toggles, got.Toggles)
 }
 
-// TestSave_EmptySlice_WritesEmptyConfig verifies that saving a Config with nil
+// TestUpdate_EmptySlice_WritesEmptyConfig verifies that saving a Config with nil
 // ignored commenters loads back as empty (not nil).
-func TestSave_EmptySlice_WritesEmptyConfig(t *testing.T) {
+func TestUpdate_EmptySlice_WritesEmptyConfig(t *testing.T) {
 	tmp := t.TempDir()
 	overrideConfigDir(t, tmp)
 
-	require.NoError(t, Save(Config{}))
+	require.NoError(t, save(Config{}))
 
 	got, err := Load()
 	require.NoError(t, err)
@@ -73,9 +73,9 @@ func TestSave_EmptySlice_WritesEmptyConfig(t *testing.T) {
 	assert.Empty(t, got.IgnoredCommenters)
 }
 
-// TestSave_DirAbsent_CreatesDir verifies that Save creates the config directory
+// TestUpdate_DirAbsent_CreatesDir verifies that Update creates the config directory
 // when it does not exist yet.
-func TestSave_DirAbsent_CreatesDir(t *testing.T) {
+func TestUpdate_DirAbsent_CreatesDir(t *testing.T) {
 	tmp := t.TempDir()
 	overrideConfigDir(t, tmp)
 
@@ -84,12 +84,20 @@ func TestSave_DirAbsent_CreatesDir(t *testing.T) {
 			{Login: "charlie"},
 		},
 	}
-	require.NoError(t, Save(input))
+	require.NoError(t, save(input))
 
 	got, err := Load()
 	require.NoError(t, err)
 	require.Len(t, got.IgnoredCommenters, 1)
 	assert.Equal(t, "charlie", got.IgnoredCommenters[0].Login)
+}
+
+func save(cfg Config) error {
+	_, err := Update(func(c *Config) error {
+		*c = cfg
+		return nil
+	})
+	return err
 }
 
 // overrideConfigDir redirects the OS config dir to the given base during the test.
@@ -120,7 +128,7 @@ func TestLoad_LegacyDefaultCommand_BecomesAllDefault(t *testing.T) {
 func TestLoad_DefaultNamingNoCommand_IsDropped(t *testing.T) {
 	tmp := t.TempDir()
 	overrideConfigDir(t, tmp)
-	require.NoError(t, Save(Config{
+	require.NoError(t, save(Config{
 		Commands:        []model.CommandDTO{{Name: "fix", Command: "a"}},
 		DefaultCommands: map[string]string{"all": "fix", "pr": "renamed-by-hand"},
 	}))
@@ -130,14 +138,14 @@ func TestLoad_DefaultNamingNoCommand_IsDropped(t *testing.T) {
 	assert.Equal(t, map[string]string{"all": "fix"}, got.DefaultCommands)
 }
 
-func TestSave_Concurrent_LeavesReadableFile(t *testing.T) {
+func TestUpdate_Concurrent_LeavesReadableFile(t *testing.T) {
 	overrideConfigDir(t, t.TempDir())
 	var wg sync.WaitGroup
 	for i := range 20 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			assert.NoError(t, Save(Config{Toggles: map[string]bool{fmt.Sprint(i): true}}))
+			assert.NoError(t, save(Config{Toggles: map[string]bool{fmt.Sprint(i): true}}))
 		}()
 	}
 	wg.Wait()
@@ -162,13 +170,13 @@ func TestLoad_MalformedTOML_ReturnsError(t *testing.T) {
 	assert.Contains(t, err.Error(), "settings: parse")
 }
 
-// TestSave_NilCommenters_WritesEmptySlice verifies that passing Config with nil
+// TestUpdate_NilCommenters_WritesEmptySlice verifies that passing Config with nil
 // IgnoredCommenters results in an empty (non-nil) slice when loaded back.
-func TestSave_NilCommenters_WritesEmptySlice(t *testing.T) {
+func TestUpdate_NilCommenters_WritesEmptySlice(t *testing.T) {
 	tmp := t.TempDir()
 	overrideConfigDir(t, tmp)
 
-	require.NoError(t, Save(Config{IgnoredCommenters: nil}))
+	require.NoError(t, save(Config{IgnoredCommenters: nil}))
 
 	got, err := Load()
 	require.NoError(t, err)
@@ -202,16 +210,16 @@ func TestConfigDir_NoHome_ReturnsError(t *testing.T) {
 	assert.Contains(t, err.Error(), "settings:")
 }
 
-// TestSave_WriteError_ReturnsError verifies that if the temp file cannot be
+// TestUpdate_WriteError_ReturnsError verifies that if the temp file cannot be
 // written (e.g., config dir is read-only), an error is returned.
-func TestSave_WriteError_ReturnsError(t *testing.T) {
+func TestUpdate_WriteError_ReturnsError(t *testing.T) {
 	tmp := t.TempDir()
 	dir := filepath.Join(tmp, "gitura")
 	require.NoError(t, os.MkdirAll(dir, 0o500)) // r-x, no write
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
 	overrideConfigDir(t, tmp)
 
-	err := Save(Config{IgnoredCommenters: []model.IgnoredCommenterDTO{{Login: "x"}}})
+	err := save(Config{IgnoredCommenters: []model.IgnoredCommenterDTO{{Login: "x"}}})
 	require.Error(t, err)
 }
 
@@ -224,30 +232,29 @@ func TestLoad_ConfigDirError_ReturnsError(t *testing.T) {
 	require.Error(t, err)
 }
 
-// TestSave_MkdirAllError_ReturnsError verifies that if the config dir cannot be
+// TestUpdate_MkdirAllError_ReturnsError verifies that if the config dir cannot be
 // created, an error is returned.
-func TestSave_MkdirAllError_ReturnsError(t *testing.T) {
+func TestUpdate_MkdirAllError_ReturnsError(t *testing.T) {
 	tmp := t.TempDir()
 	require.NoError(t, os.Chmod(tmp, 0o500))
 	t.Cleanup(func() { _ = os.Chmod(tmp, 0o700) })
 	t.Setenv("XDG_CONFIG_HOME", tmp)
 
-	err := Save(Config{IgnoredCommenters: []model.IgnoredCommenterDTO{{Login: "x"}}})
+	err := save(Config{IgnoredCommenters: []model.IgnoredCommenterDTO{{Login: "x"}}})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "settings:")
 }
 
-// TestSave_RenameError_ReturnsError verifies that if the final rename fails
-// (e.g., target path is a directory), an error is returned.
-func TestSave_RenameError_ReturnsError(t *testing.T) {
+// TestUpdate_FileIsDir_ReturnsError verifies that an error is returned when
+// settings.toml is a directory.
+func TestUpdate_FileIsDir_ReturnsError(t *testing.T) {
 	tmp := t.TempDir()
 	overrideConfigDir(t, tmp)
 
 	dir := filepath.Join(tmp, "gitura")
 	require.NoError(t, os.MkdirAll(dir, 0o700))
-	// Create a directory where the file should be so rename fails.
 	require.NoError(t, os.MkdirAll(filepath.Join(dir, "settings.toml"), 0o700))
 
-	err := Save(Config{IgnoredCommenters: []model.IgnoredCommenterDTO{{Login: "x"}}})
+	err := save(Config{IgnoredCommenters: []model.IgnoredCommenterDTO{{Login: "x"}}})
 	require.Error(t, err)
 }

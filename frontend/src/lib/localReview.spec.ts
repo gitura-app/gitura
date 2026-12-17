@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { formatLocalReview } from './localReview'
-import type * as model from '@/bindings/app/internal/model'
+import type * as model from '@/types/model'
 
 describe('formatLocalReview', () => {
   it('formats single-line, ranged, old-side and whole-file comments', () => {

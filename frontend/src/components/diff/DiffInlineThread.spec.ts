@@ -8,9 +8,9 @@ vi.mock('@/lib/markdown', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/lib/markdown')>()
   return { ...real, renderGitHubMarkdown: vi.fn(real.renderGitHubMarkdown) }
 })
-import * as model from '@/bindings/app/internal/model'
+import type * as model from '@/types/model'
 
-const thread = model.CommentThreadDTO.createFrom({
+const thread = {
   root_id: 1,
   review_id: 0,
   node_id: 'T1',
@@ -20,7 +20,7 @@ const thread = model.CommentThreadDTO.createFrom({
   line: 3,
   side: 'RIGHT',
   comments: [{ id: 1, in_reply_to_id: 0, review_id: 0, body: 'hi', author_login: 'dev', author_avatar: '', diff_hunk: '', created_at: '', is_suggestion: false }],
-})
+} as model.CommentThreadDTO
 
 describe('DiffInlineThread', () => {
   it.each([
@@ -30,17 +30,17 @@ describe('DiffInlineThread', () => {
     { resolved: true, outdated: true, expanded: 'false' },
   ])('initializes expansion for resolved=$resolved outdated=$outdated', ({ resolved, outdated, expanded }) => {
     const wrapper = mount(DiffInlineThread, {
-      props: { thread: model.CommentThreadDTO.createFrom({ ...thread, resolved, outdated }), language: 'typescript' },
+      props: { thread: { ...thread, resolved, outdated } as model.CommentThreadDTO, language: 'typescript' },
     })
     expect(wrapper.get('button[aria-expanded]').attributes('aria-expanded')).toBe(expanded)
   })
 
   it('limits the outdated hunk to four content lines when expanded', async () => {
-    const outdatedThread = model.CommentThreadDTO.createFrom({
+    const outdatedThread = {
       ...thread,
       outdated: true,
       comments: [{ ...thread.comments[0], diff_hunk: '@@ -1,5 +1,5 @@\n first\n second\n third\n fourth\n fifth' }],
-    })
+    } as model.CommentThreadDTO
     const wrapper = mount(DiffInlineThread, { props: { thread: outdatedThread, language: 'typescript' } })
     await wrapper.get('button[aria-expanded]').trigger('click')
 

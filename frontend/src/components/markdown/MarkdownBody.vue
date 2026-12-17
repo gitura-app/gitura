@@ -5,6 +5,7 @@ import { onTaskChange, type TaskToggle } from '@/lib/taskList'
 import { glideDetails, keepDetailsOpen, settleDetails } from './detailsGlide'
 import { renderMermaid } from './mermaid'
 import { defaultCommandFor } from '@/composables/useCommands'
+import { copyText } from '@/lib/openExternal'
 
 interface RunCommandEntry {
   name: string
@@ -86,7 +87,7 @@ async function attachCopyButtons(): Promise<void> {
     copyBtn.addEventListener('click', async () => {
       const text = pre.querySelector('code')?.innerText ?? pre.innerText
       try {
-        await navigator.clipboard.writeText(text)
+        await copyText(text)
         resultLabel.textContent = 'Copied!'
         copyBtn.dataset.result = 'copied'
       } catch {

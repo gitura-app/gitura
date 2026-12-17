@@ -1,6 +1,6 @@
 //go:build !windows
 
-package remote
+package filelock
 
 import (
 	"errors"
@@ -9,10 +9,8 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// lockFile takes an exclusive lock on path, creating the file if needed. Unless wait is set, it gives up when
-// another holds it (held false). The system drops it when its holder dies.
-func lockFile(path string, wait bool) (unlock func(), held bool, err error) {
-	// #nosec G304 -- path is always a lock file in the bridge's state directory.
+func lock(path string, wait bool) (unlock func(), held bool, err error) {
+	// #nosec G304 -- callers pass their own lock file's path, never user input.
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, false, err

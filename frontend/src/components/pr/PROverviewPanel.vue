@@ -20,6 +20,7 @@ import PRTimelinePanel from '@/components/pr/PRTimelinePanel.vue'
 import SplitRunButton from '@/components/run/SplitRunButton.vue'
 import { commands } from '@/composables/useCommands'
 import { prInput, reviewInput } from '@/lib/runInput'
+import { formatTimestamp } from '@/lib/time'
 
 const props = defineProps<{
   overview: model.PROverviewDTO | null
@@ -35,7 +36,6 @@ const mode = defineModel<'details' | 'timeline'>('mode', { default: 'details' })
 const MODES = [{ value: 'details', label: 'Details' }, { value: 'timeline', label: 'Timeline' }] as const
 
 const { avatarSrc, handleAvatarError, avatarInitial } = useAvatarFallback()
-
 
 const visibleGeneralComments = computed(() => props.overview?.general_comments ?? [])
 
@@ -90,18 +90,6 @@ function labelStyle(color: string): Record<string, string> {
   return { backgroundColor: `#${hex}`, color: whiteContrast >= darkContrast ? '#fff' : '#1f2328' }
 }
 
-function formatTimestamp(iso: string): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  return d.toLocaleString([], {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-
 function reviewLabel(review: model.ReviewDTO): string {
   const number = props.overview?.review_numbers?.[`${review.review_id}`]
   return number ? `Review ${number}` : 'Review'
@@ -135,7 +123,6 @@ async function copyBranch(name: string): Promise<void> {
     toast.error('Could not copy to the clipboard')
   }
 }
-
 </script>
 
 <template>

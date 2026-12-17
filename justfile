@@ -12,7 +12,7 @@ init:
         echo "Created .env — set GITHUB_CLIENT_ID only to use your own OAuth app."
     fi
 
-# Start the development server with hot reload.
+# Start the development server with hot reload (Vite on $WAILS_VITE_PORT, default 9245).
 dev client_id=client_id:
     GITHUB_CLIENT_ID={{ quote(client_id) }} wails3 dev -config ./build/config.yml
 
@@ -30,9 +30,13 @@ build-server:
 bindings:
     wails3 task common:generate:bindings
 
-# Type-check the frontend (not part of `build`; CI runs it).
-typecheck:
-    cd frontend && bun run typecheck
+# Run the checks CI runs: Go tests, lint and vets of every build, then the frontend's type-check, tests and build.
+check:
+    CGO_ENABLED=1 go test -race -count=1 -coverprofile=coverage.out ./internal/... ./tests/... ./database/...
+    CGO_ENABLED=1 GOFLAGS=-tags=dev golangci-lint run
+    CGO_ENABLED=1 go vet -tags purego,dev ./...
+    CGO_ENABLED=0 go vet -tags bridge .
+    cd frontend && bun install --frozen-lockfile && bun run typecheck && bun run test && bun run build
 
 # Regenerate the app icons (PNG, Windows .ico, macOS .icns, the web push icon) from frontend/src/assets/images/logo.svg.
 icons:

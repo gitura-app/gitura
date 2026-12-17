@@ -8,7 +8,7 @@ import { ListMCPSignIns, RevokeMCPSignIn } from '@/api/mcp'
 import { serverBuild } from '@/lib/serverBuild'
 import type { MCPSignIn } from '@/types/model'
 import { desktop } from '@/lib/desktop'
-import type * as model from '@/bindings/app/internal/model'
+import type * as model from '@/types/model'
 import { Button } from '@/components/ui/button'
 import { PageState, PageToolbar, SidePane } from '@/components/layout'
 import { Input } from '@/components/ui/input'
@@ -36,6 +36,7 @@ import { RUN_KINDS, commands, defaultCommands, loadDefaultCommands, type RunKind
 import { KEYBINDING_ACTIONS, SEQUENCE_WAIT, bindKey, keyFor, keyLabel, kindOf, setBinding, useKeybindings, type KeybindingAction } from '@/composables/useKeybindings'
 import { reducedMotion } from '@/components/motion/wow'
 import { createReusableTemplate } from '@vueuse/core'
+import { formatDateTime } from '@/lib/time'
 
 const ALL_SECTIONS = [
   { value: 'appearance', label: 'Appearance', icon: Palette },
@@ -276,7 +277,6 @@ async function handleRemove(login: string) {
 const signIns = ref<MCPSignIn[] | null>(null)
 const signInError = ref('')
 const origin = window.location.origin
-const signInDate = (at: string) => new Date(at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
 async function loadSignIns(): Promise<void> {
   try {
@@ -919,8 +919,8 @@ const headerActions = computed(() => [
                     <div class="min-w-0 flex-1">
                       <p class="truncate text-sm font-medium">{{ s.client_name }}</p>
                       <p class="text-xs text-muted-foreground">
-                        Signed in {{ signInDate(s.created_at) }} ·
-                        {{ s.last_used_at ? `last used ${signInDate(s.last_used_at)}` : 'not used yet' }}
+                        Signed in {{ formatDateTime(s.created_at) }} ·
+                        {{ s.last_used_at ? `last used ${formatDateTime(s.last_used_at)}` : 'not used yet' }}
                       </p>
                     </div>
                     <Button

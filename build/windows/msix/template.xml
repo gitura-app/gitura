@@ -12,13 +12,15 @@
         Arguments=""
         InstallLocation="C:\Program Files\gitura-app\gitura">
     </Installer>
+    <!-- x-release-please-start-version -->
     <PackageInformation
         PackageName="gitura"
         PackageDisplayName="gitura"
         PublisherName="CN=gitura-app"
         PublisherDisplayName="gitura-app"
-        Version="0.14.0.0"
+        Version="2.8.2.0"
         PackageDescription="A gitura application">
+        <!-- x-release-please-end -->
         <Capabilities>
             <Capability Name="runFullTrust" />
             

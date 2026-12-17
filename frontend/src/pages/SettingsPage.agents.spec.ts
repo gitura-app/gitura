@@ -3,7 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import SettingsPage from './SettingsPage.vue'
 import { ListMCPSignIns, RevokeMCPSignIn } from '@/api/mcp'
 
-vi.mock('@/bindings/app/internal/app/app', async (importOriginal) => {
+vi.mock('@/bindings/app/internal/app/desktop', async (importOriginal) => {
   const real = await importOriginal<Record<string, unknown>>()
   return Object.fromEntries(Object.keys(real).map((name) => [name, vi.fn(async () => null)]))
 })

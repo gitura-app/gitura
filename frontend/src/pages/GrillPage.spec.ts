@@ -11,7 +11,7 @@ const api = vi.hoisted(() => ({
   OpenGrillDoc: vi.fn(async (..._: unknown[]) => {}),
 }))
 
-vi.mock('@/bindings/app/internal/app/app', () => ({ OpenGrillDoc: api.OpenGrillDoc }))
+vi.mock('@/bindings/app/internal/app/desktop', () => ({ OpenGrillDoc: api.OpenGrillDoc }))
 vi.mock('@/api/grill', () => ({
   GetGrill: api.GetGrill,
   SendGrill: api.SendGrill,

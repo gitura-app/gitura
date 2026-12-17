@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"app/internal/fsutil"
 )
 
 // scanDepth reaches <root>/github.com/<owner>/<repo>, the deepest common layout.
@@ -59,11 +61,6 @@ func (idx repoIndex) walk(dir string, depth int) {
 
 func skipDir(name string) bool {
 	return strings.HasPrefix(name, ".") || name == "node_modules" || name == "vendor"
-}
-
-func isDir(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
 }
 
 func (idx repoIndex) add(dir string) {
@@ -127,7 +124,7 @@ func WorktreeFor(ctx context.Context, dir, branch string) string {
 		if main == "" {
 			main = path
 		}
-		if branch != "" && slices.Contains(attrs, "branch refs/heads/"+branch) && isDir(path) {
+		if branch != "" && slices.Contains(attrs, "branch refs/heads/"+branch) && fsutil.IsDir(path) {
 			return path
 		}
 	}

@@ -3,7 +3,7 @@ import { defineComponent, nextTick } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import type * as model from '@/types/model'
 import GuidePage from './GuidePage.vue'
-import { ResolveGuideLocal } from '@/bindings/app/internal/app/app'
+import { ResolveGuideLocal } from '@/bindings/app/internal/app/desktop'
 import { GetGuide } from '@/api/guide'
 import { useReviewTabs } from '@/composables/useReviewTabs'
 
@@ -29,7 +29,7 @@ vi.mock('@/composables/useMobile', async (importOriginal) => {
   return { ...(await importOriginal<object>()), useMobile: () => ref(phone.on) }
 })
 vi.mock('@/api/preferences', () => ({ GetKeybindings: vi.fn(async () => ({})) }))
-vi.mock('@/bindings/app/internal/app/app', () => ({ ResolveGuideLocal: vi.fn(async () => ''), SaveGuideFile: vi.fn(), OpenFolderPicker: vi.fn() }))
+vi.mock('@/bindings/app/internal/app/desktop', () => ({ ResolveGuideLocal: vi.fn(async () => ''), SaveGuideFile: vi.fn(), OpenFolderPicker: vi.fn() }))
 vi.mock('@wailsio/runtime', () => ({ Events: { On: () => () => {} }, Browser: { OpenURL: vi.fn() } }))
 
 const GuideStopPanel = defineComponent({ props: { stop: Object }, emits: ['decide'], setup: () => () => null })

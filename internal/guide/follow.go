@@ -37,15 +37,12 @@ func guideTables(s *Store) Tables {
 			if err != nil || latest == nil {
 				return strings.Join(ids, ","), "", err
 			}
-			return strings.Join(ids, ","), format(*latest), nil
+			return strings.Join(ids, ","), FormatStamp(*latest), nil
 		},
 		UpdatedAfter: func(ctx context.Context, after string) ([]string, error) {
-			t := time.Time{}
-			if after != "" {
-				var err error
-				if t, err = time.Parse(timeLayout, after); err != nil {
-					return nil, err
-				}
+			t, err := ParseStamp(after)
+			if err != nil {
+				return nil, err
 			}
 			return s.reviews().WhereGt("updated_at", t).Pluck[string](ctx, "id")
 		},

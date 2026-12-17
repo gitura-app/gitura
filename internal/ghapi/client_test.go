@@ -27,9 +27,9 @@ func TestNewClientFrom_Token_ReturnsNonNilClient(t *testing.T) {
 	assert.NotEmpty(t, client.BaseURL())
 }
 
-// TestNewHTTPClient_Token_ReturnsNonNilClient verifies that NewHTTPClient returns a
+// TestNewHTTPClientFrom_Token_ReturnsNonNilClient verifies that NewHTTPClientFrom returns a
 // non-nil *http.Client.
-func TestNewHTTPClient_Token_ReturnsNonNilClient(t *testing.T) {
-	client := NewHTTPClient("test-token")
+func TestNewHTTPClientFrom_Token_ReturnsNonNilClient(t *testing.T) {
+	client := NewHTTPClientFrom(oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "test-token"}), "test-token")
 	require.NotNil(t, client)
 }

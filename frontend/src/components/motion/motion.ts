@@ -77,12 +77,6 @@ export const TEXT_SWAP = {
   leaveActiveClass: 'animate-out fade-out-0 animation-duration-fast',
 }
 
-/** The old content goes in one frame and the new fades in: for swaps too heavy to hold both at once. */
-export const SETTLE = {
-  enterActiveClass: 'animate-in fade-in-0',
-  leaveActiveClass: 'hidden',
-}
-
 /**
  * For a loader that stays mounted, on an element with `transition-[opacity,visibility]`: it shows only
  * once the wait is real, and a wait that ends sooner never paints it.

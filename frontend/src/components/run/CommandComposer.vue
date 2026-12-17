@@ -17,7 +17,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { desktop } from '@/lib/desktop'
-import type * as model from '@/bindings/app/internal/model'
+import type * as model from '@/types/model'
 
 const props = defineProps<{
   /** The command being edited; null composes a new one. */
@@ -138,7 +138,7 @@ function onKeydown(event: KeyboardEvent): void {
       />
       <DropdownMenu>
         <DropdownMenuTrigger as-child>
-          <Button variant="outline" size="sm" class="h-8 text-xs">
+          <Button variant="outline" size="sm">
             Templates
             <ChevronDown class="h-3 w-3" aria-hidden="true" />
           </Button>
@@ -167,7 +167,7 @@ function onKeydown(event: KeyboardEvent): void {
     <div class="flex items-center gap-2">
       <DropdownMenu>
         <DropdownMenuTrigger as-child>
-          <Button variant="outline" size="sm" class="h-8 text-xs">
+          <Button variant="outline" size="sm">
             <Braces class="h-3.5 w-3.5" aria-hidden="true" />
             Insert placeholder
             <ChevronDown class="h-3 w-3" aria-hidden="true" />
