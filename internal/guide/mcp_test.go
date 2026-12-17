@@ -16,6 +16,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"app/internal/fsutil"
 )
 
 func connectClient(t *testing.T, server *mcp.Server) *mcp.ClientSession {
@@ -198,7 +200,7 @@ func TestBridge_LaunchedAppExits_FailsWithoutWaiting(t *testing.T) {
 
 func TestSocketPath_NoRuntimeDirEnv_UsesTheUsersRunDir(t *testing.T) {
 	runDir := fmt.Sprintf("/run/user/%d", os.Getuid())
-	if runtime.GOOS != "linux" || !isDir(runDir) {
+	if runtime.GOOS != "linux" || !fsutil.IsDir(runDir) {
 		t.Skip("needs a Linux session with " + runDir)
 	}
 	t.Setenv("XDG_RUNTIME_DIR", "")

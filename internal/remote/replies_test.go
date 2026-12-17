@@ -184,23 +184,6 @@ func TestHandle_UnknownItem_ReportsWhy(t *testing.T) {
 	assert.Contains(t, srv.got[0]["stderr"], "keeps no reply command for item item-9")
 }
 
-func TestLockFile_NoWaitWhileHeld_Refused(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "poll.lock")
-	unlock, held, err := lockFile(path, false)
-	require.NoError(t, err)
-	require.True(t, held)
-
-	_, held, err = lockFile(path, false)
-	require.NoError(t, err)
-	assert.False(t, held)
-
-	unlock()
-	again, held, err := lockFile(path, false)
-	require.NoError(t, err)
-	assert.True(t, held)
-	again()
-}
-
 func TestSweep_DoneItems_CommandsDeletedLiveAndNewOnesKept(t *testing.T) {
 	r := newTestReplies(t, newReportServer(t))
 	cmd := &model.InboxReplyCommand{Argv: []string{"cat"}}

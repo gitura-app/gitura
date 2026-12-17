@@ -254,7 +254,7 @@ func (s *Store) putExplore(ctx context.Context, id string, explored []Explored) 
 }
 
 func (s *Store) putReplies(ctx context.Context, id string, replies []Reply) error {
-	now := s.stamp()
+	now := guide.Stamp(s.now())
 	for i, r := range replies {
 		body := strings.TrimSpace(r.BodyMD)
 		if body == "" {
@@ -411,7 +411,7 @@ func (s *Store) listen(ctx context.Context, id string, handled int64, until time
 	n, err := db.Table("grill_sessions").WhereEq("user_id", s.user).WhereEq("id", id).Update(ctx, db.Values{
 		"handled_seq":  db.Raw("CASE WHEN handled_seq < ? THEN ? ELSE handled_seq END", handled, handled),
 		"listen_until": until.UTC().Truncate(time.Millisecond),
-		"touched_at":   s.stamp(),
+		"touched_at":   guide.Stamp(s.now()),
 	})
 	if err != nil {
 		return err
@@ -428,7 +428,7 @@ func (s *Store) wait(ctx context.Context, id string, after int64, timeout time.D
 	defer timer.Stop()
 	for {
 		// Watch before reading, so a send logged between the read and the wait still wakes it.
-		woke := s.watch(id)
+		woke := s.watchers.Watch(id)
 		sends, err := s.Sends(ctx, id, after)
 		if err != nil || len(sends) > 0 {
 			return sends, err
@@ -454,7 +454,7 @@ func (s *Store) Sends(ctx context.Context, id string, after int64) ([]Send, erro
 	}
 	out := make([]Send, len(rows))
 	for i, e := range rows {
-		out[i] = Send{Seq: e.ID, CreatedAt: format(e.CreatedAt), Actions: e.Data.V.Actions, Subagent: e.Data.V.Subagent}
+		out[i] = Send{Seq: e.ID, CreatedAt: guide.FormatStamp(e.CreatedAt), Actions: e.Data.V.Actions, Subagent: e.Data.V.Subagent}
 	}
 	return out, nil
 }

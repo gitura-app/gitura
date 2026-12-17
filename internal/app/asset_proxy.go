@@ -45,19 +45,6 @@ func AssetProxy(a *App) http.Handler {
 	return a.assets
 }
 
-func assetProxyMiddleware(app *App) func(http.Handler) http.Handler {
-	handler := AssetProxy(app)
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.URL.Path == "/__avatar" || r.URL.Path == "/__markdown-image" {
-				handler.ServeHTTP(w, r)
-				return
-			}
-			next.ServeHTTP(w, r)
-		})
-	}
-}
-
 func handleAvatarProxy(w http.ResponseWriter, r *http.Request) {
 	u, ok := parseAvatarRequestURL(r)
 	if !ok {

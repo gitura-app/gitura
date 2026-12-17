@@ -10,21 +10,15 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// NewHTTPClient returns a plain *http.Client authenticated with the given token.
-// Useful for raw HTTP calls such as GitHub GraphQL requests. GET responses are
-// cached process-wide and revalidated with their ETag.
-func NewHTTPClient(token string) *http.Client {
-	return NewHTTPClientFrom(oauth2.StaticTokenSource(&oauth2.Token{AccessToken: token}), token)
-}
-
 // NewClientFrom returns a go-github client authenticated with ts's current token; scope keeps its ETag cache
 // apart from other accounts' (see NewHTTPClientFrom).
 func NewClientFrom(ts oauth2.TokenSource, scope string) (*github.Client, error) {
 	return github.NewClient(github.WithHTTPClient(NewHTTPClientFrom(ts, scope)))
 }
 
-// NewHTTPClientFrom is NewHTTPClient with ts's current token, which may change as it refreshes. Cached responses
-// are kept per scope, the same for every token of one sign-in, such as its first access token.
+// NewHTTPClientFrom returns a plain *http.Client authenticated with ts's current token, which may change as it
+// refreshes, for raw calls such as GraphQL requests. GET responses are cached process-wide and revalidated with
+// their ETag, kept per scope, the same for every token of one sign-in, such as its first access token.
 func NewHTTPClientFrom(ts oauth2.TokenSource, scope string) *http.Client {
 	client := oauth2.NewClient(context.Background(), ts)
 	client.Transport = newETagTransport(client.Transport, scope, sharedETagCache)

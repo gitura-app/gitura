@@ -39,9 +39,6 @@ const (
 	KindDismissed = "dismissed"
 )
 
-// timeLayout has a fixed width so timestamps sort as text.
-const timeLayout = "2006-01-02T15:04:05.000Z"
-
 // maxErrorBytes caps the tail of a failed reply command's stderr kept in its event, and maxOutputBytes the
 // tail of the stdout kept from a command that ran on an agent's machine.
 const (
@@ -73,10 +70,6 @@ type Store struct {
 // NewStore returns the inbox store of the user with ID user.
 func NewStore(user int64) *Store {
 	return &Store{user: user, now: time.Now, wake: make(chan struct{})}
-}
-
-func (s *Store) stamp() time.Time {
-	return s.now().UTC().Truncate(time.Millisecond)
 }
 
 func (s *Store) items() *model.Builder[models.InboxItem] {
@@ -153,7 +146,7 @@ func (b startup) before(r models.InboxEvent) bool {
 
 // startupOf reads where the log stands now; a failed read leaves the time as the boundary.
 func (s *Store) startupOf(ctx context.Context) startup {
-	b := startup{at: s.stamp()}
+	b := startup{at: guide.Stamp(s.now())}
 	last, err := s.events().Max[*int64](ctx, "id")
 	if err != nil {
 		logger.L.Warn("inbox: can't read the event log; posts made in the same millisecond as startup may notify", "err", err)
@@ -184,7 +177,7 @@ func (s *Store) noticePosted(ctx context.Context, rows []models.InboxEvent, b st
 // upsert replaces the content of the item p's key names when it is not done, else inserts a new item, and logs
 // which it did. It returns the item's id, the event's seq and whether the item is new.
 func (s *Store) upsert(ctx context.Context, p imodel.InboxPost) (string, int64, bool, error) {
-	now := s.stamp()
+	now := guide.Stamp(s.now())
 	host, _ := ctx.Value(replyHostKey{}).(ReplyHost)
 	content := db.Values{
 		"source": p.Source, "title": p.Title, "summary": p.Summary, "body_md": p.BodyMD,
@@ -275,7 +268,7 @@ func (s *Store) Respond(ctx context.Context, id, actionID, text string) (Respons
 		if action != nil {
 			d.ActionID, d.ActionLabel = action.ID, action.Label
 		}
-		now := s.stamp()
+		now := guide.Stamp(s.now())
 		if out.Seq, err = s.appendEvent(ctx, id, KindResponse, d, now); err != nil {
 			return err
 		}
@@ -350,7 +343,7 @@ func (s *Store) recordCommand(ctx context.Context, id string, r imodel.RunResult
 	if row.ReplyHost != "" {
 		d.Output = tail(strings.TrimSpace(r.Stdout), maxOutputBytes)
 	}
-	now := s.stamp()
+	now := guide.Stamp(s.now())
 	if _, err := s.appendEvent(ctx, id, KindCommand, d, now); err != nil {
 		return err
 	}
@@ -423,7 +416,7 @@ func (s *Store) Dismiss(ctx context.Context, id string) error {
 }
 
 func (s *Store) finish(ctx context.Context, id, kind, note string) error {
-	now := s.stamp()
+	now := guide.Stamp(s.now())
 	if _, err := s.appendEvent(ctx, id, kind, models.InboxDetail{Text: note}, now); err != nil {
 		return err
 	}
@@ -511,7 +504,7 @@ func toItem(r models.InboxItem) imodel.InboxItem {
 	it := imodel.InboxItem{
 		ID: r.ID, Key: r.Key, Source: r.Source, Title: r.Title, Summary: r.Summary, BodyMD: r.BodyMD,
 		Links: r.Links.V, Actions: r.Actions.V, AllowReply: r.AllowReply, DoneOnResponse: r.DoneOnResponse, ReplyHost: r.ReplyHost,
-		Status: r.Status, CreatedAt: r.CreatedAt.UTC().Format(timeLayout), UpdatedAt: r.UpdatedAt.UTC().Format(timeLayout),
+		Status: r.Status, CreatedAt: guide.FormatStamp(r.CreatedAt), UpdatedAt: guide.FormatStamp(r.UpdatedAt),
 		Events: []imodel.InboxEvent{},
 	}
 	if it.Links == nil {
@@ -531,7 +524,7 @@ func toEvent(r models.InboxEvent) imodel.InboxEvent {
 	d := r.Data.V
 	return imodel.InboxEvent{
 		Seq: r.ID, ItemID: r.ItemID, Kind: r.Kind, ActionID: d.ActionID, ActionLabel: d.ActionLabel, Text: d.Text,
-		Message: d.Message, ExitCode: d.ExitCode, Error: d.Error, Output: d.Output, CreatedAt: r.CreatedAt.UTC().Format(timeLayout),
+		Message: d.Message, ExitCode: d.ExitCode, Error: d.Error, Output: d.Output, CreatedAt: guide.FormatStamp(r.CreatedAt),
 	}
 }
 
@@ -644,10 +637,10 @@ func (s *Store) Follow(ctx context.Context, every time.Duration) {
 			if err != nil || latest == nil {
 				return strings.Join(ids, ","), "", err
 			}
-			return strings.Join(ids, ","), latest.UTC().Format(timeLayout), nil
+			return strings.Join(ids, ","), guide.FormatStamp(*latest), nil
 		},
 		UpdatedAfter: func(ctx context.Context, after string) ([]string, error) {
-			t, err := parseStamp(after)
+			t, err := guide.ParseStamp(after)
 			if err != nil {
 				return nil, err
 			}
@@ -665,13 +658,6 @@ func (s *Store) Follow(ctx context.Context, every time.Duration) {
 			return out, err
 		},
 	}, s.changed)
-}
-
-func parseStamp(s string) (time.Time, error) {
-	if s == "" {
-		return time.Time{}, nil
-	}
-	return time.Parse(timeLayout, s)
 }
 
 func (s *Store) appendEvent(ctx context.Context, id, kind string, d models.InboxDetail, now time.Time) (int64, error) {

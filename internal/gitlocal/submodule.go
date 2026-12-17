@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"app/internal/fsutil"
 )
 
 // subHeader is a "Submodule <path> ..." line (prefix stripped) and the index of the file it precedes.
@@ -643,7 +645,7 @@ func goneNested(ctx context.Context, gitDir string, p *pointer, path, old string
 	n := &pointer{path: path, in: p.path, old: old[:min(7, len(old))], new: "0000000"}
 	nestedDir := filepath.Join(gitDir, "modules", submoduleName(ctx, gitDir, p.old, strings.TrimPrefix(path, p.path+"/"), "--bare"))
 	switch {
-	case !isDir(nestedDir):
+	case !fsutil.IsDir(nestedDir):
 		n.unavailable = "not checked out"
 	case !hasCommit(ctx, nestedDir, old):
 		n.unavailable = "commits not fetched"

@@ -20,6 +20,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"app/internal/filelock"
+	"app/internal/fsutil"
 	"app/internal/inbox"
 	"app/internal/keyring"
 	"app/internal/model"
@@ -173,8 +175,7 @@ func (r *replies) command(item string) (model.InboxReplyCommand, error) {
 	return cmd, err
 }
 
-// writeFile writes v as JSON to path through a rename, so a reader never sees half of it; only this user
-// can read it.
+// writeFile writes v as JSON to path, atomically and readable by this user only.
 func writeFile(path string, v any) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
@@ -183,20 +184,7 @@ func writeFile(path string, v any) error {
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
-	if err != nil {
-		return err
-	}
-	if _, err := tmp.Write(b); err != nil {
-		_ = tmp.Close()
-		_ = os.Remove(tmp.Name())
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		_ = os.Remove(tmp.Name())
-		return err
-	}
-	return os.Rename(tmp.Name(), path)
+	return fsutil.WriteFileAtomic(path, b)
 }
 
 func readFile(path string, v any) error {
@@ -212,7 +200,7 @@ func readFile(path string, v any) error {
 func (r *replies) poll(ctx context.Context) {
 	for {
 		if err := os.MkdirAll(r.dir, 0o700); err == nil {
-			unlock, held, err := lockFile(filepath.Join(r.dir, "poll.lock"), false)
+			unlock, held, err := filelock.TryLock(filepath.Join(r.dir, "poll.lock"))
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "gitura: bridge replies: %v\n", err)
 			}

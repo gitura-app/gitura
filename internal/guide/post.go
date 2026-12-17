@@ -168,7 +168,7 @@ func (s *Store) CompletePost(ctx context.Context, id, pr, token, url string) err
 			return err
 		}
 		p.state, p.url = postPosted, url
-		if _, err := s.appendEvent(ctx, id, "", KindPublished, map[string]any{"urls": []string{url}}, s.stamp()); err != nil {
+		if _, err := s.appendEvent(ctx, id, "", KindPublished, map[string]any{"urls": []string{url}}, Stamp(s.now())); err != nil {
 			return err
 		}
 		return s.touch(ctx, id)
@@ -217,7 +217,7 @@ func (s *Store) updatePost(ctx context.Context, id, pr string, fn func(context.C
 		if err := fn(ctx, &p); err != nil {
 			return err
 		}
-		now := s.stamp()
+		now := Stamp(s.now())
 		attempts := db.JSON[[]PostAttempt]{V: p.attempts}
 		if p.row != 0 {
 			_, err := s.posts().WhereEq("id", p.row).Update(ctx, db.Values{

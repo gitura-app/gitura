@@ -214,20 +214,19 @@ func New(clientID string) *App {
 	}
 }
 
-// Configure wires a's asset proxy and the Laravel application web, which answers the frontend's JSON routes
-// under UIPrefix, into opts; it is a function, not a method, so Wails doesn't bind it.
+// Configure wires the Laravel application web, which answers the frontend's JSON routes under UIPrefix and its
+// image proxies, into opts.
 func Configure(opts *application.Options, a *App, web *laravel.App) {
 	a.web = web
 	configureNotices(opts, a)
-	proxy := assetProxyMiddleware(a)
 	opts.Assets.Middleware = func(next http.Handler) http.Handler {
-		assets := proxy(next)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasPrefix(r.URL.Path, UIPrefix+"/") {
+			p := r.URL.Path
+			if strings.HasPrefix(p, UIPrefix+"/") || p == "/__avatar" || p == "/__markdown-image" {
 				web.ServeHTTP(w, r)
 				return
 			}
-			assets.ServeHTTP(w, r)
+			next.ServeHTTP(w, r)
 		})
 	}
 }

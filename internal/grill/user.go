@@ -182,7 +182,7 @@ func (s *Store) send(ctx context.Context, r models.GrillSession, actions []model
 		return err
 	}
 	visual := r.Visual.V
-	now := s.stamp()
+	now := guide.Stamp(s.now())
 	for i, a := range actions {
 		staged := a.ID != ""
 		if a, err = checkAction(specs, a); err != nil && staged && a.QuestionID != "" {

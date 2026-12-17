@@ -13,6 +13,8 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	"app/internal/filelock"
+	"app/internal/fsutil"
 	"app/internal/model"
 )
 
@@ -192,17 +194,6 @@ func ensureSlices(cfg *Config) {
 // mu within this process, the lock file across gitura windows.
 var mu sync.Mutex
 
-// Save atomically writes the config to disk, replacing what is there.
-// The gitura config directory is created if absent.
-func Save(cfg Config) error {
-	unlock, err := lock()
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	return write(cfg)
-}
-
 // Update rereads the config from disk, applies fn and saves the result, so a change made in
 // another window since this one loaded is kept. An error from fn is returned as is and nothing
 // is saved; other errors are prefixed "settings:".
@@ -234,7 +225,7 @@ func lock() (func(), error) {
 		return nil, fmt.Errorf("settings: create config dir %s: %w", dir, err)
 	}
 	mu.Lock()
-	unlockFile, err := lockFile(filepath.Join(dir, lockName))
+	unlockFile, err := filelock.Lock(filepath.Join(dir, lockName))
 	if err != nil {
 		mu.Unlock()
 		return nil, fmt.Errorf("settings: lock: %w", err)
@@ -245,7 +236,7 @@ func lock() (func(), error) {
 	}, nil
 }
 
-// write saves cfg through a temp file and a rename; the caller holds the lock.
+// write saves cfg atomically; the caller holds the lock.
 func write(cfg Config) error {
 	dir, err := ConfigDir()
 	if err != nil {
@@ -264,15 +255,9 @@ func write(cfg Config) error {
 		return fmt.Errorf("settings: encode: %w", err)
 	}
 
-	// Atomic write: write to temp file then rename.
 	path := filepath.Join(dir, fileName)
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, buf.Bytes(), 0o600); err != nil {
-		return fmt.Errorf("settings: write temp file: %w", err)
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
-		return fmt.Errorf("settings: rename to %s: %w", path, err)
+	if err := fsutil.WriteFileAtomic(path, buf.Bytes()); err != nil {
+		return fmt.Errorf("settings: write %s: %w", path, err)
 	}
 	return nil
 }
