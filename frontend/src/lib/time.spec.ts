@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect } from 'vite-plus/test'
 import { formatDateTime, formatShortTimestamp, formatTimestamp } from './time'
 
 const at = new Date(2024, 0, 5, 9, 7).toISOString()

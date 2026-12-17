@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { DOMWrapper, flushPromises, mount } from '@vue/test-utils'
 import type * as model from '@/types/model'
 import GrillPage from './GrillPage.vue'

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect } from 'vite-plus/test'
 import { inlineDiff, markRanges, pairChanges, type Range } from './inlineDiff'
 import { highlightLine } from './highlight'
 

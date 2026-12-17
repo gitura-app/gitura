@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach } from 'vite-plus/test'
 import type * as model from '@/types/model'
 import * as App from '@/api/pr'
 import { fileKey } from '@/lib/diff/fileTree'

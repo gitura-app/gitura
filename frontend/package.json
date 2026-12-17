@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "node ./scripts/dev.mjs",
-    "test": "vitest run",
-    "build": "vite build",
+    "test": "vp test run",
+    "build": "vp build",
     "typecheck": "vue-tsc --noEmit && vue-tsc --noEmit -p tsconfig.node.json"
   },
   "dependencies": {
@@ -37,8 +37,11 @@
     "@vue/test-utils": "^2.5.1",
     "jsdom": "^31.0.0",
     "typescript": "^6.0.3",
-    "vite": "^8.3.8",
-    "vitest": "^5.1.0",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000",
+    "vite-plus": "1.10.0",
     "vue-tsc": "^3.3.14"
+  },
+  "overrides": {
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.2000"
   }
 }

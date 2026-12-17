@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect } from 'vite-plus/test'
 import { buildSplitLayout, diffLineKeys, hideWhitespaceChanges, mapOffset, syncScrollTop, type PaneItem } from './diffLayout'
 import type * as model from '@/types/model'
 

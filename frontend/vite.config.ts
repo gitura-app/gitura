@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { defineConfig } from 'vite'
+import { defineConfig, lazyPlugins } from 'vite-plus'
 import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
 import wails from '@wailsio/runtime/plugins/vite'
@@ -9,7 +9,7 @@ const backend = process.env.GITURA_BACKEND
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [vue(), tailwindcss(), wails('./src/bindings')],
+  plugins: lazyPlugins(() => [vue(), tailwindcss(), wails('./src/bindings')]),
   resolve: {
     alias: {
       '@': path.resolve(import.meta.dirname, './src'),

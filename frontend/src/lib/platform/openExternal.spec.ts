@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { flushPromises } from '@vue/test-utils'
 
 const { openURL, server } = vi.hoisted(() => ({ openURL: vi.fn(async () => {}), server: { on: false } }))

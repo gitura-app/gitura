@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach } from 'vite-plus/test'
 import { mount } from '@vue/test-utils'
 import SideRail from './SideRail.vue'
 import { useReviewTabs } from '@/composables/useReviewTabs'

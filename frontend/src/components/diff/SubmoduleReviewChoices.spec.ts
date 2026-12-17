@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect } from 'vite-plus/test'
 import { mount, type VueWrapper } from '@vue/test-utils'
 import { reactive } from 'vue'
 import ReviewSubmittedNote from './ReviewSubmittedNote.vue'
