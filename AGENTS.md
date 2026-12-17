@@ -104,6 +104,15 @@ Workarounds are prohibited, including but not limited to:
 
 If you hit a blocker, state clearly what the blocker is and ask the user for a decision before proceeding.
 
+## Keeping the Code Tidy
+
+- Comments carry only a non-obvious why: a constraint, gotcha or workaround. Don't narrate the code or the change ("moved", "now", "fixed"), and state the reason rather than pointing at a spec or design doc.
+- Never edit generated code by hand (`frontend/src/bindings/`, `frontend/src/types/model.ts`): change the Go side and run `just bindings` or `just types`. CI fails when either is stale.
+- When a file passes about 750 lines, split it along its seams instead of adding to it.
+- Keep a PR to one change and under 100 files, since CodeRabbit skips larger ones; stack follow-ups instead.
+- A rule worth keeping belongs in a check, not only here: `.golangci.yml`, the frontend lint config, a spec, or `greptile.json`'s review rules. Add it there when you add it here.
+- Claude Code runs `.claude/hooks/edit-guard.sh` on every edit: it refuses edits to generated code, formats Go files and lints frontend files.
+
 ## Documentation Maintenance
 
 After every non-fix code change (new features, refactors, structural changes):
