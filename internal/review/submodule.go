@@ -1,4 +1,4 @@
-package app
+package review
 
 import (
 	"cmp"
@@ -114,7 +114,7 @@ func (s *prSubmodule) prFileLike(bf *github.CommitFile) *github.CommitFile {
 
 // bumpFile returns the file at path in s's bump, its pointer row when pointer is set: a submodule replaced by a
 // file at its path lists both. nil when s is nil or its bump changes no such file. Callers hold prMu.
-func (a *App) bumpFile(s *prSubmodule, path string, pointer bool) *github.CommitFile {
+func (a *Session) bumpFile(s *prSubmodule, path string, pointer bool) *github.CommitFile {
 	if s == nil {
 		return nil
 	}
@@ -136,7 +136,7 @@ func isPointerRow(s, in *prSubmodule, f *github.CommitFile) bool {
 }
 
 // pointerOf returns the bump whose pointer row f is, nil for any other file. Callers hold prMu.
-func (a *App) pointerOf(f *github.CommitFile) *prSubmodule {
+func (a *Session) pointerOf(f *github.CommitFile) *prSubmodule {
 	if s := a.prSubmodules[f.GetFilename()]; isPointerRow(s, a.prSubmoduleOf[f], f) {
 		return s
 	}
@@ -144,7 +144,7 @@ func (a *App) pointerOf(f *github.CommitFile) *prSubmodule {
 }
 
 // idOf is the fileID of f, listed in submodule in (nil for the loaded PR). Callers hold prMu.
-func (a *App) idOf(in *prSubmodule, f *github.CommitFile) fileID {
+func (a *Session) idOf(in *prSubmodule, f *github.CommitFile) fileID {
 	id := fileID{path: f.GetFilename(), pointer: isPointerRow(a.prSubmodules[f.GetFilename()], in, f)}
 	if in != nil {
 		id.repo = in.path
@@ -154,11 +154,11 @@ func (a *App) idOf(in *prSubmodule, f *github.CommitFile) fileID {
 
 // loadPRFiles fills prFilesCache, adding the files changed inside each bumped submodule after its pointer.
 // Callers hold prMu.
-func (a *App) loadPRFiles() error {
+func (a *Session) loadPRFiles() error {
 	if a.prFilesCache != nil {
 		return nil
 	}
-	raw, err := ghapi.FetchPRFilesRaw(a.ctx, a.ghClient, a.prOwner, a.prRepo, a.prNumber)
+	raw, err := ghapi.FetchPRFilesRaw(a.ctx, a.ghClient(), a.prOwner, a.prRepo, a.prNumber)
 	if err != nil {
 		return err
 	}
@@ -185,7 +185,7 @@ const maxSubmoduleDepth = 3
 // loadBumps loads each submodule bump among files, those of in (nil for the loaded PR's own), then the bumps
 // inside each in turn.
 // shortcut: a bump nested deeper than maxSubmoduleDepth shows as its pointer change only; raise the limit if needed.
-func (a *App) loadBumps(in *prSubmodule, files []*github.CommitFile) []*prSubmodule {
+func (a *Session) loadBumps(in *prSubmodule, files []*github.CommitFile) []*prSubmodule {
 	if in.depth() >= maxSubmoduleDepth {
 		return nil
 	}
@@ -234,7 +234,7 @@ func assemblePRFiles(parent []*github.CommitFile, subs map[string]*prSubmodule) 
 // retryFailedSubmodules loads again the submodules whose files failed to load, looks up again the PRs
 // of those whose lookup failed, and reads again the viewed marks that failed to read, each once its backoff
 // has passed.
-func (a *App) retryFailedSubmodules() {
+func (a *Session) retryFailedSubmodules() {
 	var retried []*prSubmodule
 	for _, s := range a.prSubmodules {
 		switch {
@@ -262,7 +262,7 @@ func (a *App) retryFailedSubmodules() {
 }
 
 // reloadSubmodule loads failed bump s again, with the bumps inside it, and returns them all.
-func (a *App) reloadSubmodule(s *prSubmodule) []*prSubmodule {
+func (a *Session) reloadSubmodule(s *prSubmodule) []*prSubmodule {
 	path := s.path
 	if s = a.fillSubmodule(&prSubmodule{in: s.in, path: path, from: s.from, to: s.to, rng: s.rng, failures: s.failures}); s == nil {
 		delete(a.prSubmodules, path)
@@ -277,7 +277,7 @@ func (a *App) reloadSubmodule(s *prSubmodule) []*prSubmodule {
 
 // retrySubmodulePR looks up s's PR again after a failed lookup, then loads its viewed marks and moves there
 // those kept in the app.
-func (a *App) retrySubmodulePR(s *prSubmodule) {
+func (a *Session) retrySubmodulePR(s *prSubmodule) {
 	a.findSubmodulePR(s)
 	a.addSubmoduleViewed(s)
 	a.migrateSubViewed(s)
@@ -286,12 +286,12 @@ func (a *App) retrySubmodulePR(s *prSubmodule) {
 // loadSubmodule fetches what a bump changes, inside submodule in or the loaded PR when nil, and the
 // submodule's open PR at the new commit. Failures leave the pointer row in place with the files or PR missing.
 // nil when path holds no submodule, only a file whose patch reads like a pointer change.
-func (a *App) loadSubmodule(in *prSubmodule, path, from, to string) *prSubmodule {
+func (a *Session) loadSubmodule(in *prSubmodule, path, from, to string) *prSubmodule {
 	return a.fillSubmodule(&prSubmodule{in: in, path: path, from: from, to: to, rng: shortSHA(from) + ".." + shortSHA(to)})
 }
 
 // fillSubmodule loads into s what its bump changes and its PR, as loadSubmodule does.
-func (a *App) fillSubmodule(s *prSubmodule) *prSubmodule {
+func (a *Session) fillSubmodule(s *prSubmodule) *prSubmodule {
 	var err error
 	s.SubmoduleChanges, err = a.submoduleChanges(s)
 	if errors.Is(err, ghapi.ErrNotSubmodule) {
@@ -315,19 +315,19 @@ func (a *App) fillSubmodule(s *prSubmodule) *prSubmodule {
 }
 
 // submoduleChanges fetches what s's bump changes, or copies an earlier fetch of the same bump.
-func (a *App) submoduleChanges(s *prSubmodule) (ghapi.SubmoduleChanges, error) {
+func (a *Session) submoduleChanges(s *prSubmodule) (ghapi.SubmoduleChanges, error) {
 	owner, repo, ref, err := a.holderRef(s)
 	if err != nil {
 		return ghapi.SubmoduleChanges{}, err
 	}
 	key := subChangesKey{owner, repo, ref, s.in.rel(s.path), s.from, s.to}
-	if ch, ok := a.subChanges.get(a.ghClient, key); ok {
+	if ch, ok := a.subChanges.get(a.ghClient(), key); ok {
 		return ch, nil
 	}
-	ch, err := ghapi.FetchSubmoduleChanges(a.ctx, a.ghClient, owner, repo, ref, key.path, s.from, s.to)
+	ch, err := ghapi.FetchSubmoduleChanges(a.ctx, a.ghClient(), owner, repo, ref, key.path, s.from, s.to)
 	// Access may be granted later.
 	if err == nil && ch.Unavailable != "no access" {
-		a.subChanges.put(a.ghClient, key, ch)
+		a.subChanges.put(a.ghClient(), key, ch)
 	}
 	return ch, err
 }
@@ -375,7 +375,7 @@ func cloneChanges(ch ghapi.SubmoduleChanges) ghapi.SubmoduleChanges {
 
 // holderRef is the repository holding s and a commit of it where s exists: for a nested submodule the one
 // holding it is bumped to, or bumped from when s is removed there.
-func (a *App) holderRef(s *prSubmodule) (owner, repo, ref string, err error) {
+func (a *Session) holderRef(s *prSubmodule) (owner, repo, ref string, err error) {
 	if s.in == nil {
 		ref, err = a.submoduleRef(s.to)
 		return a.prOwner, a.prRepo, ref, err
@@ -389,11 +389,11 @@ func (a *App) holderRef(s *prSubmodule) (owner, repo, ref string, err error) {
 
 // submoduleRef is a parent commit holding a submodule bumped to to: the PR head, or for a removed
 // submodule (to "") the merge base the PR's diff starts from.
-func (a *App) submoduleRef(to string) (string, error) {
+func (a *Session) submoduleRef(to string) (string, error) {
 	if to != "" {
 		return a.prCache.HeadSHA, nil
 	}
-	c, _, err := a.ghClient.Repositories.CompareCommits(a.ctx, a.prOwner, a.prRepo, a.prCache.BaseBranch, a.prCache.HeadSHA, &github.ListOptions{PerPage: 1})
+	c, _, err := a.ghClient().Repositories.CompareCommits(a.ctx, a.prOwner, a.prRepo, a.prCache.BaseBranch, a.prCache.HeadSHA, &github.ListOptions{PerPage: 1})
 	if err != nil {
 		return "", fmt.Errorf("github: get PR merge base: %w", err)
 	}
@@ -401,8 +401,8 @@ func (a *App) submoduleRef(to string) (string, error) {
 }
 
 // findSubmodulePR looks up s's open PR at its new commit and that PR's files, setting prUnknown when either fails.
-func (a *App) findSubmodulePR(s *prSubmodule) {
-	pr, err := ghapi.FindOpenPRForCommit(a.ctx, a.ghClient, s.Owner, s.Repo, s.to)
+func (a *Session) findSubmodulePR(s *prSubmodule) {
+	pr, err := ghapi.FindOpenPRForCommit(a.ctx, a.ghClient(), s.Owner, s.Repo, s.to)
 	if err != nil {
 		logger.L.Warn("submodule PR lookup failed", "path", s.path, "err", err)
 		s.prUnknown = true
@@ -415,7 +415,7 @@ func (a *App) findSubmodulePR(s *prSubmodule) {
 		s.failures = 0
 		return
 	}
-	prFiles, err := ghapi.FetchPRFilesRaw(a.ctx, a.ghClient, s.Owner, s.Repo, pr.GetNumber())
+	prFiles, err := ghapi.FetchPRFilesRaw(a.ctx, a.ghClient(), s.Owner, s.Repo, pr.GetNumber())
 	if err != nil {
 		// Without its files the PR can take neither comments nor viewed marks.
 		logger.L.Warn("submodule PR files unavailable", "path", s.path, "err", err)
@@ -438,8 +438,8 @@ func (s *prSubmodule) setPR(pr *github.PullRequest, files []*github.CommitFile) 
 // the bumped commit, so its drafts fold and its viewed marks stay in the app; it reports whether it dropped it.
 // A PR retargeted to another base keeps its head but not its diff, so its files are read again, as they are
 // when refetch is set, and its viewed marks with them.
-func (a *App) revalidateSubmodulePR(s *prSubmodule, refetch bool) (bool, error) {
-	pr, _, err := a.ghClient.PullRequests.Get(a.ctx, s.Owner, s.Repo, s.pr.GetNumber())
+func (a *Session) revalidateSubmodulePR(s *prSubmodule, refetch bool) (bool, error) {
+	pr, _, err := a.ghClient().PullRequests.Get(a.ctx, s.Owner, s.Repo, s.pr.GetNumber())
 	if err != nil {
 		return false, fmt.Errorf("github: check %s is still open: %w", s.prName(), err)
 	}
@@ -449,7 +449,7 @@ func (a *App) revalidateSubmodulePR(s *prSubmodule, refetch bool) (bool, error) 
 		return true, nil
 	}
 	if refetch || pr.GetBase().GetSHA() != s.pr.GetBase().GetSHA() {
-		files, err := ghapi.FetchPRFilesRaw(a.ctx, a.ghClient, s.Owner, s.Repo, pr.GetNumber())
+		files, err := ghapi.FetchPRFilesRaw(a.ctx, a.ghClient(), s.Owner, s.Repo, pr.GetNumber())
 		if err != nil {
 			return false, fmt.Errorf("github: read the files of %s again: %w", s.prName(), err)
 		}

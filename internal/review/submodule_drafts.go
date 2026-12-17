@@ -1,4 +1,4 @@
-package app
+package review
 
 import (
 	"fmt"
@@ -15,7 +15,7 @@ import (
 // toSubmodulePR reports whether d can go to s's PR as a review comment: it is on a file in that
 // PR's diff, on lines inside its hunks. Other drafts on submodule files are folded into the parent's.
 // Callers hold prMu.
-func (a *App) toSubmodulePR(s *prSubmodule, d model.DraftCommentDTO) bool {
+func (a *Session) toSubmodulePR(s *prSubmodule, d model.DraftCommentDTO) bool {
 	bf := a.bumpFile(s, d.Path, d.Pointer)
 	pf := s.prFileLike(bf)
 	if pf == nil {
@@ -91,7 +91,7 @@ var reviewVerdicts = []string{"COMMENT", "APPROVE", "REQUEST_CHANGES"}
 
 // checkSubmoduleChoices rejects a choice for a path the loaded PR doesn't bump, with an unknown mode or
 // verdict, or with a verdict GitHub refuses on the viewer's own PR.
-func (a *App) checkSubmoduleChoices(choices []model.SubmoduleReviewChoice) error {
+func (a *Session) checkSubmoduleChoices(choices []model.SubmoduleReviewChoice) error {
 	for _, c := range choices {
 		if err := a.checkSubmoduleChoice(c); err != nil {
 			return err
@@ -100,7 +100,7 @@ func (a *App) checkSubmoduleChoices(choices []model.SubmoduleReviewChoice) error
 	return nil
 }
 
-func (a *App) checkSubmoduleChoice(c model.SubmoduleReviewChoice) error {
+func (a *Session) checkSubmoduleChoice(c model.SubmoduleReviewChoice) error {
 	switch {
 	case a.prSubmodules[c.Path] == nil && !a.hasSubmoduleDrafts(c.Path):
 		return fmt.Errorf("validation: %q is not a submodule this pull request changes", c.Path)
@@ -119,12 +119,12 @@ func (a *App) checkSubmoduleChoice(c model.SubmoduleReviewChoice) error {
 
 // hasSubmoduleDrafts reports whether drafts are pending on files of the submodule at path, which a bump since
 // dropped from the PR may leave.
-func (a *App) hasSubmoduleDrafts(path string) bool {
+func (a *Session) hasSubmoduleDrafts(path string) bool {
 	return slices.ContainsFunc(a.pendingComments, func(d model.DraftCommentDTO) bool { return d.Submodule == path })
 }
 
 // checkNotOwnPR rejects an Approve or Request changes verdict on s's PR when the viewer wrote it.
-func (a *App) checkNotOwnPR(s *prSubmodule) error {
+func (a *Session) checkNotOwnPR(s *prSubmodule) error {
 	own, err := a.ownSubmodulePR(s)
 	if err != nil {
 		return err
@@ -136,7 +136,7 @@ func (a *App) checkNotOwnPR(s *prSubmodule) error {
 }
 
 // ownSubmodulePR reports whether the viewer wrote s's open PR.
-func (a *App) ownSubmodulePR(s *prSubmodule) (bool, error) {
+func (a *Session) ownSubmodulePR(s *prSubmodule) (bool, error) {
 	if s.pr == nil {
 		return false, nil
 	}
@@ -159,7 +159,7 @@ func choiceFor(choices []model.SubmoduleReviewChoice, path string) model.Submodu
 
 // outdatedDrafts counts the pending drafts on the submodule at path written against another bump than s,
 // the one loaded now (nil when the PR no longer bumps it).
-func (a *App) outdatedDrafts(path string, s *prSubmodule) int {
+func (a *Session) outdatedDrafts(path string, s *prSubmodule) int {
 	n := 0
 	for _, d := range a.pendingComments {
 		if d.Submodule == path && d.Bump != s.bump() {
@@ -172,7 +172,7 @@ func (a *App) outdatedDrafts(path string, s *prSubmodule) int {
 // canGoToSubmodulePR reports whether d can go to its submodule's PR. The submodule is the one d was
 // written in: a bump since dropped from the PR or changed leaves its drafts to fold. A parent head move that
 // keeps the bump keeps d's lines, which come from the bump's diff.
-func (a *App) canGoToSubmodulePR(d model.DraftCommentDTO) bool {
+func (a *Session) canGoToSubmodulePR(d model.DraftCommentDTO) bool {
 	s := a.prSubmodules[d.Submodule]
 	return s != nil && d.Bump == s.bump() && a.toSubmodulePR(s, d)
 }
@@ -182,10 +182,10 @@ func (a *App) canGoToSubmodulePR(d model.DraftCommentDTO) bool {
 // of the submodule's PR is retried first, at most once per submoduleRetryDelay unless retry is set, and
 // one that found none is repeated past submodulePRMaxAge.
 // Error prefix: "auth:" — no client; "notfound:" — no PR loaded; "github:" — API error.
-func (a *App) SubmoduleDrafts(retry bool) ([]model.SubmoduleDraftsDTO, error) {
+func (a *Session) SubmoduleDrafts(retry bool) ([]model.SubmoduleDraftsDTO, error) {
 	a.prMu.Lock()
 	defer a.prMu.Unlock()
-	if a.ghClient == nil {
+	if a.ghClient() == nil {
 		return nil, fmt.Errorf("auth: not authenticated")
 	}
 	if a.prCache == nil {
@@ -220,7 +220,7 @@ type route struct {
 }
 
 // draftRoutes is the route of each submodule with pending drafts, by path.
-func (a *App) draftRoutes() map[string]route {
+func (a *Session) draftRoutes() map[string]route {
 	routes := map[string]route{}
 	for _, d := range a.pendingComments {
 		if d.Submodule == "" {
@@ -239,7 +239,7 @@ func (a *App) draftRoutes() map[string]route {
 }
 
 // checkRouting rejects choices made on other routes than the drafts' now, as SubmoduleDrafts showed them.
-func (a *App) checkRouting(choices []model.SubmoduleReviewChoice) error {
+func (a *Session) checkRouting(choices []model.SubmoduleReviewChoice) error {
 	shown := map[string]route{}
 	for _, c := range choices {
 		shown[c.Path] = route{c.PR, c.ToPR, c.Folded}
@@ -251,7 +251,7 @@ func (a *App) checkRouting(choices []model.SubmoduleReviewChoice) error {
 }
 
 // submoduleDraftsEntry is the SubmoduleDrafts entry for the submodule at path, without counts.
-func (a *App) submoduleDraftsEntry(path string, retry bool) (model.SubmoduleDraftsDTO, error) {
+func (a *Session) submoduleDraftsEntry(path string, retry bool) (model.SubmoduleDraftsDTO, error) {
 	s := a.prSubmodules[path]
 	if s == nil {
 		return model.SubmoduleDraftsDTO{Path: path, Outdated: a.outdatedDrafts(path, nil)}, nil
@@ -277,7 +277,7 @@ func (a *App) submoduleDraftsEntry(path string, retry bool) (model.SubmoduleDraf
 // recheckFoldingPR reads s's PR again past submodulePRMaxAge when none of its drafts can go there: a retarget
 // may have brought their lines into its diff, and submit rechecks only the PRs drafts go to. A failed read
 // leaves them folding. It reports whether the read moved viewed marks, as recheckViewedRoute does.
-func (a *App) recheckFoldingPR(s *prSubmodule) bool {
+func (a *Session) recheckFoldingPR(s *prSubmodule) bool {
 	if s.pr == nil || time.Since(s.checkedAt) <= submodulePRMaxAge || a.draftRoutes()[s.path].toPR > 0 {
 		return false
 	}

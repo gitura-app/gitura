@@ -1,4 +1,4 @@
-package app
+package review
 
 import (
 	"fmt"
@@ -15,7 +15,7 @@ import (
 // GetCommentThreads returns the cached review threads for the loaded PR.
 // When includeResolved is false, resolved threads are excluded.
 // Returns "notfound:" error if no PR has been loaded yet.
-func (a *App) GetCommentThreads(includeResolved bool) ([]model.CommentThreadDTO, error) {
+func (a *Session) GetCommentThreads(includeResolved bool) ([]model.CommentThreadDTO, error) {
 	if a.prCache == nil {
 		return nil, fmt.Errorf("notfound: no PR loaded; call LoadPR first")
 	}
@@ -34,8 +34,8 @@ func (a *App) GetCommentThreads(includeResolved bool) ([]model.CommentThreadDTO,
 // ReloadReviewActivity re-fetches review threads and submitted reviews for the
 // loaded PR so newly posted comments and reviews appear. Returns all threads, resolved included.
 // Error prefixes: "auth:" — no client; "notfound:" — no PR loaded; "github:" — API error.
-func (a *App) ReloadReviewActivity() ([]model.CommentThreadDTO, error) {
-	if a.ghClient == nil {
+func (a *Session) ReloadReviewActivity() ([]model.CommentThreadDTO, error) {
+	if a.ghClient() == nil {
 		return nil, fmt.Errorf("auth: not authenticated")
 	}
 	if a.prCache == nil {
@@ -48,7 +48,7 @@ func (a *App) ReloadReviewActivity() ([]model.CommentThreadDTO, error) {
 	if err != nil {
 		return nil, err
 	}
-	reviews, err := ghapi.FetchReviews(a.ctx, a.ghClient, owner, repo, number)
+	reviews, err := ghapi.FetchReviews(a.ctx, a.ghClient(), owner, repo, number)
 	if err != nil {
 		return nil, err
 	}
@@ -65,11 +65,11 @@ func (a *App) ReloadReviewActivity() ([]model.CommentThreadDTO, error) {
 // threadRootID identifies the thread by its root comment's database ID.
 // Returns the new ReviewCommentDTO on success and appends it to the cached thread.
 // Error prefixes: "validation:" — empty body; "notfound:thread" — unknown thread; "github:" — API error.
-func (a *App) ReplyToComment(threadRootID int64, body string) (model.ReviewCommentDTO, error) {
+func (a *Session) ReplyToComment(threadRootID int64, body string) (model.ReviewCommentDTO, error) {
 	if strings.TrimSpace(body) == "" {
 		return model.ReviewCommentDTO{}, fmt.Errorf("validation:body required")
 	}
-	if a.ghClient == nil {
+	if a.ghClient() == nil {
 		return model.ReviewCommentDTO{}, fmt.Errorf("auth: not authenticated")
 	}
 
@@ -77,7 +77,7 @@ func (a *App) ReplyToComment(threadRootID int64, body string) (model.ReviewComme
 		return model.ReviewCommentDTO{}, fmt.Errorf("notfound:thread %d", threadRootID)
 	}
 
-	comment, _, err := a.ghClient.PullRequests.CreateCommentInReplyTo(a.ctx, a.prOwner, a.prRepo, a.prNumber, body, threadRootID)
+	comment, _, err := a.ghClient().PullRequests.CreateCommentInReplyTo(a.ctx, a.prOwner, a.prRepo, a.prNumber, body, threadRootID)
 	if err != nil {
 		return model.ReviewCommentDTO{}, fmt.Errorf("github: create comment: %w", err)
 	}
@@ -106,8 +106,8 @@ func (a *App) ReplyToComment(threadRootID int64, body string) (model.ReviewComme
 // while GitHub still holds expected, so a stale view can't overwrite someone else's edit.
 // kind is "pr_body", "issue_comment", "review_comment" or "review"; id is ignored for "pr_body".
 // Error prefixes: "conflict:" — the body changed on GitHub; "github:" — API error.
-func (a *App) UpdateBodyIfUnchanged(kind string, id int64, expected, next string) (string, error) {
-	if a.ghClient == nil {
+func (a *Session) UpdateBodyIfUnchanged(kind string, id int64, expected, next string) (string, error) {
+	if a.ghClient() == nil {
 		return "", fmt.Errorf("auth: not authenticated")
 	}
 	if a.prCache == nil {
@@ -142,30 +142,30 @@ func bodyConflict(current, expected string) error {
 	return nil
 }
 
-func (a *App) updatePRBody(expected, next string) error {
-	pr, _, err := a.ghClient.PullRequests.Get(a.ctx, a.prOwner, a.prRepo, a.prNumber)
+func (a *Session) updatePRBody(expected, next string) error {
+	pr, _, err := a.ghClient().PullRequests.Get(a.ctx, a.prOwner, a.prRepo, a.prNumber)
 	if err != nil {
 		return fmt.Errorf("github: get pull request: %w", err)
 	}
 	if err := bodyConflict(pr.GetBody(), expected); err != nil {
 		return err
 	}
-	if _, _, err = a.ghClient.PullRequests.Edit(a.ctx, a.prOwner, a.prRepo, a.prNumber, &github.PullRequest{Body: &next}); err != nil {
+	if _, _, err = a.ghClient().PullRequests.Edit(a.ctx, a.prOwner, a.prRepo, a.prNumber, &github.PullRequest{Body: &next}); err != nil {
 		return fmt.Errorf("github: edit pull request: %w", err)
 	}
 	a.prCache.Body = next
 	return nil
 }
 
-func (a *App) updateIssueCommentBody(id int64, expected, next string) error {
-	c, _, err := a.ghClient.Issues.GetComment(a.ctx, a.prOwner, a.prRepo, id)
+func (a *Session) updateIssueCommentBody(id int64, expected, next string) error {
+	c, _, err := a.ghClient().Issues.GetComment(a.ctx, a.prOwner, a.prRepo, id)
 	if err != nil {
 		return fmt.Errorf("github: get comment: %w", err)
 	}
 	if err := bodyConflict(c.GetBody(), expected); err != nil {
 		return err
 	}
-	if _, _, err = a.ghClient.Issues.UpdateComment(a.ctx, a.prOwner, a.prRepo, id, github.IssueCommentRequest{Body: next}); err != nil {
+	if _, _, err = a.ghClient().Issues.UpdateComment(a.ctx, a.prOwner, a.prRepo, id, github.IssueCommentRequest{Body: next}); err != nil {
 		return fmt.Errorf("github: edit comment: %w", err)
 	}
 	for i := range a.issueComments {
@@ -176,15 +176,15 @@ func (a *App) updateIssueCommentBody(id int64, expected, next string) error {
 	return nil
 }
 
-func (a *App) updateReviewCommentBody(id int64, expected, next string) error {
-	c, _, err := a.ghClient.PullRequests.GetComment(a.ctx, a.prOwner, a.prRepo, id)
+func (a *Session) updateReviewCommentBody(id int64, expected, next string) error {
+	c, _, err := a.ghClient().PullRequests.GetComment(a.ctx, a.prOwner, a.prRepo, id)
 	if err != nil {
 		return fmt.Errorf("github: get review comment: %w", err)
 	}
 	if err := bodyConflict(c.GetBody(), expected); err != nil {
 		return err
 	}
-	if _, _, err = a.ghClient.PullRequests.UpdateComment(a.ctx, a.prOwner, a.prRepo, id, github.UpdatePullRequestCommentRequest{Body: next}); err != nil {
+	if _, _, err = a.ghClient().PullRequests.UpdateComment(a.ctx, a.prOwner, a.prRepo, id, github.UpdatePullRequestCommentRequest{Body: next}); err != nil {
 		return fmt.Errorf("github: edit review comment: %w", err)
 	}
 	for i := range a.threads {
@@ -197,15 +197,15 @@ func (a *App) updateReviewCommentBody(id int64, expected, next string) error {
 	return nil
 }
 
-func (a *App) updateReviewBody(id int64, expected, next string) error {
-	r, _, err := a.ghClient.PullRequests.GetReview(a.ctx, a.prOwner, a.prRepo, a.prNumber, id)
+func (a *Session) updateReviewBody(id int64, expected, next string) error {
+	r, _, err := a.ghClient().PullRequests.GetReview(a.ctx, a.prOwner, a.prRepo, a.prNumber, id)
 	if err != nil {
 		return fmt.Errorf("github: get review: %w", err)
 	}
 	if err := bodyConflict(r.GetBody(), expected); err != nil {
 		return err
 	}
-	if _, _, err = a.ghClient.PullRequests.UpdateReview(a.ctx, a.prOwner, a.prRepo, a.prNumber, id, next); err != nil {
+	if _, _, err = a.ghClient().PullRequests.UpdateReview(a.ctx, a.prOwner, a.prRepo, a.prNumber, id, next); err != nil {
 		return fmt.Errorf("github: update review: %w", err)
 	}
 	for i := range a.reviews {
@@ -219,8 +219,8 @@ func (a *App) updateReviewBody(id int64, expected, next string) error {
 // DeleteComment deletes an issue comment or review comment on the loaded PR and drops it from the cache.
 // kind is "issue_comment" or "review_comment". Submitted reviews can't be deleted on GitHub.
 // Error prefixes: "validation:" — unknown kind; "github:" — API error.
-func (a *App) DeleteComment(kind string, id int64) error {
-	if a.ghClient == nil {
+func (a *Session) DeleteComment(kind string, id int64) error {
+	if a.ghClient() == nil {
 		return fmt.Errorf("auth: not authenticated")
 	}
 	if a.prCache == nil {
@@ -229,12 +229,12 @@ func (a *App) DeleteComment(kind string, id int64) error {
 
 	switch kind {
 	case "issue_comment":
-		if _, err := a.ghClient.Issues.DeleteComment(a.ctx, a.prOwner, a.prRepo, id); err != nil {
+		if _, err := a.ghClient().Issues.DeleteComment(a.ctx, a.prOwner, a.prRepo, id); err != nil {
 			return fmt.Errorf("github: delete comment: %w", err)
 		}
 		a.issueComments = slices.DeleteFunc(a.issueComments, func(c model.IssueCommentDTO) bool { return c.ID == id })
 	case "review_comment":
-		if _, err := a.ghClient.PullRequests.DeleteComment(a.ctx, a.prOwner, a.prRepo, id); err != nil {
+		if _, err := a.ghClient().PullRequests.DeleteComment(a.ctx, a.prOwner, a.prRepo, id); err != nil {
 			return fmt.Errorf("github: delete review comment: %w", err)
 		}
 		for i := range a.threads {
@@ -252,8 +252,8 @@ func (a *App) DeleteComment(kind string, id int64) error {
 // ResolveThread marks a review thread as resolved.
 // threadRootID identifies the thread by its root comment's database ID.
 // Error prefixes: "notfound:thread" — unknown thread; "github:" — API error.
-func (a *App) ResolveThread(threadRootID int64) error {
-	if a.ghClient == nil {
+func (a *Session) ResolveThread(threadRootID int64) error {
+	if a.ghClient() == nil {
 		return fmt.Errorf("auth: not authenticated")
 	}
 
@@ -285,8 +285,8 @@ func (a *App) ResolveThread(threadRootID int64) error {
 // UnresolveThread marks a review thread as unresolved.
 // threadRootID identifies the thread by its root comment's database ID.
 // Error prefixes: "notfound:thread" — unknown thread; "github:" — API error.
-func (a *App) UnresolveThread(threadRootID int64) error {
-	if a.ghClient == nil {
+func (a *Session) UnresolveThread(threadRootID int64) error {
+	if a.ghClient() == nil {
 		return fmt.Errorf("auth: not authenticated")
 	}
 
@@ -315,7 +315,7 @@ func (a *App) UnresolveThread(threadRootID int64) error {
 	return nil
 }
 
-func (a *App) threadIndex(rootID int64) int {
+func (a *Session) threadIndex(rootID int64) int {
 	for i, t := range a.threads {
 		if t.RootID == rootID {
 			return i
@@ -324,6 +324,6 @@ func (a *App) threadIndex(rootID int64) int {
 	return -1
 }
 
-func (a *App) refreshReviewResolutionState() {
+func (a *Session) refreshReviewResolutionState() {
 	a.reviews = ghapi.DecorateReviewsWithThreadStatus(a.reviews, a.threads)
 }

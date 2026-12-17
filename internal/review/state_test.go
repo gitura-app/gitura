@@ -1,4 +1,4 @@
-package app
+package review
 
 import (
 	"testing"
@@ -16,8 +16,8 @@ func TestSaveSubViewed_TwoUsersOnOnePR_EachListsOnlyTheirOwn(t *testing.T) {
 	id := int64(2)
 	other := models.User{GitHubID: &id, Login: "bob"}
 	require.NoError(t, model.Create(ctx, &other))
-	a := &App{ctx: ctx, user: alice, prOwner: "o", prRepo: "r", prNumber: 1}
-	b := &App{ctx: ctx, user: other.ID, prOwner: "o", prRepo: "r", prNumber: 1}
+	a := &Session{ctx: ctx, user: alice, prOwner: "o", prRepo: "r", prNumber: 1}
+	b := &Session{ctx: ctx, user: other.ID, prOwner: "o", prRepo: "r", prNumber: 1}
 
 	require.NoError(t, a.saveSubViewed(fileID{"lib", "lib/a.txt", false}, "fp"))
 	require.NoError(t, a.saveSubViewed(fileID{"lib", "lib/a.txt", false}, "fp2"))

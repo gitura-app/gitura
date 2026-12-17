@@ -10,12 +10,12 @@ import (
 
 // Files lists the files the loaded PR changes.
 func Files(r *web.Request) *web.Response {
-	return ui.Reply(ui.Workspace(r).GetPRFiles())
+	return ui.Reply(ui.Workspace(r).Review().GetPRFiles())
 }
 
 // Viewed returns the loaded PR's viewed marks.
 func Viewed(r *web.Request) *web.Response {
-	return ui.Reply(ui.Workspace(r).GetViewedFiles())
+	return ui.Reply(ui.Workspace(r).Review().GetViewedFiles())
 }
 
 // File names a file of the loaded PR: Submodule is its PRFileDTO.Repo and Pointer is set for a submodule's
@@ -38,7 +38,7 @@ func SetViewed(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return ui.Reply(ui.Workspace(r).SetFileViewed(in.Submodule, in.Path, in.Pointer, in.Viewed))
+	return ui.Reply(ui.Workspace(r).Review().SetFileViewed(in.Submodule, in.Path, in.Pointer, in.Viewed))
 }
 
 // Head returns a file's text at the loaded PR's head.
@@ -47,7 +47,7 @@ func Head(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	text, err := ui.Workspace(r).GetFileAtHead(in.Submodule, in.Path)
+	text, err := ui.Workspace(r).Review().GetFileAtHead(in.Submodule, in.Path)
 	// JSON can't carry a file that isn't UTF-8; show it as the binding did, with replacement characters.
 	return ui.Reply(strings.ToValidUTF8(text, "�"), err)
 }
@@ -58,5 +58,5 @@ func Diff(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return ui.Reply(ui.Workspace(r).GetFileDiff(in.Submodule, in.Path, in.Pointer))
+	return ui.Reply(ui.Workspace(r).Review().GetFileDiff(in.Submodule, in.Path, in.Pointer))
 }

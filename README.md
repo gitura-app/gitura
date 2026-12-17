@@ -359,7 +359,7 @@ just check         # the checks CI runs: Go tests, lint and vets, then the front
 ├── internal/
 │   ├── agentsock/          # The app's MCP socket and the `gitura mcp` stdio bridge that reaches it
 │   ├── agentstore/         # What the guide, grill and inbox stores share: quotas, timestamps, waiters, the cross-process poller
-│   ├── app/                # App, one file per domain (pr_* for the PR review, desktop_* for desktop-only calls, …), and Desktop, the Wails service binding them
+│   ├── app/                # App, one file per domain (pr_* for the PR list and local checkouts, desktop_* for desktop-only calls, …), and Desktop, the Wails service binding them
 │   ├── auth/               # GitHub OAuth 2.0 Device Flow
 │   ├── filelock/           # Cross-process file locks: settings.toml, the bridge's sign-in and reply poll
 │   ├── fonts/              # System font listing
@@ -375,6 +375,7 @@ just check         # the checks CI runs: Go tests, lint and vets, then the front
 │   ├── model/              # Shared DTO types (Go ↔ Vue boundary)
 │   ├── push/               # Server build: web push to subscribed browsers (VAPID)
 │   ├── remote/             # Talking to a gitura server: the `gitura mcp --server` bridge, `gitura inbox --server`, the followed server's sign-in
+│   ├── review/             # The PR review engine: the loaded PR or local checkout, its files, threads and viewed marks, the pending review and its submodule routing
 │   ├── runner/             # CLI command execution for review comments
 │   ├── settings/           # User preferences (settings.toml)
 │   ├── testdb/             # Migrated databases for package tests (SQLite, or MySQL with TEST_DATABASE_URL)
