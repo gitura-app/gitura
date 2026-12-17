@@ -11,7 +11,7 @@ import (
 	"github.com/google/uuid"
 	"go.laravel.com/db"
 
-	"app/internal/guide"
+	"app/internal/agentstore"
 	"app/internal/model"
 	"app/models"
 )
@@ -46,7 +46,7 @@ func checkAction(specs map[string]model.GrillQuestionSpec, a model.GrillAction) 
 		if a.Text == "" {
 			return a, errors.New("validation: the message is empty")
 		}
-		return a, guide.CheckLen("text", a.Text, maxText)
+		return a, agentstore.CheckLen("text", a.Text, maxText)
 	case ActionExplore:
 		if len(spec.Options) == 0 {
 			return a, errors.New("validation: a question without options has nothing to compare")
@@ -182,7 +182,7 @@ func (s *Store) send(ctx context.Context, r models.GrillSession, actions []model
 		return err
 	}
 	visual := r.Visual.V
-	now := guide.Stamp(s.now())
+	now := agentstore.Stamp(s.now())
 	for i, a := range actions {
 		staged := a.ID != ""
 		if a, err = checkAction(specs, a); err != nil && staged && a.QuestionID != "" {

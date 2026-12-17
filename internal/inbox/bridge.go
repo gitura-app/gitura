@@ -8,7 +8,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	"app/internal/guide"
+	"app/internal/agentstore"
 	imodel "app/internal/model"
 	"app/models"
 )
@@ -130,7 +130,7 @@ func (s *Store) StartReply(ctx context.Context, client string, id int64) error {
 	if err != nil {
 		return err
 	}
-	started, err := q.Update(ctx, db.Values{"started_at": guide.Stamp(s.now())})
+	started, err := q.Update(ctx, db.Values{"started_at": agentstore.Stamp(s.now())})
 	if err != nil {
 		return err
 	}
@@ -166,7 +166,7 @@ func (s *Store) StopReplies(ctx context.Context, item string) error {
 				return err
 			}
 		}
-		return s.touch(ctx, item, guide.Stamp(s.now()))
+		return s.touch(ctx, item, agentstore.Stamp(s.now()))
 	})
 	if err == nil {
 		s.changed(item)
@@ -192,7 +192,7 @@ func (s *Store) replyState(ctx context.Context, it *imodel.InboxItem) error {
 		it.ReplyState = ReplyRunning
 	}
 	if r.StartedAt != nil {
-		it.ReplyStartedAt = guide.FormatStamp(*r.StartedAt)
+		it.ReplyStartedAt = agentstore.FormatStamp(*r.StartedAt)
 	}
 	return nil
 }

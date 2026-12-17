@@ -16,7 +16,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	"app/internal/guide"
+	"app/internal/agentstore"
 	"app/internal/logger"
 	imodel "app/internal/model"
 	"app/models"
@@ -60,7 +60,7 @@ type Store struct {
 	// OnChange, when set, is called after every change to an item, outside any lock; "" is items being added.
 	OnChange func(itemID string)
 	// Limits caps the items not done and the size of an item's body.
-	Limits guide.Limits
+	Limits agentstore.Limits
 	// OnNotice, when set, is called for each item posted, outside any lock.
 	OnNotice func(imodel.Notice)
 	// following is set by Follow, whose poll then reports every post, this process's too.
@@ -146,7 +146,7 @@ func (b startup) before(r models.InboxEvent) bool {
 
 // startupOf reads where the log stands now; a failed read leaves the time as the boundary.
 func (s *Store) startupOf(ctx context.Context) startup {
-	b := startup{at: guide.Stamp(s.now())}
+	b := startup{at: agentstore.Stamp(s.now())}
 	last, err := s.events().Max[*int64](ctx, "id")
 	if err != nil {
 		logger.L.Warn("inbox: can't read the event log; posts made in the same millisecond as startup may notify", "err", err)
@@ -177,7 +177,7 @@ func (s *Store) noticePosted(ctx context.Context, rows []models.InboxEvent, b st
 // upsert replaces the content of the item p's key names when it is not done, else inserts a new item, and logs
 // which it did. It returns the item's id, the event's seq and whether the item is new.
 func (s *Store) upsert(ctx context.Context, p imodel.InboxPost) (string, int64, bool, error) {
-	now := guide.Stamp(s.now())
+	now := agentstore.Stamp(s.now())
 	host, _ := ctx.Value(replyHostKey{}).(ReplyHost)
 	content := db.Values{
 		"source": p.Source, "title": p.Title, "summary": p.Summary, "body_md": p.BodyMD,
@@ -249,7 +249,7 @@ type Response struct {
 // reply command gets the response queued for the bridge, which reports through FinishReply.
 func (s *Store) Respond(ctx context.Context, id, actionID, text string) (Response, error) {
 	text = strings.TrimSpace(text)
-	if err := guide.CheckLen("reply", text, maxMarkdown); err != nil {
+	if err := agentstore.CheckLen("reply", text, maxMarkdown); err != nil {
 		return Response{}, err
 	}
 	var out Response
@@ -268,7 +268,7 @@ func (s *Store) Respond(ctx context.Context, id, actionID, text string) (Respons
 		if action != nil {
 			d.ActionID, d.ActionLabel = action.ID, action.Label
 		}
-		now := guide.Stamp(s.now())
+		now := agentstore.Stamp(s.now())
 		if out.Seq, err = s.appendEvent(ctx, id, KindResponse, d, now); err != nil {
 			return err
 		}
@@ -343,7 +343,7 @@ func (s *Store) recordCommand(ctx context.Context, id string, r imodel.RunResult
 	if row.ReplyHost != "" {
 		d.Output = tail(strings.TrimSpace(r.Stdout), maxOutputBytes)
 	}
-	now := guide.Stamp(s.now())
+	now := agentstore.Stamp(s.now())
 	if _, err := s.appendEvent(ctx, id, KindCommand, d, now); err != nil {
 		return err
 	}
@@ -377,7 +377,7 @@ func commandError(r imodel.RunResult) string {
 // returned as it is; a key names its item that is not done, else its latest one.
 func (s *Store) Close(ctx context.Context, ref, note string) (imodel.InboxItem, error) {
 	ref, note = strings.TrimSpace(ref), strings.TrimSpace(note)
-	if err := guide.CheckLen("note", note, maxMarkdown); err != nil {
+	if err := agentstore.CheckLen("note", note, maxMarkdown); err != nil {
 		return imodel.InboxItem{}, err
 	}
 	var id string
@@ -416,7 +416,7 @@ func (s *Store) Dismiss(ctx context.Context, id string) error {
 }
 
 func (s *Store) finish(ctx context.Context, id, kind, note string) error {
-	now := guide.Stamp(s.now())
+	now := agentstore.Stamp(s.now())
 	if _, err := s.appendEvent(ctx, id, kind, models.InboxDetail{Text: note}, now); err != nil {
 		return err
 	}
@@ -504,7 +504,7 @@ func toItem(r models.InboxItem) imodel.InboxItem {
 	it := imodel.InboxItem{
 		ID: r.ID, Key: r.Key, Source: r.Source, Title: r.Title, Summary: r.Summary, BodyMD: r.BodyMD,
 		Links: r.Links.V, Actions: r.Actions.V, AllowReply: r.AllowReply, DoneOnResponse: r.DoneOnResponse, ReplyHost: r.ReplyHost,
-		Status: r.Status, CreatedAt: guide.FormatStamp(r.CreatedAt), UpdatedAt: guide.FormatStamp(r.UpdatedAt),
+		Status: r.Status, CreatedAt: agentstore.FormatStamp(r.CreatedAt), UpdatedAt: agentstore.FormatStamp(r.UpdatedAt),
 		Events: []imodel.InboxEvent{},
 	}
 	if it.Links == nil {
@@ -524,7 +524,7 @@ func toEvent(r models.InboxEvent) imodel.InboxEvent {
 	d := r.Data.V
 	return imodel.InboxEvent{
 		Seq: r.ID, ItemID: r.ItemID, Kind: r.Kind, ActionID: d.ActionID, ActionLabel: d.ActionLabel, Text: d.Text,
-		Message: d.Message, ExitCode: d.ExitCode, Error: d.Error, Output: d.Output, CreatedAt: guide.FormatStamp(r.CreatedAt),
+		Message: d.Message, ExitCode: d.ExitCode, Error: d.Error, Output: d.Output, CreatedAt: agentstore.FormatStamp(r.CreatedAt),
 	}
 }
 
@@ -622,12 +622,12 @@ func (s *Store) changed(id string) {
 }
 
 // Follow reports, like its own, the changes other processes sharing the database make: `gitura inbox post`
-// from a scheduled script, or an agent's MCP server running while the app was closed. See guide.FollowTables.
+// from a scheduled script, or an agent's MCP server running while the app was closed. See agentstore.FollowTables.
 func (s *Store) Follow(ctx context.Context, every time.Duration) {
 	s.following.Store(true)
 	// Posts from before following are old news, even when the first reads fail and a later one finds them.
 	since := s.startupOf(ctx)
-	guide.FollowTables(ctx, every, "inbox", guide.Tables{
+	agentstore.FollowTables(ctx, every, "inbox", agentstore.Tables{
 		Fingerprint: func(ctx context.Context) (string, string, error) {
 			ids, err := s.items().OrderBy("id").Pluck[string](ctx, "id")
 			if err != nil {
@@ -637,23 +637,23 @@ func (s *Store) Follow(ctx context.Context, every time.Duration) {
 			if err != nil || latest == nil {
 				return strings.Join(ids, ","), "", err
 			}
-			return strings.Join(ids, ","), guide.FormatStamp(*latest), nil
+			return strings.Join(ids, ","), agentstore.FormatStamp(*latest), nil
 		},
 		UpdatedAfter: func(ctx context.Context, after string) ([]string, error) {
-			t, err := guide.ParseStamp(after)
+			t, err := agentstore.ParseStamp(after)
 			if err != nil {
 				return nil, err
 			}
 			return s.items().WhereGt("updated_at", t).Pluck[string](ctx, "id")
 		},
-		ChangesAfter: func(ctx context.Context, seq int64) ([]guide.Change, error) {
+		ChangesAfter: func(ctx context.Context, seq int64) ([]agentstore.Change, error) {
 			rows, err := s.events().WhereGt("id", seq).OrderBy("id").Get(ctx)
 			if err == nil {
 				s.noticePosted(ctx, rows, since)
 			}
-			out := make([]guide.Change, len(rows))
+			out := make([]agentstore.Change, len(rows))
 			for i, r := range rows {
-				out[i] = guide.Change{ID: r.ItemID, Seq: r.ID}
+				out[i] = agentstore.Change{ID: r.ItemID, Seq: r.ID}
 			}
 			return out, err
 		},

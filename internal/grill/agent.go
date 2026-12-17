@@ -11,7 +11,7 @@ import (
 
 	"go.laravel.com/db"
 
-	"app/internal/guide"
+	"app/internal/agentstore"
 	"app/internal/model"
 	"app/models"
 )
@@ -131,7 +131,7 @@ func (s *Store) putNote(ctx context.Context, id string, note *string) error {
 		return nil
 	}
 	text := strings.TrimSpace(*note)
-	if err := guide.CheckLen("note", text, maxText); err != nil {
+	if err := agentstore.CheckLen("note", text, maxText); err != nil {
 		return err
 	}
 	return s.setSession(ctx, id, db.Values{"note": text})
@@ -254,13 +254,13 @@ func (s *Store) putExplore(ctx context.Context, id string, explored []Explored) 
 }
 
 func (s *Store) putReplies(ctx context.Context, id string, replies []Reply) error {
-	now := guide.Stamp(s.now())
+	now := agentstore.Stamp(s.now())
 	for i, r := range replies {
 		body := strings.TrimSpace(r.BodyMD)
 		if body == "" {
 			return fmt.Errorf("validation: replies[%d].body_md is empty", i)
 		}
-		if err := guide.CheckLen(fmt.Sprintf("replies[%d].body_md", i), body, maxMarkdown); err != nil {
+		if err := agentstore.CheckLen(fmt.Sprintf("replies[%d].body_md", i), body, maxMarkdown); err != nil {
 			return err
 		}
 		if r.QuestionID != "" {
@@ -311,7 +311,7 @@ func (s *Store) SetVisual(ctx context.Context, id, kind, html, note string) erro
 	if strings.TrimSpace(html) == "" {
 		return errors.New("validation: the visual's HTML is empty")
 	}
-	if err := errors.Join(guide.CheckLen("html", html, maxVisual), s.Limits.CheckBytes("html", len(html)), guide.CheckLen("note", note, maxTitle)); err != nil {
+	if err := errors.Join(agentstore.CheckLen("html", html, maxVisual), s.Limits.CheckBytes("html", len(html)), agentstore.CheckLen("note", note, maxTitle)); err != nil {
 		return err
 	}
 	return s.editVisual(ctx, id, func(m *models.GrillVisualMeta) error {
@@ -330,7 +330,7 @@ func (s *Store) SetVisual(ctx context.Context, id, kind, html, note string) erro
 // leaves why, failed, in the visual's discussion.
 func (s *Store) SetDrawing(ctx context.Context, id string, drawing bool, failed string) error {
 	failed = strings.TrimSpace(failed)
-	if err := guide.CheckLen("note", failed, maxMarkdown); err != nil {
+	if err := agentstore.CheckLen("note", failed, maxMarkdown); err != nil {
 		return err
 	}
 	return s.editVisual(ctx, id, func(m *models.GrillVisualMeta) error {
@@ -411,7 +411,7 @@ func (s *Store) listen(ctx context.Context, id string, handled int64, until time
 	n, err := db.Table("grill_sessions").WhereEq("user_id", s.user).WhereEq("id", id).Update(ctx, db.Values{
 		"handled_seq":  db.Raw("CASE WHEN handled_seq < ? THEN ? ELSE handled_seq END", handled, handled),
 		"listen_until": until.UTC().Truncate(time.Millisecond),
-		"touched_at":   guide.Stamp(s.now()),
+		"touched_at":   agentstore.Stamp(s.now()),
 	})
 	if err != nil {
 		return err
@@ -454,7 +454,7 @@ func (s *Store) Sends(ctx context.Context, id string, after int64) ([]Send, erro
 	}
 	out := make([]Send, len(rows))
 	for i, e := range rows {
-		out[i] = Send{Seq: e.ID, CreatedAt: guide.FormatStamp(e.CreatedAt), Actions: e.Data.V.Actions, Subagent: e.Data.V.Subagent}
+		out[i] = Send{Seq: e.ID, CreatedAt: agentstore.FormatStamp(e.CreatedAt), Actions: e.Data.V.Actions, Subagent: e.Data.V.Subagent}
 	}
 	return out, nil
 }

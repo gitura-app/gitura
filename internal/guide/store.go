@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/google/uuid"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
+	"app/internal/agentstore"
 	"app/internal/logger"
 	imodel "app/internal/model"
 	"app/models"
@@ -31,27 +31,6 @@ const (
 	// KindAgentAttached is for other windows to notice an agent; Wait leaves it out.
 	KindAgentAttached = "agent_attached"
 )
-
-// timeLayout has a fixed width so timestamps sort as text.
-const timeLayout = "2006-01-02T15:04:05.000Z"
-
-// Stamp is t as the stores keep it: UTC, to the millisecond FormatStamp writes.
-func Stamp(t time.Time) time.Time {
-	return t.UTC().Truncate(time.Millisecond)
-}
-
-// FormatStamp writes t in the stores' fixed-width layout, which sorts as text.
-func FormatStamp(t time.Time) string {
-	return t.UTC().Format(timeLayout)
-}
-
-// ParseStamp reads a timestamp FormatStamp wrote; "" is the zero time.
-func ParseStamp(s string) (time.Time, error) {
-	if s == "" {
-		return time.Time{}, nil
-	}
-	return time.Parse(timeLayout, s)
-}
 
 // Event is one entry of a review's log, in the order it happened; agents wait on these.
 type Event struct {
@@ -71,11 +50,11 @@ type Store struct {
 	user int64
 	now  func() time.Time
 
-	watchers Watchers
+	watchers agentstore.Watchers
 	// OnChange, when set, is called after every change to a review, outside any lock.
 	OnChange func(reviewID string)
 	// Limits caps the reviews not finished and the size of a tour, or of the stops an agent adds at once.
-	Limits Limits
+	Limits agentstore.Limits
 	// OnNotice, when set, is called when an agent starts a review, adds stops or replies, outside any lock.
 	OnNotice func(imodel.Notice)
 }
@@ -105,7 +84,7 @@ func (s *Store) Create(ctx context.Context, t imodel.GuideTour, agent, imported 
 		return imodel.GuideReview{}, err
 	}
 	id := uuid.NewString()
-	now := Stamp(s.now())
+	now := agentstore.Stamp(s.now())
 	err := s.tx(ctx, id, true, func(ctx context.Context) error {
 		if err := s.checkRoom(ctx); err != nil {
 			return err
@@ -227,7 +206,7 @@ func (s *Store) insertAfter(ctx context.Context, id string, stops []imodel.Guide
 	for i, st := range stops {
 		ids[i] = st.ID
 	}
-	_, err = s.appendEvent(ctx, id, "", KindStopsAdded, map[string]any{"stop_ids": ids, "after": afterID}, Stamp(s.now()))
+	_, err = s.appendEvent(ctx, id, "", KindStopsAdded, map[string]any{"stop_ids": ids, "after": afterID}, agentstore.Stamp(s.now()))
 	return err
 }
 
@@ -303,7 +282,7 @@ func (s *Store) Get(ctx context.Context, id string) (imodel.GuideReview, error) 
 	}
 	out := imodel.GuideReview{
 		ID: r.ID, Title: r.Title, IntroMD: r.IntroMD, OutroMD: r.OutroMD, Status: r.Status, Agent: r.Agent, Imported: r.Imported,
-		CreatedAt: FormatStamp(r.CreatedAt), UpdatedAt: FormatStamp(r.UpdatedAt),
+		CreatedAt: agentstore.FormatStamp(r.CreatedAt), UpdatedAt: agentstore.FormatStamp(r.UpdatedAt),
 		Stops: []imodel.GuideStop{}, Messages: []imodel.GuideMessage{}, Published: []string{},
 	}
 	if out.Stops, err = s.stops(ctx, id); err != nil {
@@ -386,7 +365,7 @@ func (s *Store) List(ctx context.Context) ([]imodel.GuideReviewSummary, error) {
 	for i, r := range rows {
 		c := byReview[r.ID]
 		out[i] = imodel.GuideReviewSummary{
-			ID: r.ID, Title: r.Title, Status: r.Status, Agent: r.Agent, Stops: c.Stops, Decided: c.Decided, UpdatedAt: FormatStamp(r.UpdatedAt),
+			ID: r.ID, Title: r.Title, Status: r.Status, Agent: r.Agent, Stops: c.Stops, Decided: c.Decided, UpdatedAt: agentstore.FormatStamp(r.UpdatedAt),
 		}
 	}
 	return out, nil
@@ -427,7 +406,7 @@ func (s *Store) SetComment(ctx context.Context, id, stopID, comment string) erro
 // saveStop stores comment and the verdict and head pick chooses from the stop's row, logging a verdict
 // event when either changed.
 func (s *Store) saveStop(ctx context.Context, id, stopID, comment string, pick func(models.GuideStop) (string, string)) error {
-	if err := CheckLen("comment", comment, maxMarkdown); err != nil {
+	if err := agentstore.CheckLen("comment", comment, maxMarkdown); err != nil {
 		return err
 	}
 	return s.tx(ctx, id, false, func(ctx context.Context) error {
@@ -447,7 +426,7 @@ func (s *Store) saveStop(ctx context.Context, id, stopID, comment string, pick f
 		}); err != nil {
 			return err
 		}
-		_, err = s.appendEvent(ctx, id, stopID, KindVerdict, map[string]string{"verdict": verdict, "comment": comment}, Stamp(s.now()))
+		_, err = s.appendEvent(ctx, id, stopID, KindVerdict, map[string]string{"verdict": verdict, "comment": comment}, agentstore.Stamp(s.now()))
 		return err
 	})
 }
@@ -483,10 +462,10 @@ func (s *Store) AddMessage(ctx context.Context, id, stopID, author, body string)
 	if body == "" {
 		return imodel.GuideMessage{}, errors.New("validation: message is empty")
 	}
-	if err := CheckLen("body", body, maxMarkdown); err != nil {
+	if err := agentstore.CheckLen("body", body, maxMarkdown); err != nil {
 		return imodel.GuideMessage{}, err
 	}
-	now := Stamp(s.now())
+	now := agentstore.Stamp(s.now())
 	var seq int64
 	err := s.tx(ctx, id, false, func(ctx context.Context) error {
 		if err := s.checkStop(ctx, id, stopID); err != nil {
@@ -503,7 +482,7 @@ func (s *Store) AddMessage(ctx context.Context, id, stopID, author, body string)
 			s.notice(id, r.Title, imodel.Excerpt(body))
 		}
 	}
-	return imodel.GuideMessage{Seq: seq, StopID: stopID, Author: author, Body: body, CreatedAt: FormatStamp(now)}, err
+	return imodel.GuideMessage{Seq: seq, StopID: stopID, Author: author, Body: body, CreatedAt: agentstore.FormatStamp(now)}, err
 }
 
 // AddInlineComments reports diff comments the reviewer left at a stop.
@@ -515,7 +494,7 @@ func (s *Store) AddInlineComments(ctx context.Context, id, stopID string, commen
 		if err := s.checkStop(ctx, id, stopID); err != nil {
 			return err
 		}
-		_, err := s.appendEvent(ctx, id, stopID, KindInlineComments, map[string]any{"comments": comments}, Stamp(s.now()))
+		_, err := s.appendEvent(ctx, id, stopID, KindInlineComments, map[string]any{"comments": comments}, agentstore.Stamp(s.now()))
 		return err
 	})
 }
@@ -527,7 +506,7 @@ func (s *Store) Finish(ctx context.Context, id string) error {
 		if r, err := s.review(ctx, id); err != nil || r.Status == "finished" {
 			return err
 		}
-		now := Stamp(s.now())
+		now := agentstore.Stamp(s.now())
 		if _, err := s.reviews().WhereEq("id", id).Update(ctx, db.Values{"status": "finished", "updated_at": now}); err != nil {
 			return err
 		}
@@ -559,7 +538,7 @@ func (s *Store) AttachAgent(ctx context.Context, id string) error {
 		if r, err := s.review(ctx, id); err != nil || r.Agent {
 			return err
 		}
-		now := Stamp(s.now())
+		now := agentstore.Stamp(s.now())
 		if _, err := s.reviews().WhereEq("id", id).Update(ctx, db.Values{"agent": true, "updated_at": now}); err != nil {
 			return err
 		}
@@ -577,7 +556,7 @@ func (s *Store) Events(ctx context.Context, id string, after int64) ([]Event, er
 	}
 	out := make([]Event, len(rows))
 	for i, r := range rows {
-		out[i] = Event{Seq: r.ID, StopID: r.StopID, Kind: r.Kind, Data: r.Data.V, CreatedAt: FormatStamp(r.CreatedAt)}
+		out[i] = Event{Seq: r.ID, StopID: r.StopID, Kind: r.Kind, Data: r.Data.V, CreatedAt: agentstore.FormatStamp(r.CreatedAt)}
 	}
 	return out, nil
 }
@@ -675,7 +654,7 @@ func (s *Store) lock(ctx context.Context, id string) error {
 }
 
 func (s *Store) touch(ctx context.Context, id string) error {
-	_, err := s.reviews().WhereEq("id", id).Update(ctx, db.Values{"updated_at": Stamp(s.now())})
+	_, err := s.reviews().WhereEq("id", id).Update(ctx, db.Values{"updated_at": agentstore.Stamp(s.now())})
 	return err
 }
 
@@ -695,39 +674,5 @@ func (s *Store) changed(id string) {
 	s.watchers.Wake(id)
 	if s.OnChange != nil {
 		s.OnChange(id)
-	}
-}
-
-// Watchers wakes the waiters on an ID when it changes. The zero value is ready to use.
-type Watchers struct {
-	mu sync.Mutex
-	m  map[string]chan struct{}
-}
-
-// Watch returns a channel closed at the next Wake of id or of "".
-func (w *Watchers) Watch(id string) <-chan struct{} {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.m == nil {
-		w.m = map[string]chan struct{}{}
-	}
-	c, ok := w.m[id]
-	if !ok {
-		c = make(chan struct{})
-		w.m[id] = c
-	}
-	return c
-}
-
-// Wake wakes the waiters on id, or every waiter when id is "": the list changing, maybe by another process
-// deleting an entry whose waiters must see it gone.
-func (w *Watchers) Wake(id string) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	for k, c := range w.m {
-		if id == "" || k == id {
-			close(c)
-			delete(w.m, k)
-		}
 	}
 }

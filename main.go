@@ -22,8 +22,8 @@ import (
 	laravel "go.laravel.com"
 
 	"app/bootstrap"
+	"app/internal/agentsock"
 	"app/internal/app"
-	"app/internal/guide"
 	"app/internal/inbox"
 	"app/models"
 )
@@ -189,7 +189,7 @@ func runDisconnect(args []string) error {
 
 // restartHint tells the user to restart a running app, which reads the server setting only at startup.
 func restartHint() {
-	if path, err := guide.SocketPath(); err == nil && guide.Listening(path) {
+	if path, err := agentsock.SocketPath(); err == nil && agentsock.Listening(path) {
 		fmt.Fprintln(os.Stderr, "gitura: restart the app to see the change")
 	}
 }
@@ -197,12 +197,12 @@ func restartHint() {
 // runMCPBridge relays to the running app, or, with none running, serves agents itself, so posting to the inbox
 // from a scheduled run never opens a window.
 func runMCPBridge() error {
-	path, err := guide.SocketPath()
+	path, err := agentsock.SocketPath()
 	if err != nil {
 		return err
 	}
-	if guide.Listening(path) {
-		return guide.Bridge(path, os.Stdin, os.Stdout, guide.LaunchApp, 30*time.Second)
+	if agentsock.Listening(path) {
+		return agentsock.Bridge(path, os.Stdin, os.Stdout, agentsock.LaunchApp, 30*time.Second)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -212,21 +212,21 @@ func runMCPBridge() error {
 	}
 	defer func() { _ = web.Close() }()
 	return app.ServeLocalMCP(ctx, web, os.Stdin, os.Stdout, func(args ...string) error {
-		_, err := guide.StartApp(args...)
+		_, err := agentsock.StartApp(args...)
 		return err
 	})
 }
 
 // launchApp starts the app unless it runs already, which then shows what an agent started through its events.
 var launchApp = func() error {
-	path, err := guide.SocketPath()
+	path, err := agentsock.SocketPath()
 	if err != nil {
 		return err
 	}
-	if guide.Listening(path) {
+	if agentsock.Listening(path) {
 		return nil
 	}
-	_, err = guide.StartApp()
+	_, err = agentsock.StartApp()
 	return err
 }
 

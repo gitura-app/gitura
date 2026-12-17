@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"app/internal/guide"
+	"app/internal/agentstore"
 	"app/internal/model"
 	"app/internal/testdb"
 )
@@ -376,7 +376,7 @@ func TestStoreWait_SendArrives_ReturnsItAndAcknowledges(t *testing.T) {
 	}()
 	require.Eventually(t, func() bool {
 		g, err := s.Get(ctx, g.ID)
-		return err == nil && g.ListenUntil > guide.FormatStamp(time.Now())
+		return err == nil && g.ListenUntil > agentstore.FormatStamp(time.Now())
 	}, 2*time.Second, 10*time.Millisecond, "listening while waiting")
 	require.NoError(t, s.Ask(ctx, g.ID, "q1", "why?"))
 	sends := <-got
@@ -424,7 +424,7 @@ func TestStoreWait_ContextCancelled_StopsListening(t *testing.T) {
 	assert.ErrorIs(t, err, context.DeadlineExceeded)
 	g, err = s.Get(testCtx(t), g.ID)
 	require.NoError(t, err)
-	assert.LessOrEqual(t, g.ListenUntil, guide.FormatStamp(time.Now()))
+	assert.LessOrEqual(t, g.ListenUntil, agentstore.FormatStamp(time.Now()))
 }
 
 func TestStoreFinish_Finished_RefusesChangesAndHandlesSends(t *testing.T) {

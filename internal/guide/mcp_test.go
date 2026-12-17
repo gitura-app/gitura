@@ -1,15 +1,12 @@
 package guide
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"testing"
 	"time"
 
@@ -17,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"app/internal/fsutil"
+	"app/internal/agentsock"
 )
 
 func connectClient(t *testing.T, server *mcp.Server) *mcp.ClientSession {
@@ -124,13 +121,13 @@ func TestBridge_RunningServer_CarriesSession(t *testing.T) {
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	path := filepath.Join(dir, "s", "mcp.sock")
 
-	ln, err := Listen(path)
+	ln, err := agentsock.Listen(path)
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(testCtx(t))
 	t.Cleanup(cancel)
-	go Serve(ctx, ln, NewMCPServer(newTestStore(t), nil))
+	go agentsock.Serve(ctx, ln, NewMCPServer(newTestStore(t), nil))
 
-	_, err = Listen(path)
+	_, err = agentsock.Listen(path)
 	assert.Error(t, err, "a second listener must not steal the socket")
 	info, err := os.Stat(filepath.Dir(path))
 	require.NoError(t, err)
@@ -141,7 +138,7 @@ func TestBridge_RunningServer_CarriesSession(t *testing.T) {
 	clientIn, bridgeOut := io.Pipe()
 	bridgeIn, clientOut := io.Pipe()
 	go func() {
-		_ = Bridge(path, bridgeIn, bridgeOut, func() (<-chan error, error) { t.Error("launch called while serving"); return nil, nil }, time.Second)
+		_ = agentsock.Bridge(path, bridgeIn, bridgeOut, func() (<-chan error, error) { t.Error("launch called while serving"); return nil, nil }, time.Second)
 		_ = bridgeOut.Close()
 	}()
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil).Connect(ctx, &mcp.IOTransport{Reader: clientIn, Writer: clientOut}, nil)
@@ -150,61 +147,4 @@ func TestBridge_RunningServer_CarriesSession(t *testing.T) {
 	list, res := call[listOut](t, cs, "list_reviews", map[string]any{})
 	require.False(t, res.IsError, res.Content)
 	assert.Empty(t, list.Reviews)
-}
-
-func TestBridge_StdinEnds_DeliversPendingReply(t *testing.T) {
-	dir, err := os.MkdirTemp("", "gsock")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	path := filepath.Join(dir, "mcp.sock")
-	ln, err := Listen(path)
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = ln.Close() })
-	go func() {
-		conn, err := ln.Accept()
-		if err != nil {
-			return
-		}
-		defer func() { _ = conn.Close() }()
-		_, _ = io.ReadAll(conn)
-		time.Sleep(50 * time.Millisecond)
-		_, _ = conn.Write([]byte("reply"))
-	}()
-
-	var out bytes.Buffer
-	require.NoError(t, Bridge(path, strings.NewReader("request"), &out, func() (<-chan error, error) { return nil, nil }, time.Second))
-	assert.Equal(t, "reply", out.String())
-}
-
-func TestBridge_NothingListening_LaunchesThenFails(t *testing.T) {
-	dir, err := os.MkdirTemp("", "gsock")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	launched := false
-	err = Bridge(filepath.Join(dir, "none.sock"), nil, io.Discard, func() (<-chan error, error) { launched = true; return nil, nil }, 300*time.Millisecond)
-	assert.True(t, launched)
-	assert.ErrorContains(t, err, "did not start listening")
-}
-
-func TestBridge_LaunchedAppExits_FailsWithoutWaiting(t *testing.T) {
-	dir, err := os.MkdirTemp("", "gsock")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	exited := make(chan error, 1)
-	exited <- nil
-	start := time.Now()
-	err = Bridge(filepath.Join(dir, "none.sock"), nil, io.Discard, func() (<-chan error, error) { return exited, nil }, 30*time.Second)
-	assert.ErrorContains(t, err, "exited without listening")
-	assert.Less(t, time.Since(start), 5*time.Second)
-}
-
-func TestSocketPath_NoRuntimeDirEnv_UsesTheUsersRunDir(t *testing.T) {
-	runDir := fmt.Sprintf("/run/user/%d", os.Getuid())
-	if runtime.GOOS != "linux" || !fsutil.IsDir(runDir) {
-		t.Skip("needs a Linux session with " + runDir)
-	}
-	t.Setenv("XDG_RUNTIME_DIR", "")
-	path, err := SocketPath()
-	require.NoError(t, err)
-	assert.Equal(t, filepath.Join(runDir, "gitura", "mcp.sock"), path)
 }
