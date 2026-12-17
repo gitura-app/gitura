@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { CircleCheck, CircleDashed, CircleSlash, MessageCircle, CircleX } from '@lucide/vue'
 import { scaleIn } from '@/components/motion/motion'
-import { VERDICT_LABELS, type StopVerdict } from '@/lib/guide'
+import { VERDICT_LABELS, type StopVerdict } from '@/lib/agents/guide'
 
 const props = defineProps<{ verdict?: string }>()
 

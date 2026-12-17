@@ -129,9 +129,9 @@ import {
 } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import ThemeToggle from '@/components/shell/ThemeToggle.vue'
-import { openExternal } from '@/lib/openExternal'
+import { openExternal } from '@/lib/platform/openExternal'
 import { GITHUB_SIGN_IN_URL, useAuth } from '@/composables/useAuth'
-import { serverBuild } from '@/lib/serverBuild'
+import { serverBuild } from '@/lib/platform/serverBuild'
 import { confetti, vPointer } from '@/components/motion/wow'
 
 const { authState, deviceFlowInfo, polling, error, startDeviceFlow, cancelDeviceFlow } = useAuth()

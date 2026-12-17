@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { Minus, Square, X } from '@lucide/vue'
-import { wails } from '@/lib/desktop'
-import { desktop } from '@/lib/desktop'
-import { serverBuild } from '@/lib/serverBuild'
+import { wails } from '@/lib/platform/desktop'
+import { desktop } from '@/lib/platform/desktop'
+import { serverBuild } from '@/lib/platform/serverBuild'
 
 defineProps<{ vertical?: boolean }>()
 

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, reactive } from 'vue'
 import type * as model from '@/types/model'
-import type { UnsentComments } from '@/lib/diffLayout'
+import type { UnsentComments } from '@/lib/diff/diffLayout'
 
 const api = vi.hoisted(() => ({
   SubmoduleDrafts: vi.fn(),
@@ -24,7 +24,7 @@ vi.mock('vue-sonner', () => ({ toast: Object.assign(vi.fn(), { error: toastError
 
 const { default: DiffReviewView } = await import('./DiffReviewView.vue')
 const { default: DiffFileSidebar } = await import('./DiffFileSidebar.vue')
-const { fileKey } = await import('@/lib/fileTree')
+const { fileKey } = await import('@/lib/diff/fileTree')
 
 const draft = (path: string): model.DraftCommentDTO => ({ path, body: 'x', line: 1, side: 'RIGHT' })
 const subDraft = (path: string): model.DraftCommentDTO => ({ ...draft(path), submodule: 'lib' })

@@ -9,7 +9,7 @@ Vue 3 + TypeScript (strict mode), Vite, shadcn-vue and Tailwind CSS v4. Run ever
 
 ## Server build
 
-`serverBuild()` (`lib/serverBuild.ts`) is true in a server build's tab, which has no Wails runtime: nothing reachable there may call a Wails binding or `@wailsio/runtime`, at mount or on a click. Hide what only the desktop can do (local reviews and checkouts, commands and the run panel, project folders, window buttons, the launch and `--focus` paths), or use the browser's equivalent: open links with `openExternal(url)` and copy with `copyText(text)` (`lib/openExternal.ts`), import a tour through a file input and `ImportGuide(content)`, save one as a download from `ExportGuide(id, withResults)`. Specs cover the branches (`App.spec.ts`, `SettingsPage.account.spec.ts`, `GuidePage.spec.ts`).
+`serverBuild()` (`lib/platform/serverBuild.ts`) is true in a server build's tab, which has no Wails runtime: nothing reachable there may call a Wails binding or `@wailsio/runtime`, at mount or on a click. Hide what only the desktop can do (local reviews and checkouts, commands and the run panel, project folders, window buttons, the launch and `--focus` paths), or use the browser's equivalent: open links with `openExternal(url)` and copy with `copyText(text)` (`lib/platform/openExternal.ts`), import a tour through a file input and `ImportGuide(content)`, save one as a download from `ExportGuide(id, withResults)`. Specs cover the branches (`App.spec.ts`, `SettingsPage.account.spec.ts`, `GuidePage.spec.ts`).
 
 ## Layout
 

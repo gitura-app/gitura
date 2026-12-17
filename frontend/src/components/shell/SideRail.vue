@@ -6,7 +6,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import logoUrl from '@/assets/images/logo.svg'
 import UserMenu from './UserMenu.vue'
 import { useReviewTabs } from '@/composables/useReviewTabs'
-import { serverBuild } from '@/lib/serverBuild'
+import { serverBuild } from '@/lib/platform/serverBuild'
 import type { PRRef } from '@/types/pr'
 
 const { reviewTab, tabBadges } = useReviewTabs()

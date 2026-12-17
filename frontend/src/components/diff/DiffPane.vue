@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { highlightLine, lineLanguages } from '@/lib/highlight'
-import { markRanges } from '@/lib/inlineDiff'
-import { anchorKey, type BlockKind, type LineSelection, type Side } from '@/lib/diffLayout'
+import { highlightLine, lineLanguages } from '@/lib/diff/highlight'
+import { markRanges } from '@/lib/diff/inlineDiff'
+import { anchorKey, type BlockKind, type LineSelection, type Side } from '@/lib/diff/diffLayout'
 import type { UnifiedItem } from './unifiedLayout'
 
 const props = defineProps<{

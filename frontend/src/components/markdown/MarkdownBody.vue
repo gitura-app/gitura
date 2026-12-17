@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
-import { renderGitHubMarkdown } from '@/lib/markdown'
-import { onTaskChange, type TaskToggle } from '@/lib/taskList'
+import { renderGitHubMarkdown } from '@/lib/markdown/markdown'
+import { onTaskChange, type TaskToggle } from '@/lib/markdown/taskList'
 import { glideDetails, keepDetailsOpen, settleDetails } from './detailsGlide'
 import { renderMermaid } from './mermaid'
 import { defaultCommandFor } from '@/composables/useCommands'
-import { copyText } from '@/lib/openExternal'
+import { copyText } from '@/lib/platform/openExternal'
 
 interface RunCommandEntry {
   name: string

@@ -26,7 +26,7 @@ import GuideSummary from '@/components/guide/GuideSummary.vue'
 import GuideVerdictIcon from '@/components/guide/GuideVerdictIcon.vue'
 import PRReviewPage from '@/pages/PRReviewPage.vue'
 import LocalReviewPage from '@/pages/LocalReviewPage.vue'
-import { desktop } from '@/lib/desktop'
+import { desktop } from '@/lib/platform/desktop'
 import {
   DeleteGuide,
   ExportGuide,
@@ -39,15 +39,15 @@ import {
   SetGuideVerdict,
 } from '@/api/guide'
 import type * as model from '@/types/model'
-import { onEvent } from '@/lib/events'
+import { onEvent } from '@/lib/platform/events'
 import { chordOf, keyLabel, useKeybindings } from '@/composables/useKeybindings'
 import { usePaneWidth } from '@/composables/usePaneWidth'
 import { useMobile, usePaneBack } from '@/composables/useMobile'
 import { useReviewTabs } from '@/composables/useReviewTabs'
-import { currentChoice, draftIdentity, draftsFor, forgetGuide, groupStops, moveDraft, parsePRRef, postedThisSession, readOrder, saveChain, sentByStop, targetKey, withPosted, type StopVerdict, type UnsavedComment } from '@/lib/guide'
+import { currentChoice, draftIdentity, draftsFor, forgetGuide, groupStops, moveDraft, parsePRRef, postedThisSession, readOrder, saveChain, sentByStop, targetKey, withPosted, type StopVerdict, type UnsavedComment } from '@/lib/agents/guide'
 import { errorMessage } from '@/lib/utils'
-import { openExternal } from '@/lib/openExternal'
-import { serverBuild } from '@/lib/serverBuild'
+import { openExternal } from '@/lib/platform/openExternal'
+import { serverBuild } from '@/lib/platform/serverBuild'
 import type { PRRef } from '@/types/pr'
 
 const props = defineProps<{ guideId: string }>()

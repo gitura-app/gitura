@@ -1,4 +1,4 @@
-import type { PaneItem, Side, SplitLayout } from '@/lib/diffLayout'
+import type { PaneItem, Side, SplitLayout } from '@/lib/diff/diffLayout'
 
 /**
  * A row of a unified pane, which lists both sides: each line carries its side, and an unchanged line carries its base

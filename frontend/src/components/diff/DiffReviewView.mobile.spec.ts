@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { reactive, ref } from 'vue'
-import type { UnsentComments } from '@/lib/diffLayout'
+import type { UnsentComments } from '@/lib/diff/diffLayout'
 import type * as model from '@/types/model'
 
 vi.mock('@vueuse/core', async (importOriginal) => ({

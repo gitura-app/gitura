@@ -1,4 +1,4 @@
-import { call, seg } from '@/lib/http'
+import { call, seg } from '@/lib/platform/http'
 import type * as model from '@/types/model'
 
 /** Every inbox item, newest post first, without their logs. */

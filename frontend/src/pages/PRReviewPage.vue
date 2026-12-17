@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { errorMessage } from '@/lib/utils'
-import { serverBuild } from '@/lib/serverBuild'
+import { serverBuild } from '@/lib/platform/serverBuild'
 import { nextTick, onMounted, reactive, ref, computed, watch, watchEffect, provide } from 'vue'
 import { RefreshCw, ChevronLeft, ChevronRight, FolderOpen, ChevronDown, GitMerge, TriangleAlert } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
@@ -30,8 +30,8 @@ import type { PRRef } from '@/types/pr'
 import type * as model from '@/types/model'
 import { useToggles } from '@/composables/useToggles'
 import { commands as sharedCommands, loadCommands } from '@/composables/useCommands'
-import { desktop } from '@/lib/desktop'
-import { openExternal } from '@/lib/openExternal'
+import { desktop } from '@/lib/platform/desktop'
+import { openExternal } from '@/lib/platform/openExternal'
 import { GetPROverview, GetPRTimeline, MergePR, ClosePR } from '@/api/pr'
 import { toast } from 'vue-sonner'
 import { useReviewTabs, type ReviewTab } from '@/composables/useReviewTabs'
@@ -39,7 +39,7 @@ import { useViewShortcuts } from '@/composables/useViewShortcuts'
 import { useKeybindings, keyLabel, chordOf } from '@/composables/useKeybindings'
 import { useEventListener } from '@vueuse/core'
 import { usePaneBack } from '@/composables/useMobile'
-import type { UnsentComments } from '@/lib/diffLayout'
+import type { UnsentComments } from '@/lib/diff/diffLayout'
 
 const { reviewTab, tabBadges, overviewMode } = useReviewTabs()
 // A tab slides in from the side its button sits on, and the one it replaces drops back. The Files tab can hold a diff

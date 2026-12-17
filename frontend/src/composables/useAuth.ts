@@ -1,10 +1,10 @@
 import { ref, readonly } from 'vue'
-import { desktop } from '@/lib/desktop'
+import { desktop } from '@/lib/platform/desktop'
 import { GetAuthState, Logout } from '@/api/auth'
-import { onEvent } from '@/lib/events'
+import { onEvent } from '@/lib/platform/events'
 import type * as model from '@/types/model'
 import { errorMessage } from '@/lib/utils'
-import { openExternal } from '@/lib/openExternal'
+import { openExternal } from '@/lib/platform/openExternal'
 import { morph } from '@/components/shell/morph'
 
 // Shared reactive state (module-level singleton).

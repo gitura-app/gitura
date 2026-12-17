@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import DiffFileSidebar from './DiffFileSidebar.vue'
 import type * as model from '@/types/model'
-import { fileKey } from '@/lib/fileTree'
+import { fileKey } from '@/lib/diff/fileTree'
 
 const files = ['src/a.ts', 'src/b.ts', 'README.md'].map(
   (filename) => ({ filename, status: 'modified', additions: 1, deletions: 0, viewed: false }) as model.PRFileDTO,

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Terminal } from '@lucide/vue'
 import type * as model from '@/types/model'
-import { shellQuote } from '@/lib/inbox'
+import { shellQuote } from '@/lib/agents/inbox'
 
 /** What responding to an item runs, so it is never hidden: the program in a line, the whole command on opening. */
 defineProps<{ item: model.InboxItem }>()

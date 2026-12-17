@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { FolderGit2, GitPullRequest } from '@lucide/vue'
 import type * as model from '@/types/model'
-import { groupStops } from '@/lib/guide'
+import { groupStops } from '@/lib/agents/guide'
 import { ROW_PAD, rowTone } from '@/lib/listRow'
 import GuideVerdictIcon from './GuideVerdictIcon.vue'
 import GuideRiskBadge from './GuideRiskBadge.vue'
