@@ -447,7 +447,7 @@ func TestStoreFollow_AttachOrDeleteElsewhere_Reports(t *testing.T) {
 	}
 }
 
-func TestStorePost_ClaimAcrossProcessesAndRestarts(t *testing.T) {
+func TestStorePost_ClaimAcrossProcessesAndRestarts_AllowsOneSender(t *testing.T) {
 	ctx := testCtx(t)
 	one, two := newTestStore(t), newTestStore(t)
 	r, err := one.Create(ctx, testTour(t, "a"), false, true)
@@ -540,7 +540,7 @@ func TestStorePost_VerdictChangedAfterTheCheck_RefusesTheAttempt(t *testing.T) {
 	require.NoError(t, s.AddPostAttempt(ctx, r.ID, "acme/api#1", token, "REQUEST_CHANGES", PostAttempt{CommitID: "h1"}))
 }
 
-func TestStoreSetComment_KeepsTheStoredVerdictAndHead(t *testing.T) {
+func TestStoreSetComment_VerdictStored_KeepsVerdictAndHead(t *testing.T) {
 	ctx := testCtx(t)
 	s := newTestStore(t)
 	r, err := s.Create(ctx, testTour(t, "a"), false, true)
@@ -557,7 +557,7 @@ func TestStoreSetComment_KeepsTheStoredVerdictAndHead(t *testing.T) {
 	assert.ErrorIs(t, s.SetComment(ctx, r.ID, "zz", "x"), ErrNotFound)
 }
 
-func TestCheckPost_StopsOfThePR(t *testing.T) {
+func TestCheckPost_StopsOfThePR_RequireCurrentVerdicts(t *testing.T) {
 	stops := []model.GuideStop{
 		{ID: "a", Title: "A", PR: "acme/api#1", Verdict: "approve"},
 		{ID: "b", Title: "B", PR: "Acme/API#1", Verdict: "skip"},

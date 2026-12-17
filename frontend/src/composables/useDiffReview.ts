@@ -302,3 +302,5 @@ export function useDiffReview(local = false) {
     draftsSettled,
   }
 }
+
+export type DiffReview = ReturnType<typeof useDiffReview>

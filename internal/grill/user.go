@@ -201,8 +201,7 @@ func (s *Store) send(ctx context.Context, r models.GrillSession, actions []model
 	if err := s.setSession(ctx, r.ID, db.Values{"visual": db.JSON[models.GrillVisualMeta]{V: visual}}); err != nil {
 		return err
 	}
-	_, err = s.appendEvent(ctx, r.ID, "", KindSend, models.GrillDetail{Actions: actions, Subagent: r.UseSubagent}, now)
-	return err
+	return s.appendEvent(ctx, r.ID, "", KindSend, models.GrillDetail{Actions: actions, Subagent: r.UseSubagent}, now)
 }
 
 func (s *Store) apply(ctx context.Context, id string, a model.GrillAction, visual *models.GrillVisualMeta, now time.Time) error {
@@ -213,12 +212,10 @@ func (s *Store) apply(ctx context.Context, id string, a model.GrillAction, visua
 	case ActionDefer:
 		return s.setAnswer(ctx, id, a.QuestionID, "deferred", nil)
 	case ActionNote:
-		_, err := s.appendEvent(ctx, id, a.QuestionID, KindMessage, models.GrillDetail{Author: "user", Body: a.Text}, now)
-		return err
+		return s.appendEvent(ctx, id, a.QuestionID, KindMessage, models.GrillDetail{Author: "user", Body: a.Text}, now)
 	case ActionVisualFeedback:
 		visual.Drawing = true
-		_, err := s.appendEvent(ctx, id, "", KindMessage, models.GrillDetail{Author: "user", Body: a.Text}, now)
-		return err
+		return s.appendEvent(ctx, id, "", KindMessage, models.GrillDetail{Author: "user", Body: a.Text}, now)
 	case ActionExplore:
 		_, err := s.question(id, a.QuestionID).Update(ctx, db.Values{"exploring": true})
 		return err

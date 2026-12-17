@@ -61,6 +61,7 @@ Go: Follow idiomatic Go conventions enforced by `gofmt`, `golint`, `go vet`.
 - Every exported symbol MUST have a doc comment
 - Cyclomatic complexity per function MUST NOT exceed 10
 - Test names MUST follow `TestFunctionName_Scenario_ExpectedOutcome`
+- Package boundaries are enforced by `depguard` in `.golangci.yml`, test names by `internal/conventions` (exactly three parts; put table cases in `t.Run` names)
 
 Frontend: see [`frontend/AGENTS.md`](frontend/AGENTS.md).
 

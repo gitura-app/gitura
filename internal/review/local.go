@@ -29,63 +29,63 @@ type localReview struct {
 // Returns the session's ID, for StopLocalReview.
 //
 // Error prefixes: "validation:" — unknown base; "git:" — not a repository or git failed.
-func (a *Session) StartLocalReview(path, base string) (int64, error) {
+func (s *Session) StartLocalReview(path, base string) (int64, error) {
 	// Numbered with LoadPR's, so of overlapping PR and checkout loads only the last one started lands.
-	gen := a.loadGen.Add(1)
-	dir, err := gitlocal.TopLevel(a.ctx, path)
+	gen := s.loadGen.Add(1)
+	dir, err := gitlocal.TopLevel(s.ctx, path)
 	if err != nil {
 		return 0, err
 	}
-	if _, err := gitlocal.ResolveBase(a.ctx, dir, base); err != nil {
+	if _, err := gitlocal.ResolveBase(s.ctx, dir, base); err != nil {
 		return 0, err
 	}
 	viewed := map[fileID]string{}
-	old := a.local.Load()
+	old := s.local.Load()
 	sameDir := old != nil && old.dir == dir
 	if sameDir {
 		old.mu.Lock()
 		viewed = maps.Clone(old.viewed)
 		old.mu.Unlock()
 	}
-	a.prMu.Lock()
-	defer a.prMu.Unlock()
-	if a.loadGen.Load() != gen {
+	s.prMu.Lock()
+	defer s.prMu.Unlock()
+	if s.loadGen.Load() != gen {
 		return 0, fmt.Errorf("conflict: a later load of a pull request or checkout superseded this one")
 	}
 	if !sameDir {
-		a.resetDrafts()
+		s.resetDrafts()
 	}
-	a.prCache = nil
-	a.prFilesCache, a.prSubmodules, a.prSubmoduleOf = nil, nil, nil
-	a.viewedFiles = nil
+	s.prCache = nil
+	s.prFilesCache, s.prSubmodules, s.prSubmoduleOf = nil, nil, nil
+	s.viewedFiles = nil
 
-	ctx, cancel := context.WithCancel(a.ctx)
+	ctx, cancel := context.WithCancel(s.ctx)
 	// One swap, not a stop then a store, so two overlapping starts can't leave a watcher running.
-	if prev := a.local.Swap(&localReview{dir: dir, base: base, viewed: viewed, stop: cancel, session: gen}); prev != nil {
+	if prev := s.local.Swap(&localReview{dir: dir, base: base, viewed: viewed, stop: cancel, session: gen}); prev != nil {
 		prev.stop()
 	}
-	go a.watchLocal(ctx, dir)
+	go s.watchLocal(ctx, dir)
 	return gen, nil
 }
 
 // StopLocalReview leaves the local review session StartLocalReview returned, unless another session has
 // replaced it: a page closing late must not stop the one that followed it. Its drafts are dropped on the next load.
-func (a *Session) StopLocalReview(session int64) {
-	if l := a.local.Load(); l != nil && l.session == session && a.local.CompareAndSwap(l, nil) {
+func (s *Session) StopLocalReview(session int64) {
+	if l := s.local.Load(); l != nil && l.session == session && s.local.CompareAndSwap(l, nil) {
 		l.stop()
 	}
 }
 
 // stopLocal leaves local review mode, whichever session is running.
-func (a *Session) stopLocal() {
-	if l := a.local.Swap(nil); l != nil {
+func (s *Session) stopLocal() {
+	if l := s.local.Swap(nil); l != nil {
 		l.stop()
 	}
 }
 
 // watchLocal polls rather than using OS file events: git status already honours .gitignore,
 // and recursive inotify watches run out on large trees like node_modules.
-func (a *Session) watchLocal(ctx context.Context, dir string) {
+func (s *Session) watchLocal(ctx context.Context, dir string) {
 	ticker := time.NewTicker(1500 * time.Millisecond)
 	defer ticker.Stop()
 	last, _ := gitlocal.Fingerprint(ctx, dir)
@@ -100,7 +100,7 @@ func (a *Session) watchLocal(ctx context.Context, dir string) {
 			continue
 		}
 		last = fp
-		a.emit("local:changed")
+		s.emit("local:changed")
 	}
 }
 

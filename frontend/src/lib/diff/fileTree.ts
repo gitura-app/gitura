@@ -26,6 +26,9 @@ export const keyOf = (repo: string, path: string, pointer = false): string =>
 /** A file's identity: a main-repository file and a submodule file can share a path, as can a pointer row and the file replacing it. */
 export const fileKey = (f: Keyed): string => keyOf(repoOf(f), f.filename, isPointer(f))
 
+/** The `fileKey` of the file a review draft is on. */
+export const draftFileKey = (c: { submodule?: string; path: string; pointer?: boolean }): string => keyOf(c.submodule ?? '', c.path, !!c.pointer)
+
 /** Identifies a folder or file across the tree and its flattened rows. */
 export const treeKey = (n: { type: 'dir'; key: string } | { type: 'file'; file: Keyed }): string =>
   n.type === 'dir' ? `dir:${n.key}` : fileKey(n.file)

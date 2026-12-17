@@ -18,25 +18,25 @@ import (
 //
 // Error prefixes: "auth:" — no client; "notfound:" — PR absent; "github:" — API error;
 // "conflict:" — a later LoadPR started before this one finished, so this one changed nothing.
-func (a *Session) LoadPR(owner, repo string, number int) (model.PullRequestSummary, error) {
+func (s *Session) LoadPR(owner, repo string, number int) (model.PullRequestSummary, error) {
 	logger.L.Info("LoadPR called", "owner", owner, "repo", repo, "number", number)
-	gen := a.loadGen.Add(1)
+	gen := s.loadGen.Add(1)
 
-	if a.ghClient() == nil {
+	if s.ghClient() == nil {
 		return model.PullRequestSummary{}, fmt.Errorf("auth: not authenticated")
 	}
 
-	pr, err := ghapi.FetchPR(a.ctx, a.ghClient(), owner, repo, number)
+	pr, err := ghapi.FetchPR(s.ctx, s.ghClient(), owner, repo, number)
 	if err != nil {
 		logger.L.Error("FetchPR failed", "err", err)
 		return model.PullRequestSummary{}, err
 	}
 
-	httpClient := a.gitHubHTTP()
+	httpClient := s.gitHubHTTP()
 	threads, err := ghapi.FetchReviewThreads(
-		a.ctx, httpClient, owner, repo, number,
+		s.ctx, httpClient, owner, repo, number,
 		func(loaded, total int) {
-			a.emit("pr:load-progress", model.LoadProgress{Loaded: loaded, Total: total})
+			s.emit("pr:load-progress", model.LoadProgress{Loaded: loaded, Total: total})
 		},
 	)
 	if err != nil {
@@ -44,15 +44,15 @@ func (a *Session) LoadPR(owner, repo string, number int) (model.PullRequestSumma
 		return model.PullRequestSummary{}, err
 	}
 
-	ignoredSet := a.ignoredLogins()
+	ignoredSet := s.ignoredLogins()
 
 	filtered := filterIgnoredThreads(threads, ignoredSet)
-	comments, err := ghapi.FetchIssueComments(a.ctx, a.ghClient(), owner, repo, number)
+	comments, err := ghapi.FetchIssueComments(s.ctx, s.ghClient(), owner, repo, number)
 	if err != nil {
 		logger.L.Error("FetchIssueComments failed", "err", err)
 		return model.PullRequestSummary{}, err
 	}
-	reviews, err := ghapi.FetchReviews(a.ctx, a.ghClient(), owner, repo, number)
+	reviews, err := ghapi.FetchReviews(s.ctx, s.ghClient(), owner, repo, number)
 	if err != nil {
 		logger.L.Error("FetchReviews failed", "err", err)
 		return model.PullRequestSummary{}, err
@@ -68,28 +68,28 @@ func (a *Session) LoadPR(owner, repo string, number int) (model.PullRequestSumma
 	pr.Owner = owner
 	pr.Repo = repo
 
-	a.prMu.Lock()
-	if a.loadGen.Load() != gen {
-		a.prMu.Unlock()
+	s.prMu.Lock()
+	if s.loadGen.Load() != gen {
+		s.prMu.Unlock()
 		return model.PullRequestSummary{}, fmt.Errorf("conflict: a later load of a pull request or checkout superseded this one")
 	}
 	// Draft comments live only in memory; a refresh of the same PR must not drop them.
-	if !a.isLoadedPR(owner, repo, number) {
-		a.resetDrafts()
+	if !s.isLoadedPR(owner, repo, number) {
+		s.resetDrafts()
 	}
-	a.prOwner = owner
-	a.prRepo = repo
-	a.prNumber = number
-	a.prCache = pr
-	a.threads = filtered
-	a.issueComments = filteredComments
-	a.reviews = decoratedReviews
-	a.prFilesCache, a.prSubmodules, a.prSubmoduleOf = nil, nil, nil
-	a.commits = nil
-	a.viewedFiles = nil
+	s.prOwner = owner
+	s.prRepo = repo
+	s.prNumber = number
+	s.prCache = pr
+	s.threads = filtered
+	s.issueComments = filteredComments
+	s.reviews = decoratedReviews
+	s.prFilesCache, s.prSubmodules, s.prSubmoduleOf = nil, nil, nil
+	s.commits = nil
+	s.viewedFiles = nil
 	// Under prMu, so a StartLocalReview after this load's check can't have its checkout stopped here.
-	a.stopLocal()
-	a.prMu.Unlock()
+	s.stopLocal()
+	s.prMu.Unlock()
 
 	logger.L.Info("LoadPR complete",
 		"threads", len(filtered),
@@ -98,8 +98,8 @@ func (a *Session) LoadPR(owner, repo string, number int) (model.PullRequestSumma
 	return *pr, nil
 }
 
-func (a *Session) isLoadedPR(owner, repo string, number int) bool {
-	return a.Loaded().IsPR(owner, repo, number)
+func (s *Session) isLoadedPR(owner, repo string, number int) bool {
+	return s.Loaded().IsPR(owner, repo, number)
 }
 
 // filterIgnoredThreads returns threads whose root comment author is not in ignored.
@@ -145,15 +145,15 @@ func filterIgnoredReviews(reviews []model.ReviewDTO, ignored map[string]struct{}
 // GetPROverview returns the cached overview data for the loaded PR.
 // When includeResolvedReviews is false, reviews whose child conversations are all
 // resolved are excluded. Empty reviews with no linked threads are always hidden.
-func (a *Session) GetPROverview(includeResolvedReviews bool) (model.PROverviewDTO, error) {
-	if a.prCache == nil {
+func (s *Session) GetPROverview(includeResolvedReviews bool) (model.PROverviewDTO, error) {
+	if s.prCache == nil {
 		return model.PROverviewDTO{}, fmt.Errorf("notfound: no PR loaded; call LoadPR first")
 	}
-	comments := make([]model.IssueCommentDTO, len(a.issueComments))
-	copy(comments, a.issueComments)
-	reviews := make([]model.ReviewDTO, 0, len(a.reviews))
+	comments := make([]model.IssueCommentDTO, len(s.issueComments))
+	copy(comments, s.issueComments)
+	reviews := make([]model.ReviewDTO, 0, len(s.reviews))
 	numbers := make(map[int64]int)
-	for _, review := range a.reviews {
+	for _, review := range s.reviews {
 		isVerdict := review.State == "APPROVED" || review.State == "CHANGES_REQUESTED"
 		if strings.TrimSpace(review.Body) == "" && !review.HasThreads && !isVerdict {
 			continue
@@ -165,7 +165,7 @@ func (a *Session) GetPROverview(includeResolvedReviews bool) (model.PROverviewDT
 		reviews = append(reviews, review)
 	}
 	return model.PROverviewDTO{
-		Summary:         *a.prCache,
+		Summary:         *s.prCache,
 		GeneralComments: comments,
 		Reviews:         reviews,
 		ReviewNumbers:   numbers,
@@ -175,25 +175,25 @@ func (a *Session) GetPROverview(includeResolvedReviews bool) (model.PROverviewDT
 // GetPRTimeline returns the loaded PR's commits, reviews and general comments for the timeline tab.
 // Commits are fetched on first call and cached until the next LoadPR.
 // Error prefixes: "auth:" — no client; "notfound:" — no PR loaded; "github:" — API error.
-func (a *Session) GetPRTimeline() (model.PRTimelineDTO, error) {
-	if a.ghClient() == nil {
+func (s *Session) GetPRTimeline() (model.PRTimelineDTO, error) {
+	if s.ghClient() == nil {
 		return model.PRTimelineDTO{}, fmt.Errorf("auth: not authenticated")
 	}
-	overview, err := a.GetPROverview(true)
+	overview, err := s.GetPROverview(true)
 	if err != nil {
 		return model.PRTimelineDTO{}, err
 	}
-	if a.commits == nil {
-		commits, err := ghapi.FetchCommits(a.ctx, a.ghClient(), a.prOwner, a.prRepo, a.prNumber)
+	if s.commits == nil {
+		commits, err := ghapi.FetchCommits(s.ctx, s.ghClient(), s.prOwner, s.prRepo, s.prNumber)
 		if err != nil {
 			return model.PRTimelineDTO{}, err
 		}
-		a.commits = commits
+		s.commits = commits
 	}
-	reviews := make([]model.ReviewDTO, len(a.reviews))
-	copy(reviews, a.reviews)
+	reviews := make([]model.ReviewDTO, len(s.reviews))
+	copy(reviews, s.reviews)
 	return model.PRTimelineDTO{
-		Commits:         a.commits,
+		Commits:         s.commits,
 		Reviews:         reviews,
 		GeneralComments: overview.GeneralComments,
 		ReviewNumbers:   overview.ReviewNumbers,
@@ -221,11 +221,11 @@ func countUnresolved(threads []model.CommentThreadDTO) int {
 // Error prefixes: "auth:" — no client; "notfound:comment" — unknown comment;
 // "validation:" — not a suggestion; "github:conflict" — SHA conflict;
 // "github:" — other API errors.
-func (a *Session) CommitSuggestion(commentID int64, commitMessage string) (model.SuggestionCommitResult, error) {
-	if a.ghClient() == nil {
+func (s *Session) CommitSuggestion(commentID int64, commitMessage string) (model.SuggestionCommitResult, error) {
+	if s.ghClient() == nil {
 		return model.SuggestionCommitResult{}, fmt.Errorf("auth: not authenticated")
 	}
-	if a.prCache == nil {
+	if s.prCache == nil {
 		return model.SuggestionCommitResult{}, fmt.Errorf("notfound:comment %d — no PR loaded", commentID)
 	}
 
@@ -234,7 +234,7 @@ func (a *Session) CommitSuggestion(commentID int64, commitMessage string) (model
 		found      model.ReviewCommentDTO
 		threadPath string
 	)
-	for _, t := range a.threads {
+	for _, t := range s.threads {
 		for _, c := range t.Comments {
 			if c.ID == commentID {
 				found = c
@@ -249,11 +249,11 @@ done:
 	}
 
 	result, err := ghapi.CommitSuggestion(
-		a.ctx,
-		a.ghClient(),
-		a.prOwner,
-		a.prRepo,
-		a.prCache.HeadBranch,
+		s.ctx,
+		s.ghClient(),
+		s.prOwner,
+		s.prRepo,
+		s.prCache.HeadBranch,
 		threadPath,
 		found,
 		commitMessage,
@@ -269,24 +269,24 @@ done:
 
 // MergePR merges the loaded PR at its loaded head with method "merge", "squash" or "rebase".
 // Error prefix: "auth:" — no client; "notfound:" — no PR loaded; "github:" — API error.
-func (a *Session) MergePR(method string) error {
-	if a.ghClient() == nil {
+func (s *Session) MergePR(method string) error {
+	if s.ghClient() == nil {
 		return fmt.Errorf("auth: not authenticated")
 	}
-	if a.prCache == nil {
+	if s.prCache == nil {
 		return fmt.Errorf("notfound: no PR loaded")
 	}
-	return ghapi.MergePR(a.ctx, a.ghClient(), a.prOwner, a.prRepo, a.prNumber, a.prCache.HeadSHA, method)
+	return ghapi.MergePR(s.ctx, s.ghClient(), s.prOwner, s.prRepo, s.prNumber, s.prCache.HeadSHA, method)
 }
 
 // ClosePR closes the loaded PR without merging.
 // Error prefix: "auth:" — no client; "notfound:" — no PR loaded; "github:" — API error.
-func (a *Session) ClosePR() error {
-	if a.ghClient() == nil {
+func (s *Session) ClosePR() error {
+	if s.ghClient() == nil {
 		return fmt.Errorf("auth: not authenticated")
 	}
-	if a.prCache == nil {
+	if s.prCache == nil {
 		return fmt.Errorf("notfound: no PR loaded")
 	}
-	return ghapi.ClosePR(a.ctx, a.ghClient(), a.prOwner, a.prRepo, a.prNumber)
+	return ghapi.ClosePR(s.ctx, s.ghClient(), s.prOwner, s.prRepo, s.prNumber)
 }

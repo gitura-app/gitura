@@ -361,6 +361,7 @@ just check         # the checks CI runs: Go tests, lint and vets, then the front
 │   ├── agentstore/         # What the guide, grill and inbox stores share: quotas, timestamps, waiters, the cross-process poller
 │   ├── app/                # App, one file per domain (pr_* for the PR list and local checkouts, desktop_* for desktop-only calls, …), and Desktop, the Wails service binding them
 │   ├── auth/               # GitHub OAuth 2.0 Device Flow
+│   ├── conventions/        # Repo-wide convention checks run by go test (test names)
 │   ├── filelock/           # Cross-process file locks: settings.toml, the bridge's sign-in and reply poll
 │   ├── fonts/              # System font listing
 │   ├── fsutil/             # Small file helpers: directory checks and atomic private writes
