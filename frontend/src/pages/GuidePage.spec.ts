@@ -8,7 +8,7 @@ import { GetGuide } from '@/api/guide'
 import { useReviewTabs } from '@/composables/useReviewTabs'
 
 const build = vi.hoisted(() => ({ server: false }))
-vi.mock('@/lib/serverBuild', () => ({ serverBuild: () => build.server }))
+vi.mock('@/lib/platform/serverBuild', () => ({ serverBuild: () => build.server }))
 vi.mock('@/api/guide', () => ({
   GetGuide: vi.fn(async () => ({
     id: 'g',

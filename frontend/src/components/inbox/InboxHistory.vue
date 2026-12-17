@@ -2,7 +2,7 @@
 import { Bot, CircleAlert, CircleCheck, CircleDot, MessageSquareReply, RefreshCw, X } from '@lucide/vue'
 import type { Component } from 'vue'
 import type * as model from '@/types/model'
-import { age, eventLabel } from '@/lib/inbox'
+import { age, eventLabel } from '@/lib/agents/inbox'
 import { formatDateTime } from '@/lib/time'
 
 /** An item's log, oldest first. */

@@ -1,7 +1,7 @@
 import { onMounted, onUpdated, watch, type Ref } from 'vue'
 import DOMPurify from 'dompurify'
 import { isDark } from '@/composables/useAppearance'
-import { proxyMermaidImages } from '@/lib/markdown'
+import { proxyMermaidImages } from '@/lib/markdown/markdown'
 
 let queue = Promise.resolve()
 let drawn = 0

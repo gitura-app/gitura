@@ -14,7 +14,7 @@ vi.mock('@/api/preferences', () => ({
   GetAppearance: vi.fn(async () => ({ text_font: '', code_font: '', text_size: '', theme: '', effects: '' })),
   GetToggles: vi.fn(async () => ({})),
 }))
-vi.mock('@/lib/serverBuild', () => ({ serverBuild: () => true }))
+vi.mock('@/lib/platform/serverBuild', () => ({ serverBuild: () => true }))
 vi.mock('@/api/account', () => ({ DeleteAccount: vi.fn(async () => {}) }))
 
 describe('SettingsPage account', () => {

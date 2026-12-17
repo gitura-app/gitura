@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type * as model from '@/types/model'
 import { computed } from 'vue'
-import { prLabel } from '@/lib/submodules'
+import { prLabel } from '@/lib/diff/submodules'
 
 /** What a submitted review did with comments on submodule files, under the "Review submitted" toast. */
 const props = defineProps<{ result: model.ReviewSubmitResult }>()

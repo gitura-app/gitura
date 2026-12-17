@@ -1,5 +1,5 @@
 import { ref, computed, watch } from 'vue'
-import { onEvent } from '@/lib/events'
+import { onEvent } from '@/lib/platform/events'
 import { GetCommentThreads, LoadPR, ReloadReviewActivity, ResolveThread, UnresolveThread } from '@/api/pr'
 import type * as model from '@/types/model'
 import type { PRRef } from '@/types/pr'

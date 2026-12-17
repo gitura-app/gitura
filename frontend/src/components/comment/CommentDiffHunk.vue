@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { highlightLine, lineLanguages } from '@/lib/highlight'
-import { markRanges, pairChanges } from '@/lib/inlineDiff'
+import { highlightLine, lineLanguages } from '@/lib/diff/highlight'
+import { markRanges, pairChanges } from '@/lib/diff/inlineDiff'
 
 const props = defineProps<{
   diffHunk: string

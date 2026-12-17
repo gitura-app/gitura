@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
-import type { PaneItem } from '@/lib/diffLayout'
+import type { PaneItem } from '@/lib/diff/diffLayout'
 import DiffPane from './DiffPane.vue'
 
 const items: PaneItem[] = [1, 2, 3, 4].map((no) => ({ type: 'line', key: `r${no}`, no, content: `line ${no}`, hunk: 0, block: -1 }))

@@ -2,10 +2,10 @@ import { describe, it, expect, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import DiffInlineThread from './DiffInlineThread.vue'
 import CommentDiffHunk from '@/components/comment/CommentDiffHunk.vue'
-import { renderGitHubMarkdown } from '@/lib/markdown'
+import { renderGitHubMarkdown } from '@/lib/markdown/markdown'
 
-vi.mock('@/lib/markdown', async (importOriginal) => {
-  const real = await importOriginal<typeof import('@/lib/markdown')>()
+vi.mock('@/lib/markdown/markdown', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@/lib/markdown/markdown')>()
   return { ...real, renderGitHubMarkdown: vi.fn(real.renderGitHubMarkdown) }
 })
 import type * as model from '@/types/model'

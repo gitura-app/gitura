@@ -1,4 +1,4 @@
-import { call, seg } from '@/lib/http'
+import { call, seg } from '@/lib/platform/http'
 import type * as model from '@/types/model'
 
 /** The guided review an agent or a launch asked to show, once; '' when none. */
