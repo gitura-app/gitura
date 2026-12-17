@@ -32,7 +32,8 @@ fi
 [ -f "$file" ] || exit 0
 case "$rel" in
   *.go)
-    command -v gofmt >/dev/null 2>&1 && gofmt -w "$file"
+    command -v gofmt >/dev/null 2>&1 || exit 0
+    gofmt -w "$file" || exit 2
     ;;
   frontend/src/*.ts | frontend/src/*.vue)
     vp="$root/frontend/node_modules/.bin/vp"
