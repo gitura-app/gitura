@@ -1,0 +1,39 @@
+{
+  "ignorePatterns": "frontend/src/bindings/**\nfrontend/src/types/model.ts\nfrontend/bun.lock\ngo.sum",
+  "customContext": {
+    "rules": [
+      {
+        "rule": "Comments carry only a non-obvious why: a constraint, gotcha or workaround. Flag comments that narrate what the code does, restate names or signatures, describe the change itself (\"moved from\", \"now uses\", \"fixed\", \"previously\"), or point to a spec or design doc instead of stating the reason.",
+        "scope": ["**/*.go", "frontend/src/**/*.ts", "frontend/src/**/*.vue"]
+      },
+      {
+        "rule": "A new MCP tool parameter that reads a local file or runs a command must be refused for the server build in internal/app/mcp_remote.go, and inlined by the bridge through remote.localFiles.",
+        "scope": ["internal/**/mcp*.go", "internal/remote/**"]
+      },
+      {
+        "rule": "A route that reads local files or runs commands is registered only on the desktop (inside `if spa == nil`): the server build never touches its own disk or runs anything for a user.",
+        "scope": ["routes/**"]
+      },
+      {
+        "rule": "Every new table has a user_id column with Constrained().CascadeOnDelete(), and the PR adds a tests/feature test proving a second user can't reach the first user's rows.",
+        "scope": ["database/migrations/**", "models/**"]
+      },
+      {
+        "rule": "A new backend event is registered with application.RegisterEvent in internal/app/app.go; an inbox, guide or grill event is also added to `relayed` in internal/app/desktop_server_link.go so a following app passes it on.",
+        "scope": ["internal/**/*.go"]
+      },
+      {
+        "rule": "Anything a server build's tab can reach must not call a Wails binding or @wailsio/runtime: hide desktop-only features behind serverBuild() or use the browser equivalent (openExternal, copyText, a file input, a download).",
+        "scope": ["frontend/src/**/*.vue", "frontend/src/**/*.ts"]
+      },
+      {
+        "rule": "User-facing text (labels, headings, statuses, toasts, errors, empty states) uses sentence case for buttons, menu items, tabs, statuses, badges and headings (.ai/ui-copy.md); addresses the user as \"you\"; uses no em or en dashes, the … character rather than three dots, and curly quotes; and gives concrete numbers instead of vague words.",
+        "scope": ["frontend/src/**/*.vue", "frontend/src/**/*.ts", "internal/**/*.go"]
+      },
+      {
+        "rule": "A structural change (new package, moved files, new command or build step) updates README.md's tree, AGENTS.md and docs/architecture.md where they describe it.",
+        "scope": ["**"]
+      }
+    ]
+  }
+}

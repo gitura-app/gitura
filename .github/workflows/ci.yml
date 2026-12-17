@@ -11,6 +11,9 @@ on:
       - .golangci.yml
       - .github/actions/linux-deps/**
       - .github/workflows/ci.yml
+      - tygo.yaml
+      - frontend/src/bindings/**
+      - frontend/src/types/model.ts
   pull_request:
     branches: [main]
     paths: *go
@@ -68,6 +71,16 @@ jobs:
         run: go vet -tags bridge .
         env:
           CGO_ENABLED: 0
+
+      - name: Check generated code is up to date
+        run: |
+          go tool tygo generate
+          go tool wails3 generate bindings -f '' -d frontend/src/bindings -clean=true -ts
+          git add --intent-to-add frontend/src/bindings frontend/src/types
+          git diff --exit-code -- frontend/src/bindings frontend/src/types || {
+            echo "::error::Generated code is stale: run 'just bindings' and 'just types', then commit the result."
+            exit 1
+          }
 
       - name: Upload coverage
         uses: actions/upload-artifact@v7
