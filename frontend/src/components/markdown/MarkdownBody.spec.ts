@@ -2,6 +2,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import MarkdownBody from './MarkdownBody.vue'
 
+const copyText = vi.hoisted(() => vi.fn<(text: string) => Promise<void>>())
+vi.mock('@/lib/openExternal', () => ({ copyText }))
+
 type DocumentEventName = Parameters<Document['addEventListener']>[0]
 
 const countClickEvents = (calls: unknown[][]): number => {
@@ -56,5 +59,15 @@ describe('MarkdownBody', () => {
     wrapper.unmount()
 
     expect(countClickEvents(removeSpy.mock.calls as unknown[][])).toBe(1)
+  })
+
+  it('copies a code block through copyText', async () => {
+    copyText.mockResolvedValue()
+    const wrapper = mount(MarkdownBody, { props: { content: '```ts\nconsole.log("a")\n```' } })
+    await wrapper.vm.$nextTick()
+
+    await wrapper.get('button.copy-btn').trigger('click')
+
+    expect(copyText).toHaveBeenCalledOnce()
   })
 })
