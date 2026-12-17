@@ -71,7 +71,7 @@ async function attachCopyButtons(): Promise<void> {
 
     const wrapper = document.createElement('div')
     wrapper.className = 'code-block-wrapper'
-    pre.parentNode!.insertBefore(wrapper, pre)
+    pre.before(wrapper)
     wrapper.appendChild(pre)
 
     // ── Copy button (leftmost) ──────────────────────────────────────────────

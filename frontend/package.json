@@ -7,7 +7,8 @@
     "dev": "node ./scripts/dev.mjs",
     "test": "vp test run",
     "build": "vp build",
-    "typecheck": "vue-tsc --noEmit && vue-tsc --noEmit -p tsconfig.node.json"
+    "typecheck": "vue-tsc --noEmit && vue-tsc --noEmit -p tsconfig.node.json",
+    "lint": "vp lint"
   },
   "dependencies": {
     "@fontsource-variable/atkinson-hyperlegible-next": "5.3.0",

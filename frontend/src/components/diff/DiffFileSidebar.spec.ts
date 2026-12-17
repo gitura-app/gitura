@@ -30,7 +30,7 @@ describe('DiffFileSidebar folder menu', () => {
     await wrapper.find('[role="treeitem"][aria-expanded]').trigger('contextmenu')
     await flushPromises()
     const item = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]')).find((el) => el.textContent?.includes('Mark folder as viewed'))
-    item!.click()
+    item?.click()
     await flushPromises()
     expect(wrapper.emitted('set-viewed')).toEqual([[['src/a.ts', 'src/b.ts'], true]])
     wrapper.unmount()

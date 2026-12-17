@@ -340,7 +340,7 @@ describe('useDiffReview.draftsSettled', () => {
     DeleteDraftComment.mockImplementation(() => new Promise((resolve) => done.push(resolve)))
     const review = useDiffReview()
     review.pendingReview.value = pending({ comments: [a, b, c] })
-    const [da, db] = review.pendingReview.value.comments!
+    const [da, db] = review.pendingReview.value.comments ?? []
     const first = review.deleteDraftComment(da)
     const second = review.deleteDraftComment(db)
     await flushPromises()

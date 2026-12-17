@@ -49,7 +49,7 @@ describe('LocalReviewPage', () => {
     expect(reloads).toHaveLength(1)
     expect(ready).toBe(false)
 
-    reloads.shift()!()
+    reloads.shift()?.()
     await flushPromises()
     expect(ready).toBe(true)
   })

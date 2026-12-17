@@ -154,7 +154,7 @@ async function chooseCheckout(): Promise<void> {
 }
 
 // ── Leaving a PR or checkout with unsent drafts ────────────────────────────
-const guard = ref<{ count: number; then: () => void } | null>(null)
+const guard = ref<{ count: number; proceed: () => void } | null>(null)
 const guardOpen = ref(false)
 const discarding = ref(false)
 
@@ -171,7 +171,7 @@ async function unsentNow(): Promise<number> {
 
 function guarded(count: number, then: () => void): void {
   if (!count) return then()
-  guard.value = { count, then }
+  guard.value = { count, proceed: then }
   guardOpen.value = true
 }
 
@@ -222,7 +222,7 @@ async function leave(then: () => void): Promise<void> {
 defineExpose({ leave })
 
 async function discardAndGo(): Promise<void> {
-  const then = guard.value?.then
+  const then = guard.value?.proceed
   if (!then) return
   discarding.value = true
   try {

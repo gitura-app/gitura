@@ -16,7 +16,7 @@ const emit = defineEmits<{
   (e: 'ran'): void
 }>()
 
-const { } = useRuns()
+useRuns()
 </script>
 
 <template>

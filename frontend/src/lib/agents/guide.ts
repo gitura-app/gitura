@@ -54,20 +54,24 @@ const REVIEW: Record<string, ReviewVerdict> = { approve: 'APPROVE', comment: 'CO
  */
 export function publishChoices(stops: model.GuideStop[]): model.GuidePublishChoice[] {
   // Keyed case-insensitively: GitHub treats owner/repo that way, so stops spelling it differently are one PR.
-  const byPR = new Map<string, model.GuideStop[]>()
+  const byPR = new Map<string, { pr: string; decided: model.GuideStop[] }>()
   for (const s of stops) {
     if (s.pr && s.verdict && RANK[s.verdict]) {
       const key = s.pr.toLowerCase()
-      byPR.set(key, [...(byPR.get(key) ?? []), s])
+      const group = byPR.get(key) ?? { pr: s.pr, decided: [] }
+      group.decided.push(s)
+      byPR.set(key, group)
     }
   }
-  return [...byPR.values()].map((decided) => {
-    const pr = decided[0].pr!
+  return [...byPR.values()].map(({ pr, decided }) => {
     const strongest = decided.reduce((a, b) => (RANK[b.verdict ?? ''] > RANK[a.verdict ?? ''] ? b : a))
-    const commented = decided.filter((s) => s.comment?.trim())
+    const commented = decided.flatMap((s) => {
+      const comment = s.comment?.trim()
+      return comment ? [{ title: s.title, comment }] : []
+    })
     const body = commented.length === 1 && decided.length === 1
-      ? commented[0].comment!.trim()
-      : commented.map((s) => `**${s.title}**\n\n${s.comment!.trim()}`).join('\n\n')
+      ? commented[0].comment
+      : commented.map((s) => `**${s.title}**\n\n${s.comment}`).join('\n\n')
     return { pr, verdict: REVIEW[strongest.verdict ?? ''], body }
   })
 }

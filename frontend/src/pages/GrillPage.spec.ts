@@ -5,10 +5,10 @@ import GrillPage from './GrillPage.vue'
 
 const api = vi.hoisted(() => ({
   GetGrill: vi.fn(),
-  SendGrill: vi.fn(async (..._: unknown[]) => {}),
-  AskGrill: vi.fn(async (..._: unknown[]) => {}),
-  StageGrillAction: vi.fn(async (..._: unknown[]) => {}),
-  OpenGrillDoc: vi.fn(async (..._: unknown[]) => {}),
+  SendGrill: vi.fn<(...args: unknown[]) => Promise<void>>(async () => {}),
+  AskGrill: vi.fn<(...args: unknown[]) => Promise<void>>(async () => {}),
+  StageGrillAction: vi.fn<(...args: unknown[]) => Promise<void>>(async () => {}),
+  OpenGrillDoc: vi.fn<(...args: unknown[]) => Promise<void>>(async () => {}),
 }))
 
 vi.mock('@/bindings/app/internal/app/desktop', () => ({ OpenGrillDoc: api.OpenGrillDoc }))

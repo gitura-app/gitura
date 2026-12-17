@@ -8,7 +8,7 @@ const api = vi.hoisted(() => ({
   ListInboxItems: vi.fn(),
   GetInboxItem: vi.fn(),
   RespondInboxItem: vi.fn(),
-  DismissInboxItem: vi.fn(async (..._: unknown[]) => {}),
+  DismissInboxItem: vi.fn<(...args: unknown[]) => Promise<void>>(async () => {}),
 }))
 const events = vi.hoisted(() => ({ handlers: new Map<string, (e: { data: unknown }) => void>() }))
 

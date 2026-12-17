@@ -219,7 +219,7 @@ export function hideWhitespaceChanges(hunks: model.DiffHunkDTO[]): model.DiffHun
       // lcs[d][a]: longest whitespace-equal pairing of dels[d..] with adds[a..].
       const a0 = dels.map(bare)
       const b0 = adds.map(bare)
-      const lcs = Array.from({ length: dels.length + 1 }, () => new Array<number>(adds.length + 1).fill(0))
+      const lcs = Array.from({ length: dels.length + 1 }, () => Array.from<number>({ length: adds.length + 1 }).fill(0))
       for (let d = dels.length - 1; d >= 0; d--) {
         for (let a = adds.length - 1; a >= 0; a--) {
           lcs[d][a] = a0[d] === b0[a] ? lcs[d + 1][a + 1] + 1 : Math.max(lcs[d + 1][a], lcs[d][a + 1])
