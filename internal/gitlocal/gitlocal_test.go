@@ -127,7 +127,7 @@ func TestFingerprint_SymlinkToRepository_DoesNotFollowIt(t *testing.T) {
 	}
 }
 
-func TestPushedBranch_TracksLocalState(t *testing.T) {
+func TestPushedBranch_UnpushedLocalState_ReportsNotPushed(t *testing.T) {
 	ctx := context.Background()
 	remote, dir := t.TempDir(), t.TempDir()
 	run(t, remote, "init", "-q", "--bare", "-b", "main")

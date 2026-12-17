@@ -31,11 +31,9 @@ func newTestAppWithGuides(t *testing.T) *App {
 	return a
 }
 
-func writeTour(t *testing.T, dir, body string) string {
+func writeTour(t *testing.T, dir, body string) {
 	t.Helper()
-	path := filepath.Join(dir, "x.tour.json")
-	require.NoError(t, os.WriteFile(path, []byte(body), 0o600))
-	return path
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "x.tour.json"), []byte(body), 0o600))
 }
 
 func TestParseArgs_Tour_ReturnsTourTarget(t *testing.T) {
@@ -236,7 +234,7 @@ func TestPublishGuideReview_OwnPR_PostsOnlyTheShownAction(t *testing.T) {
 	assert.Equal(t, []string{"COMMENT"}, events)
 }
 
-func TestSetGuideVerdict_RecordsTheRenderedHead(t *testing.T) {
+func TestSetGuideVerdict_HeadGiven_RecordsTheRenderedHead(t *testing.T) {
 	a := newTestAppWithGuides(t)
 	tour, err := guide.NormalizeTour(model.GuideTour{Title: "t", Stops: []model.GuideStop{{ID: "a", Title: "a", PR: "acme/api#1"}}})
 	require.NoError(t, err)
@@ -421,7 +419,7 @@ func TestPostOnce_PostedButNotRecorded_NextPublishRecordsItWithoutPosting(t *tes
 	assert.Equal(t, []string{url}, got.Published)
 }
 
-func TestSetGuideComment_KeepsTheVerdictAnotherWindowGave(t *testing.T) {
+func TestSetGuideComment_VerdictGivenElsewhere_KeepsThatVerdict(t *testing.T) {
 	a := newTestAppWithGuides(t)
 	tour, err := guide.NormalizeTour(model.GuideTour{Title: "t", Stops: []model.GuideStop{{ID: "a", Title: "a", PR: "acme/api#1"}}})
 	require.NoError(t, err)
