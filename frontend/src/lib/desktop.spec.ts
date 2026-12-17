@@ -6,7 +6,7 @@ const sources = import.meta.glob<string>(['../**/*.{ts,vue}', '!../bindings/**',
   eager: true,
 })
 // A value import of either loads the Wails runtime into a server build's tab; `import type` is erased.
-const staticWails = /^import\s+(?!type\b)[^;]*?from\s+'(@wailsio\/runtime|@\/bindings\/app\/internal\/app\/app)'/m
+const staticWails = /^import\s+(?!type\b)[^;]*?from\s+'(@wailsio\/runtime|@\/bindings\/app\/internal\/app\/[^']+)'/m
 
 describe('desktop', () => {
   it('is the only module that imports the Wails runtime or bindings', () => {
