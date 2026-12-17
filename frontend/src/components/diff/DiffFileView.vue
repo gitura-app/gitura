@@ -1,23 +1,24 @@
 <script setup lang="ts">
-import { computed, h, nextTick, onBeforeUnmount, onMounted, provide, reactive, ref, shallowRef, watch } from 'vue'
-import { useElementSize, useEventListener, useResizeObserver } from '@vueuse/core'
+import { computed, h, nextTick, onMounted, provide, ref, watch } from 'vue'
 import { PageState } from '@/components/layout'
-import { ChevronRight, FileSymlink, Plus } from '@lucide/vue'
+import { FileSymlink, Plus } from '@lucide/vue'
 import { describePathChange } from '@/lib/diff/pathChange'
 import DiffPane from './DiffPane.vue'
 import DiffInlineThread from './DiffInlineThread.vue'
 import InlineCommentForm from './InlineCommentForm.vue'
 import DiffDraftComment from './DiffDraftComment.vue'
+import DiffUnplacedComments from './DiffUnplacedComments.vue'
 import GlideList from '@/components/motion/GlideList.vue'
-import Reveal from '@/components/motion/Reveal.vue'
 import { ROW_GLIDE } from '@/components/motion/motion'
 import type * as model from '@/types/model'
 import { langFromPath } from '@/lib/diff/highlight'
-import { fileKey, isPointer, repoOf } from '@/lib/diff/fileTree'
+import { fileKey } from '@/lib/diff/fileTree'
 import { scrollToNext } from '@/lib/scrollJump'
 import { useMobile } from '@/composables/useMobile'
+import { FILE_TARGET, useCommentForm } from '@/composables/useCommentForm'
+import { useDiffScrollSync } from '@/composables/useDiffScrollSync'
 import { unifyLayout } from './unifiedLayout'
-import { anchorKey, buildSplitLayout, diffLineKeys, syncScrollTop, type BlockKind, type CommentTarget, type Edge, type LineSelection, type Side, type UnsentComments } from '@/lib/diff/diffLayout'
+import { anchorKey, buildSplitLayout, diffLineKeys, type BlockKind, type LineSelection, type Side, type UnsentComments } from '@/lib/diff/diffLayout'
 
 const props = defineProps<{
   file: model.PRFileDTO
@@ -111,151 +112,8 @@ const unplacedDrafts = computed(() =>
 const unplacedSettled = computed(() => !unplacedDrafts.value.length && unplacedThreads.value.every((t) => t.resolved))
 watch([() => fileKey(props.file), unplacedSettled], () => (unplacedOpen.value = !unplacedSettled.value), { immediate: true })
 
-// ── Comment form ───────────────────────────────────────────────────────────
-
-type FormTarget = CommentTarget
-const form = ref<FormTarget | null>(null)
-/** Line 0 targets the whole file; no hunk matches it, so Shift-clicking a line never extends it. */
-const FILE_TARGET: FormTarget = { side: 'RIGHT', hunk: -1, line: 0 }
-const fileForm = computed(() => form.value?.line === 0)
-const formDraft = reactive({ body: '' })
-
-// A comment that is sending stays in the shared map marked `sending`, so every view of the file
-// shows it locked instead of offering it again or letting a competing draft replace it.
-const sending = computed(() => !!props.unsentComments.get(fileKey(props.file))?.sending)
-function stashForm(key: string): void {
-  if (props.unsentComments.get(key)?.sending) return
-  if (form.value && formDraft.body.trim()) props.unsentComments.set(key, { target: form.value, body: formDraft.body })
-  else props.unsentComments.delete(key)
-}
-// Hunks can be dropped (hiding whitespace), shifting indexes; Shift-click must not extend across hunks.
-function inCurrentHunk(f: FormTarget): FormTarget {
-  if (!f.line) return f
-  const hunk = hunks.value.findIndex((h) =>
-    (h.lines ?? []).some((l) => (f.side === 'LEFT' ? l.type !== 'add' && l.old_no : l.type !== 'delete' && l.new_no) === f.line),
-  )
-  return hunk === f.hunk ? f : { ...f, hunk }
-}
-// TODO: a restored comment whose line is gone after new commits stays hidden until the file is left.
-function restoreForm(key: string): void {
-  const saved = props.unsentComments.get(key)
-  form.value = saved ? inCurrentHunk(saved.target) : null
-  formDraft.body = saved?.body ?? ''
-}
-restoreForm(fileKey(props.file))
-onBeforeUnmount(() => stashForm(fileKey(props.file)))
-const drag = ref<{ side: Side; hunk: number; anchor: number; current: number } | null>(null)
-watch(() => fileKey(props.file), (key, previous) => {
-  stashForm(previous)
-  restoreForm(key)
-  drag.value = null
-  opened = rowKeys()
-})
-watch(form, (f) => {
-  if (!f) formDraft.body = ''
-})
-watch(hunks, () => {
-  if (form.value) form.value = inCurrentHunk(form.value)
-})
-// A send started from an earlier view of this file succeeded: drop the locked copy shown here.
-watch(() => props.unsentComments.get(fileKey(props.file)), (entry, previous) => {
-  if (previous?.sending && !entry) form.value = null
-})
-
-const pinned = () => ({ headSha: props.headSha, range: props.submoduleRange })
-
-function rangeTarget(side: Side, hunk: number, a: number, b: number): FormTarget {
-  const [lo, hi] = a <= b ? [a, b] : [b, a]
-  return { side, hunk, line: hi, startLine: lo !== hi ? lo : undefined }
-}
-
-/** With Shift, grows the open comment range when the line is on the same side and hunk. */
-function extendForm(side: Side, hunk: number, line: number): boolean {
-  const f = form.value
-  if (!f || f.side !== side || f.hunk !== hunk) return false
-  form.value = { ...rangeTarget(side, hunk, Math.min(f.startLine ?? f.line, line), Math.max(f.line, line)), headSha: f.headSha, range: f.range }
-  return true
-}
-
-function onPress(side: Side, hunk: number, line: number, shift: boolean): void {
-  if (sending.value) return
-  if (shift && extendForm(side, hunk, line)) return
-  drag.value = { side, hunk, anchor: line, current: line }
-}
-
-function onHover(side: Side, hunk: number, line: number): void {
-  if (drag.value && drag.value.side === side && drag.value.hunk === hunk) drag.value.current = line
-}
-
-function onActivate(side: Side, hunk: number, line: number, shift: boolean): void {
-  if (sending.value) return
-  if (shift && extendForm(side, hunk, line)) return
-  form.value = { side, hunk, line, ...pinned() }
-}
-
-useEventListener(window, 'mouseup', () => {
-  const d = drag.value
-  if (!d) return
-  drag.value = null
-  form.value = { ...rangeTarget(d.side, d.hunk, d.anchor, d.current), ...pinned() }
-})
-
-const selection = computed<LineSelection | null>(() => {
-  const d = drag.value
-  if (d) return { side: d.side, from: Math.min(d.anchor, d.current), to: Math.max(d.anchor, d.current) }
-  const f = form.value
-  return f?.line ? { side: f.side, from: f.startLine ?? f.line, to: f.line } : null
-})
-
-// The form stays up until the posted comment comes back as a thread (3s at most), so the two swap in one move.
-const unmounted = ref(false)
-onBeforeUnmount(() => (unmounted.value = true))
-function threadLands(at: string): Promise<void> {
-  const count = () => visibleThreads.value.filter((t) => threadKey(t) === at).length
-  const before = count()
-  return new Promise((resolve) => {
-    const finish = () => {
-      stop()
-      clearTimeout(timer)
-      resolve()
-    }
-    const stop = watch(() => unmounted.value || count() > before, (landed) => landed && finish())
-    const timer = setTimeout(finish, 3000)
-  })
-}
-
-async function submitComment(body: string, submitMode: 'draft' | 'immediate'): Promise<boolean> {
-  const t = form.value
-  if (!t || sending.value) return false
-  const key = fileKey(props.file)
-  const comment = {
-    path: props.file.filename,
-    submodule: repoOf(props.file),
-    pointer: isPointer(props.file),
-    head_sha: t.headSha,
-    range: t.range,
-    body,
-    line: t.line,
-    side: t.side,
-    start_line: t.startLine,
-    start_side: t.startLine ? t.side : undefined,
-  } as model.DraftCommentDTO
-  props.unsentComments.set(key, { target: t, body: formDraft.body, sending: true })
-  const entry = props.unsentComments.get(key)
-  let ok = false
-  try {
-    ok = await props.postComment(comment, submitMode)
-    // A submodule file's comment goes to its PR or the parent's conversation, never a thread on this diff.
-    if (ok && submitMode === 'immediate' && props.showThreads && !props.submoduleRange && !unmounted.value) await threadLands(anchorKey(t.side, t.line))
-  } finally {
-    if (entry && props.unsentComments.get(key) === entry) {
-      if (ok) props.unsentComments.delete(key)
-      else entry.sending = false
-    }
-  }
-  if (ok && form.value === t) form.value = null
-  return ok
-}
+const { form, fileForm, formDraft, sending, selection, onPress, onHover, onActivate, submitComment, commentOnFile, stash } =
+  useCommentForm(props, hunks, (at) => visibleThreads.value.filter((t) => threadKey(t) === at).length)
 
 // ── Inline rows ────────────────────────────────────────────────────────────
 
@@ -292,6 +150,7 @@ onMounted(() => { settled = true })
 // Threads and drafts that arrive after the file opened wear the glow border for one turn. Not reactive, like `settled`.
 const rowKeys = () => new Set([...props.threads.map((t) => `thread:${t.root_id}`), ...indexedDrafts.value.map((d) => d.key)])
 let opened = rowKeys()
+watch(() => fileKey(props.file), () => (opened = rowKeys()))
 const freshGlow = (key: string) => ({ 'wow-glow fresh-glow': !opened.has(key) })
 const NO_ROWS: Inline[] = []
 const fileRows = computed(() => inlineByKey.value.get(FILE_KEY) ?? NO_ROWS)
@@ -299,166 +158,8 @@ const rewrapped = ref(0)
 watch(() => props.wrapLines, () => rewrapped.value++)
 const rowKey = (row: Inline) => row.key
 
-// ── Synchronized scrolling ─────────────────────────────────────────────────
-// Each pane scrolls on its own; the one the user drives maps its position through the
-// sync points, so through a change block the side with fewer lines moves slower.
-
-const scrollEls = { LEFT: ref<HTMLElement | null>(null), RIGHT: ref<HTMLElement | null>(null) }
-const gutterEl = ref<HTMLElement | null>(null)
-const setScrollEl = (side: Side, el: unknown) => (scrollEls[side].value = el as HTMLElement | null)
-const setGutterEl = (el: unknown) => (gutterEl.value = el as HTMLElement | null)
-const { width: gutterW, height: gutterH } = useElementSize(gutterEl)
-const master = ref<Side>('RIGHT')
-const scrollTop = reactive<Record<Side, number>>({ LEFT: 0, RIGHT: 0 })
-const scrollLeft: Record<Side, number> = { LEFT: 0, RIGHT: 0 }
-
-interface PaneMetrics {
-  top: number[]
-  bottom: number[]
-  height: number
-}
-const metrics = ref<Record<Side, PaneMetrics> | null>(null)
-
-const contentEl = (side: Side) => (scrollEls[side].value?.firstElementChild as HTMLElement | null) ?? null
-
-function measurePane(side: Side): PaneMetrics | null {
-  const content = contentEl(side)
-  if (!content) return null
-  const items = side === 'LEFT' ? layout.value.left : layout.value.right
-  const top: number[] = []
-  const bottom: number[] = []
-  Array.from(content.children).forEach((child, i) => {
-    const el = child as HTMLElement
-    const type = items[i]?.type
-    top.push(el.offsetTop)
-    bottom.push(
-      type === 'line' ? el.offsetTop + (el.firstElementChild as HTMLElement).offsetHeight
-        : type === 'mark' ? el.offsetTop
-          : el.offsetTop + el.offsetHeight,
-    )
-  })
-  return { top, bottom, height: content.offsetHeight }
-}
-
-function measure(): void {
-  const l = mode.value === 'split' ? measurePane('LEFT') : null
-  const r = mode.value === 'split' ? measurePane('RIGHT') : null
-  metrics.value = l && r ? { LEFT: l, RIGHT: r } : null
-  shifts.value = NO_SHIFT
-}
-
-// ── Gliding rows ───────────────────────────────────────────────────────────
-// A full measure on every frame of a glide drops frames; one height read per gliding row moves everything below it instead.
-
-/** Rows in mid-glide: the pane item each sits in, and its height at the last measure. */
-const glides = new Map<HTMLElement, { side: Side; item: number; from: number }>()
-const NO_SHIFT: Record<Side, [afterItem: number, dy: number][]> = { LEFT: [], RIGHT: [] }
-/** How far each gliding row has pushed the items after it since the last measure. */
-const shifts = shallowRef(NO_SHIFT)
-let glideFrame = 0
-// A glide's start event arrives a frame late, so its starting height is read together with a fresh measure.
-let rebase = false
-
-function followGlides(): void {
-  // A row removed mid-glide sends no end event.
-  for (const el of glides.keys()) if (!el.isConnected || !el.getAnimations().length) glides.delete(el)
-  glideFrame = glides.size ? requestAnimationFrame(followGlides) : 0
-  if (rebase || !glides.size) {
-    measure()
-    for (const [el, glide] of glides) glide.from = el.offsetHeight
-    rebase = false
-    return
-  }
-  const next: typeof NO_SHIFT = { LEFT: [], RIGHT: [] }
-  for (const [el, glide] of glides) next[glide.side].push([glide.item, el.offsetHeight - glide.from])
-  shifts.value = next
-}
-
-function onGlide(side: Side, event: TransitionEvent): void {
-  const content = contentEl(side)
-  const el = event.target as HTMLElement
-  if (event.propertyName !== 'grid-template-rows' || !content?.contains(el)) return
-  if (event.type !== 'transitionrun') {
-    glides.delete(el)
-    return
-  }
-  let item = el
-  while (item.parentElement && item.parentElement !== content) item = item.parentElement
-  glides.set(el, { side, item: Array.prototype.indexOf.call(content.children, item), from: 0 })
-  rebase = true
-  glideFrame ||= requestAnimationFrame(followGlides)
-}
-onBeforeUnmount(() => cancelAnimationFrame(glideFrame))
-
-useResizeObserver(() => [contentEl('LEFT'), contentEl('RIGHT')], () => glides.size || measure())
-watch([layout, inlineKeys, mode], () => nextTick(() => glides.size || measure()))
-
-const shiftAt = (side: Side, item: number) =>
-  shifts.value[side].reduce((sum, [after, dy]) => (after < item ? sum + dy : sum), 0)
-const pos = (side: Side, m: PaneMetrics, e: Edge) =>
-  ((e.at === 'top' ? m.top : m.bottom)[e.item] ?? 0) + shiftAt(side, e.item)
-
-const syncPoints = computed<[number, number][]>(() => {
-  const m = metrics.value
-  if (!m) return []
-  return [
-    [0, 0],
-    ...layout.value.sync.map((p): [number, number] => [pos('LEFT', m.LEFT, p.left), pos('RIGHT', m.RIGHT, p.right)]),
-    [m.LEFT.height + shiftAt('LEFT', Infinity), m.RIGHT.height + shiftAt('RIGHT', Infinity)],
-  ]
-})
-
-function onScroll(side: Side): void {
-  const el = scrollEls[side].value
-  if (!el) return
-  // Moved by anything but following the other pane (keys sent from outside it, a scrollbar drag): it leads from here.
-  if (side !== master.value && Math.abs(el.scrollTop - scrollTop[side]) > 1) master.value = side
-  scrollTop[side] = el.scrollTop
-  // Only follow sideways moves: a shorter pane clamps scrollLeft, and copying it on every
-  // vertical scroll would yank the other pane back.
-  const movedSideways = el.scrollLeft !== scrollLeft[side]
-  scrollLeft[side] = el.scrollLeft
-  if (side !== master.value) return
-  const other: Side = side === 'LEFT' ? 'RIGHT' : 'LEFT'
-  const target = scrollEls[other].value
-  if (target && movedSideways) {
-    target.scrollLeft = el.scrollLeft
-    scrollLeft[other] = target.scrollLeft
-  }
-  if (!target || !syncPoints.value.length) return
-  const points = side === 'LEFT' ? syncPoints.value : syncPoints.value.map(([l, r]): [number, number] => [r, l])
-  target.scrollTop = syncScrollTop(
-    points,
-    el.scrollTop,
-    el.scrollHeight - el.clientHeight,
-    target.scrollHeight - target.clientHeight,
-    el.clientHeight,
-  )
-  scrollTop[other] = target.scrollTop
-}
-
-/** The pane under the wheel leads; when it can't move that way (it fits, or is at its end), the other pane takes the wheel. */
-function onWheel(side: Side, event: WheelEvent): void {
-  master.value = side
-  const el = scrollEls[side].value
-  const other: Side = side === 'LEFT' ? 'RIGHT' : 'LEFT'
-  const target = scrollEls[other].value
-  if (!el || !target || !event.deltaY) return
-  const stuck = event.deltaY > 0 ? el.scrollTop >= el.scrollHeight - el.clientHeight - 1 : el.scrollTop <= 0
-  if (!stuck) return
-  master.value = other
-  target.scrollTop += event.deltaY
-}
-
-watch(syncPoints, () => onScroll(master.value))
-watch(() => fileKey(props.file), () => {
-  master.value = 'RIGHT'
-  for (const side of ['LEFT', 'RIGHT'] as const) {
-    const el = scrollEls[side].value
-    if (el) el.scrollTop = 0
-    scrollTop[side] = 0
-  }
-})
+const { scrollEls, contentEl, master, setScrollEl, setGutterEl, gutterW, gutterH, onScroll, onGlide, onWheel, connectors } =
+  useDiffScrollSync(layout, mode, inlineKeys, () => fileKey(props.file))
 
 /**
  * Scrolls the next (or previous) change block, or with `last` the last one, a quarter down the leading pane, or the
@@ -487,36 +188,7 @@ watch([() => props.focus, layout], () => void nextTick(scrollToFocus), { immedia
 function focus(): void {
   scrollEls[sides.value[sides.value.length - 1]].value?.focus({ preventScroll: true })
 }
-/** Opens the comment form for the whole file. */
-function commentOnFile(): void {
-  if (!sending.value) form.value = { ...FILE_TARGET, ...pinned() }
-}
-defineExpose({ jumpChange, focus, commentOnFile, stash: () => stashForm(fileKey(props.file)) })
-
-const SHAPE: Record<BlockKind, string> = {
-  added: 'fill-diff-add-bg/20 stroke-diff-add-bg/70',
-  deleted: 'fill-diff-del-bg/20 stroke-diff-del-bg/70',
-  modified: 'fill-info-bg/20 stroke-info-bg/70',
-}
-
-const connectors = computed(() => {
-  const m = metrics.value
-  if (!m) return []
-  const w = gutterW.value
-  const h = gutterH.value
-  const mid = w / 2
-  const out: { d: string; cls: string }[] = []
-  for (const b of layout.value.blocks) {
-    const [l0, l1] = b.left.map((e) => pos('LEFT', m.LEFT, e) - scrollTop.LEFT)
-    const [r0, r1] = b.right.map((e) => pos('RIGHT', m.RIGHT, e) - scrollTop.RIGHT)
-    if (Math.max(l1, r1) < 0 || Math.min(l0, r0) > h) continue
-    out.push({
-      d: `M0,${l0} C${mid},${l0} ${mid},${r0} ${w},${r0} L${w},${r1} C${mid},${r1} ${mid},${l1} 0,${l1} Z`,
-      cls: SHAPE[b.kind],
-    })
-  }
-  return out
-})
+defineExpose({ jumpChange, focus, commentOnFile, stash })
 
 // Its own render scope: the connectors follow every scroll and resize, and must not re-render the panes with them.
 const Connectors = () => h('svg', { class: 'absolute inset-0 overflow-visible', width: gutterW.value, height: gutterH.value },
@@ -603,50 +275,22 @@ const Connectors = () => h('svg', { class: 'absolute inset-0 overflow-visible', 
     <PageState v-else-if="!diff || hunks.length === 0">{{ diff ? 'No textual changes' : 'No diff available' }}</PageState>
 
     <template v-else>
-      <!-- The bottom line is a shadow, not a border, so the box can close to nothing. -->
       <Transition v-bind="ROW_GLIDE">
-        <div v-if="unplacedThreads.length || unplacedDrafts.length" class="grid max-h-[40%] shrink-0 grid-rows-[auto_minmax(0,1fr)] bg-muted/20 shadow-[inset_0_-1px_0_var(--color-border)]">
-          <button
-            type="button"
-            class="flex w-full items-center gap-2 px-4 py-2 text-left text-xs text-muted-foreground transition-colors duration-fast hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
-            :aria-expanded="unplacedOpen"
-            @click="unplacedOpen = !unplacedOpen"
-          >
-            <ChevronRight class="size-3.5 shrink-0 transition-transform duration-fast" :class="{ 'rotate-90': unplacedOpen }" />
-            <span>{{ unplacedThreads.length + unplacedDrafts.length }} comment{{ unplacedThreads.length + unplacedDrafts.length === 1 ? '' : 's' }} outside the visible diff<span v-if="unplacedDrafts.length"> · {{ unplacedDrafts.length }} pending</span></span>
-          </button>
-          <Reveal axis="y" :open="unplacedOpen" class="min-h-0 [&>div]:grid">
-          <div class="min-h-0 overflow-y-auto">
-            <div class="py-1">
-              <GlideList v-slot="{ item: t }" :items="unplacedThreads" :item-key="(t) => t.root_id" :appear="settled">
-                <div class="grid">
-                  <div class="min-h-0 min-w-0">
-                    <DiffInlineThread
-                      :thread="t"
-                      :language="language"
-                      :class="freshGlow(`thread:${t.root_id}`)"
-                      @resolve="emit('resolve', $event)"
-                      @unresolve="emit('unresolve', $event)"
-                      @reply-sent="emit('reply-sent', $event)"
-                      @ran="emit('ran')"
-                    />
-                  </div>
-                </div>
-              </GlideList>
-              <p v-if="unplacedDrafts.length" class="px-4 pt-1 text-xs text-muted-foreground">
-                {{ draftsStale
-                  ? 'Your pending comments were written against an earlier commit and will be submitted against it'
-                  : unplacedDrafts.some((d) => otherRange(d.draft))
-                    ? 'Pending comments written on an earlier change of this submodule'
-                    : 'Pending comments outside the visible diff' }}
-              </p>
-              <GlideList v-slot="{ item: d }" :items="unplacedDrafts" :item-key="(d) => d.key" :appear="settled">
-                <div class="grid"><div class="min-h-0 min-w-0"><DiffDraftComment :draft="d.draft" :class="freshGlow(d.key)" /></div></div>
-              </GlideList>
-            </div>
-          </div>
-          </Reveal>
-        </div>
+        <DiffUnplacedComments
+          v-if="unplacedThreads.length || unplacedDrafts.length"
+          v-model:open="unplacedOpen"
+          :threads="unplacedThreads"
+          :drafts="unplacedDrafts"
+          :drafts-stale="draftsStale"
+          :other-range="unplacedDrafts.some((d) => otherRange(d.draft))"
+          :language="language"
+          :appear="settled"
+          :fresh-glow="freshGlow"
+          @resolve="emit('resolve', $event)"
+          @unresolve="emit('unresolve', $event)"
+          @reply-sent="emit('reply-sent', $event)"
+          @ran="emit('ran')"
+        />
       </Transition>
 
       <div
@@ -776,8 +420,9 @@ const Connectors = () => h('svg', { class: 'absolute inset-0 overflow-visible', 
   to { opacity: 0; }
 }
 
-/* wow-glow spins for as long as it is worn; a fresh comment takes one turn and fades. Inset, because a thread clips at its border. */
-.fresh-glow::before {
+/* wow-glow spins for as long as it is worn; a fresh comment takes one turn and fades. Inset, because a thread clips at its border.
+   Deep, so it reaches the threads DiffUnplacedComments renders. */
+:deep(.fresh-glow)::before {
   inset: 0;
   padding: 2px;
   animation: wow-spin 1.6s linear, fresh-glow 1.6s var(--ease-out) forwards;
