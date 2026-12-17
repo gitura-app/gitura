@@ -1,4 +1,4 @@
-package app
+package review
 
 import (
 	"context"
@@ -29,7 +29,7 @@ type localReview struct {
 // Returns the session's ID, for StopLocalReview.
 //
 // Error prefixes: "validation:" — unknown base; "git:" — not a repository or git failed.
-func (a *App) StartLocalReview(path, base string) (int64, error) {
+func (a *Session) StartLocalReview(path, base string) (int64, error) {
 	// Numbered with LoadPR's, so of overlapping PR and checkout loads only the last one started lands.
 	gen := a.loadGen.Add(1)
 	dir, err := gitlocal.TopLevel(a.ctx, path)
@@ -70,14 +70,14 @@ func (a *App) StartLocalReview(path, base string) (int64, error) {
 
 // StopLocalReview leaves the local review session StartLocalReview returned, unless another session has
 // replaced it: a page closing late must not stop the one that followed it. Its drafts are dropped on the next load.
-func (a *App) StopLocalReview(session int64) {
+func (a *Session) StopLocalReview(session int64) {
 	if l := a.local.Load(); l != nil && l.session == session && a.local.CompareAndSwap(l, nil) {
 		l.stop()
 	}
 }
 
 // stopLocal leaves local review mode, whichever session is running.
-func (a *App) stopLocal() {
+func (a *Session) stopLocal() {
 	if l := a.local.Swap(nil); l != nil {
 		l.stop()
 	}
@@ -85,7 +85,7 @@ func (a *App) stopLocal() {
 
 // watchLocal polls rather than using OS file events: git status already honours .gitignore,
 // and recursive inotify watches run out on large trees like node_modules.
-func (a *App) watchLocal(ctx context.Context, dir string) {
+func (a *Session) watchLocal(ctx context.Context, dir string) {
 	ticker := time.NewTicker(1500 * time.Millisecond)
 	defer ticker.Stop()
 	last, _ := gitlocal.Fingerprint(ctx, dir)

@@ -1,4 +1,4 @@
-package app
+package review
 
 import (
 	"context"
@@ -16,7 +16,7 @@ import (
 )
 
 func TestUpdateAndDeleteDraftComment_StaleOrBlankThenValid_RejectsThenApplies(t *testing.T) {
-	app := &App{pendingComments: []model.DraftCommentDTO{{Body: "a"}, {Body: "b"}}, pendingHeadSHA: "sha"}
+	app := signIn(&Session{pendingComments: []model.DraftCommentDTO{{Body: "a"}, {Body: "b"}}, pendingHeadSHA: "sha"}, nil, "")
 
 	_, err := app.UpdateDraftComment(1, "stale", "x")
 	assert.ErrorContains(t, err, "conflict:")
@@ -51,7 +51,7 @@ func TestPostImmediateComment_WholeFile_SendsFileSubjectWithoutLine(t *testing.T
 	base := srv.URL + "/"
 	client, err := github.NewClient(github.WithURLs(&base, nil))
 	require.NoError(t, err)
-	app := &App{ctx: context.Background(), ghClient: client, prCache: &model.PullRequestSummary{HeadSHA: "sha"}, prFilesCache: []*github.CommitFile{}}
+	app := signIn(&Session{ctx: context.Background(), prCache: &model.PullRequestSummary{HeadSHA: "sha"}, prFilesCache: []*github.CommitFile{}}, client, "")
 
 	_, err = app.PostImmediateComment(model.DraftCommentDTO{Path: "a.go", Side: "RIGHT", Body: "x"})
 	require.NoError(t, err)
@@ -79,7 +79,7 @@ func TestSubmitReview_WithFileComment_CreatesPendingReviewWithLineCommentsOnly(t
 	base := srv.URL + "/"
 	client, err := github.NewClient(github.WithURLs(&base, nil))
 	require.NoError(t, err)
-	app := &App{ctx: context.Background(), ghClient: client, prCache: &model.PullRequestSummary{HeadSHA: "sha"}, prFilesCache: []*github.CommitFile{}}
+	app := signIn(&Session{ctx: context.Background(), prCache: &model.PullRequestSummary{HeadSHA: "sha"}, prFilesCache: []*github.CommitFile{}}, client, "")
 	app.pendingComments = []model.DraftCommentDTO{
 		{Path: "a.go", Line: 3, Side: "RIGHT", Body: "line"},
 		{Path: "a.go", Side: "RIGHT", Body: "file"},
@@ -136,7 +136,7 @@ func TestSubmitReview_PendingCreateAnswers5xx_RetryDeletesOnlyTheReviewItLeft(t 
 			base := srv.URL + "/"
 			client, err := github.NewClient(github.WithURLs(&base, nil))
 			require.NoError(t, err)
-			app := &App{ctx: context.Background(), ghClient: client, prCache: &model.PullRequestSummary{HeadSHA: "sha"}, prFilesCache: []*github.CommitFile{}, prOwner: "o", prRepo: "r", prNumber: 1}
+			app := signIn(&Session{ctx: context.Background(), prCache: &model.PullRequestSummary{HeadSHA: "sha"}, prFilesCache: []*github.CommitFile{}, prOwner: "o", prRepo: "r", prNumber: 1}, client, "")
 			app.pendingComments = []model.DraftCommentDTO{
 				{Path: "a.go", Line: 3, Side: "RIGHT", Body: "line"},
 				{Path: "a.go", Side: "RIGHT", Body: "file"},
@@ -160,7 +160,7 @@ func TestSubmitReview_DeletingPendingReviewFails_KeepsItForRetry(t *testing.T) {
 	base := srv.URL + "/"
 	client, err := github.NewClient(github.WithURLs(&base, nil))
 	require.NoError(t, err)
-	app := &App{ctx: context.Background(), ghClient: client, prCache: &model.PullRequestSummary{HeadSHA: "sha"}, prFilesCache: []*github.CommitFile{}, pendingReviewID: 5}
+	app := signIn(&Session{ctx: context.Background(), prCache: &model.PullRequestSummary{HeadSHA: "sha"}, prFilesCache: []*github.CommitFile{}, pendingReviewID: 5}, client, "")
 	app.pendingComments = []model.DraftCommentDTO{{Path: "a.go", Side: "RIGHT", Body: "file"}}
 
 	_, err = app.SubmitReview(model.ReviewSubmitRequest{Verdict: "COMMENT"})
@@ -172,7 +172,7 @@ func TestSubmitReview_DeletingPendingReviewFails_KeepsItForRetry(t *testing.T) {
 func TestAddDraftComment_HeadMovedAfterFirstDraft_KeepsOriginalCommit(t *testing.T) {
 	client, err := github.NewClient()
 	require.NoError(t, err)
-	app := &App{ghClient: client, prCache: &model.PullRequestSummary{HeadSHA: "old"}, prFilesCache: []*github.CommitFile{}}
+	app := signIn(&Session{prCache: &model.PullRequestSummary{HeadSHA: "old"}, prFilesCache: []*github.CommitFile{}}, client, "")
 
 	pending, err := app.AddDraftComment(model.DraftCommentDTO{Path: "a.go", Line: 1, Side: "RIGHT", Body: "x"})
 	require.NoError(t, err)
@@ -191,7 +191,7 @@ func TestAddDraftComment_HeadMovedAfterFirstDraft_KeepsOriginalCommit(t *testing
 func TestAddDraftComment_WrittenAgainstAnotherHead_RejectedAndNotStored(t *testing.T) {
 	client, err := github.NewClient()
 	require.NoError(t, err)
-	app := &App{ghClient: client, prCache: &model.PullRequestSummary{HeadSHA: "prB"}, prFilesCache: []*github.CommitFile{}}
+	app := signIn(&Session{prCache: &model.PullRequestSummary{HeadSHA: "prB"}, prFilesCache: []*github.CommitFile{}}, client, "")
 
 	_, err = app.AddDraftComment(model.DraftCommentDTO{Path: "a.go", Line: 1, Side: "RIGHT", Body: "x", HeadSHA: "prA"})
 	require.ErrorContains(t, err, "conflict:")
@@ -231,8 +231,8 @@ func TestSyncPendingReview_DraftsAtPointerRowAndFileReplacingIt_RestoresEachOnIt
 	base := srv.URL + "/"
 	client, err := github.NewClient(github.WithURLs(&base, nil))
 	require.NoError(t, err)
-	app := &App{
-		ctx: context.Background(), ghClient: client, prOwner: "o", prRepo: "r", prNumber: 1,
+	app := signIn(&Session{
+		ctx: context.Background(), prOwner: "o", prRepo: "r", prNumber: 1,
 		prCache: &model.PullRequestSummary{HeadSHA: "sha"},
 		prFilesCache: []*github.CommitFile{
 			{Filename: new("vendor"), Status: new("modified"), Patch: new("@@ -1 +1 @@\n-Subproject commit a\n+Subproject commit b")},
@@ -241,7 +241,7 @@ func TestSyncPendingReview_DraftsAtPointerRowAndFileReplacingIt_RestoresEachOnIt
 		},
 		prSubmodules:  map[string]*prSubmodule{"vendor": {path: "vendor"}, "solo": {path: "solo"}},
 		prSubmoduleOf: map[*github.CommitFile]*prSubmodule{},
-	}
+	}, client, "")
 
 	state, err := app.SyncPendingReview()
 	require.NoError(t, err)

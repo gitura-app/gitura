@@ -1,4 +1,4 @@
-package app
+package review
 
 import (
 	"cmp"
@@ -19,7 +19,7 @@ import (
 
 // pendingReviewState returns the current in-memory pending review state.
 // Returns PendingReviewDTO{HasPending: false} when no pending review exists.
-func (a *App) pendingReviewState() model.PendingReviewDTO {
+func (a *Session) pendingReviewState() model.PendingReviewDTO {
 	if len(a.pendingComments) == 0 {
 		return model.PendingReviewDTO{HasPending: false, InFlightReview: a.parentAttempt.inFlight()}
 	}
@@ -40,13 +40,13 @@ func (a *App) pendingReviewState() model.PendingReviewDTO {
 // GitHub only returns PENDING reviews to their own author, so any PENDING entry
 // in the list is guaranteed to belong to us.
 // Error prefix: "auth:" — no client; "notfound:" — no PR loaded; "github:" — API error.
-func (a *App) SyncPendingReview() (model.PendingReviewDTO, error) {
+func (a *Session) SyncPendingReview() (model.PendingReviewDTO, error) {
 	a.prMu.Lock()
 	defer a.prMu.Unlock()
 	if a.local.Load() != nil {
 		return a.pendingReviewState(), nil
 	}
-	if a.ghClient == nil {
+	if a.ghClient() == nil {
 		return model.PendingReviewDTO{}, fmt.Errorf("auth: not authenticated")
 	}
 	if a.prCache == nil {
@@ -61,7 +61,7 @@ func (a *App) SyncPendingReview() (model.PendingReviewDTO, error) {
 }
 
 // restorePendingReview loads the user's PENDING review on the loaded PR from GitHub into memory.
-func (a *App) restorePendingReview() (model.PendingReviewDTO, error) {
+func (a *Session) restorePendingReview() (model.PendingReviewDTO, error) {
 	pending, err := a.findPendingReview(a.prOwner, a.prRepo, a.prNumber)
 	if err != nil {
 		return model.PendingReviewDTO{}, fmt.Errorf("github: list reviews: %w", err)
@@ -103,7 +103,7 @@ func (a *App) restorePendingReview() (model.PendingReviewDTO, error) {
 // restoredOnPointer reports whether d, a draft restored from GitHub on the loaded PR's own files, is on a pointer
 // row. GitHub keeps no row kind, so between a pointer row and a file at its path the one whose hunks alone hold d's
 // lines wins, then the pointer if d sits on a "Subproject commit" line, else the file. Callers hold prMu.
-func (a *App) restoredOnPointer(d model.DraftCommentDTO) bool {
+func (a *Session) restoredOnPointer(d model.DraftCommentDTO) bool {
 	var rows []*github.CommitFile
 	for _, f := range a.prFilesCache {
 		if a.prSubmoduleOf[f] == nil && f.GetFilename() == d.Path {
@@ -135,7 +135,7 @@ func endsOnPointerLine(hunk string) bool {
 // The comment's Submodule names the repository of the file commented on, as its FileKeyDTO does.
 // Error prefix: "auth:" — no client; "notfound:" — no PR loaded; "conflict:" — drafts on an older commit;
 // "validation:" — Submodule is not a submodule the loaded change has that file in.
-func (a *App) AddDraftComment(comment model.DraftCommentDTO) (model.PendingReviewDTO, error) {
+func (a *Session) AddDraftComment(comment model.DraftCommentDTO) (model.PendingReviewDTO, error) {
 	a.prMu.Lock()
 	defer a.prMu.Unlock()
 	if err := a.draftTarget(&comment); err != nil {
@@ -148,7 +148,7 @@ func (a *App) AddDraftComment(comment model.DraftCommentDTO) (model.PendingRevie
 
 // draftTarget checks that comment was written on the PR or checkout now loaded, which a switch between them may
 // have replaced while the call was on its way, and that it can join that change's drafts. Callers hold prMu.
-func (a *App) draftTarget(comment *model.DraftCommentDTO) error {
+func (a *Session) draftTarget(comment *model.DraftCommentDTO) error {
 	l := a.local.Load()
 	if l == nil {
 		if comment.Session != 0 {
@@ -163,14 +163,14 @@ func (a *App) draftTarget(comment *model.DraftCommentDTO) error {
 }
 
 // withID is d numbered as a new pending draft.
-func (a *App) withID(d model.DraftCommentDTO) model.DraftCommentDTO {
+func (a *Session) withID(d model.DraftCommentDTO) model.DraftCommentDTO {
 	a.draftSeq++
 	d.ID = a.draftSeq
 	return d
 }
 
 // checkCommentHead rejects a comment written against another head than the loaded PR's. Callers hold prMu.
-func (a *App) checkCommentHead(comment model.DraftCommentDTO) error {
+func (a *Session) checkCommentHead(comment model.DraftCommentDTO) error {
 	if comment.HeadSHA != "" && comment.HeadSHA != a.prCache.HeadSHA {
 		return fmt.Errorf("conflict: the pull request changed while the comment was being added; reload and try again")
 	}
@@ -178,8 +178,8 @@ func (a *App) checkCommentHead(comment model.DraftCommentDTO) error {
 }
 
 // prDraft checks that comment can join the loaded PR's drafts and records its submodule's bump. Callers hold prMu.
-func (a *App) prDraft(comment *model.DraftCommentDTO) error {
-	if a.ghClient == nil {
+func (a *Session) prDraft(comment *model.DraftCommentDTO) error {
+	if a.ghClient() == nil {
 		return fmt.Errorf("auth: not authenticated")
 	}
 	if a.prCache == nil {
@@ -208,7 +208,7 @@ func (a *App) prDraft(comment *model.DraftCommentDTO) error {
 
 // parentHeadSHA is the commit the pending drafts on the loaded PR's own files were written on, "" when there are
 // none: drafts on submodule files are pinned to their bump instead.
-func (a *App) parentHeadSHA() string {
+func (a *Session) parentHeadSHA() string {
 	if !slices.ContainsFunc(a.pendingComments, func(d model.DraftCommentDTO) bool { return d.Submodule == "" }) {
 		return ""
 	}
@@ -217,7 +217,7 @@ func (a *App) parentHeadSHA() string {
 
 // commentSubmodule returns the bump comment.Submodule names, nil for a comment on the loaded PR's own file.
 // Callers hold prMu.
-func (a *App) commentSubmodule(comment model.DraftCommentDTO) (*prSubmodule, error) {
+func (a *Session) commentSubmodule(comment model.DraftCommentDTO) (*prSubmodule, error) {
 	if comment.Submodule == "" {
 		return nil, nil
 	}
@@ -234,7 +234,7 @@ func (a *App) commentSubmodule(comment model.DraftCommentDTO) (*prSubmodule, err
 // UpdateDraftComment replaces the body of the pending draft at index, provided it still reads expected.
 // Error prefixes: "validation:" — empty body; "conflict:" — draft moved or changed, or its last submit may
 // have reached GitHub.
-func (a *App) UpdateDraftComment(index int, expected, body string) (model.PendingReviewDTO, error) {
+func (a *Session) UpdateDraftComment(index int, expected, body string) (model.PendingReviewDTO, error) {
 	if strings.TrimSpace(body) == "" {
 		return model.PendingReviewDTO{}, fmt.Errorf("validation: comment body is empty")
 	}
@@ -251,7 +251,7 @@ func (a *App) UpdateDraftComment(index int, expected, body string) (model.Pendin
 // Removing the last draft discards the whole pending review.
 // Error prefixes: "conflict:" — draft moved or changed, or its last submit may have reached GitHub;
 // "github:" — API error.
-func (a *App) DeleteDraftComment(index int, expected string) (model.PendingReviewDTO, error) {
+func (a *Session) DeleteDraftComment(index int, expected string) (model.PendingReviewDTO, error) {
 	a.prMu.Lock()
 	defer a.prMu.Unlock()
 	if err := a.checkDraft(index, expected); err != nil {
@@ -268,7 +268,7 @@ func (a *App) DeleteDraftComment(index int, expected string) (model.PendingRevie
 	return a.pendingReviewState(), nil
 }
 
-func (a *App) checkDraft(index int, expected string) error {
+func (a *Session) checkDraft(index int, expected string) error {
 	if index < 0 || index >= len(a.pendingComments) || a.pendingComments[index].Body != expected {
 		return fmt.Errorf("conflict: pending comment changed; reload and try again")
 	}
@@ -284,10 +284,10 @@ func (a *App) checkDraft(index int, expected string) error {
 // loaded PR's conversation, quoting the file and lines.
 // Error prefix: "auth:" — no client; "notfound:" — no PR loaded; "conflict:" — written against another head,
 // or the submodule PR changed since it was loaded; "validation:" — Submodule is not a submodule the loaded PR has that file in; "github:" — API error.
-func (a *App) PostImmediateComment(comment model.DraftCommentDTO) (model.ReviewCommentDTO, error) {
+func (a *Session) PostImmediateComment(comment model.DraftCommentDTO) (model.ReviewCommentDTO, error) {
 	a.prMu.Lock()
 	defer a.prMu.Unlock()
-	if a.ghClient == nil {
+	if a.ghClient() == nil {
 		return model.ReviewCommentDTO{}, fmt.Errorf("auth: not authenticated")
 	}
 	if a.prCache == nil {
@@ -329,7 +329,7 @@ func (a *App) PostImmediateComment(comment model.DraftCommentDTO) (model.ReviewC
 }
 
 // recheckImmediate reads s's PR again before comment goes there, and refuses it when that PR no longer takes it.
-func (a *App) recheckImmediate(s *prSubmodule, comment model.DraftCommentDTO) error {
+func (a *Session) recheckImmediate(s *prSubmodule, comment model.DraftCommentDTO) error {
 	name := s.prName()
 	dropped, err := a.revalidateSubmodulePR(s, false)
 	if err != nil {
@@ -343,7 +343,7 @@ func (a *App) recheckImmediate(s *prSubmodule, comment model.DraftCommentDTO) er
 
 // immediateSubmodule checks that comment can be posted now and returns the bump its file is in, nil for a
 // file of the loaded PR. Callers hold prMu.
-func (a *App) immediateSubmodule(comment model.DraftCommentDTO) (*prSubmodule, error) {
+func (a *Session) immediateSubmodule(comment model.DraftCommentDTO) (*prSubmodule, error) {
 	if err := a.checkCommentHead(comment); err != nil {
 		return nil, err
 	}
@@ -354,7 +354,7 @@ func (a *App) immediateSubmodule(comment model.DraftCommentDTO) (*prSubmodule, e
 }
 
 // postReviewComment posts comment on its own, outside any review, on PR owner/repo#number at commit, through post.
-func (a *App) postReviewComment(owner, repo string, number int, commit string, comment model.DraftCommentDTO, post sender) (*github.PullRequestComment, error) {
+func (a *Session) postReviewComment(owner, repo string, number int, commit string, comment model.DraftCommentDTO, post sender) (*github.PullRequestComment, error) {
 	prComment := github.CreatePullRequestCommentRequest{
 		Path:     comment.Path,
 		Body:     comment.Body,
@@ -376,7 +376,7 @@ func (a *App) postReviewComment(owner, repo string, number int, commit string, c
 		created = c
 		return c.GetHTMLURL(), c != nil, err
 	}, func() (*github.Response, error) {
-		c, resp, err := a.ghClient.PullRequests.CreateComment(a.ctx, owner, repo, number, prComment)
+		c, resp, err := a.ghClient().PullRequests.CreateComment(a.ctx, owner, repo, number, prComment)
 		if err == nil {
 			created = c
 			a.markClaimed(false, c.GetID())
@@ -387,7 +387,7 @@ func (a *App) postReviewComment(owner, repo string, number int, commit string, c
 }
 
 // postFoldedComment posts a comment on a submodule file as a conversation comment on the loaded PR.
-func (a *App) postFoldedComment(comment model.DraftCommentDTO) (model.ReviewCommentDTO, error) {
+func (a *Session) postFoldedComment(comment model.DraftCommentDTO) (model.ReviewCommentDTO, error) {
 	body := foldComments([]model.DraftCommentDTO{comment})
 	key := immediateKey{where: fmt.Sprintf("%s/%s#%d", a.prOwner, a.prRepo, a.prNumber), comment: commentKey{body: body}}
 	var created *github.IssueComment
@@ -396,7 +396,7 @@ func (a *App) postFoldedComment(comment model.DraftCommentDTO) (model.ReviewComm
 		created = c
 		return c.GetHTMLURL(), c != nil, err
 	}, func() (*github.Response, error) {
-		c, resp, err := a.ghClient.Issues.CreateComment(a.ctx, a.prOwner, a.prRepo, a.prNumber, github.IssueCommentRequest{Body: body})
+		c, resp, err := a.ghClient().Issues.CreateComment(a.ctx, a.prOwner, a.prRepo, a.prNumber, github.IssueCommentRequest{Body: body})
 		if err == nil {
 			created = c
 		}
@@ -427,10 +427,10 @@ func (a *App) postFoldedComment(comment model.DraftCommentDTO) (model.ReviewComm
 // Error prefix: "auth:" — no client; "notfound:" — no PR loaded; "validation:" — bad verdict or
 // submodule choice, or an empty review; "conflict:" — a submodule PR closed or moved on since it was
 // loaded, or a choice differs from that of an earlier attempt that may have reached GitHub; "github:" — API error.
-func (a *App) SubmitReview(req model.ReviewSubmitRequest) (model.ReviewSubmitResult, error) {
+func (a *Session) SubmitReview(req model.ReviewSubmitRequest) (model.ReviewSubmitResult, error) {
 	a.prMu.Lock()
 	defer a.prMu.Unlock()
-	if a.ghClient == nil {
+	if a.ghClient() == nil {
 		return model.ReviewSubmitResult{}, fmt.Errorf("auth: not authenticated")
 	}
 	if a.prCache == nil {
@@ -479,7 +479,7 @@ func (a *App) SubmitReview(req model.ReviewSubmitRequest) (model.ReviewSubmitRes
 // prepareSubmit checks req, settles earlier uncertain sends, then checks what is left to send, all without
 // writing; parentURL is set when an earlier attempt at the loaded PR's review turned out to have gone through,
 // folded to the submodule drafts its text quoted.
-func (a *App) prepareSubmit(req model.ReviewSubmitRequest) (parentURL string, folded int, err error) {
+func (a *Session) prepareSubmit(req model.ReviewSubmitRequest) (parentURL string, folded int, err error) {
 	if err := a.loadPRFiles(); err != nil {
 		return "", 0, err
 	}
@@ -497,7 +497,7 @@ func (a *App) prepareSubmit(req model.ReviewSubmitRequest) (parentURL string, fo
 
 // reconciledParent ends a submit whose earlier attempt at the loaded PR's review, at url, turned out to have
 // gone through, quoting folded submodule drafts; drafts added since stay pending for another submit.
-func (a *App) reconciledParent(url string, folded int) (model.ReviewSubmitResult, error) {
+func (a *Session) reconciledParent(url string, folded int) (model.ReviewSubmitResult, error) {
 	if n := len(a.pendingComments); n > 0 {
 		return model.ReviewSubmitResult{}, fmt.Errorf("conflict: your earlier review did go through (%s); the %d comments added since are still pending, submit again to post them", url, n)
 	}
@@ -507,7 +507,7 @@ func (a *App) reconciledParent(url string, folded int) (model.ReviewSubmitResult
 }
 
 // checkSubmit rejects req's verdict and submodule choices, and choices made on routing other than the drafts' now.
-func (a *App) checkSubmit(req model.ReviewSubmitRequest) error {
+func (a *Session) checkSubmit(req model.ReviewSubmitRequest) error {
 	if !slices.Contains(reviewVerdicts, req.Verdict) {
 		return fmt.Errorf("validation: unknown verdict %q", req.Verdict)
 	}
@@ -524,7 +524,7 @@ func (a *App) checkSubmit(req model.ReviewSubmitRequest) error {
 // dropped, so its drafts fold, and one retargeted has its files read again; either fails the submit before
 // anything is sent when it changes which drafts go there, as SubmoduleDrafts counted them, or when a pending
 // review of ours is left there, which is deleted first.
-func (a *App) revalidateTargets(choices []model.SubmoduleReviewChoice) error {
+func (a *Session) revalidateTargets(choices []model.SubmoduleReviewChoice) error {
 	for _, g := range a.submoduleDraftGroups() {
 		if choiceFor(choices, g.sub.path).Mode == "fold" {
 			continue
@@ -557,7 +557,7 @@ func targetConflict(pr orphanReview, path string, derr error) error {
 
 // dropOrphansOn deletes the orphans on pr's pull request, keeping those it fails to delete; had reports
 // whether there were any.
-func (a *App) dropOrphansOn(pr orphanReview) (had bool, err error) {
+func (a *Session) dropOrphansOn(pr orphanReview) (had bool, err error) {
 	var kept []orphanReview
 	for _, o := range a.orphans {
 		if o.owner != pr.owner || o.repo != pr.repo || o.number != pr.number {
@@ -574,7 +574,7 @@ func (a *App) dropOrphansOn(pr orphanReview) (had bool, err error) {
 }
 
 // routing says, for each pending draft on a file of s, whether it can go to s's PR.
-func (a *App) routing(s *prSubmodule) []bool {
+func (a *Session) routing(s *prSubmodule) []bool {
 	var r []bool
 	for _, d := range a.pendingComments {
 		if d.Submodule == s.path {
@@ -586,7 +586,7 @@ func (a *App) routing(s *prSubmodule) []bool {
 
 // checkParentReview rejects req when, with its drafts routed to submodule PRs as req says, the review left
 // for the loaded PR would be empty yet still sent: GitHub refuses an empty Request changes or Comment review.
-func (a *App) checkParentReview(req model.ReviewSubmitRequest) error {
+func (a *Session) checkParentReview(req model.ReviewSubmitRequest) error {
 	if strings.TrimSpace(req.Body) != "" || req.Verdict == "APPROVE" {
 		return nil
 	}
@@ -607,7 +607,7 @@ func (a *App) checkParentReview(req model.ReviewSubmitRequest) error {
 }
 
 // splitSubmoduleDrafts splits the pending drafts into those for the loaded PR and those on submodule files.
-func (a *App) splitSubmoduleDrafts() (comments, folded []model.DraftCommentDTO) {
+func (a *Session) splitSubmoduleDrafts() (comments, folded []model.DraftCommentDTO) {
 	for _, c := range a.pendingComments {
 		if c.Submodule != "" {
 			folded = append(folded, c)
@@ -619,12 +619,12 @@ func (a *App) splitSubmoduleDrafts() (comments, folded []model.DraftCommentDTO) 
 }
 
 // onlySubmoduleReviews reports whether the submodule reviews said everything: GitHub rejects an empty COMMENT review.
-func (a *App) onlySubmoduleReviews(comments []model.DraftCommentDTO, body, verdict string) bool {
+func (a *Session) onlySubmoduleReviews(comments []model.DraftCommentDTO, body, verdict string) bool {
 	return len(comments) == 0 && strings.TrimSpace(body) == "" && verdict == "COMMENT" && len(a.subReviewURLs)+len(a.subCommentURLs) > 0
 }
 
 // resetDrafts drops the pending review state.
-func (a *App) resetDrafts() {
+func (a *Session) resetDrafts() {
 	a.pendingReviewID = 0
 	a.pendingComments = nil
 	a.pendingHeadSHA = ""
@@ -633,7 +633,7 @@ func (a *App) resetDrafts() {
 }
 
 // submitParentReview submits req with comments on the loaded PR.
-func (a *App) submitParentReview(req model.ReviewSubmitRequest, comments []model.DraftCommentDTO) (*github.PullRequestReview, error) {
+func (a *Session) submitParentReview(req model.ReviewSubmitRequest, comments []model.DraftCommentDTO) (*github.PullRequestReview, error) {
 	var lineComments []*github.DraftReviewComment
 	var fileComments []model.DraftCommentDTO
 	for _, c := range comments {
@@ -664,7 +664,7 @@ type draftGroup struct {
 
 // postSubmoduleReviews posts the drafts that can go to submodule PRs as one review per PR, as
 // choices say, and drops each review's drafts once it is posted. Folded groups keep their drafts.
-func (a *App) postSubmoduleReviews(choices []model.SubmoduleReviewChoice) error {
+func (a *Session) postSubmoduleReviews(choices []model.SubmoduleReviewChoice) error {
 	for _, g := range a.submoduleDraftGroups() {
 		c := choiceFor(choices, g.sub.path)
 		switch c.Mode {
@@ -691,7 +691,7 @@ func (a *App) postSubmoduleReviews(choices []model.SubmoduleReviewChoice) error 
 
 // postSubmoduleComments posts g's drafts one at a time as single comments on its submodule's PR,
 // each leaving the pending drafts as soon as it is posted.
-func (a *App) postSubmoduleComments(g draftGroup) error {
+func (a *Session) postSubmoduleComments(g draftGroup) error {
 	s := g.sub
 	for _, d := range g.drafts {
 		rel := d
@@ -710,7 +710,7 @@ func (a *App) postSubmoduleComments(g draftGroup) error {
 }
 
 // submoduleDraftGroups groups the pending drafts that can go to a submodule PR by submodule.
-func (a *App) submoduleDraftGroups() []draftGroup {
+func (a *Session) submoduleDraftGroups() []draftGroup {
 	var groups []draftGroup
 	for _, d := range a.pendingComments {
 		if !a.canGoToSubmodulePR(d) {
@@ -727,7 +727,7 @@ func (a *App) submoduleDraftGroups() []draftGroup {
 }
 
 // postSubmoduleReview posts drafts as a review on s's PR with c's verdict and text, and returns its URL.
-func (a *App) postSubmoduleReview(s *prSubmodule, drafts []model.DraftCommentDTO, c model.SubmoduleReviewChoice) (string, error) {
+func (a *Session) postSubmoduleReview(s *prSubmodule, drafts []model.DraftCommentDTO, c model.SubmoduleReviewChoice) (string, error) {
 	var lineComments []*github.DraftReviewComment
 	var fileComments []model.DraftCommentDTO
 	for _, d := range drafts {
@@ -748,7 +748,7 @@ func (a *App) postSubmoduleReview(s *prSubmodule, drafts []model.DraftCommentDTO
 
 // postSubmoduleFileReview posts req plus file-level comments as a review on s's PR: file-level comments can only
 // join a pending review, over GraphQL.
-func (a *App) postSubmoduleFileReview(s *prSubmodule, req *github.PullRequestReviewRequest, fileComments []model.DraftCommentDTO, body, verdict string) (string, error) {
+func (a *Session) postSubmoduleFileReview(s *prSubmodule, req *github.PullRequestReviewRequest, fileComments []model.DraftCommentDTO, body, verdict string) (string, error) {
 	owner, repo, number := s.Owner, s.Repo, s.pr.GetNumber()
 	pending, err := a.createReview(owner, repo, number, req)
 	if err != nil {
@@ -770,7 +770,7 @@ func (a *App) postSubmoduleFileReview(s *prSubmodule, req *github.PullRequestRev
 	return review.GetHTMLURL(), nil
 }
 
-func (a *App) finishSubmoduleReview(s *prSubmodule, pending *github.PullRequestReview, files []model.DraftCommentDTO, body, verdict string) (*github.PullRequestReview, error) {
+func (a *Session) finishSubmoduleReview(s *prSubmodule, pending *github.PullRequestReview, files []model.DraftCommentDTO, body, verdict string) (*github.PullRequestReview, error) {
 	httpClient := a.gitHubHTTP()
 	for _, c := range files {
 		if err := ghapi.AddFileReviewThread(a.ctx, httpClient, pending.GetNodeID(), c.Path, c.Body); err != nil {
@@ -781,7 +781,7 @@ func (a *App) finishSubmoduleReview(s *prSubmodule, pending *github.PullRequestR
 }
 
 // createSubmoduleReview posts req, a review with only line comments, on s's PR and returns its URL.
-func (a *App) createSubmoduleReview(s *prSubmodule, req *github.PullRequestReviewRequest) (string, error) {
+func (a *Session) createSubmoduleReview(s *prSubmodule, req *github.PullRequestReviewRequest) (string, error) {
 	review, err := a.createReview(s.Owner, s.Repo, s.pr.GetNumber(), req)
 	return review.GetHTMLURL(), err
 }
@@ -813,7 +813,7 @@ type orphanReview struct {
 }
 
 // dropPendingReview deletes the pending review on the loaded PR and those failed submits left, if any.
-func (a *App) dropPendingReview() error {
+func (a *Session) dropPendingReview() error {
 	if a.pendingReviewID != 0 {
 		if err := a.deletePendingReview(a.prOwner, a.prRepo, a.prNumber, a.pendingReviewID); err != nil {
 			return err
@@ -831,8 +831,8 @@ func (a *App) dropPendingReview() error {
 }
 
 // deletePendingReview deletes review id on owner/repo#number; one already gone counts as deleted.
-func (a *App) deletePendingReview(owner, repo string, number int, id int64) error {
-	_, resp, err := a.ghClient.PullRequests.DeletePendingReview(a.ctx, owner, repo, number, id)
+func (a *Session) deletePendingReview(owner, repo string, number int, id int64) error {
+	_, resp, err := a.ghClient().PullRequests.DeletePendingReview(a.ctx, owner, repo, number, id)
 	if err != nil && (resp == nil || resp.StatusCode != http.StatusNotFound) {
 		return fmt.Errorf("github: delete pending review: %w", err)
 	}
@@ -841,7 +841,7 @@ func (a *App) deletePendingReview(owner, repo string, number int, id int64) erro
 
 // submitReviewWithFileComments submits req plus file-level comments, which the REST review
 // endpoint cannot take: they join the review over GraphQL while it is still pending.
-func (a *App) submitReviewWithFileComments(req *github.PullRequestReviewRequest, files []model.DraftCommentDTO) (*github.PullRequestReview, error) {
+func (a *Session) submitReviewWithFileComments(req *github.PullRequestReviewRequest, files []model.DraftCommentDTO) (*github.PullRequestReview, error) {
 	event, body := *req.Event, req.Body
 	req.Event, req.Body = nil, nil
 	pending, err := a.createReview(a.prOwner, a.prRepo, a.prNumber, req)
@@ -867,7 +867,7 @@ func (a *App) submitReviewWithFileComments(req *github.PullRequestReviewRequest,
 }
 
 // pendingBefore returns the ID of the viewer's pending review on owner/repo#number, 0 when there is none.
-func (a *App) pendingBefore(owner, repo string, number int) (int64, error) {
+func (a *Session) pendingBefore(owner, repo string, number int) (int64, error) {
 	r, err := a.findPendingReview(owner, repo, number)
 	if err != nil {
 		return 0, fmt.Errorf("github: list reviews: %w", err)
@@ -877,13 +877,13 @@ func (a *App) pendingBefore(owner, repo string, number int) (int64, error) {
 
 // findPendingReview returns the authenticated user's PENDING review on owner/repo#number, or nil.
 // GitHub shows PENDING reviews only to their author, so any one found is ours.
-func (a *App) findPendingReview(owner, repo string, number int) (*github.PullRequestReview, error) {
+func (a *Session) findPendingReview(owner, repo string, number int) (*github.PullRequestReview, error) {
 	return a.findReview(a.ctx, owner, repo, number, func(r *github.PullRequestReview) bool { return r.GetState() == "PENDING" })
 }
 
 // findReview returns the first review on owner/repo#number that match accepts, or nil.
-func (a *App) findReview(ctx context.Context, owner, repo string, number int, match func(*github.PullRequestReview) bool) (*github.PullRequestReview, error) {
-	for r, err := range a.ghClient.PullRequests.ListReviewsIter(ctx, owner, repo, number, &github.ListOptions{PerPage: 100}) {
+func (a *Session) findReview(ctx context.Context, owner, repo string, number int, match func(*github.PullRequestReview) bool) (*github.PullRequestReview, error) {
+	for r, err := range a.ghClient().PullRequests.ListReviewsIter(ctx, owner, repo, number, &github.ListOptions{PerPage: 100}) {
 		if err != nil {
 			return nil, err
 		}
@@ -897,7 +897,7 @@ func (a *App) findReview(ctx context.Context, owner, repo string, number int, ma
 // DiscardPendingReview clears the local pending review state and deletes from GitHub the synced
 // pending review and those failed submits left, if any are still pending.
 // Error prefix: "auth:" — no client; "github:" — API error, the drafts are kept.
-func (a *App) DiscardPendingReview() error {
+func (a *Session) DiscardPendingReview() error {
 	a.prMu.Lock()
 	defer a.prMu.Unlock()
 	return a.discardPendingReview()
@@ -905,12 +905,12 @@ func (a *App) DiscardPendingReview() error {
 
 // discardPendingReview is DiscardPendingReview for callers holding prMu. A review it can't read or delete
 // stays remembered, with the drafts, for the next discard or submit.
-func (a *App) discardPendingReview() error {
+func (a *Session) discardPendingReview() error {
 	if err := a.findUnknownPending(); err != nil {
 		return err
 	}
 	remembered := a.rememberedPending()
-	if len(remembered) > 0 && a.ghClient == nil {
+	if len(remembered) > 0 && a.ghClient() == nil {
 		return fmt.Errorf("auth: not authenticated")
 	}
 	var kept []orphanReview
@@ -931,7 +931,7 @@ func (a *App) discardPendingReview() error {
 
 // rememberedPending lists the pending reviews this app may have left on GitHub: the loaded PR's, the orphans,
 // and those whose submit has an unknown outcome.
-func (a *App) rememberedPending() []orphanReview {
+func (a *Session) rememberedPending() []orphanReview {
 	all := slices.Clone(a.orphans)
 	if a.pendingReviewID != 0 {
 		all = append(all, orphanReview{a.prOwner, a.prRepo, a.prNumber, a.pendingReviewID})
@@ -945,7 +945,7 @@ func (a *App) rememberedPending() []orphanReview {
 }
 
 // dropIfPending deletes review p if it is still pending; one gone or submitted is left alone.
-func (a *App) dropIfPending(p orphanReview) error {
+func (a *Session) dropIfPending(p orphanReview) error {
 	r, gone, err := a.readReview(p)
 	switch {
 	case gone:
@@ -960,7 +960,7 @@ func (a *App) dropIfPending(p orphanReview) error {
 
 // reviewCommitSHA is the commit a review is submitted against: the one pending drafts on the PR's own files were
 // written on, else the PR head.
-func (a *App) reviewCommitSHA() string {
+func (a *Session) reviewCommitSHA() string {
 	return cmp.Or(a.parentHeadSHA(), a.prCache.HeadSHA)
 }
 

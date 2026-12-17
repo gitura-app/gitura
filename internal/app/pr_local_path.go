@@ -56,8 +56,8 @@ func (a *App) prLocalPath(owner, repo string, number int) string {
 		return ""
 	}
 	head := ""
-	if a.isLoadedPR(owner, repo, number) {
-		head = a.prCache.HeadBranch
+	if l := a.Review().Loaded(); l.IsPR(owner, repo, number) {
+		head = l.PR.HeadBranch
 	}
 	path := gitlocal.WorktreeFor(a.ctx, clone, head)
 	if err := a.saveLocalPath(owner, repo, number, path); err != nil {

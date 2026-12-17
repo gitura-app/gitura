@@ -11,6 +11,7 @@ import (
 
 	"app/internal/logger"
 	"app/internal/model"
+	"app/internal/review"
 	"app/internal/runner"
 )
 
@@ -33,14 +34,13 @@ func (a *App) RunCommands(commandNames []string, input string, runCtx model.RunC
 		return nil, fmt.Errorf("settings: load: %w", err)
 	}
 
-	localPath := ""
-	if l := a.local.Load(); l != nil {
-		localPath = l.dir
-	} else if a.prNumber > 0 {
-		localPath = a.prLocalPath(a.prOwner, a.prRepo, a.prNumber)
+	loaded := a.Review().Loaded()
+	localPath := loaded.LocalDir
+	if localPath == "" && loaded.Number > 0 {
+		localPath = a.prLocalPath(loaded.Owner, loaded.Repo, loaded.Number)
 	}
 
-	vars := a.runVars(runCtx)
+	vars := a.runVars(loaded, runCtx)
 
 	// Build a lookup map for fast name -> command resolution.
 	commands := a.conf().Commands
@@ -110,13 +110,14 @@ func (a *App) RunCommands(commandNames []string, input string, runCtx model.RunC
 	return pendingResults, nil
 }
 
-// runVars fills every placeholder, unknown ones with "", so none reaches the command as a literal "{{...}}".
-func (a *App) runVars(runCtx model.RunContext) map[string]string {
+// runVars fills every placeholder from loaded and runCtx, unknown ones with "", so none reaches the command as a
+// literal "{{...}}".
+func (a *App) runVars(loaded review.Loaded, runCtx model.RunContext) map[string]string {
 	vars := make(map[string]string, len(runner.Variables))
 	for _, v := range runner.Variables {
 		vars[v.Name] = ""
 	}
-	if pr := a.prCache; pr != nil {
+	if pr := loaded.PR; pr != nil {
 		vars["pr_number"] = strconv.Itoa(pr.Number)
 		vars["pr_title"] = pr.Title
 		vars["pr_url"] = pr.HTMLURL
@@ -125,13 +126,14 @@ func (a *App) runVars(runCtx model.RunContext) map[string]string {
 		vars["base_branch"] = pr.BaseBranch
 		vars["author"] = pr.AuthorLogin
 	}
-	a.commentVars(vars, runCtx)
+	a.commentVars(vars, loaded.Threads, runCtx)
 
 	return vars
 }
 
-// commentVars fills the commented file, line and author from runCtx's thread, or else from its pending comment.
-func (a *App) commentVars(vars map[string]string, runCtx model.RunContext) {
+// commentVars fills the commented file, line and author from runCtx's thread among threads, or else from its
+// pending comment.
+func (a *App) commentVars(vars map[string]string, threads []model.CommentThreadDTO, runCtx model.RunContext) {
 	if runCtx.Path != "" {
 		vars["file"] = runCtx.Path
 		if runCtx.Line > 0 {
@@ -139,7 +141,7 @@ func (a *App) commentVars(vars map[string]string, runCtx model.RunContext) {
 		}
 		vars["comment_author"] = a.login
 	}
-	for _, t := range a.threads {
+	for _, t := range threads {
 		if t.RootID != runCtx.ThreadRootID || runCtx.ThreadRootID == 0 {
 			continue
 		}

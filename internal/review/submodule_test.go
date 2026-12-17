@@ -1,4 +1,4 @@
-package app
+package review
 
 import (
 	"cmp"
@@ -22,6 +22,7 @@ import (
 	"github.com/google/go-github/v93/github"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/oauth2"
 
 	"app/internal/ghapi"
 	"app/internal/model"
@@ -37,7 +38,7 @@ const flatTree = `{"tree":[{"path":"a.txt","type":"blob","mode":"100644"},{"path
 
 // subApp is an App on PR o/r#1 that bumps submodule lib (so/sr), whose open PR #5 changes a.txt but not b.txt.
 // Reading a pull request again finds it still open at "new"; subAppRaw leaves that to h.
-func subApp(t *testing.T, h http.HandlerFunc) *App {
+func subApp(t *testing.T, h http.HandlerFunc) *Session {
 	t.Helper()
 	return subAppRaw(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet && openPRPath.MatchString(r.URL.Path) {
@@ -50,7 +51,7 @@ func subApp(t *testing.T, h http.HandlerFunc) *App {
 
 var openPRPath = regexp.MustCompile(`^/repos/[^/]+/[^/]+/pulls/\d+$`)
 
-func subAppRaw(t *testing.T, h http.HandlerFunc) *App {
+func subAppRaw(t *testing.T, h http.HandlerFunc) *Session {
 	t.Helper()
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
@@ -58,19 +59,43 @@ func subAppRaw(t *testing.T, h http.HandlerFunc) *App {
 	client, err := github.NewClient(github.WithURLs(&base, nil))
 	require.NoError(t, err)
 	ctx, user := testdb.Context(t)
-	app := &App{
-		ctx: ctx, user: user, ghClient: client, prOwner: "o", prRepo: "r", prNumber: 1, login: "me",
+	app := signIn(&Session{
+		ctx: ctx, user: user, prOwner: "o", prRepo: "r", prNumber: 1,
 		prCache:       &model.PullRequestSummary{HeadSHA: "sha"},
 		prSubmodules:  map[string]*prSubmodule{},
 		prSubmoduleOf: map[*github.CommitFile]*prSubmodule{},
 		subViewed:     map[fileID]string{},
-	}
+	}, client, "me")
 	addSub(app, "lib", "so", "sr", 5)
 	return app
 }
 
+// signIn gives s the dependencies of a workspace signed in to client, nil for none, as login; see viewerOf.
+func signIn(s *Session, client *github.Client, login string) *Session {
+	s.ghClient = func() *github.Client { return client }
+	s.gitHubHTTP = func() *http.Client { return ghapi.NewHTTPClientFrom(oauth2.StaticTokenSource(&oauth2.Token{}), "") }
+	s.viewerLogin = viewerOf(s, client, login)
+	s.ignoredLogins = func() map[string]struct{} { return map[string]struct{}{} }
+	s.emit = func(string, ...any) {}
+	return s
+}
+
+// viewerOf returns login, or with login "" the login client reads once, as the workspace's viewer login does.
+func viewerOf(s *Session, client *github.Client, login string) func() (string, error) {
+	return func() (string, error) {
+		if login == "" {
+			u, _, err := client.Users.Get(s.ctx, "")
+			if err != nil {
+				return "", fmt.Errorf("github: get authenticated user: %w", err)
+			}
+			login = u.GetLogin()
+		}
+		return login, nil
+	}
+}
+
 // addSub adds to app a bump of submodule path (owner/repo) whose open PR number changes a.txt but not b.txt.
-func addSub(app *App, path, owner, repo string, number int) {
+func addSub(app *Session, path, owner, repo string, number int) {
 	sub := &prSubmodule{
 		SubmoduleChanges: ghapi.SubmoduleChanges{Owner: owner, Repo: repo, Files: []*github.CommitFile{
 			{Filename: new(path + "/a.txt"), Patch: new(subPatch)},
@@ -933,7 +958,7 @@ func TestSubmitReview_SubmoduleCommentsWithUserPendingReview_NamesIt(t *testing.
 
 // addedSubApp is an App whose PR turns tracked directory lib/ into a submodule (so/sr at "new"):
 // the parent PR removes lib/a.txt, and the submodule's tree holds a.txt and b.txt.
-func addedSubApp(t *testing.T) *App {
+func addedSubApp(t *testing.T) *Session {
 	t.Helper()
 	app := subApp(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
@@ -1180,7 +1205,7 @@ func TestGetPRFiles_SubmoduleFilesFailedToLoad_RetriedOnlyOnceBackoffPassed(t *t
 }
 
 // binApp is an App whose fake GitHub answers compares and trees of submodule so/sr from bump, keyed by URL path.
-func binApp(t *testing.T, bump map[string]string) *App {
+func binApp(t *testing.T, bump map[string]string) *Session {
 	t.Helper()
 	return subApp(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -1197,7 +1222,7 @@ func binApp(t *testing.T, bump map[string]string) *App {
 }
 
 // markBin marks lib/c.bin of the bump from..to viewed, and reports whether the mark holds on the bump from2..to2.
-func markBin(t *testing.T, app *App, from, to, from2, to2 string) bool {
+func markBin(t *testing.T, app *Session, from, to, from2, to2 string) bool {
 	t.Helper()
 	s := app.loadSubmodule(nil, "lib", from, to)
 	require.False(t, s.failed, s.Unavailable)
@@ -1832,7 +1857,7 @@ func TestGetViewedFiles_SubmodulePRMarksReadFails_FlagsPointerAndRetriesAfterBac
 
 // retargetedSubApp is subApp whose submodule PR #5, loaded at base b1, now reads base b2 with a diff whose
 // left side no longer matches the bump's; posts counts what it is sent.
-func retargetedSubApp(t *testing.T, posts *int) *App {
+func retargetedSubApp(t *testing.T, posts *int) *Session {
 	t.Helper()
 	app := subAppRaw(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -1898,7 +1923,7 @@ func viewedErr(_ bool, err error) error { return err }
 
 // shown is req as the submit dialog sends it: each choice carries the routing SubmoduleDrafts reported, and a
 // submodule with drafts but no choice in req gets a fold one.
-func shown(t *testing.T, app *App, req model.ReviewSubmitRequest) model.ReviewSubmitRequest {
+func shown(t *testing.T, app *Session, req model.ReviewSubmitRequest) model.ReviewSubmitRequest {
 	t.Helper()
 	app.prMu.Lock()
 	defer app.prMu.Unlock()
@@ -2206,7 +2231,7 @@ const (
 )
 
 // twinApp is subApp with lib's bump turning nested submodule vendor into a file there, and so/sr#5 listing prFiles.
-func twinApp(t *testing.T, prFiles []*github.CommitFile) *App {
+func twinApp(t *testing.T, prFiles []*github.CommitFile) *Session {
 	t.Helper()
 	app := subApp(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) })
 	lib := app.prSubmodules["lib"]

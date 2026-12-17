@@ -120,11 +120,11 @@ func (d *Desktop) SetPRLocalPath(owner, repo string, number int, localPath strin
 // StartLocalReview switches the Files view to the changes in the local checkout at path against base, and
 // returns the session's ID, for StopLocalReview.
 func (d *Desktop) StartLocalReview(path, base string) (int64, error) {
-	return d.app.StartLocalReview(path, base)
+	return d.app.Review().StartLocalReview(path, base)
 }
 
 // StopLocalReview leaves the local review session StartLocalReview returned, unless another has replaced it.
-func (d *Desktop) StopLocalReview(session int64) { d.app.StopLocalReview(session) }
+func (d *Desktop) StopLocalReview(session int64) { d.app.Review().StopLocalReview(session) }
 
 // ResolveGuideLocal returns the local checkout for a guided review's stop, "" when there is none.
 func (d *Desktop) ResolveGuideLocal(id, stopID string) (string, error) {

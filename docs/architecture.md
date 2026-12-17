@@ -16,7 +16,7 @@ One Go module (`app`) builds three binaries:
 
 ## Frontend and backend
 
-The frontend reaches the backend through JSON routes under `/ui` (`routes/`, one file per feature), from typed clients in `frontend/src/api/`. Handlers in `handlers/<feature>/` call the signed-in user's `*app.App` through `ui.Workspace(r)` and answer errors with `ui.Fail`, which maps the `validation:`/`notfound:`/`conflict:`/`auth:`/`github:` prefixes to statuses. Routes that read local files or run commands exist only on the desktop (`spa == nil` in `routes.Web`), so the server build never touches its own disk or runs anything for a user.
+The frontend reaches the backend through JSON routes under `/ui` (`routes/`, one file per feature), from typed clients in `frontend/src/api/`. Handlers in `handlers/<feature>/` call the signed-in user's `*app.App` through `ui.Workspace(r)` and answer errors with `ui.Fail`, which maps the `validation:`/`notfound:`/`conflict:`/`auth:`/`github:` prefixes to statuses. The PR review routes reach `App.Review()`, the user's `review.Session` (`internal/review`), which holds the loaded PR or local checkout with its files, threads and pending review. Routes that read local files or run commands exist only on the desktop (`spa == nil` in `routes.Web`), so the server build never touches its own disk or runs anything for a user.
 
 Live updates reach the frontend through `onEvent` (`lib/platform/events.ts`): Wails events in the window, and the user's event stream (`/ui/events`, fed by `internal/live`) in a server build's tab. On the Go side every event goes through `a.emit`.
 

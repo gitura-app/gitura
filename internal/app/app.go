@@ -25,6 +25,7 @@ import (
 	"app/internal/inbox"
 	"app/internal/logger"
 	"app/internal/model"
+	"app/internal/review"
 	"app/internal/settings"
 	"app/models"
 )
@@ -79,67 +80,10 @@ type App struct {
 	// prefs keeps the server user's preferences; nil on the desktop, which keeps them in settings.toml.
 	prefs prefStore
 
-	// Cached PR data populated by LoadPR.
-	prOwner       string
-	prRepo        string
-	prNumber      int
-	prCache       *model.PullRequestSummary
-	threads       []model.CommentThreadDTO
-	issueComments []model.IssueCommentDTO
-	reviews       []model.ReviewDTO
-	// commits is filled lazily by GetPRTimeline; cleared on LoadPR.
-	commits []model.CommitDTO
-
-	// prMu guards the loaded PR's identity above, its file state below from prFilesCache to subViewed and
-	// the files it holds, and the pending review state; Wails runs bound calls concurrently, so each one
-	// using that state holds prMu throughout.
-	prMu sync.Mutex
-	// loadGen numbers LoadPR calls, so a load that a later one overtook leaves the loaded PR alone.
-	loadGen atomic.Int64
-	// prFilesCache holds the raw CommitFile list from the GitHub ListFiles API.
-	// Populated lazily by GetPRFiles; cleared on LoadPR.
-	prFilesCache []*github.CommitFile
-	// viewedFiles holds the files the user marked as viewed on GitHub; filled by GetViewedFiles.
-	viewedFiles map[fileID]bool
-	// prSubmodules holds the PR's submodule bumps by path, and prSubmoduleOf the bump each file
-	// inside one belongs to; both are rebuilt with prFilesCache.
-	prSubmodules  map[string]*prSubmodule
-	prSubmoduleOf map[*github.CommitFile]*prSubmodule
-	// subChanges caches fetched submodule bumps across LoadPR.
-	subChanges subChangesCache
-	// prFilesTruncated is set when the parent PR's file list hit prFileListCap, so bumps may be missing from it.
-	prFilesTruncated bool
-	// subViewed caches the loaded PR's viewed marks kept in the database (submodule files no
-	// submodule PR can hold): file to the fingerprint of the change marked.
-	subViewed map[fileID]string
-	// headFiles caches GetFileAtHead across loads; it has its own lock, so reads don't hold prMu.
-	headFiles fileCache
-	// subReviewURLs are reviews SubmitReview already posted on submodule PRs while the parent
-	// review has yet to go through.
-	subReviewURLs []string
-	// subCommentURLs are single comments SubmitReview already posted on submodule PRs, likewise.
-	subCommentURLs []string
-	// orphans are pending reviews failed submits left, on submodule PRs or the loaded one; the next submit deletes them first.
-	orphans []orphanReview
-	// claimed are the comments and reviews submits already count as posted, so no other draft's reconciliation adopts them.
-	claimed map[claim]bool
-	// uncertain maps the ID of each draft whose last send may have gone through, unconfirmed because the lookup failed,
-	// to that send; the next submit looks for it where it went before doing anything else with the draft.
-	uncertain map[int64]*uncertainError
-	// parentAttempt is the loaded PR's review whose last send may have gone through, unconfirmed likewise, kept
-	// even when it carried no drafts; the next submit looks for it before sending it again.
-	parentAttempt *uncertainError
-	// immediate maps each single comment PostImmediateComment sent whose outcome is unknown to that send; posting
-	// the same comment again looks for it first.
-	immediate map[immediateKey]*uncertainError
-	// draftSeq numbers pending drafts for DraftCommentDTO.ID.
-	draftSeq int64
-
-	// Pending review state. pendingReviewID is 0 when no pending review exists.
-	pendingReviewID int64
-	pendingComments []model.DraftCommentDTO
-	// pendingHeadSHA is the commit the drafts' line numbers refer to; the PR head can move before submit.
-	pendingHeadSHA string
+	// review is the PR review engine; Review builds it on first use, which comes after startup or ForUser has set
+	// ctx and user.
+	review     *review.Session
+	reviewOnce sync.Once
 
 	// configMu orders setters' read-change-save on settings.toml.
 	configMu sync.Mutex
@@ -162,9 +106,6 @@ type App struct {
 	// assets serves the /__avatar and /__markdown-image proxies; see AssetProxy.
 	assetsOnce sync.Once
 	assets     http.Handler
-
-	// local is set while reviewing a local checkout instead of a PR; see StartLocalReview.
-	local atomic.Pointer[localReview]
 
 	// launch is the PR or local checkout to open once signed in; a second launch sets it from another goroutine.
 	launch atomic.Pointer[launchTarget]
@@ -307,6 +248,21 @@ func (a *App) updateConfig(fn func(*settings.Config) error) (settings.Config, er
 	}
 	a.applyConfig(cfg)
 	return cfg, nil
+}
+
+// Review returns the PR review engine: the PR or local checkout loaded, and the pending review on it.
+func (a *App) Review() *review.Session {
+	a.reviewOnce.Do(func() {
+		a.review = review.New(review.Deps{
+			Ctx: a.ctx, User: a.user,
+			Client:  func() *github.Client { return a.ghClient },
+			HTTP:    a.gitHubHTTP,
+			Login:   a.viewerLogin,
+			Ignored: a.ignoredLogins,
+			Emit:    a.emit,
+		})
+	})
+	return a.review
 }
 
 // viewerLogin returns the authenticated user's login, fetched once per client.

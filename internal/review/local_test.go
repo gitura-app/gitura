@@ -1,9 +1,10 @@
-package app
+package review
 
 import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -12,6 +13,14 @@ import (
 
 	"app/internal/model"
 )
+
+func gitRun(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", append([]string{"-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"}, args...)...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, "git %v: %s", args, out)
+}
 
 func TestLocalReview_TrackedDirBecomesSubmodule_DiffsViewedAndDraftsPerFile(t *testing.T) {
 	root := t.TempDir()
@@ -28,7 +37,7 @@ func TestLocalReview_TrackedDirBecomesSubmodule_DiffsViewedAndDraftsPerFile(t *t
 	gitRun(t, dir, "rm", "-rq", "lib")
 	gitRun(t, dir, "-c", "protocol.file.allow=always", "submodule", "add", "-q", sub, "lib")
 
-	app := &App{ctx: context.Background()}
+	app := signIn(&Session{ctx: context.Background()}, nil, "")
 	_, err := app.StartLocalReview(dir, "HEAD")
 	require.NoError(t, err)
 	t.Cleanup(app.stopLocal)
@@ -78,7 +87,7 @@ func TestLocalReview_ParentFileAndNestedPointerSharePath_SeparateRows(t *testing
 	gitRun(t, dir, "-c", "protocol.file.allow=always", "submodule", "add", "-q", sub, "lib")
 	gitRun(t, dir, "-c", "protocol.file.allow=always", "submodule", "update", "-q", "--init", "--recursive")
 
-	app := &App{ctx: context.Background()}
+	app := signIn(&Session{ctx: context.Background()}, nil, "")
 	_, err := app.StartLocalReview(dir, "HEAD")
 	require.NoError(t, err)
 	t.Cleanup(app.stopLocal)
@@ -147,7 +156,7 @@ func typeChangeRepo(t *testing.T, fileFirst bool) string {
 func TestLocalReview_SubmoduleAndFileSwapAtOnePath_EachRowHasOwnDiffViewedAndDrafts(t *testing.T) {
 	for name, fileFirst := range map[string]bool{"submodule replaced by file": false, "file replaced by submodule": true} {
 		t.Run(name, func(t *testing.T) {
-			app := &App{ctx: context.Background()}
+			app := signIn(&Session{ctx: context.Background()}, nil, "")
 			_, err := app.StartLocalReview(typeChangeRepo(t, fileFirst), "HEAD")
 			require.NoError(t, err)
 			t.Cleanup(app.stopLocal)
@@ -201,7 +210,7 @@ func TestLocalReview_RefreshDuringDraftsViewedAndRestarts_NoRace(t *testing.T) {
 	gitRun(t, dir, "commit", "-q", "-m", "init")
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "a.txt"), []byte("b\n"), 0o644))
 
-	app := &App{ctx: context.Background()}
+	app := signIn(&Session{ctx: context.Background()}, nil, "")
 	_, err := app.StartLocalReview(dir, "HEAD")
 	require.NoError(t, err)
 	t.Cleanup(app.stopLocal)
@@ -232,7 +241,7 @@ func TestLocalReview_RefreshDuringDraftsViewedAndRestarts_NoRace(t *testing.T) {
 
 func TestStopLocalReview_LateStopOfAReplacedSession_KeepsTheNewOne(t *testing.T) {
 	dir := typeChangeRepo(t, true)
-	app := &App{ctx: context.Background()}
+	app := signIn(&Session{ctx: context.Background()}, nil, "")
 	old, err := app.StartLocalReview(dir, "HEAD")
 	require.NoError(t, err)
 	current, err := app.StartLocalReview(dir, "HEAD")
@@ -248,7 +257,7 @@ func TestStopLocalReview_LateStopOfAReplacedSession_KeepsTheNewOne(t *testing.T)
 
 func TestAddDraftComment_WrittenOnAReplacedSessionOrAPR_IsRefused(t *testing.T) {
 	dir := typeChangeRepo(t, true)
-	app := &App{ctx: context.Background()}
+	app := signIn(&Session{ctx: context.Background()}, nil, "")
 	old, err := app.StartLocalReview(dir, "HEAD")
 	require.NoError(t, err)
 	current, err := app.StartLocalReview(dir, "HEAD")

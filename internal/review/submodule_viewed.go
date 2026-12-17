@@ -1,4 +1,4 @@
-package app
+package review
 
 import (
 	"crypto/sha256"
@@ -18,7 +18,7 @@ import (
 
 // prFileDTO is f as the Files list shows it, submodule fields and viewed mark included. A GitHub viewed mark is
 // per path, so a pointer row and a regular file at its path share it.
-func (a *App) prFileDTO(f *github.CommitFile) model.PRFileDTO {
+func (a *Session) prFileDTO(f *github.CommitFile) model.PRFileDTO {
 	dto := ghapi.PRFileFromCommitFile(f)
 	in := a.prSubmoduleOf[f]
 	if in == nil {
@@ -41,7 +41,7 @@ func (a *App) prFileDTO(f *github.CommitFile) model.PRFileDTO {
 }
 
 // subViewedNow reports whether f, a file of s, carries a viewed mark kept in the app, made on its current change.
-func (a *App) subViewedNow(s *prSubmodule, f *github.CommitFile) bool {
+func (a *Session) subViewedNow(s *prSubmodule, f *github.CommitFile) bool {
 	fp, ok := a.subViewed[a.idOf(s, f)]
 	return ok && fp == s.fingerprint(f)
 }
@@ -87,7 +87,7 @@ func (s *prSubmodule) modeChange(f *github.CommitFile) string {
 
 // loadSubViewed reads the loaded PR's viewed marks kept in the app, deleting those whose file changed since
 // or is no longer listed. Failures leave the marks unread: they only decorate the file list.
-func (a *App) loadSubViewed() {
+func (a *Session) loadSubViewed() {
 	a.subViewed = map[fileID]string{}
 	if a.user == 0 {
 		return
@@ -111,7 +111,7 @@ func (a *App) loadSubViewed() {
 
 // subViewedCurrent reports whether a mark on id made on change fp still applies: the file is listed with
 // that change, or the listing of its submodule or of one holding it is incomplete, so can't be checked.
-func (a *App) subViewedCurrent(id fileID, fp string) bool {
+func (a *Session) subViewedCurrent(id fileID, fp string) bool {
 	if !a.listingComplete(id.repo) {
 		return true
 	}
@@ -123,7 +123,7 @@ func (a *App) subViewedCurrent(id fileID, fp string) bool {
 // listingComplete reports whether the submodule at path, missing or not, and every submodule holding it list
 // all they change: one holding it that failed to load leaves it unlisted, as does a truncated parent file list
 // that lists none of them.
-func (a *App) listingComplete(path string) bool {
+func (a *Session) listingComplete(path string) bool {
 	listed := false
 	for p := path; p != ""; p = p[:max(strings.LastIndex(p, "/"), 0)] {
 		s := a.prSubmodules[p]
@@ -143,7 +143,7 @@ func (s *prSubmodule) complete() bool {
 // migrateSubViewed moves the viewed marks kept in the app on s's files that s's PR contains to that PR, if
 // made on the file's current change. One made on another change is deleted, or kept while s's listing is
 // incomplete. A mark that fails to move stays in the app.
-func (a *App) migrateSubViewed(s *prSubmodule) {
+func (a *Session) migrateSubViewed(s *prSubmodule) {
 	if s.pr == nil {
 		return
 	}
@@ -174,7 +174,7 @@ func (a *App) migrateSubViewed(s *prSubmodule) {
 
 // dropStaleSubViewed deletes the mark kept in the app on id, a file of s, made on another change, unless s's
 // listing is incomplete.
-func (a *App) dropStaleSubViewed(s *prSubmodule, id fileID) {
+func (a *Session) dropStaleSubViewed(s *prSubmodule, id fileID) {
 	if !s.complete() {
 		return
 	}
@@ -186,7 +186,7 @@ func (a *App) dropStaleSubViewed(s *prSubmodule, id fileID) {
 }
 
 // addSubmoduleViewed reads the viewed marks on s's PR into those already fetched, if any.
-func (a *App) addSubmoduleViewed(s *prSubmodule) {
+func (a *Session) addSubmoduleViewed(s *prSubmodule) {
 	if a.viewedFiles != nil {
 		a.fetchViewedOf(s)
 	}
@@ -194,7 +194,7 @@ func (a *App) addSubmoduleViewed(s *prSubmodule) {
 
 // fetchViewedOf replaces s's files' marks in viewedFiles with those on s's PR. A failed read sets
 // viewedUnknown, for retryFailedSubmodules to retry.
-func (a *App) fetchViewedOf(s *prSubmodule) {
+func (a *Session) fetchViewedOf(s *prSubmodule) {
 	s.viewedUnknown = false
 	if s.pr == nil {
 		return
@@ -216,7 +216,7 @@ func (a *App) fetchViewedOf(s *prSubmodule) {
 // setSubmoduleFileViewed stores a viewed mark on f, a file of s, in s's PR, or in the app's database when
 // the PR lacks it. Past submodulePRMaxAge the PR, or its absence, is checked again; rerouted reports that
 // this moved the mark's destination.
-func (a *App) setSubmoduleFileViewed(s *prSubmodule, f *github.CommitFile, viewed bool) (rerouted bool, err error) {
+func (a *Session) setSubmoduleFileViewed(s *prSubmodule, f *github.CommitFile, viewed bool) (rerouted bool, err error) {
 	path := f.GetFilename()
 	if rerouted, err = a.recheckViewedRoute(s, f); err != nil {
 		return false, err
@@ -244,7 +244,7 @@ func (a *App) setSubmoduleFileViewed(s *prSubmodule, f *github.CommitFile, viewe
 
 // recheckViewedRoute checks s's PR, or its absence, again past submodulePRMaxAge, and reports whether that
 // changed which of s's files the PR takes viewed marks on, or their marks on GitHub.
-func (a *App) recheckViewedRoute(s *prSubmodule, f *github.CommitFile) (bool, error) {
+func (a *Session) recheckViewedRoute(s *prSubmodule, f *github.CommitFile) (bool, error) {
 	return a.rerouted(s, func() error {
 		switch {
 		case s.pr != nil && time.Since(s.checkedAt) > submodulePRMaxAge:
@@ -260,7 +260,7 @@ func (a *App) recheckViewedRoute(s *prSubmodule, f *github.CommitFile) (bool, er
 
 // rerouted runs recheck and reports whether it changed which of s's files its PR takes viewed marks on,
 // or their marks on GitHub.
-func (a *App) rerouted(s *prSubmodule, recheck func() error) (bool, error) {
+func (a *Session) rerouted(s *prSubmodule, recheck func() error) (bool, error) {
 	before, marks := slices.Sorted(maps.Keys(s.prFiles)), a.githubMarks(s)
 	if err := recheck(); err != nil {
 		return false, err
@@ -269,7 +269,7 @@ func (a *App) rerouted(s *prSubmodule, recheck func() error) (bool, error) {
 }
 
 // githubMarks are the cached GitHub viewed marks on s's files, in s.Files order.
-func (a *App) githubMarks(s *prSubmodule) []bool {
+func (a *Session) githubMarks(s *prSubmodule) []bool {
 	out := make([]bool, len(s.Files))
 	for i, f := range s.Files {
 		out[i] = a.viewedFiles[fileID{repo: s.path, path: f.GetFilename()}]
@@ -278,7 +278,7 @@ func (a *App) githubMarks(s *prSubmodule) []bool {
 }
 
 // setAppViewed stores a viewed mark on f, a file of s, in the app's database.
-func (a *App) setAppViewed(s *prSubmodule, f *github.CommitFile, viewed bool) error {
+func (a *Session) setAppViewed(s *prSubmodule, f *github.CommitFile, viewed bool) error {
 	if a.user == 0 {
 		return fmt.Errorf("db: state database unavailable; viewed marks on %s can't be kept", s.path)
 	}

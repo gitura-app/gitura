@@ -26,6 +26,7 @@ import (
 	"app/internal/inbox"
 	"app/internal/logger"
 	"app/internal/model"
+	"app/internal/review"
 	"app/models"
 )
 
@@ -400,14 +401,14 @@ func (a *App) PublishGuideReview(id string, choice model.GuidePublishChoice) (st
 	if err != nil {
 		return "", err
 	}
-	review, err := a.postOnce(s, id, t, req, choice.Force)
+	posted, err := a.postOnce(s, id, t, req, choice.Force)
 	if errors.Is(err, errUnconfirmed) || errors.Is(err, errUnrecorded) {
 		return "", err
 	}
 	if err != nil {
 		return "", fmt.Errorf("github: post review on %s: %w", choice.PR, err)
 	}
-	return review.GetHTMLURL(), nil
+	return posted.GetHTMLURL(), nil
 }
 
 // publishTarget is the PR a publish choice names, with the review's stops and the summary's verdict.
@@ -525,33 +526,33 @@ func (a *App) postOnce(s *guide.Store, id string, t publishTarget, req *github.P
 	if err != nil {
 		return nil, err
 	}
-	a.prMu.Lock()
-	defer a.prMu.Unlock()
-	r, err := a.findAttempt(t, prior)
-	sent := false
-	switch {
-	case err != nil || r != nil:
-	case unknown && !force:
-		err = errUnconfirmed
-	default:
-		r, sent, err = a.sendAttempt(s, id, key, token, t, req)
-	}
-	if err == nil {
-		// GitHub has the review either way: keep it, so the next press records it rather than posting again.
-		if cerr := s.CompletePost(a.ctx, id, key, token, r.GetHTMLURL()); cerr != nil {
-			logger.L.Warn("guide: posted review not recorded", "url", r.GetHTMLURL(), "err", cerr)
-			if a.postReceipts == nil {
-				a.postReceipts = map[string]string{}
-			}
-			a.postReceipts[receiptKey(id, key)] = r.GetHTMLURL()
-			return r, fmt.Errorf("%w: %w", errUnrecorded, cerr)
+	return a.Review().WithPoster(func(p review.Poster) (*github.PullRequestReview, error) {
+		r, err := a.findAttempt(p, t, prior)
+		sent := false
+		switch {
+		case err != nil || r != nil:
+		case unknown && !force:
+			err = errUnconfirmed
+		default:
+			r, sent, err = a.sendAttempt(p, s, id, key, token, t, req)
 		}
-		return r, nil
-	}
-	if eerr := s.EndPost(a.ctx, id, key, token, unconfirmed(err, sent)); eerr != nil {
-		logger.L.Warn("guide: post claim not released", "pr", key, "err", eerr)
-	}
-	return r, err
+		if err == nil {
+			// GitHub has the review either way: keep it, so the next press records it rather than posting again.
+			if cerr := s.CompletePost(a.ctx, id, key, token, r.GetHTMLURL()); cerr != nil {
+				logger.L.Warn("guide: posted review not recorded", "url", r.GetHTMLURL(), "err", cerr)
+				if a.postReceipts == nil {
+					a.postReceipts = map[string]string{}
+				}
+				a.postReceipts[receiptKey(id, key)] = r.GetHTMLURL()
+				return r, fmt.Errorf("%w: %w", errUnrecorded, cerr)
+			}
+			return r, nil
+		}
+		if eerr := s.EndPost(a.ctx, id, key, token, unconfirmed(err, sent)); eerr != nil {
+			logger.L.Warn("guide: post claim not released", "pr", key, "err", eerr)
+		}
+		return r, err
+	})
 }
 
 // unconfirmed reports whether a send that ended with err may still have reached GitHub: one that got no
@@ -570,14 +571,14 @@ func unconfirmed(err error, sent bool) bool {
 }
 
 // findAttempt returns the review one of prior posted, or nil when none reached GitHub. It looks for what
-// was sent then, since the reviewer may have edited the body since. Callers hold prMu.
-func (a *App) findAttempt(t publishTarget, prior []guide.PostAttempt) (*github.PullRequestReview, error) {
-	// Bounded like the send: a stalled lookup would otherwise hold prMu, blocking PR and checkout loads.
+// was sent then, since the reviewer may have edited the body since.
+func (a *App) findAttempt(p review.Poster, t publishTarget, prior []guide.PostAttempt) (*github.PullRequestReview, error) {
+	// Bounded like the send: a stalled lookup would otherwise hold the review's lock, blocking PR and checkout loads.
 	ctx, cancel := context.WithTimeout(a.ctx, postSendTimeout)
 	defer cancel()
-	for _, p := range prior {
-		req := &github.PullRequestReviewRequest{Event: &p.Event, Body: &p.Body, CommitID: &p.CommitID}
-		r, err := a.postedReview(ctx, t.owner, t.repo, t.number, req, p.StartedAt)
+	for _, attempt := range prior {
+		req := &github.PullRequestReviewRequest{Event: &attempt.Event, Body: &attempt.Body, CommitID: &attempt.CommitID}
+		r, err := p.PostedReview(ctx, t.owner, t.repo, t.number, req, attempt.StartedAt)
 		if err != nil {
 			return nil, fmt.Errorf("check whether an earlier attempt went through: %w", err)
 		}
@@ -589,15 +590,15 @@ func (a *App) findAttempt(t publishTarget, prior []guide.PostAttempt) (*github.P
 }
 
 // sendAttempt records req as an attempt under token's claim, which refuses when another window took it
-// over meanwhile, then posts it; sent reports whether it reached the point of sending. Callers hold prMu.
-func (a *App) sendAttempt(s *guide.Store, id, key, token string, t publishTarget, req *github.PullRequestReviewRequest) (*github.PullRequestReview, bool, error) {
+// over meanwhile, then posts it through p; sent reports whether it reached the point of sending.
+func (a *App) sendAttempt(p review.Poster, s *guide.Store, id, key, token string, t publishTarget, req *github.PullRequestReviewRequest) (*github.PullRequestReview, bool, error) {
 	attempt := guide.PostAttempt{StartedAt: time.Now(), Event: req.GetEvent(), Body: req.GetBody(), CommitID: req.GetCommitID()}
 	if err := s.AddPostAttempt(a.ctx, id, key, token, t.verdict, attempt); err != nil {
 		return nil, false, err
 	}
 	ctx, cancel := context.WithTimeout(a.ctx, postSendTimeout)
 	defer cancel()
-	r, err := a.createReviewIn(ctx, t.owner, t.repo, t.number, req)
+	r, err := p.CreateReview(ctx, t.owner, t.repo, t.number, req)
 	return r, true, err
 }
 

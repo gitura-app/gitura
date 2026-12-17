@@ -39,7 +39,7 @@ func Load(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return ui.Reply(ui.Workspace(r).LoadPR(r.PathValue("owner"), r.PathValue("repo"), int(number)))
+	return ui.Reply(ui.Workspace(r).Review().LoadPR(r.PathValue("owner"), r.PathValue("repo"), int(number)))
 }
 
 // OverviewQuery says which reviews the overview lists.
@@ -53,12 +53,12 @@ func Overview(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return ui.Reply(ui.Workspace(r).GetPROverview(in.IncludeResolvedReviews))
+	return ui.Reply(ui.Workspace(r).Review().GetPROverview(in.IncludeResolvedReviews))
 }
 
 // Timeline returns the loaded PR's commits, reviews and general comments.
 func Timeline(r *web.Request) *web.Response {
-	return ui.Reply(ui.Workspace(r).GetPRTimeline())
+	return ui.Reply(ui.Workspace(r).Review().GetPRTimeline())
 }
 
 // Suggestion is the commit message of an applied suggestion.
@@ -76,7 +76,7 @@ func CommitSuggestion(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return ui.Reply(ui.Workspace(r).CommitSuggestion(id, in.CommitMessage))
+	return ui.Reply(ui.Workspace(r).Review().CommitSuggestion(id, in.CommitMessage))
 }
 
 // Merge is how to merge the loaded PR.
@@ -90,12 +90,12 @@ func MergePR(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return ui.Done(ui.Workspace(r).MergePR(in.Method))
+	return ui.Done(ui.Workspace(r).Review().MergePR(in.Method))
 }
 
 // ClosePR closes the loaded PR without merging.
 func ClosePR(r *web.Request) *web.Response {
-	return ui.Done(ui.Workspace(r).ClosePR())
+	return ui.Done(ui.Workspace(r).Review().ClosePR())
 }
 
 // Asset serves the /__avatar and /__markdown-image proxies with the user's GitHub client.

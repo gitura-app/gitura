@@ -9,7 +9,7 @@ import (
 
 // SyncReview restores the user's pending review on the loaded PR from GitHub.
 func SyncReview(r *web.Request) *web.Response {
-	return ui.Reply(ui.Workspace(r).SyncPendingReview())
+	return ui.Reply(ui.Workspace(r).Review().SyncPendingReview())
 }
 
 // AddDraft adds a comment to the pending review.
@@ -18,7 +18,7 @@ func AddDraft(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return ui.Reply(ui.Workspace(r).AddDraftComment(in))
+	return ui.Reply(ui.Workspace(r).Review().AddDraftComment(in))
 }
 
 // DraftEdit replaces a draft's body with Body while it still reads Expected.
@@ -37,7 +37,7 @@ func UpdateDraft(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return ui.Reply(ui.Workspace(r).UpdateDraftComment(int(index), in.Expected, in.Body))
+	return ui.Reply(ui.Workspace(r).Review().UpdateDraftComment(int(index), in.Expected, in.Body))
 }
 
 // DraftRemoval removes a draft while it still reads Expected.
@@ -55,7 +55,7 @@ func DeleteDraft(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return ui.Reply(ui.Workspace(r).DeleteDraftComment(int(index), in.Expected))
+	return ui.Reply(ui.Workspace(r).Review().DeleteDraftComment(int(index), in.Expected))
 }
 
 // PostComment posts an inline comment at once, outside the pending review.
@@ -64,7 +64,7 @@ func PostComment(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return ui.Reply(ui.Workspace(r).PostImmediateComment(in))
+	return ui.Reply(ui.Workspace(r).Review().PostImmediateComment(in))
 }
 
 // Submit submits the pending review.
@@ -73,12 +73,12 @@ func Submit(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return ui.Reply(ui.Workspace(r).SubmitReview(in))
+	return ui.Reply(ui.Workspace(r).Review().SubmitReview(in))
 }
 
 // DiscardReview drops the pending review, here and on GitHub.
 func DiscardReview(r *web.Request) *web.Response {
-	return ui.Done(ui.Workspace(r).DiscardPendingReview())
+	return ui.Done(ui.Workspace(r).Review().DiscardPendingReview())
 }
 
 // SubmoduleDraftsQuery says whether a failed submodule PR lookup is retried now.
@@ -92,5 +92,5 @@ func SubmoduleDrafts(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return ui.Reply(ui.Workspace(r).SubmoduleDrafts(in.Retry))
+	return ui.Reply(ui.Workspace(r).Review().SubmoduleDrafts(in.Retry))
 }

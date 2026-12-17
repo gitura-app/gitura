@@ -1,4 +1,4 @@
-package app
+package review
 
 import (
 	"net/http"
@@ -10,11 +10,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"app/internal/model"
-	"app/internal/settings"
 )
 
 func TestGetPROverview_ResolvedAndEmptyReviews_FiltersThemOut(t *testing.T) {
-	app := &App{
+	app := &Session{
 		prCache:       &model.PullRequestSummary{Number: 42, Title: "PR"},
 		issueComments: []model.IssueCommentDTO{{ID: 1, Body: "hello"}},
 		reviews: []model.ReviewDTO{
@@ -38,7 +37,7 @@ func TestGetPROverview_ResolvedAndEmptyReviews_FiltersThemOut(t *testing.T) {
 }
 
 func TestRefreshReviewResolutionState_ThreadsChanged_RecomputesFromThreads(t *testing.T) {
-	app := &App{
+	app := &Session{
 		reviews: []model.ReviewDTO{{ReviewID: 10}},
 		threads: []model.CommentThreadDTO{
 			{ReviewID: 10, Resolved: true},
@@ -55,10 +54,10 @@ func TestRefreshReviewResolutionState_ThreadsChanged_RecomputesFromThreads(t *te
 }
 
 func TestIsLoadedPR_OwnerRepoNumber_MatchesOnlyLoadedPR(t *testing.T) {
-	app := &App{}
+	app := &Session{}
 	assert.False(t, app.isLoadedPR("o", "r", 7))
 
-	app = &App{prCache: &model.PullRequestSummary{}, prOwner: "o", prRepo: "r", prNumber: 7}
+	app = &Session{prCache: &model.PullRequestSummary{}, prOwner: "o", prRepo: "r", prNumber: 7}
 	assert.True(t, app.isLoadedPR("o", "r", 7))
 	assert.False(t, app.isLoadedPR("o", "r", 8))
 	assert.False(t, app.isLoadedPR("o", "x", 7))
@@ -69,7 +68,7 @@ func TestLoadPR_DraftForPRAAroundSwitchToPRB_NeverLandsOnPRB(t *testing.T) {
 		_, _ = w.Write([]byte(`{"data":{"repository":{"pullRequest":{"reviewThreads":{"nodes":[],"pageInfo":{"hasNextPage":false}}}}}}`))
 	})
 	// loadB is an App on PR A (head "sha") whose fetch of PR B (head "shaB") waits for release once fetching is closed.
-	loadB := func(t *testing.T) (app *App, fetching chan struct{}, release chan struct{}) {
+	loadB := func(t *testing.T) (app *Session, fetching chan struct{}, release chan struct{}) {
 		fetching, release = make(chan struct{}), make(chan struct{})
 		var once sync.Once
 		app = subAppRaw(t, func(w http.ResponseWriter, r *http.Request) {
@@ -81,7 +80,6 @@ func TestLoadPR_DraftForPRAAroundSwitchToPRB_NeverLandsOnPRB(t *testing.T) {
 			}
 			_, _ = w.Write([]byte(`[]`))
 		})
-		app.cfg.Store(&settings.Config{})
 		return app, fetching, release
 	}
 	draftOnA := model.DraftCommentDTO{Path: "a.go", Line: 1, Side: "RIGHT", Body: "x", HeadSHA: "sha"}
@@ -146,7 +144,6 @@ func TestLoadPR_OlderLoadFinishesAfterNewerOne_KeepsTheNewerPRAndItsDraft(t *tes
 		}
 	})
 	t.Cleanup(unblock)
-	app.cfg.Store(&settings.Config{})
 	older := make(chan error, 1)
 	go func() {
 		_, err := app.LoadPR("o", "r", 3)

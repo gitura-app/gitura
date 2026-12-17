@@ -1,4 +1,4 @@
-package app
+package review
 
 import (
 	"cmp"
@@ -38,7 +38,7 @@ type claim struct {
 	id     int64
 }
 
-func (a *App) markClaimed(review bool, id int64) {
+func (a *Session) markClaimed(review bool, id int64) {
 	if a.claimed == nil {
 		a.claimed = map[claim]bool{}
 	}
@@ -95,7 +95,7 @@ func (u *uncertainError) inFlight() *model.InFlightReviewDTO {
 // frozenModes maps each submodule with a send of unknown outcome to that send while its PR, still the one sent
 // to, takes one of the drafts sent: the submodule's choice is held to its mode, verdict and text until a submit
 // settles the send. Drafts that can no longer go there fold, and the submit settles the send before writing anything.
-func (a *App) frozenModes() map[string]*uncertainError {
+func (a *Session) frozenModes() map[string]*uncertainError {
 	sends := map[string]*uncertainError{}
 	for _, d := range a.pendingComments {
 		u := a.uncertain[d.ID]
@@ -108,7 +108,7 @@ func (a *App) frozenModes() map[string]*uncertainError {
 
 // checkFrozen rejects a request that changes what a send of unknown outcome sent: a submodule's mode, or the
 // verdict or text of a review, the loaded PR's included.
-func (a *App) checkFrozen(req model.ReviewSubmitRequest) error {
+func (a *Session) checkFrozen(req model.ReviewSubmitRequest) error {
 	for path, u := range a.frozenModes() {
 		c := choiceFor(req.Submodules, path)
 		if c.Mode != u.mode() || (u.review && u.sent != model.InFlightReviewDTO{Verdict: c.Verdict, Body: c.Body}) {
@@ -155,7 +155,7 @@ var errPostedEarlier = errors.New("conflict: this comment was already posted on 
 
 // sendOnce is sendUnlessPosted for the single comment key, which a retry sends again: an earlier send of it of
 // unknown outcome is looked for first, and when found nothing is sent.
-func (a *App) sendOnce(key immediateKey) sender {
+func (a *Session) sendOnce(key immediateKey) sender {
 	return func(find finder, send func() (*github.Response, error)) error {
 		if err := a.settleMoved(key); err != nil {
 			return err
@@ -185,7 +185,7 @@ func (a *App) sendOnce(key immediateKey) sender {
 
 // settleMoved looks, before key is sent, for an earlier send of the same comment of unknown outcome to another
 // commit, which only that send's own finder can match; found, the comment is not sent again.
-func (a *App) settleMoved(key immediateKey) error {
+func (a *Session) settleMoved(key immediateKey) error {
 	for k, u := range a.immediate {
 		if k.where != key.where || k.comment != key.comment || k.commit == key.commit {
 			continue
@@ -204,7 +204,7 @@ func (a *App) settleMoved(key immediateKey) error {
 
 // settle records, for drafts just sent as review sent (or single comments, when sent has no verdict) to s's PR,
 // or the loaded PR's when s is nil, whether err leaves it unknown if they went through.
-func (a *App) settle(drafts []model.DraftCommentDTO, err error, sent model.InFlightReviewDTO, s *prSubmodule) {
+func (a *Session) settle(drafts []model.DraftCommentDTO, err error, sent model.InFlightReviewDTO, s *prSubmodule) {
 	var u *uncertainError
 	unknown := errors.As(err, &u)
 	if unknown {
@@ -236,7 +236,7 @@ func (a *App) settle(drafts []model.DraftCommentDTO, err error, sent model.InFli
 // PR's review, for what that send posted, reading only. Drafts found posted leave the pending ones; the others
 // are free to go again. A lookup that fails again returns an error before anything is sent. parentURL is the
 // loaded PR's review, when found, and folded the submodule drafts its text quoted.
-func (a *App) reconcileUncertain() (parentURL string, folded int, err error) {
+func (a *Session) reconcileUncertain() (parentURL string, folded int, err error) {
 	for u := a.nextUncertain(); u != nil; u = a.nextUncertain() {
 		url, found, err := u.find(u.start)
 		if err != nil {
@@ -261,7 +261,7 @@ func (a *App) reconcileUncertain() (parentURL string, folded int, err error) {
 
 // nextUncertain is a send of unknown outcome still to look up: one a pending draft went with, else the loaded
 // PR's review; nil when there is none.
-func (a *App) nextUncertain() *uncertainError {
+func (a *Session) nextUncertain() *uncertainError {
 	if i := slices.IndexFunc(a.pendingComments, func(d model.DraftCommentDTO) bool { return a.uncertain[d.ID] != nil }); i >= 0 {
 		return a.uncertain[a.pendingComments[i].ID]
 	}
@@ -273,7 +273,7 @@ func uncheckedError(u *uncertainError, err error) error {
 }
 
 // forget drops send u from the uncertain ones and returns the IDs of the drafts it carried.
-func (a *App) forget(u *uncertainError) map[int64]bool {
+func (a *Session) forget(u *uncertainError) map[int64]bool {
 	if a.parentAttempt == u {
 		a.parentAttempt = nil
 	}
@@ -289,14 +289,14 @@ func (a *App) forget(u *uncertainError) map[int64]bool {
 
 // postedReviewComment returns, and claims, the viewer's unclaimed single comment on owner/repo#number matching
 // sent and created since start, nil when there is none.
-func (a *App) postedReviewComment(owner, repo string, number int, sent github.CreatePullRequestCommentRequest, start time.Time) (*github.PullRequestComment, error) {
+func (a *Session) postedReviewComment(owner, repo string, number int, sent github.CreatePullRequestCommentRequest, start time.Time) (*github.PullRequestComment, error) {
 	login, err := a.viewerLogin()
 	if err != nil {
 		return nil, err
 	}
 	earliest := start.Add(-clockSkew)
 	opts := &github.PullRequestListCommentsOptions{Since: earliest, ListOptions: github.ListOptions{PerPage: 100}}
-	for c, err := range a.ghClient.PullRequests.ListCommentsIter(a.ctx, owner, repo, number, opts) {
+	for c, err := range a.ghClient().PullRequests.ListCommentsIter(a.ctx, owner, repo, number, opts) {
 		if err != nil {
 			return nil, err
 		}
@@ -322,14 +322,14 @@ func sameReviewComment(c *github.PullRequestComment, sent github.CreatePullReque
 
 // postedIssueComment returns the viewer's conversation comment on owner/repo#number reading body and
 // created since start, nil when there is none.
-func (a *App) postedIssueComment(owner, repo string, number int, body string, start time.Time) (*github.IssueComment, error) {
+func (a *Session) postedIssueComment(owner, repo string, number int, body string, start time.Time) (*github.IssueComment, error) {
 	login, err := a.viewerLogin()
 	if err != nil {
 		return nil, err
 	}
 	since := start.Add(-clockSkew)
 	opts := &github.IssueListCommentsOptions{Since: &since, ListOptions: github.ListOptions{PerPage: 100}}
-	for c, err := range a.ghClient.Issues.ListCommentsIter(a.ctx, owner, repo, number, opts) {
+	for c, err := range a.ghClient().Issues.ListCommentsIter(a.ctx, owner, repo, number, opts) {
 		if err != nil {
 			return nil, err
 		}
@@ -343,7 +343,7 @@ func (a *App) postedIssueComment(owner, repo string, number int, body string, st
 
 // postedReview returns, and claims, the unclaimed review on owner/repo#number the viewer submitted since start
 // like sent, with its verdict, commit, body and line comments, nil when there is none.
-func (a *App) postedReview(ctx context.Context, owner, repo string, number int, sent *github.PullRequestReviewRequest, start time.Time) (*github.PullRequestReview, error) {
+func (a *Session) postedReview(ctx context.Context, owner, repo string, number int, sent *github.PullRequestReviewRequest, start time.Time) (*github.PullRequestReview, error) {
 	login, err := a.viewerLogin()
 	if err != nil {
 		return nil, err
@@ -378,12 +378,12 @@ func reviewLike(r *github.PullRequestReview, sent *github.PullRequestReviewReque
 // createReview creates req on owner/repo#number, as a pending review when req has no event. After a create that
 // fails ambiguously, createdReview looks for what it did; when that lookup fails too the error is an
 // *uncertainError.
-func (a *App) createReview(owner, repo string, number int, req *github.PullRequestReviewRequest) (*github.PullRequestReview, error) {
+func (a *Session) createReview(owner, repo string, number int, req *github.PullRequestReviewRequest) (*github.PullRequestReview, error) {
 	return a.createReviewIn(a.ctx, owner, repo, number, req)
 }
 
-// createReviewIn is createReview with the create request bound to ctx; lookups after it use the app's.
-func (a *App) createReviewIn(ctx context.Context, owner, repo string, number int, req *github.PullRequestReviewRequest) (*github.PullRequestReview, error) {
+// createReviewIn is createReview with the create request bound to ctx; lookups after it use the session's.
+func (a *Session) createReviewIn(ctx context.Context, owner, repo string, number int, req *github.PullRequestReviewRequest) (*github.PullRequestReview, error) {
 	at := orphanReview{owner, repo, number, 0}
 	if req.Event == nil {
 		before, err := a.pendingBefore(owner, repo, number)
@@ -398,7 +398,7 @@ func (a *App) createReviewIn(ctx context.Context, owner, repo string, number int
 		review = r
 		return r.GetHTMLURL(), r != nil, err
 	}, func() (*github.Response, error) {
-		r, resp, err := a.ghClient.PullRequests.CreateReview(ctx, owner, repo, number, req)
+		r, resp, err := a.ghClient().PullRequests.CreateReview(ctx, owner, repo, number, req)
 		if err == nil && r.GetID() == 0 {
 			err = errNoReview
 		}
@@ -418,7 +418,7 @@ func (a *App) createReviewIn(ctx context.Context, owner, repo string, number int
 // createdReview finds what a create of sent on at's PR that failed ambiguously did: the review it submitted, when
 // sent has an event. A pending review it left joins the orphans, for the next submit or discard to delete; at.id
 // is the one there before.
-func (a *App) createdReview(at orphanReview, sent *github.PullRequestReviewRequest, start time.Time) (*github.PullRequestReview, error) {
+func (a *Session) createdReview(at orphanReview, sent *github.PullRequestReviewRequest, start time.Time) (*github.PullRequestReview, error) {
 	if sent.Event != nil {
 		return a.postedReview(a.ctx, at.owner, at.repo, at.number, sent, start)
 	}
@@ -431,7 +431,7 @@ func (a *App) createdReview(at orphanReview, sent *github.PullRequestReviewReque
 
 // leftPending returns the ID of the viewer's pending review on at's PR like sent, else 0. It matches only one
 // other than at's, the pending review there before the create: one started on github.com would lose its drafts.
-func (a *App) leftPending(at orphanReview, sent *github.PullRequestReviewRequest) (int64, error) {
+func (a *Session) leftPending(at orphanReview, sent *github.PullRequestReviewRequest) (int64, error) {
 	r, err := a.findPendingReview(at.owner, at.repo, at.number)
 	if err != nil || r == nil || r.GetID() == at.id || r.GetCommitID() != sent.GetCommitID() {
 		return 0, err
@@ -458,12 +458,12 @@ func (a *App) leftPending(at orphanReview, sent *github.PullRequestReviewRequest
 
 // findUnknownPending looks up the pending reviews creates of unknown outcome may have left, adding them to the
 // orphans, so a discard deletes them too.
-func (a *App) findUnknownPending() error {
+func (a *Session) findUnknownPending() error {
 	for _, u := range a.attempts() {
 		if !u.unknownPending {
 			continue
 		}
-		if a.ghClient == nil {
+		if a.ghClient() == nil {
 			return fmt.Errorf("auth: not authenticated")
 		}
 		if _, _, err := u.find(u.start); err != nil {
@@ -475,7 +475,7 @@ func (a *App) findUnknownPending() error {
 }
 
 // attempts lists each send of unknown outcome once, the loaded PR's review included.
-func (a *App) attempts() []*uncertainError {
+func (a *Session) attempts() []*uncertainError {
 	var all []*uncertainError
 	for _, u := range a.uncertain {
 		if !slices.Contains(all, u) {
@@ -490,16 +490,16 @@ func (a *App) attempts() []*uncertainError {
 
 // submitPending submits pending review p with req. When GitHub's answer and the review's state after it both
 // fail, the error is an *uncertainError.
-func (a *App) submitPending(p orphanReview, req github.PullRequestSubmitReviewRequest) (*github.PullRequestReview, error) {
+func (a *Session) submitPending(p orphanReview, req github.PullRequestSubmitReviewRequest) (*github.PullRequestReview, error) {
 	start := time.Now()
-	review, resp, err := a.ghClient.PullRequests.SubmitReview(a.ctx, p.owner, p.repo, p.number, p.id, req)
+	review, resp, err := a.ghClient().PullRequests.SubmitReview(a.ctx, p.owner, p.repo, p.number, p.id, req)
 	if err == nil && review.GetID() == 0 {
 		err = errNoReview
 	}
 	if err == nil || !ambiguous(resp) {
 		return review, err
 	}
-	r, _, gerr := a.ghClient.PullRequests.GetReview(a.ctx, p.owner, p.repo, p.number, p.id)
+	r, _, gerr := a.ghClient().PullRequests.GetReview(a.ctx, p.owner, p.repo, p.number, p.id)
 	switch {
 	case gerr == nil && r.GetID() == p.id && r.GetState() == "PENDING":
 		return nil, err
@@ -519,7 +519,7 @@ func submitted(r *github.PullRequestReview, id int64) bool {
 // pendingOutcome finds what an uncertain submit of pending review p published: the review once submitted,
 // nothing once it is gone or still pending. One still pending joins the orphans, so the submit deletes it and
 // sends its drafts again with what it now chooses.
-func (a *App) pendingOutcome(p orphanReview) finder {
+func (a *Session) pendingOutcome(p orphanReview) finder {
 	return func(time.Time) (string, bool, error) {
 		r, gone, err := a.readReview(p)
 		switch {
@@ -539,8 +539,8 @@ func (a *App) pendingOutcome(p orphanReview) finder {
 }
 
 // readReview reads review p; gone is set when GitHub no longer has it.
-func (a *App) readReview(p orphanReview) (r *github.PullRequestReview, gone bool, err error) {
-	r, resp, err := a.ghClient.PullRequests.GetReview(a.ctx, p.owner, p.repo, p.number, p.id)
+func (a *Session) readReview(p orphanReview) (r *github.PullRequestReview, gone bool, err error) {
+	r, resp, err := a.ghClient().PullRequests.GetReview(a.ctx, p.owner, p.repo, p.number, p.id)
 	if resp != nil && resp.StatusCode == http.StatusNotFound {
 		return nil, true, nil
 	}
@@ -562,9 +562,9 @@ func draftKey(d model.DraftCommentDTO) commentKey {
 }
 
 // sameReviewComments reports whether submitted review r holds exactly sent's line comments.
-func (a *App) sameReviewComments(ctx context.Context, owner, repo string, number int, r *github.PullRequestReview, sent *github.PullRequestReviewRequest) (bool, error) {
+func (a *Session) sameReviewComments(ctx context.Context, owner, repo string, number int, r *github.PullRequestReview, sent *github.PullRequestReviewRequest) (bool, error) {
 	var got []commentKey
-	for c, err := range a.ghClient.PullRequests.ListReviewCommentsIter(ctx, owner, repo, number, r.GetID(), &github.ListOptions{PerPage: 100}) {
+	for c, err := range a.ghClient().PullRequests.ListReviewCommentsIter(ctx, owner, repo, number, r.GetID(), &github.ListOptions{PerPage: 100}) {
 		if err != nil {
 			return false, fmt.Errorf("read the comments of review %d: %w", r.GetID(), err)
 		}

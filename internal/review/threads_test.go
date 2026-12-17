@@ -1,4 +1,4 @@
-package app
+package review
 
 import (
 	"context"
@@ -15,7 +15,7 @@ import (
 
 // A thread reload that lands while a reply is in flight must not redirect or break the cache write.
 func TestReplyToComment_ThreadsReloadedDuringRequest_KeepsReply(t *testing.T) {
-	app := &App{
+	app := &Session{
 		ctx:      context.Background(),
 		prOwner:  "o",
 		prRepo:   "r",
@@ -32,9 +32,9 @@ func TestReplyToComment_ThreadsReloadedDuringRequest_KeepsReply(t *testing.T) {
 	}))
 	defer srv.Close()
 	base := srv.URL + "/"
-	var err error
-	app.ghClient, err = github.NewClient(github.WithURLs(&base, nil))
+	client, err := github.NewClient(github.WithURLs(&base, nil))
 	require.NoError(t, err)
+	signIn(app, client, "")
 
 	dto, err := app.ReplyToComment(10, "reply")
 	require.NoError(t, err)
@@ -44,7 +44,7 @@ func TestReplyToComment_ThreadsReloadedDuringRequest_KeepsReply(t *testing.T) {
 }
 
 func TestDeleteComment_OnlyReviewComment_DropsCommentAndThread(t *testing.T) {
-	app := &App{
+	app := &Session{
 		ctx:      context.Background(),
 		prOwner:  "o",
 		prRepo:   "r",
@@ -62,9 +62,9 @@ func TestDeleteComment_OnlyReviewComment_DropsCommentAndThread(t *testing.T) {
 	}))
 	defer srv.Close()
 	base := srv.URL + "/"
-	var err error
-	app.ghClient, err = github.NewClient(github.WithURLs(&base, nil))
+	client, err := github.NewClient(github.WithURLs(&base, nil))
 	require.NoError(t, err)
+	signIn(app, client, "")
 
 	require.NoError(t, app.DeleteComment("review_comment", 5))
 	require.NoError(t, app.DeleteComment("review_comment", 11))

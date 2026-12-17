@@ -1,4 +1,4 @@
-package app
+package review
 
 import (
 	"encoding/json"
@@ -86,7 +86,7 @@ func TestSubmitReview_SubmoduleCommentAnswers5xxWithOnlyALookAlike_KeepsDraftAnd
 					w.WriteHeader(http.StatusInternalServerError)
 				}
 			})
-			app.login = tc.login
+			app.viewerLogin = viewerOf(app, app.ghClient(), tc.login)
 			app.pendingComments = subDrafts()
 
 			_, err := app.SubmitReview(shown(t, app, model.ReviewSubmitRequest{Verdict: "COMMENT", Submodules: []model.SubmoduleReviewChoice{{Path: "lib", Mode: "comments"}}}))
@@ -778,7 +778,7 @@ func TestSubmitReview_ParentReviewAnswers5xxAndLookupFails_FrozenThenSettledBefo
 
 // pendingCreateApp is subApp whose first pending review create on so/sr#5 answers 502 yet leaves pending review
 // 9, and whose first look for it after that fails; gql answers GraphQL, deleted records the reviews deleted.
-func pendingCreateApp(t *testing.T, gql http.HandlerFunc, deleted *[]string, creates *int) *App {
+func pendingCreateApp(t *testing.T, gql http.HandlerFunc, deleted *[]string, creates *int) *Session {
 	t.Helper()
 	fakeGraphQL(t, gql)
 	left, lists := false, 0
