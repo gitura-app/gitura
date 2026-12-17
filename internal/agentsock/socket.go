@@ -1,4 +1,5 @@
-package guide
+// Package agentsock connects `gitura mcp` bridges to the running app over a Unix socket.
+package agentsock
 
 import (
 	"context"

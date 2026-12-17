@@ -12,7 +12,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
-	"app/internal/guide"
+	"app/internal/agentstore"
 	imodel "app/internal/model"
 	"app/models"
 )
@@ -46,11 +46,11 @@ type Store struct {
 	user int64
 	now  func() time.Time
 
-	watchers guide.Watchers
+	watchers agentstore.Watchers
 	// OnChange, when set, is called after every change to a grill, outside any lock; "" is the list changing.
 	OnChange func(sessionID string)
 	// Limits caps the grills not finished and the size of a visual's HTML.
-	Limits guide.Limits
+	Limits agentstore.Limits
 	// OnNotice, when set, is called when an agent starts a grill, asks questions or replies, outside any lock.
 	OnNotice func(imodel.Notice)
 }
@@ -94,7 +94,7 @@ func (s *Store) Create(ctx context.Context, in Start) (imodel.GrillSession, erro
 	if in.Topic == "" {
 		return imodel.GrillSession{}, errors.New("validation: topic is required")
 	}
-	if err := errors.Join(guide.CheckLen("topic", in.Topic, maxTitle), guide.CheckLen("intent", in.Intent, maxText)); err != nil {
+	if err := errors.Join(agentstore.CheckLen("topic", in.Topic, maxTitle), agentstore.CheckLen("intent", in.Intent, maxText)); err != nil {
 		return imodel.GrillSession{}, err
 	}
 	doc, err := docPath(in.Project, in.Doc)
@@ -105,7 +105,7 @@ func (s *Store) Create(ctx context.Context, in Start) (imodel.GrillSession, erro
 	if err != nil {
 		return imodel.GrillSession{}, err
 	}
-	now := guide.Stamp(s.now())
+	now := agentstore.Stamp(s.now())
 	g := models.GrillSession{
 		UserID: s.user, Topic: in.Topic, Intent: in.Intent, Doc: doc, Project: in.Project, Status: "open", UseSubagent: true,
 		Axes: db.JSON[[]imodel.GrillAxis]{V: axes}, Terms: db.JSON[[]imodel.GrillTerm]{V: []imodel.GrillTerm{}},
@@ -144,7 +144,7 @@ func docPath(project, doc string) (string, error) {
 	if !filepath.IsAbs(project) {
 		return "", fmt.Errorf("validation: project %q must be an absolute path", project)
 	}
-	if err := errors.Join(guide.CheckLen("project", project, maxText), guide.CheckLen("doc", doc, maxText)); err != nil {
+	if err := errors.Join(agentstore.CheckLen("project", project, maxText), agentstore.CheckLen("doc", doc, maxText)); err != nil {
 		return "", err
 	}
 	if strings.TrimSpace(doc) == "" {
@@ -209,14 +209,14 @@ func toSession(r models.GrillSession) imodel.GrillSession {
 	out := imodel.GrillSession{
 		ID: r.ID, Topic: r.Topic, Intent: r.Intent, Doc: r.Doc, Project: r.Project, Status: r.Status, Note: r.Note,
 		UseSubagent: r.UseSubagent, Axes: r.Axes.V, Terms: r.Terms.V, Staged: r.Staged.V, HandledSeq: r.HandledSeq,
-		CreatedAt: guide.FormatStamp(r.CreatedAt), UpdatedAt: guide.FormatStamp(r.UpdatedAt), Pending: []imodel.GrillAction{},
+		CreatedAt: agentstore.FormatStamp(r.CreatedAt), UpdatedAt: agentstore.FormatStamp(r.UpdatedAt), Pending: []imodel.GrillAction{},
 		Visual: imodel.GrillVisual{
 			Kind: m.Kind, Version: m.Version, Note: m.Note, HTML: r.VisualHTML, OutOfDate: m.OutOfDate, Drawing: m.Drawing,
 			Messages: []imodel.GrillMessage{},
 		},
 	}
 	if r.ListenUntil != nil {
-		out.ListenUntil = guide.FormatStamp(*r.ListenUntil)
+		out.ListenUntil = agentstore.FormatStamp(*r.ListenUntil)
 	}
 	return out
 }
@@ -226,7 +226,7 @@ func addEvent(out *imodel.GrillSession, e models.GrillEvent, handled int64) {
 	d := e.Data.V
 	switch e.Kind {
 	case KindMessage:
-		msg := imodel.GrillMessage{Seq: e.ID, Author: d.Author, Body: d.Body, CreatedAt: guide.FormatStamp(e.CreatedAt)}
+		msg := imodel.GrillMessage{Seq: e.ID, Author: d.Author, Body: d.Body, CreatedAt: agentstore.FormatStamp(e.CreatedAt)}
 		if e.Thread == "" {
 			out.Visual.Messages = append(out.Visual.Messages, msg)
 			return
@@ -239,7 +239,7 @@ func addEvent(out *imodel.GrillSession, e models.GrillEvent, handled int64) {
 			return
 		}
 		if !out.Working {
-			out.Working, out.WorkingSince = true, guide.FormatStamp(e.CreatedAt)
+			out.Working, out.WorkingSince = true, agentstore.FormatStamp(e.CreatedAt)
 		}
 		out.Pending = append(out.Pending, d.Actions...)
 	}
@@ -296,7 +296,7 @@ func (s *Store) List(ctx context.Context) ([]imodel.GrillSummary, error) {
 	out := make([]imodel.GrillSummary, len(rows))
 	for i, r := range rows {
 		out[i] = imodel.GrillSummary{
-			ID: r.ID, Topic: r.Topic, Intent: r.Intent, Status: r.Status, Questions: r.Questions, Answered: r.Answered, UpdatedAt: guide.FormatStamp(r.UpdatedAt),
+			ID: r.ID, Topic: r.Topic, Intent: r.Intent, Status: r.Status, Questions: r.Questions, Answered: r.Answered, UpdatedAt: agentstore.FormatStamp(r.UpdatedAt),
 		}
 	}
 	return out, nil
@@ -325,7 +325,7 @@ func (s *Store) tx(ctx context.Context, id string, fn func(ctx context.Context) 
 		if id, err = fn(ctx); err != nil {
 			return err
 		}
-		now := guide.Stamp(s.now())
+		now := agentstore.Stamp(s.now())
 		_, err = s.sessions().WhereEq("id", id).Update(ctx, db.Values{"updated_at": now, "touched_at": now})
 		return err
 	})
@@ -398,9 +398,9 @@ func (s *Store) changed(id string) {
 }
 
 // Follow reports, like its own, the grill changes other processes sharing the database make: the
-// MCP-serving window's agent, or the user in a --new-window instance. See guide.FollowTables.
+// MCP-serving window's agent, or the user in a --new-window instance. See agentstore.FollowTables.
 func (s *Store) Follow(ctx context.Context, every time.Duration) {
-	guide.FollowTables(ctx, every, "grill", guide.Tables{
+	agentstore.FollowTables(ctx, every, "grill", agentstore.Tables{
 		Fingerprint: func(ctx context.Context) (string, string, error) {
 			ids, err := s.sessions().OrderBy("id").Pluck[string](ctx, "id")
 			if err != nil {
@@ -410,20 +410,20 @@ func (s *Store) Follow(ctx context.Context, every time.Duration) {
 			if err != nil || latest == nil {
 				return strings.Join(ids, ","), "", err
 			}
-			return strings.Join(ids, ","), guide.FormatStamp(*latest), nil
+			return strings.Join(ids, ","), agentstore.FormatStamp(*latest), nil
 		},
 		UpdatedAfter: func(ctx context.Context, after string) ([]string, error) {
-			t, err := guide.ParseStamp(after)
+			t, err := agentstore.ParseStamp(after)
 			if err != nil {
 				return nil, err
 			}
 			return s.sessions().WhereGt("touched_at", t).Pluck[string](ctx, "id")
 		},
-		ChangesAfter: func(ctx context.Context, seq int64) ([]guide.Change, error) {
+		ChangesAfter: func(ctx context.Context, seq int64) ([]agentstore.Change, error) {
 			rows, err := s.events().WhereGt("id", seq).OrderBy("id").Get(ctx)
-			out := make([]guide.Change, len(rows))
+			out := make([]agentstore.Change, len(rows))
 			for i, r := range rows {
-				out[i] = guide.Change{ID: r.SessionID, Seq: r.ID}
+				out[i] = agentstore.Change{ID: r.SessionID, Seq: r.ID}
 			}
 			return out, err
 		},

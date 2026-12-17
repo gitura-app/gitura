@@ -17,6 +17,7 @@ import (
 	"github.com/google/go-github/v93/github"
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"app/internal/agentsock"
 	"app/internal/fsutil"
 	"app/internal/ghapi"
 	"app/internal/gitlocal"
@@ -33,18 +34,18 @@ func (a *App) serveAgents(ctx context.Context) {
 	if !a.serveMCP || a.guides == nil {
 		return
 	}
-	path, err := guide.SocketPath()
+	path, err := agentsock.SocketPath()
 	if err != nil {
 		logger.L.Warn("guide: no socket path; agents can't connect", "err", err)
 		return
 	}
-	ln, err := guide.Listen(path)
+	ln, err := agentsock.Listen(path)
 	if err != nil {
 		logger.L.Warn("guide: can't listen; agents can't connect", "path", path, "err", err)
 		return
 	}
 	logger.L.Info("guide: serving MCP", "path", path)
-	go guide.Serve(ctx, ln, guide.NewMCPServer(a.guides, a.openGuide, grill.MCPTools(a.grills, a.openGrill), inbox.MCPTools(a.inbox)))
+	go agentsock.Serve(ctx, ln, guide.NewMCPServer(a.guides, a.openGuide, grill.MCPTools(a.grills, a.openGrill), inbox.MCPTools(a.inbox)))
 }
 
 // startLocal opens the local user's inbox, guided reviews and design grills, following what `gitura inbox`,

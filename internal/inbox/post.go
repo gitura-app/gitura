@@ -8,7 +8,7 @@ import (
 	"regexp"
 	"strings"
 
-	"app/internal/guide"
+	"app/internal/agentstore"
 	"app/internal/model"
 )
 
@@ -31,8 +31,8 @@ func normalize(p model.InboxPost) (model.InboxPost, error) {
 		return p, errors.New("validation: source and title are required")
 	}
 	err := errors.Join(
-		guide.CheckLen("key", p.Key, maxLine), guide.CheckLen("source", p.Source, maxLine), guide.CheckLen("title", p.Title, maxLine), guide.CheckLen("summary", p.Summary, maxLine),
-		guide.CheckLen("body_md", p.BodyMD, maxMarkdown), checkLinks(p.Links), checkActions(p.Actions), CheckReplyCommand(p.ReplyCommand),
+		agentstore.CheckLen("key", p.Key, maxLine), agentstore.CheckLen("source", p.Source, maxLine), agentstore.CheckLen("title", p.Title, maxLine), agentstore.CheckLen("summary", p.Summary, maxLine),
+		agentstore.CheckLen("body_md", p.BodyMD, maxMarkdown), checkLinks(p.Links), checkActions(p.Actions), CheckReplyCommand(p.ReplyCommand),
 	)
 	if err != nil {
 		return p, err
@@ -68,7 +68,7 @@ func checkLinks(links []model.InboxLink) error {
 		if strings.TrimSpace(l.Label) == "" {
 			return fmt.Errorf("validation: links[%d].label is required", i)
 		}
-		if err := errors.Join(guide.CheckLen(fmt.Sprintf("links[%d].label", i), l.Label, maxLine), guide.CheckLen(fmt.Sprintf("links[%d].url", i), l.URL, 4096)); err != nil {
+		if err := errors.Join(agentstore.CheckLen(fmt.Sprintf("links[%d].label", i), l.Label, maxLine), agentstore.CheckLen(fmt.Sprintf("links[%d].url", i), l.URL, 4096)); err != nil {
 			return err
 		}
 	}
@@ -93,7 +93,7 @@ func checkActions(actions []model.InboxAction) error {
 		default:
 			return fmt.Errorf("validation: actions[%d].style %q must be default, primary or danger", i, a.Style)
 		}
-		if err := errors.Join(guide.CheckLen(fmt.Sprintf("actions[%d].label", i), a.Label, maxLine), guide.CheckLen(fmt.Sprintf("actions[%d].message", i), a.Message, maxMarkdown)); err != nil {
+		if err := errors.Join(agentstore.CheckLen(fmt.Sprintf("actions[%d].label", i), a.Label, maxLine), agentstore.CheckLen(fmt.Sprintf("actions[%d].message", i), a.Message, maxMarkdown)); err != nil {
 			return err
 		}
 	}
@@ -112,7 +112,7 @@ func CheckReplyCommand(c *model.InboxReplyCommand) error {
 		return fmt.Errorf("validation: reply_command.argv has more than %d entries", maxArgv)
 	}
 	for i, a := range c.Argv {
-		if err := guide.CheckLen(fmt.Sprintf("reply_command.argv[%d]", i), a, 4096); err != nil {
+		if err := agentstore.CheckLen(fmt.Sprintf("reply_command.argv[%d]", i), a, 4096); err != nil {
 			return err
 		}
 	}

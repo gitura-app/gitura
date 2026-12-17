@@ -1,4 +1,5 @@
-package guide
+// Package agentstore holds what the guide, grill and inbox stores share: quotas, timestamps, waiters and the poller that follows other processes' writes.
+package agentstore
 
 import "fmt"
 

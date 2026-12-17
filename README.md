@@ -357,7 +357,9 @@ just check         # the checks CI runs: Go tests, lint and vets, then the front
 ├── commands/               # Console commands (users:admit, users:prune-idle, vapid:keys) and their schedule
 ├── tests/                  # Feature tests of the server build
 ├── internal/
-│   ├── app/                # App, one file per domain (auth, pr, threads, pending_review, …), and Desktop, the Wails service binding the desktop-only calls
+│   ├── agentsock/          # The app's MCP socket and the `gitura mcp` stdio bridge that reaches it
+│   ├── agentstore/         # What the guide, grill and inbox stores share: quotas, timestamps, waiters, the cross-process poller
+│   ├── app/                # App, one file per domain (pr_* for the PR review, desktop_* for desktop-only calls, …), and Desktop, the Wails service binding them
 │   ├── auth/               # GitHub OAuth 2.0 Device Flow
 │   ├── filelock/           # Cross-process file locks: settings.toml, the bridge's sign-in and reply poll
 │   ├── fonts/              # System font listing
@@ -365,7 +367,7 @@ just check         # the checks CI runs: Go tests, lint and vets, then the front
 │   ├── ghapi/              # GitHub REST + GraphQL API client
 │   ├── gitlocal/           # Local git working-tree diffs
 │   ├── grill/              # Design grills: question validation, store and MCP tools
-│   ├── guide/              # Guided reviews: tour.json format, store, MCP server and `gitura mcp` bridge
+│   ├── guide/              # Guided reviews: tour.json format, store and the MCP server
 │   ├── inbox/              # Inbox: item validation, store, MCP tools and the `gitura inbox` command
 │   ├── keyring/            # OS keychain: the desktop's APP_KEY and the remote bridge's sign-ins (go-keyring, or a file on headless hosts)
 │   ├── live/               # Server build: each user's live event streams

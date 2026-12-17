@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
+	"app/internal/agentstore"
 	imodel "app/internal/model"
 	"app/models"
 )
@@ -168,7 +169,7 @@ func (s *Store) CompletePost(ctx context.Context, id, pr, token, url string) err
 			return err
 		}
 		p.state, p.url = postPosted, url
-		if _, err := s.appendEvent(ctx, id, "", KindPublished, map[string]any{"urls": []string{url}}, Stamp(s.now())); err != nil {
+		if _, err := s.appendEvent(ctx, id, "", KindPublished, map[string]any{"urls": []string{url}}, agentstore.Stamp(s.now())); err != nil {
 			return err
 		}
 		return s.touch(ctx, id)
@@ -217,7 +218,7 @@ func (s *Store) updatePost(ctx context.Context, id, pr string, fn func(context.C
 		if err := fn(ctx, &p); err != nil {
 			return err
 		}
-		now := Stamp(s.now())
+		now := agentstore.Stamp(s.now())
 		attempts := db.JSON[[]PostAttempt]{V: p.attempts}
 		if p.row != 0 {
 			_, err := s.posts().WhereEq("id", p.row).Update(ctx, db.Values{

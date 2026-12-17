@@ -1,6 +1,6 @@
 //go:build windows
 
-package guide
+package agentsock
 
 import "syscall"
 

@@ -10,8 +10,8 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 
+	"app/internal/agentstore"
 	"app/internal/app"
-	"app/internal/guide"
 	"app/internal/live"
 	"app/internal/model"
 	"app/internal/push"
@@ -59,9 +59,9 @@ func readGuards(env *config.Env) Guards {
 		IdleDays:        env.Int("GITURA_IDLE_DAYS", 180),
 		MaxWaitSeconds:  env.Int("GITURA_MCP_MAX_WAIT_SECONDS", 50),
 		Quotas: app.Quotas{
-			Inbox:  guide.Limits{Open: env.Int("GITURA_MAX_OPEN_INBOX_ITEMS", 200), Bytes: env.Int("GITURA_MAX_INBOX_BODY_BYTES", 64<<10)},
-			Guides: guide.Limits{Open: env.Int("GITURA_MAX_OPEN_GUIDES", 50), Bytes: env.Int("GITURA_MAX_TOUR_BYTES", 256<<10)},
-			Grills: guide.Limits{Open: env.Int("GITURA_MAX_OPEN_GRILLS", 20), Bytes: env.Int("GITURA_MAX_VISUAL_BYTES", 1<<20)},
+			Inbox:  agentstore.Limits{Open: env.Int("GITURA_MAX_OPEN_INBOX_ITEMS", 200), Bytes: env.Int("GITURA_MAX_INBOX_BODY_BYTES", 64<<10)},
+			Guides: agentstore.Limits{Open: env.Int("GITURA_MAX_OPEN_GUIDES", 50), Bytes: env.Int("GITURA_MAX_TOUR_BYTES", 256<<10)},
+			Grills: agentstore.Limits{Open: env.Int("GITURA_MAX_OPEN_GRILLS", 20), Bytes: env.Int("GITURA_MAX_VISUAL_BYTES", 1<<20)},
 		},
 	}
 }

@@ -447,24 +447,6 @@ func TestStoreFollow_AttachOrDeleteElsewhere_Reports(t *testing.T) {
 	}
 }
 
-func TestFollowedPoll_DeleteAndCreateBetweenPolls_ReportsList(t *testing.T) {
-	ctx := testCtx(t)
-	s := newTestStore(t)
-	at := time.Now()
-	s.now = func() time.Time { return at }
-	r, err := s.Create(ctx, testTour(t, "a"), false, true)
-	require.NoError(t, err)
-	var seen followed
-	require.NoError(t, seen.poll(ctx, guideTables(s), func(string) {}))
-
-	require.NoError(t, s.Delete(ctx, r.ID))
-	_, err = s.Create(ctx, testTour(t, "b"), false, true)
-	require.NoError(t, err)
-	var reported []string
-	require.NoError(t, seen.poll(ctx, guideTables(s), func(id string) { reported = append(reported, id) }))
-	assert.Contains(t, reported, "", "the same count and timestamps hide the deletion; waiters on it must still wake")
-}
-
 func TestStorePost_ClaimAcrossProcessesAndRestarts(t *testing.T) {
 	ctx := testCtx(t)
 	one, two := newTestStore(t), newTestStore(t)

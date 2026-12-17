@@ -19,6 +19,7 @@ import (
 	laravel "go.laravel.com"
 	"golang.org/x/oauth2"
 
+	"app/internal/agentstore"
 	"app/internal/grill"
 	"app/internal/guide"
 	"app/internal/inbox"
@@ -357,7 +358,7 @@ func mainWindow() (application.Window, bool) {
 
 // Quotas cap what one server user stores; the desktop has none.
 type Quotas struct {
-	Inbox, Guides, Grills guide.Limits
+	Inbox, Guides, Grills agentstore.Limits
 }
 
 // ForUser returns an App serving user's data in the server build; ctx carries the Laravel application and lasts
