@@ -2,7 +2,7 @@
 import { cn } from '@/lib/utils'
 import { rowTone } from '@/lib/listRow'
 import { computed, reactive, ref, onMounted, watch } from 'vue'
-import { serverBuild } from '@/lib/serverBuild'
+import { serverBuild } from '@/lib/platform/serverBuild'
 import { Button } from '@/components/ui/button'
 import { PageToolbar, SidePane } from '@/components/layout'
 import { DialogTitle } from '@/components/ui/dialog'

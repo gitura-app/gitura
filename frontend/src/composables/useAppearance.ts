@@ -1,11 +1,11 @@
 import { computed, reactive, readonly, ref, watch, watchEffect } from 'vue'
 import { useColorMode } from '@vueuse/core'
 import { toast } from 'vue-sonner'
-import { desktop } from '@/lib/desktop'
+import { desktop } from '@/lib/platform/desktop'
 import { GetAppearance, SetAppearance } from '@/api/preferences'
 import type * as model from '@/types/model'
 import { errorMessage } from '@/lib/utils'
-import { serverBuild } from '@/lib/serverBuild'
+import { serverBuild } from '@/lib/platform/serverBuild'
 import { reducedMotion, viewTransition } from '@/components/motion/wow'
 
 interface Option {

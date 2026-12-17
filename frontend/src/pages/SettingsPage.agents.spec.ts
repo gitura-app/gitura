@@ -7,7 +7,7 @@ vi.mock('@/bindings/app/internal/app/desktop', async (importOriginal) => {
   const real = await importOriginal<Record<string, unknown>>()
   return Object.fromEntries(Object.keys(real).map((name) => [name, vi.fn(async () => null)]))
 })
-vi.mock('@/lib/serverBuild', () => ({ serverBuild: () => true }))
+vi.mock('@/lib/platform/serverBuild', () => ({ serverBuild: () => true }))
 vi.mock('@/api/preferences', () => ({
   GetIgnoredCommenters: vi.fn(async () => []),
   AddIgnoredCommenter: vi.fn(async () => {}),

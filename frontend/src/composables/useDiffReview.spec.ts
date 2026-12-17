@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type * as model from '@/types/model'
 import * as App from '@/api/pr'
-import { fileKey } from '@/lib/fileTree'
+import { fileKey } from '@/lib/diff/fileTree'
 import { flushPromises } from '@vue/test-utils'
 
 const SetFileViewed = vi.fn()

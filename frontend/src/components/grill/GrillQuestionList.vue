@@ -9,7 +9,7 @@ import { reducedMotion } from '@/components/motion/wow'
 import { DiscardGrillQuestion } from '@/api/grill'
 import type * as model from '@/types/model'
 import { ROW_PAD, rowTone } from '@/lib/listRow'
-import { LEVELS, answerLabel, isOpen, level, preview, rounds, sortQuestions, stagedFor } from '@/lib/grill'
+import { LEVELS, answerLabel, isOpen, level, preview, rounds, sortQuestions, stagedFor } from '@/lib/agents/grill'
 import { act } from './act'
 
 const props = defineProps<{ grill: model.GrillSession; selectedId: string }>()

@@ -10,7 +10,7 @@ import GlideList from '@/components/motion/GlideList.vue'
 import { ROW_GLIDE } from '@/components/motion/motion'
 import { AskGrill, ExploreGrill, StageGrillAction, UnstageGrillAction } from '@/api/grill'
 import type * as model from '@/types/model'
-import { replying, stagedFor } from '@/lib/grill'
+import { replying, stagedFor } from '@/lib/agents/grill'
 import GrillStagedNote from './GrillStagedNote.vue'
 import { act, onEnter, pending } from './act'
 

@@ -1,6 +1,6 @@
-import { UI_PREFIX } from '@/lib/http'
-import { serverBuild } from '@/lib/serverBuild'
-import { wails } from '@/lib/desktop'
+import { UI_PREFIX } from '@/lib/platform/http'
+import { serverBuild } from '@/lib/platform/serverBuild'
+import { wails } from '@/lib/platform/desktop'
 
 /** The server build's one event stream, opened on the first subscription. */
 let stream: EventSource | undefined

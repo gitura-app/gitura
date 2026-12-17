@@ -385,7 +385,7 @@ just check         # the checks CI runs: Go tests, lint and vets, then the front
 │   ├── api/                # Typed clients for the JSON routes
 │   ├── components/         # comment/, diff/, grill/, guide/, inbox/, layout/, markdown/, motion/, pr/, run/, settings/, shell/, ui/ (shadcn-vue)
 │   ├── composables/        # useAuth, useCommentThreads, useDiffReview, usePRFilters, …
-│   ├── lib/                # Framework-free helpers (markdown, highlight, fileTree, …)
+│   ├── lib/                # Framework-free helpers: agents/, diff/, markdown/, platform/, pr/, and shared ones (time, utils, …)
 │   ├── pages/              # AuthPage, PRListPage, PRReviewPage, LocalReviewPage, GuideListPage, GuidePage, GrillListPage, GrillPage, InboxPage, SettingsPage
 │   ├── types/              # Shared frontend types
 │   └── bindings/           # Generated Wails bindings (`just bindings`; do not edit)

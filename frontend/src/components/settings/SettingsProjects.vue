@@ -1,6 +1,6 @@
 <script lang="ts">
 import { ref } from 'vue'
-import { desktop } from '@/lib/desktop'
+import { desktop } from '@/lib/platform/desktop'
 import { errorMessage } from '@/lib/utils'
 
 export function useSettingsProjects() {

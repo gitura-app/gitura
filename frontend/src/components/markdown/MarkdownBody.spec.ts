@@ -3,7 +3,7 @@ import { mount } from '@vue/test-utils'
 import MarkdownBody from './MarkdownBody.vue'
 
 const copyText = vi.hoisted(() => vi.fn<(text: string) => Promise<void>>())
-vi.mock('@/lib/openExternal', () => ({ copyText }))
+vi.mock('@/lib/platform/openExternal', () => ({ copyText }))
 
 type DocumentEventName = Parameters<Document['addEventListener']>[0]
 

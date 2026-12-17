@@ -1,7 +1,7 @@
 import { ref } from 'vue'
-import { desktop } from '@/lib/desktop'
+import { desktop } from '@/lib/platform/desktop'
 import type * as model from '@/types/model'
-import { serverBuild } from '@/lib/serverBuild'
+import { serverBuild } from '@/lib/platform/serverBuild'
 
 /** What a run button sends; each kind can have its own default command. */
 export const RUN_KINDS = [

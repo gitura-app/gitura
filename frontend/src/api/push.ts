@@ -1,4 +1,4 @@
-import { call } from '@/lib/http'
+import { call } from '@/lib/platform/http'
 
 /**
  * The server's VAPID public key, base64url (empty when the server has web push off), and whether endpoint is

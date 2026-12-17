@@ -8,7 +8,7 @@ import BusyLabel from '@/components/motion/BusyLabel.vue'
 import { collapse, collapsible, scaleIn } from '@/components/motion/motion'
 import { StageGrillAction, UnstageGrillAction } from '@/api/grill'
 import type * as model from '@/types/model'
-import { LEVELS, deferShown, isRec, level, ownText, pickAnswer, picked, shownAnswer, stagedFor } from '@/lib/grill'
+import { LEVELS, deferShown, isRec, level, ownText, pickAnswer, picked, shownAnswer, stagedFor } from '@/lib/agents/grill'
 import GrillDiscussion from './GrillDiscussion.vue'
 import { act, onEnter, pending } from './act'
 

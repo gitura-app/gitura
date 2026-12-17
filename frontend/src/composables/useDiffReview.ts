@@ -1,13 +1,13 @@
 import { ref, computed } from 'vue'
-import { isTestFile } from '@/lib/testFiles'
+import { isTestFile } from '@/lib/diff/testFiles'
 import { AddDraftComment, DeleteDraftComment, DiscardPendingReview, GetFileDiff, GetPRFiles, GetViewedFiles, PostImmediateComment, SetFileViewed, SubmitReview, SyncPendingReview, UpdateDraftComment } from '@/api/pr'
 import type * as model from '@/types/model'
 import { errorMessage } from '@/lib/utils'
 import { toast } from 'vue-sonner'
 import { toggleRef } from '@/composables/useToggles'
-import { submodulesLast } from '@/lib/submodules'
-import { fileKey, isPointer, keyOf, repoOf } from '@/lib/fileTree'
-import { draftIdentity } from '@/lib/guide'
+import { submodulesLast } from '@/lib/diff/submodules'
+import { fileKey, isPointer, keyOf, repoOf } from '@/lib/diff/fileTree'
+import { draftIdentity } from '@/lib/agents/guide'
 
 /**
  * useDiffReview provides reactive state and actions for the diff review view.

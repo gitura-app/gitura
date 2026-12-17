@@ -15,7 +15,7 @@ vi.mock('@/bindings/app/internal/app/desktop', () => ({
   IsFocused: () => isFocused(),
   TakeLaunch: () => takeLaunch(),
 }))
-vi.mock('@/lib/serverBuild', () => ({ serverBuild: () => build.server }))
+vi.mock('@/lib/platform/serverBuild', () => ({ serverBuild: () => build.server }))
 const logout = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('@/api/auth', () => ({
   GetAuthState: () => Promise.resolve({ is_authenticated: true, login: 'me', avatar_url: '' }),

@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { reactive } from 'vue'
-import type { UnsentComments } from '@/lib/diffLayout'
+import type { UnsentComments } from '@/lib/diff/diffLayout'
 import DiffFileView from './DiffFileView.vue'
-import { fileKey } from '@/lib/fileTree'
+import { fileKey } from '@/lib/diff/fileTree'
 import type * as model from '@/types/model'
 
 const ctx = (n: number) => ({ type: 'context', old_no: n, new_no: n, content: `line ${n}` })

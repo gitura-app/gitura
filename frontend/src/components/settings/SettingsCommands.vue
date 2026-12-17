@@ -1,7 +1,7 @@
 <script lang="ts">
 import { computed, ref } from 'vue'
 import { toast } from 'vue-sonner'
-import { desktop } from '@/lib/desktop'
+import { desktop } from '@/lib/platform/desktop'
 import { errorMessage } from '@/lib/utils'
 import type * as model from '@/types/model'
 import { RUN_KINDS, commands, defaultCommands, loadDefaultCommands, type RunKind } from '@/composables/useCommands'

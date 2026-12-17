@@ -10,9 +10,9 @@ import Reveal from '@/components/motion/Reveal.vue'
 import { collapse, collapsible } from '@/components/motion/motion'
 import type * as model from '@/types/model'
 import { GuideEffectiveVerdict } from '@/api/guide'
-import { effectiveVerdict, isPublished, learnEffectiveVerdict, publishChoices, type SummaryChoice } from '@/lib/guide'
+import { effectiveVerdict, isPublished, learnEffectiveVerdict, publishChoices, type SummaryChoice } from '@/lib/agents/guide'
 import { errorMessage } from '@/lib/utils'
-import { openExternal } from '@/lib/openExternal'
+import { openExternal } from '@/lib/platform/openExternal'
 import GuideStopTable from './GuideStopTable.vue'
 
 const props = withDefaults(defineProps<{ review: model.GuideReview; busy: boolean; kept?: Map<string, SummaryChoice> }>(), {

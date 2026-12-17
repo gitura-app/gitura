@@ -4,7 +4,7 @@ import { Check, CornerDownRight, Eye, GitCommitHorizontal, MessageSquare, Messag
 import type * as model from '@/types/model'
 import { Badge } from '@/components/ui/badge'
 import { EmptyNote, PageState } from '@/components/layout'
-import { buildTimeline, type TimelineEntry } from '@/lib/timeline'
+import { buildTimeline, type TimelineEntry } from '@/lib/pr/timeline'
 import { formatShortTimestamp } from '@/lib/time'
 
 const props = defineProps<{

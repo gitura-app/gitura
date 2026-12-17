@@ -1,4 +1,4 @@
-import { UI_PREFIX } from '@/lib/http'
+import { UI_PREFIX } from '@/lib/platform/http'
 
 let server = false
 
