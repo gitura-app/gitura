@@ -29,6 +29,12 @@ export default defineConfig({
     '**/*.{ts,vue}': 'vp lint --no-error-on-unmatched-pattern',
     '../**/*.go': `sh -c 'out=$(gofmt -l "$@"); echo "$out"; test -z "$out"' gofmt`,
   },
+  fmt: {
+    singleQuote: true,
+    semi: false,
+    printWidth: 120,
+    ignorePatterns: ['src/bindings/**', 'src/types/model.ts', 'src/components/ui/**'],
+  },
   lint: {
     ignorePatterns: ['dist/**', 'src/bindings/**', 'src/types/model.ts'],
     jsPlugins: [{ name: 'vite-plus', specifier: 'vite-plus/oxlint-plugin' }],
