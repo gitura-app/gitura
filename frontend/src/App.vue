@@ -53,8 +53,8 @@
       <!-- :css is off while a view transition makes the change, or the page would animate twice. -->
       <Transition
         :css="!morphing"
-        :enter-active-class="PAGE_MOTION[pageMotion].enter"
-        :leave-active-class="PAGE_MOTION[pageMotion].leave"
+        :enter-active-class="pageMotion.enter"
+        :leave-active-class="pageMotion.leave"
         @before-leave="(el) => pageScroll.set(el, el.scrollTop)"
         @enter="(el) => (el.scrollTop = pageScroll.get(el) ?? 0)"
       >
@@ -129,22 +129,7 @@
 
     <PRSearchDialog v-if="railLayout && focused === false" v-model:open="searchOpen" :current="reviewNavMeta" @open-review="openFromSearch" />
 
-    <Dialog v-model:open="zoomOpen">
-      <DialogContent
-        class="w-auto max-w-[95vw] sm:max-w-[95vw] p-0 border-0 bg-transparent shadow-none"
-        :style="{ transformOrigin: zoomedImage?.origin }"
-        :aria-describedby="undefined"
-        @click="zoomOpen = false"
-      >
-        <DialogTitle class="sr-only">{{ zoomedImage?.alt || 'Image' }}</DialogTitle>
-        <img v-if="zoomedImage?.src" :src="zoomedImage.src" :alt="zoomedImage.alt" class="max-h-[90vh] max-w-[95vw] object-contain cursor-zoom-out rounded-md" />
-        <div
-          v-else-if="zoomedImage?.svg"
-          class="cursor-zoom-out rounded-md bg-background p-6 [&>svg]:h-auto [&>svg]:max-h-[calc(90vh-3rem)] [&>svg]:max-w-[calc(95vw-3rem)]"
-          v-html="zoomedImage.svg"
-        />
-      </DialogContent>
-    </Dialog>
+    <ImageZoom />
     </div>
     <!-- The rim of the circle the app is revealed through: a quarter of its final size, scaled up with it. -->
     <div
@@ -157,7 +142,7 @@
 
 <script setup lang="ts">
 import { errorMessage } from '@/lib/utils'
-import { computed, nextTick, ref, reactive, onMounted, watch } from 'vue'
+import { computed, ref, reactive, onMounted, watch } from 'vue'
 import { useEventListener, useLocalStorage } from '@vueuse/core'
 import AuthPage from '@/pages/AuthPage.vue'
 import PRListPage from '@/pages/PRListPage.vue'
@@ -173,13 +158,11 @@ import { Toaster } from '@/components/ui/sonner'
 import { toast } from 'vue-sonner'
 import { PageState } from '@/components/layout'
 import { desktop } from '@/lib/platform/desktop'
-import { ImportGuide, ListGuides, TakeGuideOpen } from '@/api/guide'
-import { ListGrills, TakeGrillOpen } from '@/api/grill'
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { ImportGuide } from '@/api/guide'
+import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useAuth } from '@/composables/useAuth'
 import { buildAvatarProxyURL } from '@/lib/avatar'
 import type { PRRef } from '@/types/pr'
-import { CountOpenInboxItems } from '@/api/inbox'
 import { onEvent } from '@/lib/platform/events'
 import { wails } from '@/lib/platform/desktop'
 import { openExternal } from '@/lib/platform/openExternal'
@@ -188,19 +171,25 @@ import { dropForeignPushSubscription, turnOffPushHere } from '@/composables/useP
 import SideRail from '@/components/shell/SideRail.vue'
 import BottomNav from '@/components/shell/BottomNav.vue'
 import TitleStrip from '@/components/shell/TitleStrip.vue'
-import { canMorph, morph, morphing } from '@/components/shell/morph'
+import ImageZoom from '@/components/shell/ImageZoom.vue'
+import { morphing } from '@/components/shell/morph'
+import '@/components/shell/viewTransitions.css'
 import PRSearchDialog from '@/components/pr/PRSearchDialog.vue'
 import { myOpenPRs } from '@/lib/pr/prQuery'
+import { prKey } from '@/lib/pr/prKey'
 import { clearIgnoredPRs } from '@/composables/useIgnoredPRs'
 import { chordOf, keyLabel, useKeybindings } from '@/composables/useKeybindings'
 import { useVimKeys } from '@/composables/useVimKeys'
 import { useReviewTabs, type ReviewTab } from '@/composables/useReviewTabs'
 import { useToggles } from '@/composables/useToggles'
 import { useMobile } from '@/composables/useMobile'
+import { useAgentActivity } from '@/composables/useAgentActivity'
+import { useNotices } from '@/composables/useNotices'
+import { usePageMotion, type AppPage } from '@/composables/usePageMotion'
 
 const { authState, refreshAuthState, logout } = useAuth()
 const mobile = useMobile()
-const currentPage = ref<'prList' | 'review' | 'local' | 'guides' | 'guide' | 'grills' | 'grill' | 'inbox'>('prList')
+const currentPage = ref<AppPage>('prList')
 const grillId = ref('')
 const grillTitle = ref('Design grill')
 const guideId = ref('')
@@ -223,64 +212,18 @@ const focused = ref<boolean | null>(null)
 const authChecked = ref(false)
 
 const page = computed(() => (!authChecked.value ? 'boot' : !authState.value.is_authenticated ? 'auth' : currentPage.value))
-const PAGE_DEPTH = { boot: 0, auth: 0, prList: 1, inbox: 1, guides: 1, grills: 1, review: 2, local: 2, guide: 2, grill: 2 }
-// arrive and signOut are rare; the others are page changes, moved one tier faster because they repeat all day.
-// hidden! takes the old page away in one frame where fading it out over the new one dropped frames.
-const PAGE_MOTION = {
-  arrive: { enter: 'animate-in fade-in-0 slide-in-from-bottom-2 animation-duration-slower', leave: 'animate-out fade-out-0 animation-duration-slow' },
-  signOut: { enter: 'animate-in fade-in-0 slide-in-from-bottom-2 animation-duration-slower', leave: 'hidden!' },
-  deeper: { enter: 'animate-in fade-in-0 slide-in-from-bottom-2', leave: 'animate-out fade-out-0 slide-out-to-top-2 animation-duration-fast' },
-  back: { enter: 'animate-in fade-in-0 slide-in-from-top-2', leave: 'hidden!' },
-  sibling: { enter: 'animate-in fade-in-0', leave: 'hidden!' },
-}
-// A kept-alive page is detached while it is away, which resets its scroll position; put it back before the enter starts.
-const pageScroll = new WeakMap<Element, number>()
 const cell = 'col-start-1 row-start-1 min-h-0 min-w-0'
-const pageMotion = ref<keyof typeof PAGE_MOTION>('arrive')
-// sync: the classes must be chosen before the render that swaps the page.
-watch(
-  page,
-  (now, was) => {
-    const step = PAGE_DEPTH[now] - PAGE_DEPTH[was]
-    pageMotion.value = !PAGE_DEPTH[was] ? 'arrive' : !PAGE_DEPTH[now] ? 'signOut' : step > 0 ? 'deeper' : step < 0 ? 'back' : 'sibling'
-  },
-  { flush: 'sync' },
-)
-
-// The PR list row title that is the other end of the title strip title's flight (see the `page` rules below).
-let flown: Element | null = null
-function fly(pr: PRRef | null) {
-  flown?.removeAttribute('data-vt-title')
-  flown = pr && document.querySelector(`[data-pr-key="${CSS.escape(`${pr.owner}/${pr.repo}#${pr.number}`)}"] [data-pr-title]`)
-  flown?.setAttribute('data-vt-title', '')
-}
+const { pageMotion, pageScroll, morphPage } = usePageMotion(page)
 
 const guidePage = ref<InstanceType<typeof GuidePage> | null>(null)
 
-let turns = 0
 /**
  * Changes the page as the view transition `page`; `pr` is the pull request whose title flies between its row and the
  * title strip. Leaving a guided review first asks about the unsent drafts of the PR or checkout it has open.
  */
 async function turnPage(back: boolean, pr: PRRef | null, change: () => void) {
-  if (currentPage.value === 'guide' && guidePage.value) return guidePage.value.leave(() => void turnPageNow(back, pr, change))
-  return turnPageNow(back, pr, change)
-}
-
-async function turnPageNow(back: boolean, pr: PRRef | null, change: () => void) {
-  if (!canMorph()) return change()
-  const turn = ++turns
-  document.documentElement.toggleAttribute('data-vt-back', back)
-  if (!back) fly(pr)
-  await morph('page', async () => {
-    change()
-    if (!back) return
-    await nextTick()
-    fly(pr)
-  })
-  if (turn !== turns) return
-  fly(null)
-  document.documentElement.removeAttribute('data-vt-back')
+  if (currentPage.value === 'guide' && guidePage.value) return guidePage.value.leave(() => void morphPage(back, pr, change))
+  return morphPage(back, pr, change)
 }
 
 const navMeta = computed(() => (currentPage.value === 'review' ? reviewNavMeta.value : currentPage.value === 'guide' ? guideMeta.value : null))
@@ -303,21 +246,7 @@ function openInbox() {
   void turnPage(false, null, () => (currentPage.value = 'inbox'))
 }
 
-// The rail's badge: inbox items waiting on the user. Items posted by scripts or agents while the app runs arrive through inbox:updated.
-const inboxCount = ref(0)
-let latestCount = 0
-async function countInbox() {
-  if (!authState.value.is_authenticated) return
-  const seq = ++latestCount
-  try {
-    const n = await CountOpenInboxItems()
-    if (seq === latestCount) inboxCount.value = n
-  } catch {
-    // The badge is a hint; the inbox page reports a database it can't read.
-  }
-}
-watch(() => authState.value.is_authenticated, () => void countInbox())
-onEvent('inbox:updated', () => void countInbox())
+const { inboxCount, hasGrills, hasGuides } = useAgentActivity(focused, currentPage, { guide: openGuide, grill: openGrill })
 
 function openGrills() {
   if (focused.value !== false) return
@@ -338,55 +267,6 @@ function goBack() {
   else goHome()
 }
 
-// An agent started a guided review. A review in progress is not swapped out from under the user: they get a toast instead.
-// A --focus window has no list to go back to, so it leaves these to the main window.
-async function openAgentGuide() {
-  if (!authState.value.is_authenticated || focused.value !== false) return
-  const id = await TakeGuideOpen()
-  if (!id) return
-  if (currentPage.value === 'review' || currentPage.value === 'local' || currentPage.value === 'guide') toast('An agent started a guided review', { action: { label: 'Open', onClick: () => openGuide(id) } })
-  else openGuide(id)
-}
-watch([() => authState.value.is_authenticated, focused], openAgentGuide)
-onEvent('guide:open', () => void openAgentGuide())
-
-// An agent started a design grill. Work in progress is not swapped out from under the user: they get a toast instead.
-async function openAgentGrill() {
-  if (!authState.value.is_authenticated || focused.value !== false) return
-  const id = await TakeGrillOpen()
-  if (!id) return
-  if (currentPage.value === 'review' || currentPage.value === 'local' || currentPage.value === 'guide' || currentPage.value === 'grill') toast('An agent started a design grill', { action: { label: 'Open', onClick: () => openGrill(id) } })
-  else openGrill(id)
-}
-watch([() => authState.value.is_authenticated, focused], openAgentGrill)
-onEvent('grill:open', () => void openAgentGrill())
-
-const hasGrills = ref(false)
-async function checkGrills() {
-  if (!authState.value.is_authenticated || focused.value !== false) return
-  try {
-    hasGrills.value = (await ListGrills()).length > 0
-  } catch {
-    // Fail open so the grills page stays reachable.
-    hasGrills.value = true
-  }
-}
-watch([() => authState.value.is_authenticated, focused], checkGrills)
-onEvent('grill:updated', () => void checkGrills())
-
-const hasGuides = ref(false)
-async function checkGuides() {
-  if (!authState.value.is_authenticated || focused.value !== false) return
-  try {
-    hasGuides.value = (await ListGuides()).length > 0
-  } catch {
-    // Fail open so the guided reviews page stays reachable.
-    hasGuides.value = true
-  }
-}
-watch([() => authState.value.is_authenticated, focused], checkGuides)
-onEvent('guide:updated', () => void checkGuides())
-
 function goHome() {
   if (focused.value !== false) return
   if (currentPage.value === 'review') handleCloseReview()
@@ -401,40 +281,7 @@ onMounted(async () => {
   if (serverBuild()) openNoticeParam()
 })
 
-interface Notice {
-  kind: string
-  id?: string
-}
-
-/** Opens what a notification names; a finished run has nothing to open. */
-function openNotice({ kind, id }: Notice) {
-  if (kind === 'inbox') openInbox()
-  else if (kind === 'review' && id) openGuide(id)
-  else if (kind === 'grill' && id) openGrill(id)
-}
-
-function isNotice(data: unknown): data is Notice & { type: 'notice' } {
-  return typeof data === 'object' && data !== null && 'type' in data && data.type === 'notice' && 'kind' in data && typeof data.kind === 'string'
-}
-
-// The service worker opens a new tab on ?notice=kind:id when no gitura tab is open, and messages an open one.
-function openNoticeParam() {
-  const url = new URL(location.href)
-  const notice = url.searchParams.get('notice')
-  if (notice === null) return
-  url.searchParams.delete('notice')
-  history.replaceState(history.state, '', url)
-  const at = notice.indexOf(':')
-  openNotice(at < 0 ? { kind: notice } : { kind: notice.slice(0, at), id: notice.slice(at + 1) })
-}
-function isPing(data: unknown): boolean {
-  return typeof data === 'object' && data !== null && 'type' in data && data.type === 'ping'
-}
-// The service worker pings before showing or opening a notice, to skip tabs that can't open one.
-if (serverBuild()) navigator.serviceWorker?.addEventListener('message', (e: MessageEvent<unknown>) => {
-  if (isPing(e.data) && authState.value.is_authenticated) e.ports[0]?.postMessage('ready')
-  else if (isNotice(e.data)) openNotice(e.data)
-})
+const { openNoticeParam } = useNotices({ inbox: openInbox, guide: openGuide, grill: openGrill })
 
 // Opens what the command line asked for (`gitura 123`, `gitura my-branch`, `gitura --local`) once signed in.
 async function openLaunch() {
@@ -479,8 +326,6 @@ async function handleLogout() {
   myOpenPRs.value = []
   clearIgnoredPRs()
 }
-
-const prKey = (pr: PRRef) => `${pr.owner}/${pr.repo}#${pr.number}`
 
 function openFromSearch(item: PRRef) {
   if (currentPage.value === 'review' && reviewNavMeta.value && prKey(reviewNavMeta.value) === prKey(item)) return
@@ -601,151 +446,4 @@ function openExternalLink(event: MouseEvent): void {
 }
 useEventListener(document, 'click', openExternalLink)
 useEventListener(document, 'auxclick', openExternalLink)
-
-/** `svg` is a mermaid diagram, shown inline because an SVG drawn through <img> cannot load the images it links to. */
-const zoomedImage = ref<{ src?: string; svg?: string; alt: string; origin: string } | null>(null)
-// Separate from zoomedImage so the image stays rendered through the dialog's close animation.
-const zoomOpen = ref(false)
-// Linked images (badges, preview buttons) keep their link behaviour.
-useEventListener(document, 'click', (event: MouseEvent) => {
-  const target = event.target instanceof Element ? event.target : null
-  const img = target?.closest<HTMLImageElement>('.markdown-body img')
-  const diagram = target?.closest<SVGSVGElement>('.markdown-body .mermaid > svg')
-  if (img && !img.closest('a[href]')) zoom(img, { src: img.currentSrc || img.src, alt: img.alt })
-  else if (diagram && !diagram.closest('a[href]')) zoom(diagram, { svg: fullSizeDiagram(diagram), alt: 'Diagram' })
-})
-
-function zoom(from: Element, image: { src?: string; svg?: string; alt: string }): void {
-  const box = from.getBoundingClientRect()
-  // The dialog is centred in the window, so this origin makes it grow from the image that was clicked.
-  const origin = `calc(50% + ${box.x + box.width / 2 - innerWidth / 2}px) calc(50% + ${box.y + box.height / 2 - innerHeight / 2}px)`
-  zoomedImage.value = { ...image, origin }
-  zoomOpen.value = true
-}
-
-/** The diagram's markup at its natural size; in the markdown body it is scaled down to the column. */
-function fullSizeDiagram(svg: SVGSVGElement): string {
-  const copy = svg.cloneNode(true) as SVGSVGElement
-  const { width, height } = svg.viewBox.baseVal
-  copy.setAttribute('width', String(width))
-  copy.setAttribute('height', String(height))
-  copy.style.maxWidth = ''
-  return copy.outerHTML
-}
 </script>
-
-<!-- Unscoped: view-transition pseudo-elements hang off <html>. Every rule is scoped to the transition's name in html[data-vt]. -->
-<style>
-/* page: the old page scales through and the new one springs forward (the other way round going back),
-   while the pull request title flies between its list row and the title strip. Nothing can be clicked
-   until the last of these animations ends, so the way back to the list is the shorter one. */
-html[data-vt='page'] [data-vt-page] {
-  view-transition-name: vt-page;
-}
-html[data-vt='page'] [data-vt-title] {
-  view-transition-name: vt-title;
-}
-html[data-vt='page']::view-transition-group(vt-page) {
-  overflow: clip;
-}
-html[data-vt='page']::view-transition-old(vt-page) {
-  mix-blend-mode: normal;
-  animation: vt-through var(--transition-duration-base) var(--ease-out) both;
-}
-html[data-vt='page']::view-transition-new(vt-page) {
-  mix-blend-mode: normal;
-  animation: vt-forward var(--transition-duration-show) var(--ease-spring) both;
-}
-html[data-vt='page'][data-vt-back]::view-transition-old(vt-page) {
-  animation-name: vt-recede;
-}
-html[data-vt='page'][data-vt-back]::view-transition-new(vt-page) {
-  animation-name: vt-return;
-  animation-duration: var(--transition-duration-slower);
-}
-html[data-vt='page']::view-transition-group(vt-title) {
-  z-index: 1;
-  animation-duration: var(--transition-duration-slower);
-  animation-timing-function: var(--ease-out);
-}
-html[data-vt='page']::view-transition-image-pair(vt-title) {
-  animation: vt-lift var(--transition-duration-slower) var(--ease-out);
-}
-/* Each end keeps its own size instead of being stretched to the other's box. */
-html[data-vt='page']::view-transition-old(vt-title),
-html[data-vt='page']::view-transition-new(vt-title) {
-  height: 100%;
-  object-fit: none;
-  object-position: left center;
-  animation-duration: var(--transition-duration-slower);
-}
-@keyframes vt-through {
-  to {
-    opacity: 0;
-    scale: 1.12;
-  }
-}
-@keyframes vt-forward {
-  from {
-    opacity: 0;
-    scale: 0.86;
-    translate: 0 2rem;
-  }
-}
-@keyframes vt-recede {
-  to {
-    opacity: 0;
-    scale: 0.86;
-  }
-}
-@keyframes vt-return {
-  from {
-    opacity: 0;
-    scale: 1.12;
-  }
-}
-@keyframes vt-lift {
-  50% {
-    scale: 1.12;
-    filter: drop-shadow(0 0 0.5rem var(--color-wow-1));
-  }
-}
-
-/* signin: the app is revealed through a circle growing out of the sign-in card; AuthPage sets --vt-x, --vt-y and --vt-r. */
-html[data-vt='signin'] .vt-rim {
-  view-transition-name: vt-rim;
-}
-html[data-vt='signin']::view-transition-old(root) {
-  animation: vt-recede var(--transition-duration-show) var(--ease-out) both;
-}
-html[data-vt='signin']::view-transition-new(root) {
-  mix-blend-mode: normal;
-  animation: vt-reveal var(--transition-duration-show) var(--ease-out) both;
-}
-html[data-vt='signin']::view-transition-new(vt-rim) {
-  animation:
-    vt-rim-grow var(--transition-duration-show) var(--ease-out) both,
-    vt-rim-fade var(--transition-duration-show) ease-in both;
-}
-@keyframes vt-reveal {
-  from {
-    clip-path: circle(0 at var(--vt-x, 50%) var(--vt-y, 50%));
-  }
-  to {
-    clip-path: circle(var(--vt-r, 150vmax) at var(--vt-x, 50%) var(--vt-y, 50%));
-  }
-}
-@keyframes vt-rim-grow {
-  from {
-    scale: 0;
-  }
-  to {
-    scale: 4;
-  }
-}
-@keyframes vt-rim-fade {
-  to {
-    opacity: 0;
-  }
-}
-</style>
