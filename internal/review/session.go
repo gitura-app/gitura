@@ -132,9 +132,9 @@ type Loaded struct {
 }
 
 // Loaded returns what a has loaded.
-func (a *Session) Loaded() Loaded {
-	out := Loaded{Owner: a.prOwner, Repo: a.prRepo, Number: a.prNumber, PR: a.prCache, Threads: a.threads}
-	if l := a.local.Load(); l != nil {
+func (s *Session) Loaded() Loaded {
+	out := Loaded{Owner: s.prOwner, Repo: s.prRepo, Number: s.prNumber, PR: s.prCache, Threads: s.threads}
+	if l := s.local.Load(); l != nil {
 		out.LocalDir = l.dir
 	}
 	return out
@@ -151,10 +151,10 @@ type Poster struct{ a *Session }
 
 // WithPoster runs fn holding the lock SubmitReview holds, so its lookups and posts can't interleave with a
 // submit's.
-func (a *Session) WithPoster(fn func(Poster) (*github.PullRequestReview, error)) (*github.PullRequestReview, error) {
-	a.prMu.Lock()
-	defer a.prMu.Unlock()
-	return fn(Poster{a})
+func (s *Session) WithPoster(fn func(Poster) (*github.PullRequestReview, error)) (*github.PullRequestReview, error) {
+	s.prMu.Lock()
+	defer s.prMu.Unlock()
+	return fn(Poster{s})
 }
 
 // PostedReview returns the review on owner/repo#number the viewer submitted since start like sent, nil when
