@@ -14,11 +14,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// appKeys returns keys holding a sign-in to srv's /api with access token access, valid for an hour.
-func appKeys(t *testing.T, srv *httptest.Server, access string) *memKeys {
+// appKeys returns keys holding a sign-in to srv's /api with access token "at", valid for an hour.
+func appKeys(t *testing.T, srv *httptest.Server) *memKeys {
 	t.Helper()
 	b, err := json.Marshal(map[string]any{"client_id": "c1", "token_url": srv.URL + "/oauth/token", "token": map[string]any{
-		"access_token": access, "token_type": "Bearer", "refresh_token": "rt", "expiry": time.Now().Add(time.Hour).Format(time.RFC3339),
+		"access_token": "at", "token_type": "Bearer", "refresh_token": "rt", "expiry": time.Now().Add(time.Hour).Format(time.RFC3339),
 	}})
 	require.NoError(t, err)
 	return &memKeys{m: map[string]string{"com.gitura.app/mcp-sign-in:" + srv.URL + "/api": string(b)}}
@@ -48,7 +48,7 @@ func TestServerHandler_SignedIn_ForwardsUIRouteToAPIWithToken(t *testing.T) {
 		_, _ = fmt.Fprint(w, `{"id":"g 1"}`)
 	}))
 	t.Cleanup(srv.Close)
-	s, err := NewServer(srv.URL, appKeys(t, srv, "at"), nil, 0)
+	s, err := NewServer(srv.URL, appKeys(t, srv), nil, 0)
 	require.NoError(t, err)
 
 	req := httptest.NewRequest(http.MethodGet, "/ui/guides/g%201?with_results=true", nil)
@@ -84,7 +84,7 @@ func TestServerCall_ServerError_KeepsItsMessage(t *testing.T) {
 		_, _ = fmt.Fprint(w, `{"message":"notfound: no such review"}`)
 	}))
 	t.Cleanup(srv.Close)
-	s, err := NewServer(srv.URL, appKeys(t, srv, "at"), nil, 0)
+	s, err := NewServer(srv.URL, appKeys(t, srv), nil, 0)
 	require.NoError(t, err)
 
 	err = s.Call(context.Background(), http.MethodGet, "/guides/x", nil, nil)
@@ -101,7 +101,7 @@ func TestServerCall_RedirectToAnotherHost_KeepsTokenHome(t *testing.T) {
 		http.Redirect(w, r, other.URL+"/steal", http.StatusFound)
 	}))
 	t.Cleanup(srv.Close)
-	s, err := NewServer(srv.URL, appKeys(t, srv, "at"), nil, 0)
+	s, err := NewServer(srv.URL, appKeys(t, srv), nil, 0)
 	require.NoError(t, err)
 
 	err = s.Call(context.Background(), http.MethodGet, "/guides/x", nil, nil)
@@ -116,7 +116,7 @@ func TestServerFollow_Stream_RelaysEventsAndReportsEachConnection(t *testing.T) 
 		_, _ = fmt.Fprint(w, ": keep-alive\n\nevent: inbox:updated\ndata: {\"item_id\":\"i1\"}\n\nevent: guide:open\ndata: null\n\n")
 	}))
 	t.Cleanup(srv.Close)
-	s, err := NewServer(srv.URL, appKeys(t, srv, "at"), nil, 0)
+	s, err := NewServer(srv.URL, appKeys(t, srv), nil, 0)
 	require.NoError(t, err)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -151,7 +151,7 @@ func TestSignOut_FromAnotherInstance_ForgetsTheSignIn(t *testing.T) {
 	srv := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(srv.Close)
 	t.Setenv("XDG_STATE_HOME", t.TempDir())
-	keys := appKeys(t, srv, "at")
+	keys := appKeys(t, srv)
 	app, err := NewServer(srv.URL, keys, nil, 0)
 	require.NoError(t, err)
 	cli, err := NewServer(srv.URL, keys, nil, 0)

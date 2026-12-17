@@ -268,7 +268,7 @@ func (s *Store) putReplies(ctx context.Context, id string, replies []Reply) erro
 				return err
 			}
 		}
-		if _, err := s.appendEvent(ctx, id, r.QuestionID, KindMessage, models.GrillDetail{Author: "agent", Body: body}, now); err != nil {
+		if err := s.appendEvent(ctx, id, r.QuestionID, KindMessage, models.GrillDetail{Author: "agent", Body: body}, now); err != nil {
 			return err
 		}
 	}
