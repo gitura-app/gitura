@@ -5,7 +5,6 @@ let
   linuxLibs = with pkgs; [
     webkitgtk_6_0
     gtk4
-    libsecret
     glib
   ];
 in
@@ -30,6 +29,7 @@ in
       icoutils
 
       # Build tooling
+      just
       pkg-config
       gcc
       git
@@ -44,9 +44,9 @@ in
       echo "  golangci-lint: $(golangci-lint --version 2>/dev/null | head -1 || echo 'n/a')"
       echo "  webkitgtk:     $(pkg-config --modversion webkitgtk-6.0 2>/dev/null || echo 'MISSING')"
       echo ""
-      echo "Commands:"
-      echo "  just dev       — run with hot reload"
-      echo "  go test ./...  — run all tests"
-      echo "  just build     — build production binary"
+      echo "Commands (just --list for all):"
+      echo "  just dev    — run with hot reload"
+      echo "  just check  — run the CI checks"
+      echo "  just build  — build production binary"
     '';
   }

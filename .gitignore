@@ -55,3 +55,6 @@ __pycache__/
 
 # Laravel runtime files (`gitura serve` / `migrate` in the repo)
 /storage/
+
+# TypeScript build info (tsconfig.node.json is composite)
+*.tsbuildinfo

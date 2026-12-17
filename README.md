@@ -214,7 +214,7 @@ See [Development](#development).
 | Platform | Dependencies                        |
 | -------- | ----------------------------------- |
 | macOS    | None beyond the app bundle          |
-| Linux    | `libgtk-4-1`, `libwebkitgtk-6.0-4`, `libsecret-1` |
+| Linux    | `libgtk-4-1`, `libwebkitgtk-6.0-4`, and a running Secret Service provider such as GNOME Keyring or KeePassXC, which keeps the key to the app's database |
 | Windows  | None beyond the app bundle          |
 
 The [server build](#server-build) needs no GTK or WebKit.
@@ -227,7 +227,7 @@ Builds sign in through gitura's own OAuth App. To use your own instead, set
 GITHUB_CLIENT_ID=<your GitHub OAuth App client ID>
 ```
 
-in `.env` (copy `.env.example`). `just dev` and `just build` inject it into the binary via `-ldflags`.
+in `.env` (`just init` creates it from `.env.example`). `just dev` and `just build` inject it into the binary via `-ldflags`.
 
 ### GitHub OAuth App
 
@@ -315,28 +315,25 @@ The app's sign-in can only read and answer what agents post, through the server'
 
 - Go 1.27+
 - [Bun](https://bun.sh) (the frontend workspace is Bun-managed)
+- [just](https://just.systems), which runs the recipes below
 - The [Wails v3](https://v3.wails.io) CLI, pinned as a Go tool in `go.mod`: the `just` recipes and Taskfiles call `wails3`, so outside the Nix shell run `go install tool` once to put that version on your `PATH`
-- On Linux: `libgtk-4-dev`, `libwebkitgtk-6.0-dev`, `libsecret-1-dev`
+- [golangci-lint](https://golangci-lint.run), for `just check`
+- On Linux: `libgtk-4-dev`, `libwebkitgtk-6.0-dev`
 
 A Nix flake is provided — `nix develop` (or `direnv allow`) gives you all of the above, plus a `wails3` wrapper for the pinned CLI.
 
 ### Common tasks
 
 ```sh
-just dev       # hot-reload dev server (injects GITHUB_CLIENT_ID from .env)
-just build     # build for the current platform → bin/
+just init          # create .env from .env.example, once after cloning
+just dev           # hot-reload dev server (injects GITHUB_CLIENT_ID from .env; Vite on $WAILS_VITE_PORT, default 9245)
+just build         # build for the current platform → bin/
 just build-server  # multi-user server build (-tags purego) → bin/gitura-server
-just bindings  # regenerate frontend/src/bindings/ after changing a bound method or its types
+just bindings      # regenerate frontend/src/bindings/ after changing a bound method or its types
+just check         # the checks CI runs: Go tests, lint and vets, then the frontend's type-check, tests and build
 ```
 
-Builds run through the Taskfiles (`Taskfile.yml`, `build/`), which skip steps whose inputs haven't changed.
-
-```sh
-# CI-equivalent checks
-CGO_ENABLED=1 go test -race -count=1 -coverprofile=coverage.out ./internal/...
-CGO_ENABLED=1 GOFLAGS='-tags=dev' golangci-lint run
-cd frontend && bun run typecheck && bun run test && bun run build
-```
+`just --list` shows the rest. Builds run through the Taskfiles (`Taskfile.yml`, `build/`), which skip steps whose inputs haven't changed.
 
 > **Note**: build each platform natively; the app needs cgo (SQLite, and GTK/WebKit on Linux).
 
@@ -344,39 +341,56 @@ cd frontend && bun run typecheck && bun run test && bun run build
 
 ```text
 .
-├── main.go                 # Wails application entry point: window options, app icon
-├── Taskfile.yml            # Wails build/dev/package tasks (includes build/**/Taskfile.yml)
+├── main.go                 # Entry point: Laravel commands (serve, migrate, users:*), `gitura mcp|inbox|connect|disconnect`, else the desktop window
+├── bridge.go               # Entry point of the headless bridge build (-tags bridge): only `gitura mcp|inbox --server`
+├── mcp.go, inbox.go        # `gitura mcp` and `gitura inbox`, shared by every build
 ├── assets.go, assets_dev.go # Embedded frontend/dist (production) or none (dev, build tag)
+├── landing_server.go, landing_other.go # The landing page guests see on the server build, embedded from landing/; empty elsewhere
+├── Taskfile.yml            # Wails build/package tasks (includes build/**/Taskfile.yml)
+├── justfile                # Developer recipes (`just --list`)
+├── bootstrap/              # The Laravel application: the server build's options, and the desktop's database, APP_KEY and local-user guard
+├── routes/                 # JSON routes under /ui, /api and /mcp, one file per feature
+├── handlers/               # Route handlers, one package per feature
+├── models/                 # Laravel models: users, inbox, guides, grills, PRs, OAuth sign-ins, push subscriptions
+├── database/migrations/    # Forward-only migrations, portable across SQLite, Postgres and MySQL
+├── services/               # What handlers share across requests: each user's App, the live event hub, sign-up guards, web push keys
+├── commands/               # Console commands (users:admit, users:prune-idle, vapid:keys) and their schedule
+├── tests/                  # Feature tests of the server build
 ├── internal/
-│   ├── app/                # App, bound as a Wails service; one file per domain (auth, pr, threads, pending_review, …)
+│   ├── app/                # App, one file per domain (auth, pr, threads, pending_review, …), and Desktop, the Wails service binding the desktop-only calls
 │   ├── auth/               # GitHub OAuth 2.0 Device Flow
+│   ├── filelock/           # Cross-process file locks: settings.toml, the bridge's sign-in and reply poll
 │   ├── fonts/              # System font listing
+│   ├── fsutil/             # Small file helpers: directory checks and atomic private writes
 │   ├── ghapi/              # GitHub REST + GraphQL API client
+│   ├── gitlocal/           # Local git working-tree diffs
 │   ├── grill/              # Design grills: question validation, store and MCP tools
 │   ├── guide/              # Guided reviews: tour.json format, store, MCP server and `gitura mcp` bridge
 │   ├── inbox/              # Inbox: item validation, store, MCP tools and the `gitura inbox` command
-│   ├── gitlocal/           # Local git working-tree diffs
 │   ├── keyring/            # OS keychain: the desktop's APP_KEY and the remote bridge's sign-ins (go-keyring, or a file on headless hosts)
+│   ├── live/               # Server build: each user's live event streams
 │   ├── logger/             # Structured slog logger (GITURA_LOG_LEVEL)
 │   ├── model/              # Shared DTO types (Go ↔ Vue boundary)
 │   ├── push/               # Server build: web push to subscribed browsers (VAPID)
-│   ├── remote/             # `gitura mcp --server`: the remote bridge to a gitura server's /mcp
+│   ├── remote/             # Talking to a gitura server: the `gitura mcp --server` bridge, `gitura inbox --server`, the followed server's sign-in
 │   ├── runner/             # CLI command execution for review comments
 │   ├── settings/           # User preferences (settings.toml)
+│   ├── testdb/             # Migrated databases for package tests (SQLite, or MySQL with TEST_DATABASE_URL)
 │   └── unidiff/            # Unified-diff hunk parser
 ├── skills/                 # Agent skills published for other projects (gitura-guided-review, gitura-design-grill, gitura-inbox)
+├── landing/                # Submodule of the website (gitura-app.github.io), whose landing page the server build shows guests
 ├── press/                  # Media kit: brand assets, screenshots, demo-video sources and the sample-repo seed
+├── docs/                   # architecture.md: how the builds, the bridge and a followed server fit together
 ├── frontend/src/
-│   ├── components/         # comment/, diff/, guide/, markdown/, pr/, run/, shell/, ui/ (shadcn-vue)
+│   ├── api/                # Typed clients for the JSON routes
+│   ├── components/         # comment/, diff/, grill/, guide/, inbox/, layout/, markdown/, motion/, pr/, run/, shell/, ui/ (shadcn-vue)
 │   ├── composables/        # useAuth, useCommentThreads, useDiffReview, usePRFilters, …
 │   ├── lib/                # Framework-free helpers (markdown, highlight, fileTree, …)
-│   ├── pages/              # AuthPage, PRListPage, PRReviewPage, LocalReviewPage, GuideListPage, GuidePage, GrillListPage, GrillPage, SettingsPage
+│   ├── pages/              # AuthPage, PRListPage, PRReviewPage, LocalReviewPage, GuideListPage, GuidePage, GrillListPage, GrillPage, InboxPage, SettingsPage
 │   ├── types/              # Shared frontend types
 │   └── bindings/           # Generated Wails bindings (`just bindings`; do not edit)
 └── build/                  # config.yml, platform Taskfiles, icons and packaging assets used by `wails3`
 ```
-
-Go test fixtures live next to their package in `testdata/`.
 
 ## Credits
 

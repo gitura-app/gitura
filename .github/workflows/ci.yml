@@ -106,7 +106,7 @@ jobs:
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.15.0  # keep in step with the dev shell
+          version: v2.15.0  # pinned so CI is reproducible; the dev shell's follows nixpkgs and may be newer
         env:
           CGO_ENABLED: 1
           GOFLAGS: -tags=dev
