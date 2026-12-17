@@ -12,6 +12,10 @@ linters:
     - gocyclo
     - godot
     - revive
+    - depguard
+    - unparam
+    - nolintlint
+    - dupl
   settings:
     gocyclo:
       min-complexity: 10
@@ -23,6 +27,50 @@ linters:
           arguments:
             - "checkPrivateReceivers"
             - "sayRepetitiveInsteadOfStutters"
+    nolintlint:
+      require-specific: true
+      require-explanation: true
+    depguard:
+      rules:
+        review:
+          files:
+            - "**/internal/review/**"
+          deny:
+            - pkg: app/internal/app
+              desc: review.Session gets what it needs from App through review.Deps
+        agent-infra:
+          files:
+            - "**/internal/agentstore/**"
+            - "**/internal/agentsock/**"
+          deny:
+            - pkg: app/internal/app
+              desc: shared agent infrastructure must not depend on the app
+            - pkg: app/internal/guide
+              desc: shared agent infrastructure must not depend on a feature store
+            - pkg: app/internal/grill
+              desc: shared agent infrastructure must not depend on a feature store
+            - pkg: app/internal/inbox
+              desc: shared agent infrastructure must not depend on a feature store
+        model:
+          files:
+            - "**/internal/model/**"
+          deny:
+            - pkg: app/
+              desc: internal/model is the leaf of shared types tygo generates the frontend's from
+        internal-below-laravel:
+          files:
+            - "**/internal/**"
+          deny:
+            - pkg: app/handlers
+              desc: internal packages sit below the Laravel layer; handlers call into them
+            - pkg: app/routes
+              desc: internal packages sit below the Laravel layer
+            - pkg: app/bootstrap
+              desc: internal packages sit below the Laravel layer
+            - pkg: app/services
+              desc: internal packages sit below the Laravel layer
+            - pkg: app/commands
+              desc: internal packages sit below the Laravel layer
   exclusions:
     rules:
       - path: "_test\\.go"

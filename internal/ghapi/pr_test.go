@@ -15,7 +15,7 @@ import (
 )
 
 // makePRJSON creates a minimal PR JSON response from the GitHub REST API.
-func makePRJSON(number int, title, state, nodeID, htmlURL, headRef, baseRef, headSHA string, isDraft bool) map[string]any {
+func makePRJSON(number int, title, state, nodeID, htmlURL, headRef, headSHA string, isDraft bool) map[string]any {
 	return map[string]any{
 		"id":       int64(number) * 100,
 		"number":   number,
@@ -31,7 +31,7 @@ func makePRJSON(number int, title, state, nodeID, htmlURL, headRef, baseRef, hea
 			"sha": headSHA,
 		},
 		"base": map[string]any{
-			"ref": baseRef,
+			"ref": "main",
 		},
 	}
 }
@@ -40,7 +40,7 @@ func makePRJSON(number int, title, state, nodeID, htmlURL, headRef, baseRef, hea
 // correctly mapped to PullRequestSummary, including IsDraft.
 func TestFetchPR_Success_MapsAllFields(t *testing.T) {
 	prJSON := makePRJSON(42, "My Feature", "open", "MDExOlB1bGxSZXF1ZXN0", "https://github.com/owner/repo/pull/42",
-		"feature-branch", "main", "abc123sha", false)
+		"feature-branch", "abc123sha", false)
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/repos/owner/repo/pulls/42", r.URL.Path)
@@ -71,7 +71,7 @@ func TestFetchPR_Success_MapsAllFields(t *testing.T) {
 // TestFetchPR_Draft_SetsDraftTrue verifies IsDraft is mapped correctly.
 func TestFetchPR_Draft_SetsDraftTrue(t *testing.T) {
 	prJSON := makePRJSON(1, "WIP", "open", "N1", "https://github.com/o/r/pull/1",
-		"wip-branch", "main", "sha1", true)
+		"wip-branch", "sha1", true)
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -87,7 +87,7 @@ func TestFetchPR_Draft_SetsDraftTrue(t *testing.T) {
 }
 
 func TestFetchPR_Dirty_SetsHasConflicts(t *testing.T) {
-	prJSON := makePRJSON(1, "T", "open", "N1", "https://github.com/o/r/pull/1", "b", "main", "sha1", false)
+	prJSON := makePRJSON(1, "T", "open", "N1", "https://github.com/o/r/pull/1", "b", "sha1", false)
 	prJSON["mergeable_state"] = "dirty"
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -135,7 +135,7 @@ func TestFetchPR_NetworkError_ReturnsGithubError(t *testing.T) {
 }
 
 func TestFetchPR_Merged_ReportsMergedState(t *testing.T) {
-	prJSON := makePRJSON(42, "t", "closed", "n", "u", "h", "main", "sha", false)
+	prJSON := makePRJSON(42, "t", "closed", "n", "u", "h", "sha", false)
 	prJSON["merged"] = true
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(prJSON)

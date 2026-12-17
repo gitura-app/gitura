@@ -30,35 +30,29 @@ func searchResponse(items []map[string]any, total int, incomplete bool) string {
 }
 
 // makeIssueJSON builds a minimal issue JSON object for search results.
-// assignees and requestedReviewers are optional — pass nil to omit.
+// assignees is optional — pass nil to omit.
 func makeIssueJSON(
 	number int,
 	title, htmlURL, repoURL, authorLogin string,
 	isDraft bool,
 	updatedAt time.Time,
 	assignees []string,
-	requestedReviewers []string,
 ) map[string]any {
 	assigneeList := make([]map[string]any, 0, len(assignees))
 	for _, a := range assignees {
 		assigneeList = append(assigneeList, map[string]any{"login": a})
 	}
-	reviewerList := make([]map[string]any, 0, len(requestedReviewers))
-	for _, r := range requestedReviewers {
-		reviewerList = append(reviewerList, map[string]any{"login": r})
-	}
 	return map[string]any{
-		"number":              number,
-		"title":               title,
-		"html_url":            htmlURL,
-		"repository_url":      repoURL,
-		"user":                map[string]any{"login": authorLogin},
-		"draft":               isDraft,
-		"created_at":          updatedAt.Add(-24 * time.Hour).Format(time.RFC3339),
-		"updated_at":          updatedAt.Format(time.RFC3339),
-		"assignees":           assigneeList,
-		"requested_reviewers": reviewerList,
-		"pull_request":        map[string]any{"url": "https://api.github.com/repos/owner/repo/pulls/1"},
+		"number":         number,
+		"title":          title,
+		"html_url":       htmlURL,
+		"repository_url": repoURL,
+		"user":           map[string]any{"login": authorLogin},
+		"draft":          isDraft,
+		"created_at":     updatedAt.Add(-24 * time.Hour).Format(time.RFC3339),
+		"updated_at":     updatedAt.Format(time.RFC3339),
+		"assignees":      assigneeList,
+		"pull_request":   map[string]any{"url": "https://api.github.com/repos/owner/repo/pulls/1"},
 	}
 }
 
@@ -70,7 +64,7 @@ func makeIssueJSON(
 func TestRunQuery_SinglePage_ReturnsAllIssues(t *testing.T) {
 	now := time.Now().UTC()
 	item := makeIssueJSON(1, "Fix it", "https://github.com/o/r/pull/1",
-		"https://api.github.com/repos/o/r", "alice", false, now, nil, nil)
+		"https://api.github.com/repos/o/r", "alice", false, now, nil)
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -259,7 +253,7 @@ func TestSearchOpenPRs_SingleQuery_UsesInvolvesQualifier(t *testing.T) {
 func TestSearchOpenPRs_FieldMapping_MapsIssueToItem(t *testing.T) {
 	now := time.Date(2024, 6, 1, 12, 0, 0, 0, time.UTC)
 	pr := makeIssueJSON(42, "My PR", "https://github.com/org/repo/pull/42",
-		"https://api.github.com/repos/org/repo", "bob", true, now, nil, nil)
+		"https://api.github.com/repos/org/repo", "bob", true, now, nil)
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -291,10 +285,10 @@ func TestSearchOpenPRs_InvolvementTags_AssigneeAndReviewer(t *testing.T) {
 	now := time.Now().UTC()
 	// PR authored by alice, assigned to bob
 	prAssigned := makeIssueJSON(1, "Assigned", "https://github.com/o/r/pull/1",
-		"https://api.github.com/repos/o/r", "alice", false, now, []string{"bob"}, nil)
+		"https://api.github.com/repos/o/r", "alice", false, now, []string{"bob"})
 	// PR authored by alice, bob is neither author nor assignee → reviewer tag
 	prReviewer := makeIssueJSON(2, "Reviewer", "https://github.com/o/r/pull/2",
-		"https://api.github.com/repos/o/r", "alice", false, now.Add(-time.Hour), nil, nil)
+		"https://api.github.com/repos/o/r", "alice", false, now.Add(-time.Hour), nil)
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -346,9 +340,9 @@ func TestSearchOpenPRs_MultipleResults_SortsByUpdatedAtDesc(t *testing.T) {
 	newer := time.Date(2024, 6, 1, 0, 0, 0, 0, time.UTC)
 
 	prOld := makeIssueJSON(1, "Old PR", "https://github.com/o/r/pull/1",
-		"https://api.github.com/repos/o/r", "alice", false, older, nil, nil)
+		"https://api.github.com/repos/o/r", "alice", false, older, nil)
 	prNew := makeIssueJSON(2, "New PR", "https://github.com/o/r/pull/2",
-		"https://api.github.com/repos/o/r", "alice", false, newer, nil, nil)
+		"https://api.github.com/repos/o/r", "alice", false, newer, nil)
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -501,7 +495,7 @@ func TestRepoFromURL_OnlyOwner_ReturnsBothEmpty(t *testing.T) {
 }
 
 // TestRepoFromURL_NonAPIURL_DoesNotPanic verifies that a non-API URL doesn't panic.
-func TestRepoFromURL_NonAPIURL_DoesNotPanic(t *testing.T) { //nolint:revive
+func TestRepoFromURL_NonAPIURL_DoesNotPanic(t *testing.T) {
 	owner, repo := repoFromURL("https://github.com/octocat/Hello-World")
 	_ = owner
 	_ = repo
@@ -514,10 +508,10 @@ func TestSearchPRs_Query_PrefixesPRQualifiersAndMapsState(t *testing.T) {
 	now := time.Date(2024, 6, 1, 12, 0, 0, 0, time.UTC)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		capturedQuery = r.URL.Query().Get("q")
-		merged := makeIssueJSON(1, "Merged", "https://github.com/o/r/pull/1", "https://api.github.com/repos/o/r", "bob", false, now, nil, nil)
+		merged := makeIssueJSON(1, "Merged", "https://github.com/o/r/pull/1", "https://api.github.com/repos/o/r", "bob", false, now, nil)
 		merged["state"] = "closed"
 		merged["pull_request"] = map[string]any{"merged_at": now.Format(time.RFC3339)}
-		closed := makeIssueJSON(2, "Closed", "https://github.com/o/r/pull/2", "https://api.github.com/repos/o/r", "bob", false, now, nil, nil)
+		closed := makeIssueJSON(2, "Closed", "https://github.com/o/r/pull/2", "https://api.github.com/repos/o/r", "bob", false, now, nil)
 		closed["state"] = "closed"
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = fmt.Fprint(w, searchResponse([]map[string]any{merged, closed}, 2, false))

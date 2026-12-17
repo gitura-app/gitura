@@ -115,7 +115,7 @@ func issueToItem(issue *github.Issue, login string) (model.PRListItem, bool) {
 	}, true
 }
 
-func mapSearchError(err error) (model.PRListResult, bool) {
+func mapSearchError(err error) model.PRListResult {
 	// Check for transient GitHub service-side failures first.
 	var ghErr *github.ErrorResponse
 	if errors.As(err, &ghErr) && ghErr.Response != nil {
@@ -123,7 +123,7 @@ func mapSearchError(err error) (model.PRListResult, bool) {
 		if status >= 500 {
 			return model.PRListResult{
 				Error: "github service unavailable; please refresh shortly",
-			}, true
+			}
 		}
 	}
 
@@ -133,7 +133,7 @@ func mapSearchError(err error) (model.PRListResult, bool) {
 		return model.PRListResult{
 			RateLimitReset: resetAt,
 			Error:          "rate limit exceeded",
-		}, true
+		}
 	}
 
 	// Check for secondary / abuse rate limit.
@@ -145,10 +145,10 @@ func mapSearchError(err error) (model.PRListResult, bool) {
 		return model.PRListResult{
 			RateLimitReset: retryAfter,
 			Error:          "secondary rate limit exceeded",
-		}, true
+		}
 	}
 
-	return model.PRListResult{Error: fmt.Sprintf("search error: %v", err)}, true
+	return model.PRListResult{Error: fmt.Sprintf("search error: %v", err)}
 }
 
 // SearchOpenPRs fetches all open pull requests involving the authenticated user
@@ -180,8 +180,7 @@ func SearchOpenPRs(
 		_ = incomplete
 	}
 	if err != nil {
-		result, _ := mapSearchError(err)
-		return result, nil
+		return mapSearchError(err), nil
 	}
 
 	// Sort by UpdatedAt descending.
@@ -215,8 +214,7 @@ func SearchPRs(ctx context.Context, client *github.Client, login, text string) m
 	opts := &github.SearchOptions{Sort: "updated", Order: "desc", ListOptions: github.ListOptions{PerPage: 20}}
 	result, _, err := client.Search.Issues(ctx, "is:pr archived:false "+text, opts)
 	if err != nil {
-		mapped, _ := mapSearchError(err)
-		return mapped
+		return mapSearchError(err)
 	}
 	items := make([]model.PRListItem, 0, len(result.Issues))
 	for _, issue := range result.Issues {

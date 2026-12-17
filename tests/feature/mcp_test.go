@@ -32,12 +32,9 @@ func challenge(v string) string {
 }
 
 // registerClient registers an MCP client and returns its ID.
-func registerClient(t *testing.T, c *laraveltest.Client, redirects ...string) string {
+func registerClient(t *testing.T, c *laraveltest.Client) string {
 	t.Helper()
-	if len(redirects) == 0 {
-		redirects = []string{redirect}
-	}
-	res := c.PostJSON("/oauth/register", map[string]any{"client_name": "Claude Code", "redirect_uris": redirects}).AssertCreated()
+	res := c.PostJSON("/oauth/register", map[string]any{"client_name": "Claude Code", "redirect_uris": []string{redirect}}).AssertCreated()
 	var out struct {
 		ClientID string `json:"client_id"`
 	}

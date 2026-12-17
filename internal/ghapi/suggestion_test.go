@@ -17,13 +17,13 @@ import (
 
 // makeFileContentJSON builds a minimal GitHub REST /contents response for a
 // text file encoded as standard base64.
-func makeFileContentJSON(path, sha, rawText string) map[string]any {
+func makeFileContentJSON(path, rawText string) map[string]any {
 	return map[string]any{
 		"type":     "file",
 		"encoding": "base64",
 		"name":     path,
 		"path":     path,
-		"sha":      sha,
+		"sha":      "sha-abc",
 		// GitHub returns base64 with embedded newlines; go-github strips them.
 		"content": base64.StdEncoding.EncodeToString([]byte(rawText)),
 	}
@@ -57,7 +57,7 @@ func TestCommitSuggestion_Success_ReturnsCommitSHA(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.Method {
 		case http.MethodGet:
-			b, _ := json.Marshal(makeFileContentJSON("test.go", "sha-abc", headFile))
+			b, _ := json.Marshal(makeFileContentJSON("test.go", headFile))
 			_, _ = fmt.Fprint(w, string(b))
 		case http.MethodPut:
 			b, _ := json.Marshal(makeUpdateFileRespJSON("commit-sha-123", "https://github.com/owner/repo/commit/commit-sha-123"))
@@ -84,38 +84,49 @@ func TestCommitSuggestion_Success_ReturnsCommitSHA(t *testing.T) {
 	assert.Equal(t, "https://github.com/owner/repo/commit/commit-sha-123", result.HTMLURL)
 }
 
-// TestCommitSuggestion_Conflict_ReturnsConflictError verifies that an HTTP 409
-// from UpdateFile is reported as a "github:conflict" prefixed error.
-func TestCommitSuggestion_Conflict_ReturnsConflictError(t *testing.T) {
-	headFile := "aaa\nchanged\nccc\n"
-
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch r.Method {
-		case http.MethodGet:
-			b, _ := json.Marshal(makeFileContentJSON("test.go", "sha-abc", headFile))
-			_, _ = fmt.Fprint(w, string(b))
-		case http.MethodPut:
-			w.WriteHeader(http.StatusConflict)
-			_, _ = fmt.Fprint(w, `{"message":"409 Conflict"}`)
-		}
-	}))
-	defer srv.Close()
-
-	comment := model.ReviewCommentDTO{
-		IsSuggestion: true,
-		Body:         "```suggestion\nbetter\n```",
-		DiffHunk:     singleLineDiffHunk,
+// TestCommitSuggestion_UpdateFileFails_ReturnsPrefixedError verifies that a 409
+// from UpdateFile is reported as "github:conflict" and any other failure as "github:".
+func TestCommitSuggestion_UpdateFileFails_ReturnsPrefixedError(t *testing.T) {
+	tests := []struct {
+		name   string
+		status int
+		body   string
+		want   string
+	}{
+		{"conflict", http.StatusConflict, `{"message":"409 Conflict"}`, "github:conflict"},
+		{"server error", http.StatusInternalServerError, `{"message":"Internal Server Error"}`, "github:"},
 	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch r.Method {
+				case http.MethodGet:
+					b, _ := json.Marshal(makeFileContentJSON("test.go", "aaa\nchanged\nccc\n"))
+					_, _ = fmt.Fprint(w, string(b))
+				case http.MethodPut:
+					w.WriteHeader(tc.status)
+					_, _ = fmt.Fprint(w, tc.body)
+				}
+			}))
+			defer srv.Close()
 
-	_, err := CommitSuggestion(
-		context.Background(),
-		newTestClient(t, srv),
-		"owner", "repo", "main", "test.go",
-		comment, "Apply suggestion",
-	)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "github:conflict")
+			comment := model.ReviewCommentDTO{
+				IsSuggestion: true,
+				Body:         "```suggestion\nbetter\n```",
+				DiffHunk:     singleLineDiffHunk,
+			}
+
+			_, err := CommitSuggestion(
+				context.Background(),
+				newTestClient(t, srv),
+				"owner", "repo", "main", "test.go",
+				comment, "Apply suggestion",
+			)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.want)
+		})
+	}
 }
 
 // TestCommitSuggestion_NotASuggestion_ReturnsValidationError verifies that a
@@ -159,7 +170,7 @@ func TestCommitSuggestion_MultiLineSuggestion_AppliesCorrectRange(t *testing.T) 
 		w.Header().Set("Content-Type", "application/json")
 		switch r.Method {
 		case http.MethodGet:
-			b, _ := json.Marshal(makeFileContentJSON("file.go", "sha-abc", headFile))
+			b, _ := json.Marshal(makeFileContentJSON("file.go", headFile))
 			_, _ = fmt.Fprint(w, string(b))
 		case http.MethodPut:
 			var putBody struct {
@@ -233,40 +244,6 @@ func TestCommitSuggestion_FileNotFound_ReturnsNotFoundError(t *testing.T) {
 	)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "notfound:")
-}
-
-// TestCommitSuggestion_UpdateFileError_ReturnsGithubError verifies that a
-// non-conflict server error on UpdateFile is wrapped with a "github:" prefix.
-func TestCommitSuggestion_UpdateFileError_ReturnsGithubError(t *testing.T) {
-	headFile := "aaa\nchanged\nccc\n"
-
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch r.Method {
-		case http.MethodGet:
-			b, _ := json.Marshal(makeFileContentJSON("test.go", "sha-abc", headFile))
-			_, _ = fmt.Fprint(w, string(b))
-		case http.MethodPut:
-			w.WriteHeader(http.StatusInternalServerError)
-			_, _ = fmt.Fprint(w, `{"message":"Internal Server Error"}`)
-		}
-	}))
-	defer srv.Close()
-
-	comment := model.ReviewCommentDTO{
-		IsSuggestion: true,
-		Body:         "```suggestion\nbetter\n```",
-		DiffHunk:     singleLineDiffHunk,
-	}
-
-	_, err := CommitSuggestion(
-		context.Background(),
-		newTestClient(t, srv),
-		"owner", "repo", "main", "test.go",
-		comment, "Apply suggestion",
-	)
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "github:")
 }
 
 // TestParseHunkHeader_ShortForms_DefaultsCountToOne verifies all four supported @@ header formats.

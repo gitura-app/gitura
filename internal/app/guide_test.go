@@ -31,11 +31,9 @@ func newTestAppWithGuides(t *testing.T) *App {
 	return a
 }
 
-func writeTour(t *testing.T, dir, body string) string {
+func writeTour(t *testing.T, dir, body string) {
 	t.Helper()
-	path := filepath.Join(dir, "x.tour.json")
-	require.NoError(t, os.WriteFile(path, []byte(body), 0o600))
-	return path
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "x.tour.json"), []byte(body), 0o600))
 }
 
 func TestParseArgs_Tour_ReturnsTourTarget(t *testing.T) {

@@ -382,12 +382,9 @@ func (s *Store) insertQuestion(ctx context.Context, id string, spec imodel.Grill
 	return model.Create(ctx, &q)
 }
 
-func (s *Store) appendEvent(ctx context.Context, id, thread, kind string, d models.GrillDetail, now time.Time) (int64, error) {
+func (s *Store) appendEvent(ctx context.Context, id, thread, kind string, d models.GrillDetail, now time.Time) error {
 	e := models.GrillEvent{UserID: s.user, SessionID: id, Thread: thread, Kind: kind, Data: db.JSON[models.GrillDetail]{V: d}, CreatedAt: now}
-	if err := model.Create(ctx, &e); err != nil {
-		return 0, err
-	}
-	return e.ID, nil
+	return model.Create(ctx, &e)
 }
 
 func (s *Store) changed(id string) {
