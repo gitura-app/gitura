@@ -11,7 +11,7 @@
   <Identity 
     Name="io.github.gituraapp.gitura"
     Publisher="CN=gitura-app"
-    Version="2.8.2.0"
+    Version="2.9.0.0"
     ProcessorArchitecture="x64" />
   <!-- x-release-please-end -->
   
