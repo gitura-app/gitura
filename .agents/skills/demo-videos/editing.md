@@ -9,9 +9,11 @@ Sort each requested change into the row that owns it, then do the cheapest set o
 | The change touches | Fix | Cost |
 | --- | --- | --- |
 | Narration wording or pacing | Edit `<title>.narration.json`, run `voice` and `script`. A line that grows past its beat (`voice` warns it runs into the next) needs that beat re-taken, since the scene held for the old length | Seconds per changed line |
-| Timing only: a long hold, a dead wait, the order of parts, a seam | Edit `cuts.json`, then `build`, `script` and `voice` (and `gif` for a feature clip) | One build; `build` re-encodes only parts whose cut or clip changed, `voice` reuses every cached line |
+| Timing only: a long hold, a dead wait, the order of parts, a seam | Edit `cuts.json`, then `build`, `script` and `voice` (and `gif` for a feature clip) | One build; `build` re-encodes only parts whose cut or clip changed (a framed video re-renders its whole Remotion pass, about a minute and a half), `voice` reuses every cached line |
 | A card (title, chapter or ending card): its text, logo or styling | [Re-shoot the card](#re-shoot-a-card) and swap its span | One short clip and a build |
 | One chapter inside the app: an outline, a caption, a click, a UI change in one area | [Re-take the chapter](#re-take-a-chapter) and splice it | A fast replay, one clip and a build |
+| The window frame or background of a framed video (`remotion/`) | Edit `remotion/src/Framed.tsx`, then `build`, `voice` | One build |
+| The voice itself (`voice-ref.wav`, `VOICE`) | Run `voice`; every line's length changes, so re-take each beat it warns runs into the next, which is usually most of them | Usually a re-record |
 | Overlay styling seen on every frame (caption, chip, ring look), or app UI that changed along the whole flow | Re-record every clip | All of it |
 
 An overlay *code* fix whose effect shows in one place (an outline that landed wrong in one chapter) is still a chapter re-take: only the frames where it acted change.
