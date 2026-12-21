@@ -19,8 +19,8 @@ const instructions = `Design grills: gitura shows the user a design interview. Y
 ratings and a recommendation; the user answers them in any order, discusses them with you, and sends
 their changes in batches. At the end you write the design doc.
 
-1. start_grill with the topic, the user's intent, the project directory, the doc path and round 1: one to
-   three independent questions.
+1. start_grill with the topic, the user's intent, the project directory, the doc path and round 1: every
+   question that assumes no other question's answer.
 2. Loop on wait_for_grill_events with the last_seq from start_grill, then from each wait. Every send is
    user input: act on it in that turn. gitura already applied its answers, defers and notes; reply to
    each note, write explore rows, add the next round (questions whose deps are settled) and call
@@ -57,7 +57,7 @@ type startIn struct {
 	Doc       string                    `json:"doc,omitempty" jsonschema:"where the design doc goes, relative to project; default docs/design.md"`
 	Axes      []model.GrillAxis         `json:"axes,omitempty" jsonschema:"what options are rated on; default ux, correct, risk, cost. Fixed for the whole grill"`
 	Terms     []model.GrillTerm         `json:"terms,omitempty"`
-	Questions []model.GrillQuestionSpec `json:"questions" jsonschema:"round 1: one to three independent questions"`
+	Questions []model.GrillQuestionSpec `json:"questions" jsonschema:"round 1: every question that assumes no other question's answer"`
 	Note      string                    `json:"note,omitempty" jsonschema:"one sentence shown above the questions"`
 }
 
