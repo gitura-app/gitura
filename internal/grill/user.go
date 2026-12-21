@@ -26,6 +26,7 @@ const (
 	ActionExplore        = "explore"
 	ActionVisualize      = "visualize"
 	ActionFinish         = "finish"
+	ActionContinue       = "continue"
 )
 
 const maxStaged = 200
@@ -66,7 +67,7 @@ func actionTarget(specs map[string]model.GrillQuestionSpec, a model.GrillAction)
 		if !asks {
 			return spec, fmt.Errorf("%w: question %q", ErrNotFound, a.QuestionID)
 		}
-	case ActionVisualFeedback, ActionVisualize, ActionFinish:
+	case ActionVisualFeedback, ActionVisualize, ActionFinish, ActionContinue:
 		if a.QuestionID != "" {
 			return spec, fmt.Errorf("validation: a %s action is about no question", a.Type)
 		}
@@ -136,7 +137,7 @@ func (s *Store) saveStaged(ctx context.Context, id string, staged []model.GrillA
 }
 
 // Send sends every staged action to the agent, followed by a request to write the design doc and end the
-// grill when finish is set.
+// grill when finish is set. With nothing staged and no finish, it asks the agent for more questions.
 func (s *Store) Send(ctx context.Context, id string, finish bool) error {
 	return s.openTx(ctx, id, func(ctx context.Context, r models.GrillSession) error {
 		actions := r.Staged.V
@@ -144,7 +145,7 @@ func (s *Store) Send(ctx context.Context, id string, finish bool) error {
 			actions = append(actions, model.GrillAction{Type: ActionFinish})
 		}
 		if len(actions) == 0 {
-			return errors.New("validation: there is nothing to send")
+			actions = []model.GrillAction{{Type: ActionContinue}}
 		}
 		if err := s.send(ctx, r, actions); err != nil {
 			return err

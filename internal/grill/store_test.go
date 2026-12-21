@@ -180,10 +180,16 @@ func TestStoreSend_StagedChanges_AppliesThemAndLogsOneSend(t *testing.T) {
 	assert.Empty(t, sends[0].Actions[0].ID)
 }
 
-func TestStoreSend_NothingStaged_ReturnsValidationError(t *testing.T) {
+func TestStoreSend_NothingStaged_AsksForMoreQuestions(t *testing.T) {
 	s := newTestStore(t)
+	ctx := testCtx(t)
 	g := newGrill(t, s, question("q1", 1, "A"))
-	assert.ErrorContains(t, s.Send(testCtx(t), g.ID, false), "validation:")
+	require.NoError(t, s.Send(ctx, g.ID, false))
+	sends, err := s.Sends(ctx, g.ID, 0)
+	require.NoError(t, err)
+	require.Len(t, sends, 1)
+	require.Len(t, sends[0].Actions, 1)
+	assert.Equal(t, ActionContinue, sends[0].Actions[0].Type)
 }
 
 func TestStoreSend_Finish_SendsFinishAfterStaged(t *testing.T) {
@@ -219,6 +225,23 @@ func TestStoreSendNow_AskExploreVisualize_LeaveStagedAlone(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, sends, 3)
 	assert.False(t, sends[0].Subagent)
+}
+
+func TestStoreUpdate_Settled_HoldsUntilANewRound(t *testing.T) {
+	s := newTestStore(t)
+	ctx := testCtx(t)
+	g := newGrill(t, s, question("q1", 1, "A"))
+	settled := true
+	require.NoError(t, s.Update(ctx, g.ID, Update{Settled: &settled}))
+	require.NoError(t, s.Update(ctx, g.ID, Update{Questions: []model.GrillQuestionSpec{question("q1", 1, "B")}}))
+	got, err := s.Get(ctx, g.ID)
+	require.NoError(t, err)
+	assert.True(t, got.Settled, "a revised question is no new round")
+
+	require.NoError(t, s.Update(ctx, g.ID, Update{Questions: []model.GrillQuestionSpec{question("q2", 2, "A")}}))
+	got, err = s.Get(ctx, g.ID)
+	require.NoError(t, err)
+	assert.False(t, got.Settled)
 }
 
 func TestStoreUpdate_ChangedRec_MarksUpdatedUntilAnswered(t *testing.T) {

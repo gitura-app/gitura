@@ -74,7 +74,14 @@ const openWarning = computed(() => {
   return n ? `${n} ${n === 1 ? 'question has' : 'questions have'} no answer yet.` : ''
 })
 const action = computed(() =>
-  mainAction({ finished: finished.value, working: busy.value, staged: grill.value?.staged.length ?? 0, unsettled: unsettledCount.value }),
+  mainAction({
+    finished: finished.value,
+    working: busy.value,
+    docAsked: !!grill.value?.pending.some((a) => a.type === 'finish'),
+    settled: !!grill.value?.settled,
+    staged: grill.value?.staged.length ?? 0,
+    unsettled: unsettledCount.value,
+  }),
 )
 
 const { busy: sending, start: send } = pending(() => act(() => SendGrill(props.grillId, false), 'send'))
@@ -109,15 +116,18 @@ const MAIN: Record<GrillMain, { label: () => string; short: () => string; icon: 
     ? { label: () => 'Design doc written', short: () => 'Doc written', icon: FileText }
     : { label: () => 'Open design doc', short: () => 'Open doc', icon: FileText, run: openDoc },
   working: { label: () => `Working… ${workingFor.value}s`, short: () => `${workingFor.value}s`, icon: Loader2 },
+  docAsked: { label: () => 'Design doc requested', short: () => 'Doc requested', icon: FileText },
   send: { label: () => `Send ${grill.value?.staged.length ?? 0} to agent`, short: () => `Send ${grill.value?.staged.length ?? 0}`, icon: Send, run: send },
   sendDisabled: { label: () => 'Send to agent', short: () => 'Send', icon: Send },
   sendAndFinish: { label: () => 'Send and write design doc', short: () => 'Send and write doc', icon: FileText, run: askFinish },
   finish: { label: () => 'Write design doc', short: () => 'Write doc', icon: FileText, run: askFinish },
+  askMore: { label: () => 'Ask for more questions', short: () => 'More questions', icon: Send, run: send },
 }
 const MENU: Record<Exclude<GrillMenu, null>, { label: string; run: () => unknown }> = {
   sendAndFinish: { label: 'Send and write design doc', run: askFinishFromMenu },
   finishNow: { label: 'Write design doc now', run: askFinishFromMenu },
   sendOnly: { label: 'Send only', run: send },
+  askMore: { label: 'Ask for more questions', run: send },
 }
 const main = computed(() => MAIN[action.value.main])
 const menu = computed(() => (action.value.menu ? MENU[action.value.menu] : null))
@@ -140,7 +150,7 @@ useEventListener(window, 'keydown', (e: KeyboardEvent) => {
   const t = e.target
   // Not from a dialog over the page, nor from a note box holding text that hasn't been added yet.
   if ((t instanceof Element && t.closest('[role="dialog"]')) || (t instanceof HTMLTextAreaElement && t.value.trim())) return
-  if (!grill.value?.staged.length || busy.value || finished.value) return
+  if (!grill.value?.staged.length || busy.value || finished.value || action.value.main === 'docAsked') return
   e.preventDefault()
   void send()
 })

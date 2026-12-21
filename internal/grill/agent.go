@@ -47,6 +47,8 @@ type Update struct {
 	Terms []model.GrillTerm
 	// Note, when set, replaces the note shown above the questions.
 	Note *string
+	// Settled, when set, says whether the design doc is next rather than another round.
+	Settled *bool
 	// AfterSeq, when set, acknowledges every send up to it, as a wait with it would.
 	AfterSeq int64
 }
@@ -91,6 +93,7 @@ func (s *Store) update(ctx context.Context, id string, u Update) error {
 		func() error { return s.putReplies(ctx, id, u.Replies) },
 		func() error { return s.putTerms(ctx, r, u.Terms) },
 		func() error { return s.putNote(ctx, id, u.Note) },
+		func() error { return s.putSettled(ctx, id, u.Settled) },
 	} {
 		if err := step(); err != nil {
 			return err
@@ -124,6 +127,13 @@ func (s *Store) reopen(ctx context.Context, id string, ids []string) ([]models.G
 		}
 	}
 	return s.questions(id).OrderBy("position").Get(ctx)
+}
+
+func (s *Store) putSettled(ctx context.Context, id string, settled *bool) error {
+	if settled == nil {
+		return nil
+	}
+	return s.setSession(ctx, id, db.Values{"settled": *settled})
 }
 
 func (s *Store) putNote(ctx context.Context, id string, note *string) error {
@@ -162,6 +172,9 @@ func (s *Store) putQuestions(ctx context.Context, r models.GrillSession, rows []
 	}
 	if position > maxQuestions {
 		return fmt.Errorf("validation: a grill has at most %d questions", maxQuestions)
+	}
+	if position > len(rows) {
+		return s.setSession(ctx, r.ID, db.Values{"settled": false})
 	}
 	return nil
 }

@@ -58,6 +58,7 @@ function session(over: Partial<model.GrillSession> = {}): model.GrillSession {
     project: '/p',
     status: 'open',
     note: '',
+    settled: true,
     use_subagent: true,
     axes: [{ key: 'ux', name: 'UX' }, { key: 'risk', name: 'Risk' }],
     terms: [],
@@ -128,6 +129,13 @@ describe('GrillPage', () => {
     expect(document.body.textContent).not.toContain('no answer yet')
     await new DOMWrapper(document.body).findAll('button').filter((b) => b.text().includes('Write design doc')).at(-1)?.trigger('click')
     expect(api.SendGrill).toHaveBeenCalledWith('g', true)
+    w.unmount()
+  })
+
+  it('asks for another round until the agent says the design is settled', async () => {
+    const w = await open(session({ settled: false, questions: session().questions.map((q) => ({ ...q, status: 'answered', answer: { kind: 'accept' } })) }))
+    await buttonNamed('Ask for more questions')?.trigger('click')
+    expect(api.SendGrill).toHaveBeenCalledWith('g', false)
     w.unmount()
   })
 

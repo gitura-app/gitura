@@ -113,16 +113,27 @@ export const busy = (g: model.GrillSession) => g.working && !!g.listen_until && 
 /** Whether the agent owes a reply on question id: the user sent a note on it the agent hasn't handled. */
 export const replying = (g: model.GrillSession, id: string) => g.pending.some((a) => a.type === 'note' && a.question_id === id)
 
-export type GrillMain = 'openDoc' | 'working' | 'send' | 'sendDisabled' | 'sendAndFinish' | 'finish'
-export type GrillMenu = 'sendAndFinish' | 'finishNow' | 'sendOnly' | null
+export type GrillMain = 'openDoc' | 'working' | 'docAsked' | 'send' | 'sendDisabled' | 'sendAndFinish' | 'finish' | 'askMore'
+export type GrillMenu = 'sendAndFinish' | 'finishNow' | 'sendOnly' | 'askMore' | null
 
 /**
- * The header's split button: its main action follows the grill's state, and its menu holds the other one. Writing the
- * doc is the main action once every question has an answer.
+ * The header's split button: its main action follows the grill's state, and its menu holds the other one. Once every
+ * question has an answer, the agent's `settled` picks the main action: writing the doc, or asking for another round.
+ * Once the doc is asked for, nothing more can be sent: the agent ends the grill after writing it, so later sends would
+ * go unread.
  */
-export function mainAction(s: { finished: boolean; working: boolean; staged: number; unsettled: number }): { main: GrillMain; menu: GrillMenu } {
+export function mainAction(s: {
+  finished: boolean
+  working: boolean
+  docAsked: boolean
+  settled: boolean
+  staged: number
+  unsettled: number
+}): { main: GrillMain; menu: GrillMenu } {
   if (s.finished) return { main: 'openDoc', menu: null }
   if (s.working) return { main: 'working', menu: null }
+  if (s.docAsked) return { main: 'docAsked', menu: null }
   if (s.unsettled) return s.staged ? { main: 'send', menu: 'sendAndFinish' } : { main: 'sendDisabled', menu: 'finishNow' }
-  return s.staged ? { main: 'sendAndFinish', menu: 'sendOnly' } : { main: 'finish', menu: null }
+  if (s.settled) return s.staged ? { main: 'sendAndFinish', menu: 'sendOnly' } : { main: 'finish', menu: 'askMore' }
+  return s.staged ? { main: 'send', menu: 'sendAndFinish' } : { main: 'askMore', menu: 'finishNow' }
 }

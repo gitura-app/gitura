@@ -66,12 +66,13 @@ A send carries `actions`, in order, and `subagent`, the user's **Use subagent** 
 | `explore` | Write pros and cons, [Explore](#explore). |
 | `visualize` | Draw the visual, [Visualize](#visualize). |
 | `visual_feedback` | Reply in the visual's discussion, then redraw with the change. If the note contradicts an answered question, leave the answer alone: `reopen` that question, set its `rec` to what the note implies, and quote the note in a reply on it. The visual follows the note either way. |
+| `continue` | The user wants more questions instead of finishing. Dig into what the answers left open, even branches you judged settled, and add them as the next round. If nothing is left, add none and say why in `note`. |
 | `finish` | After the other actions: [Finish](#5-finish). |
 
 Then, for the whole send:
 
 1. Give every still-open question whose recommendation an answer changed its new `rec`. gitura marks it updated for the user.
-2. Add the next round: the questions now on the **frontier**. When the tree is walked, add none and set `note` to one sentence saying every branch is settled and the design doc is next.
+2. Add the next round: the questions now on the **frontier**. When the tree is walked, add none, set `settled: true` and set `note` to one sentence saying every branch is settled and the design doc is next. `settled` decides the user's main button: until it is set, the button asks you for another round and finishing sits in its menu. New questions clear it.
 3. Leave the visual alone. gitura marks it out of date when answers change; the user redraws when ready. Only `visualize`, `visual_feedback` and Finish draw.
 4. Call `update_grill` **once** with all of it, covering every send the wait returned: `questions` (new ones, and new versions of known ones by id), `reopen`, `answers` (only for answers given outside gitura), `replies` (`question_id`, or none for the visual's discussion), `explore`, `terms`, `note`, and `after_seq` set to the wait's `last_seq`, which lets the user send again at once. One call is one atomic change the user sees at once.
 5. Print one terminal line, e.g. `grill: handled send #12 (q2 → B, reply on q4); round 4 has 2 questions`, and go back to step 3 with the send's seq as `after_seq`.

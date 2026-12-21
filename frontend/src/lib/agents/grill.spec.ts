@@ -8,7 +8,7 @@ const question = (q: Partial<GrillQuestion>): GrillQuestion => ({
 })
 
 const session = (g: Partial<GrillSession>): GrillSession => ({
-  id: 'g', topic: '', intent: '', doc: '', project: '', status: 'open', note: '', use_subagent: true, axes: [], terms: [], questions: [],
+  id: 'g', topic: '', intent: '', doc: '', project: '', status: 'open', note: '', settled: false, use_subagent: true, axes: [], terms: [], questions: [],
   visual: { kind: '', version: 0, note: '', html: '', out_of_date: false, drawing: false, messages: [] }, staged: [], listen_until: '',
   working: false, working_since: '', pending: [], handled_seq: 0, last_seq: 0, created_at: '', updated_at: '', ...g,
 })
@@ -73,13 +73,18 @@ describe('labels', () => {
 
 describe('mainAction', () => {
   it('follows the grill state', () => {
-    const s = { finished: false, working: false, staged: 0, unsettled: 0 }
+    const s = { finished: false, working: false, docAsked: false, settled: true, staged: 0, unsettled: 0 }
     expect(mainAction({ ...s, finished: true })).toEqual({ main: 'openDoc', menu: null })
     expect(mainAction({ ...s, working: true, staged: 2 })).toEqual({ main: 'working', menu: null })
+    expect(mainAction({ ...s, working: true, docAsked: true })).toEqual({ main: 'working', menu: null })
+    expect(mainAction({ ...s, docAsked: true, staged: 1 })).toEqual({ main: 'docAsked', menu: null })
     expect(mainAction({ ...s, staged: 2, unsettled: 1 })).toEqual({ main: 'send', menu: 'sendAndFinish' })
     expect(mainAction({ ...s, unsettled: 1 })).toEqual({ main: 'sendDisabled', menu: 'finishNow' })
     expect(mainAction({ ...s, staged: 1 })).toEqual({ main: 'sendAndFinish', menu: 'sendOnly' })
-    expect(mainAction(s)).toEqual({ main: 'finish', menu: null })
+    expect(mainAction(s)).toEqual({ main: 'finish', menu: 'askMore' })
+    expect(mainAction({ ...s, settled: false })).toEqual({ main: 'askMore', menu: 'finishNow' })
+    expect(mainAction({ ...s, settled: false, staged: 1 })).toEqual({ main: 'send', menu: 'sendAndFinish' })
+    expect(mainAction({ ...s, settled: false, unsettled: 1 })).toEqual({ main: 'sendDisabled', menu: 'finishNow' })
   })
 })
 
