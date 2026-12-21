@@ -127,8 +127,9 @@ const visual = computed(() => grill.value?.visual)
 const hasVisual = computed(() => !!visual.value?.version || !!visual.value?.messages.length)
 const { busy: opening, start: toggleVisual } = pending(async () => {
   if (showVisual.value || hasVisual.value) return void (showVisual.value = !showVisual.value)
-  // Nothing to show yet: stay on the questions while the button's spinner shows the draw.
-  if (!visual.value?.drawing && !finished.value) await act(() => VisualizeGrill(props.grillId), 'ask for a visual')
+  // Nothing to show yet: stay on the questions while the button's spinner shows the draw. Reloading keeps the
+  // button busy until `drawing` arrives, so a second click can't ask again.
+  if (!visual.value?.drawing && !finished.value && (await act(() => VisualizeGrill(props.grillId), 'ask for a visual'))) await load()
 })
 const { busy: redrawing, start: redraw } = pending(() => act(() => VisualizeGrill(props.grillId), 'ask for a redraw'))
 const setSubagent = (on: boolean) => act(() => SetGrillSubagent(props.grillId, on), 'change the setting')

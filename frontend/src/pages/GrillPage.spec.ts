@@ -186,6 +186,7 @@ describe('GrillPage', () => {
     await flushPromises()
     const { VisualizeGrill } = await import('@/api/grill')
     expect(VisualizeGrill).toHaveBeenCalledWith('g')
+    expect(api.GetGrill).toHaveBeenCalledTimes(2)
     expect(buttonNamed('Visualize')).toBeTruthy()
     expect(w.find('section[aria-label="Visual"]').exists()).toBe(false)
     w.unmount()
