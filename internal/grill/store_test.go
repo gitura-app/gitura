@@ -205,6 +205,17 @@ func TestStoreSend_Finish_SendsFinishAfterStaged(t *testing.T) {
 	assert.Equal(t, ActionFinish, sends[0].Actions[1].Type)
 }
 
+func TestStoreStage_FinishPending_ReturnsValidationError(t *testing.T) {
+	s := newTestStore(t)
+	ctx := testCtx(t)
+	g := newGrill(t, s, question("q1", 1, "A"))
+	require.NoError(t, s.Send(ctx, g.ID, true))
+	accept := model.GrillAction{Type: ActionAnswer, QuestionID: "q1", Answer: &model.GrillAnswer{Kind: "accept"}}
+	assert.ErrorContains(t, s.Stage(ctx, g.ID, accept), "finishing")
+	assert.ErrorContains(t, s.Ask(ctx, g.ID, "q1", "why?"), "finishing")
+	assert.ErrorContains(t, s.Send(ctx, g.ID, false), "finishing")
+}
+
 func TestStoreSendNow_AskExploreVisualize_LeaveStagedAlone(t *testing.T) {
 	s := newTestStore(t)
 	ctx := testCtx(t)
