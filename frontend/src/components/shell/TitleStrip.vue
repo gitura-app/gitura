@@ -8,7 +8,7 @@ import WindowControls from './WindowControls.vue'
 import { paneBack } from '@/composables/useMobile'
 import type { PRRef } from '@/types/pr'
 
-/** `backLabel` shows the back arrow on a page without a PR or checkout, such as a guided review or grill on a phone. */
+/** `backLabel` shows the back arrow on a page without a PR or checkout, such as a guided review or grill. */
 const props = defineProps<{ meta: PRRef | null; fallback: string; localLabel?: string; focused?: boolean; backLabel?: string }>()
 const emit = defineEmits<{ (e: 'open-pr'): void; (e: 'back'): void }>()
 
