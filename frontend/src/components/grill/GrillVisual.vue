@@ -60,6 +60,7 @@ const unstage = (a: model.GrillAction) => act(() => UnstageGrillAction(props.gri
     <Transition v-bind="SWAP">
       <!-- No allow-same-origin: the agent's page runs its scripts but can't reach gitura. -->
       <iframe v-if="visual.version" :key="visual.version" sandbox="allow-scripts" :srcdoc="visual.html" :title="`Design ${visual.kind || 'visual'}, version ${visual.version}`" class="min-h-0 flex-1 bg-white" />
+      <PageState v-else-if="visual.drawing" key="drawing" loading="The agent is drawing the first version…" />
       <PageState v-else key="none">No visual yet.</PageState>
     </Transition>
   </section>

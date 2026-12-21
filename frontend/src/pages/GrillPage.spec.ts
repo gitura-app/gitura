@@ -191,6 +191,15 @@ describe('GrillPage', () => {
     w.unmount()
   })
 
+  it('opens the visual pane on a failed first draw to show why', async () => {
+    const failed = { seq: 1, author: 'agent', body: 'The page would not render.', created_at: '' }
+    const w = await open(session({ visual: { kind: '', version: 0, note: '', html: '', out_of_date: false, drawing: false, messages: [failed] } }))
+    await buttonNamed('Visualize')?.trigger('click')
+    await flushPromises()
+    expect(w.get('aside[aria-label="Feedback on the visual"]').text()).toContain('The page would not render.')
+    w.unmount()
+  })
+
   it('opens the design doc once finished', async () => {
     const w = await open(session({ status: 'finished' }))
     await buttonNamed('Open design doc')?.trigger('click')
