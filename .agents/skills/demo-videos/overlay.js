@@ -140,6 +140,8 @@
       res();
     }, ms));
   };
+  // A re-injection must not inherit a zoom the previous overlay left on body.
+  if (document.body.style.transform) setCam(1, 0, 0, 0);
   const resetCam = () => { const seq = zoomSeq; if (document.body.style.transform) setTimeout(() => { if (seq === zoomSeq) setCam(1, 0, 0, 0); }, 460); };
   const visible = async (el) => {
     let r = el.getBoundingClientRect();
@@ -344,7 +346,7 @@
       // Log once the flash is painted, not when it is added: a busy first frame can paint a few hundred ms late.
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); logCap('sync', ''); await sleep(300); m.remove(); };
     (async () => { await sync(); for (const n of [].concat(names)) { L('▶ ' + n); await window.__S[n](api, L, ...args); } })()
-      .then(() => { window.__scene = 'done'; }, (e) => { window.__scene = 'error: ' + e.message + ' after ' + window.__log.slice(-1); });
+      .then(() => { window.__scene = 'done'; }, (e) => { setCam(1, 0, 0, 0); window.__scene = 'error: ' + e.message + ' after ' + window.__log.slice(-1); });
     return 'started';
   };
   return 'ok';
