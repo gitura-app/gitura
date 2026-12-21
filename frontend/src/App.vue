@@ -43,7 +43,7 @@
       :fallback="!authState.is_authenticated ? 'gitura' : currentPage === 'guide' ? guideTitle : currentPage === 'guides' ? 'Guided reviews' : currentPage === 'grill' ? grillTitle : currentPage === 'grills' ? 'Design grills' : currentPage === 'inbox' ? 'Inbox' : !focused ? 'Pull Requests' : 'gitura'"
       :local-label="authState.is_authenticated && currentPage === 'local' ? localLabel : undefined"
       :focused="focused !== false"
-      :back-label="mobile && currentPage === 'guide' ? 'Back to guided reviews' : mobile && currentPage === 'grill' ? 'Back to design grills' : undefined"
+      :back-label="currentPage === 'guide' ? 'Back to guided reviews' : currentPage === 'grill' ? 'Back to design grills' : undefined"
       @open-pr="openPRInBrowser"
       @back="goBack"
     />
