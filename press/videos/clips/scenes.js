@@ -94,8 +94,8 @@
     const out = must([...r.parentElement.querySelectorAll('*')].find(e => e.childElementCount === 0 && e.innerText?.trim() === 'OUTPUT'), 'OUTPUT');
     out.scrollIntoView({ block: 'start', behavior: 'smooth' }); await d.sleep(700);
     const pre = out.nextElementSibling;
-    await d.ring(pre, 4); await d.sleep(3000);
-    pre.scrollTo({ top: pre.scrollHeight, behavior: 'smooth' }); await d.sleep(4000);
+    await d.ring(pre, 4); await Promise.all([d.zoom(pre, 1.4), d.sleep(3000)]);
+    pre.scrollTo({ top: pre.scrollHeight, behavior: 'smooth' }); await d.sleep(3100); await d.zoom();
     await end(d, 1800); L('b');
   };
 
@@ -105,8 +105,8 @@
     await d.caption('Stacked PRs, nested', '<b>Tree</b> puts each PR under the one it\'s based on', 'list-tree');
     await d.sleep(1000);
     await d.click(d.btn('Tree')); await d.sleep(900);
-    await d.ring(row('Cache trips for offline use'), 2); await d.sleep(2000);
-    await d.ring(row('Refresh cached trips on reconnect'), 2); await d.sleep(2200);
+    const parent = await d.ring(row('Cache trips for offline use'), 2); await Promise.all([d.zoom(parent, 1.5), d.sleep(2000)]);
+    await d.ring(row('Refresh cached trips on reconnect'), 2); await d.sleep(1300); await d.zoom();
     d.unring(); d.caption(''); await d.click(d.btn('List'));
     await end(d, 1800); L('c');
   };
@@ -140,7 +140,7 @@
     await d.sleep(1200);
     await d.caption('See inside a submodule bump', 'Its changed files, in the same review', 'git-commit');
     const head = must([...document.querySelectorAll('li[role=none]')].find(e => /^submodules$/i.test(e.innerText.trim())), 'Submodules group');
-    await d.ring(head.parentElement, 4); await d.sleep(3000); d.unring();
+    await d.ring(head.parentElement, 4); await d.zoom(head.parentElement, 1.5); await d.sleep(1200); await d.zoom(); d.unring();
     await d.key('n'); await d.need('File 2 of 5'); await d.sleep(1500);
     await d.key('n'); await d.need('File 3 of 5'); await d.sleep(1500);
     await end(d, 1800); L('f');
