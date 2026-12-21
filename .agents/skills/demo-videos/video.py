@@ -110,16 +110,18 @@ def render(d, name, clip, a, b):
 
 
 def full_spans(d, parts, total):
-    """[start, end] seconds on the final clock of every full-screen card or chapter, each up to the next `stage` (hideStage)."""
-    spans = []
+    """[start, end] seconds on the final clock of every full-screen card or chapter, each up to the next `stage` (hideStage)
+    or the end of its part, whichever comes first: a cut can drop the `stage` row, and a re-shot card never logs one."""
+    ends, spans = seams(d, parts) + [total], []
     for t, c in timeline(d, parts)[0]:
+        if spans and spans[-1][1] is None and t >= spans[-1][2]:
+            spans[-1][1] = spans[-1][2]
         if c['kind'] in ('card', 'chapter') and not (spans and spans[-1][1] is None):
-            spans.append([0.0 if t < 1.5 else t, None])
+            a = 0.0 if t < 1.5 else t
+            spans.append([a, None, next((e for e in ends if e > a), total)])
         elif c['kind'] == 'stage' and spans and spans[-1][1] is None:
             spans[-1][1] = t
-    if spans and spans[-1][1] is None:
-        spans[-1][1] = total
-    return spans
+    return [[a, b if b is not None else end] for a, b, end in spans]
 
 
 def frame(d, title, parts, raw, out):
