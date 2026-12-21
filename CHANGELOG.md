@@ -1,5 +1,31 @@
 # Changelog
 
+## [2.10.0](https://github.com/gitura-app/gitura/compare/v2.9.0...v2.10.0) (2026-12-21)
+
+
+### Features
+
+* **grill:** ask every independent question in a round, not up to three ([4cb05da](https://github.com/gitura-app/gitura/commit/4cb05dae2ddf8f964fa1372e41eff2093c8d8f50))
+* **grill:** let the agent choose between another round and finishing the grill ([#224](https://github.com/gitura-app/gitura/issues/224)) ([bad30db](https://github.com/gitura-app/gitura/commit/bad30dbd58b0c36db16327d880a422fe2ddb2660))
+* **grill:** let the agent choose between another round and the design doc ([b3927f8](https://github.com/gitura-app/gitura/commit/b3927f85b2067a651aa808d65f3e34b29d6ca76e))
+
+
+### Bug Fixes
+
+* **frontend:** capitalize the app name in the PWA manifest and page title ([41311c2](https://github.com/gitura-app/gitura/commit/41311c2226f11d4a64554400c7fe79dd067c7ef5))
+* **frontend:** capitalize the app name in the PWA manifest and page title ([#226](https://github.com/gitura-app/gitura/issues/226)) ([2796c28](https://github.com/gitura-app/gitura/commit/2796c2839cfa11acec4bbef0035b31ca4773ef64))
+* **frontend:** drop the backLabel comment that restated the prop ([5a99030](https://github.com/gitura-app/gitura/commit/5a99030e8357608b73c6b0849adaf992b076033a))
+* **frontend:** give grills and guided reviews a back arrow on desktop ([#225](https://github.com/gitura-app/gitura/issues/225)) ([6d7f519](https://github.com/gitura-app/gitura/commit/6d7f519d030041ac9c750cccbcb7e30aabd0ea61))
+* **frontend:** keep the questions in view while the first visual is drawn ([#222](https://github.com/gitura-app/gitura/issues/222)) ([3e6754f](https://github.com/gitura-app/gitura/commit/3e6754f328fc4ff48c80fdd6465e1026fa71ad45))
+* **frontend:** keep Visualize busy until the requested draw shows up ([244a427](https://github.com/gitura-app/gitura/commit/244a427de791fc818a6879c6a6cb25e6c05fffad))
+* **frontend:** mark the grill as drawing as soon as the draw is asked for ([5fde491](https://github.com/gitura-app/gitura/commit/5fde491aedbd0c5eb049e0a2b9b40bf02b9662d3))
+* **frontend:** open the visual pane when a failed first draw left a reason ([7e80f95](https://github.com/gitura-app/gitura/commit/7e80f95f65ad8ba011d6ce2b50c1099cc36bf760))
+* **frontend:** show the back arrow on grills and guided reviews on desktop ([4499f59](https://github.com/gitura-app/gitura/commit/4499f59e659f50f86d4939f23960f2b3090e486d))
+* **frontend:** stay on the questions while the first visual is drawn ([5fe8fb8](https://github.com/gitura-app/gitura/commit/5fe8fb8fb73225cccfa4d84d709cf2e829c3b024))
+* **grill:** call the end-of-grill action Finish grill ([bb56e22](https://github.com/gitura-app/gitura/commit/bb56e2241c7d4b6966e16c762f5437984293872e))
+* **grill:** close the grill's editors once a finish waits ([d4bb544](https://github.com/gitura-app/gitura/commit/d4bb544f99c21709ace6a6c0ce9612231446168c))
+* **grill:** reject the user's input on the server while a finish waits ([140f26a](https://github.com/gitura-app/gitura/commit/140f26a5a6552094c9362b4fd4d4c64853380220))
+
 ## [2.9.0](https://github.com/gitura-app/gitura/compare/v2.8.2...v2.9.0) (2026-12-17)
 
 
