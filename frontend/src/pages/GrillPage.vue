@@ -123,11 +123,13 @@ const main = computed(() => MAIN[action.value.main])
 const menu = computed(() => (action.value.menu ? MENU[action.value.menu] : null))
 
 const visual = computed(() => grill.value?.visual)
+// A failed first draw leaves no version, only its reason in the messages.
+const hasVisual = computed(() => !!visual.value?.version || !!visual.value?.messages.length)
 const { busy: opening, start: toggleVisual } = pending(async () => {
-  if (!showVisual.value && visual.value && !visual.value.version && !visual.value.drawing && !finished.value) {
-    if (!(await act(() => VisualizeGrill(props.grillId), 'ask for a visual'))) return
-  }
-  showVisual.value = !showVisual.value
+  if (showVisual.value || hasVisual.value) return void (showVisual.value = !showVisual.value)
+  // Nothing to show yet: stay on the questions while the button's spinner shows the draw. The server set `drawing`
+  // in the same request; mirroring it now keeps a second click from asking again before the refresh lands.
+  if (visual.value && !visual.value.drawing && !finished.value && (await act(() => VisualizeGrill(props.grillId), 'ask for a visual'))) visual.value.drawing = true
 })
 const { busy: redrawing, start: redraw } = pending(() => act(() => VisualizeGrill(props.grillId), 'ask for a redraw'))
 const setSubagent = (on: boolean) => act(() => SetGrillSubagent(props.grillId, on), 'change the setting')
@@ -205,7 +207,7 @@ onUnmounted(off)
       <label v-if="!finished" class="flex items-center gap-1.5 text-muted-foreground" title="The agent runs drawing and research in a subagent, which keeps the interview’s context small.">
         <Checkbox :model-value="grill.use_subagent" @update:model-value="(v) => setSubagent(v === true)" /> <span class="max-md:hidden">Use subagent</span><span class="md:hidden">Subagent</span>
       </label>
-      <Button v-if="!finished || visual?.version" :variant="showVisual ? 'secondary' : 'outline'" size="xs" @click="toggleVisual">
+      <Button v-if="!finished || visual?.version" :variant="showVisual ? 'secondary' : 'outline'" size="xs" :disabled="!showVisual && visual?.drawing && !hasVisual" @click="toggleVisual">
         <ArrowLeft v-if="showVisual" class="size-3.5" aria-hidden="true" />
         <Loader2 v-else-if="visual?.drawing" class="size-3.5 animate-spin" aria-hidden="true" />
         <Eye v-else class="size-3.5" aria-hidden="true" />
