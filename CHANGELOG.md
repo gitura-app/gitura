@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.10.1](https://github.com/gitura-app/gitura/compare/v2.10.0...v2.10.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **press:** close a card's frame span at its part's end when the cut drops its hide ([08ab2be](https://github.com/gitura-app/gitura/commit/08ab2be5ef97de30ca79787dce1679deb0da3ae9))
+* **press:** keep the demo sync flash visible over a pre-shown card ([#230](https://github.com/gitura-app/gitura/issues/230)) ([994197d](https://github.com/gitura-app/gitura/commit/994197d56419ba220038dffb9f84546203acdca1))
+* **press:** keep the sync flash above a pre-shown card ([cac52bb](https://github.com/gitura-app/gitura/commit/cac52bb2de327ab0537c159f855e3d14ba3ddf98))
+* **press:** reset the demo camera when a scene fails or the overlay is re-injected ([8fdd651](https://github.com/gitura-app/gitura/commit/8fdd6511190691aec71763dff12b169c28bc2ffd))
+
 ## [2.10.0](https://github.com/gitura-app/gitura/compare/v2.9.0...v2.10.0) (2026-12-21)
 
 
