@@ -127,9 +127,9 @@ const visual = computed(() => grill.value?.visual)
 const hasVisual = computed(() => !!visual.value?.version || !!visual.value?.messages.length)
 const { busy: opening, start: toggleVisual } = pending(async () => {
   if (showVisual.value || hasVisual.value) return void (showVisual.value = !showVisual.value)
-  // Nothing to show yet: stay on the questions while the button's spinner shows the draw. Reloading keeps the
-  // button busy until `drawing` arrives, so a second click can't ask again.
-  if (!visual.value?.drawing && !finished.value && (await act(() => VisualizeGrill(props.grillId), 'ask for a visual'))) await load()
+  // Nothing to show yet: stay on the questions while the button's spinner shows the draw. The server set `drawing`
+  // in the same request; mirroring it now keeps a second click from asking again before the refresh lands.
+  if (visual.value && !visual.value.drawing && !finished.value && (await act(() => VisualizeGrill(props.grillId), 'ask for a visual'))) visual.value.drawing = true
 })
 const { busy: redrawing, start: redraw } = pending(() => act(() => VisualizeGrill(props.grillId), 'ask for a redraw'))
 const setSubagent = (on: boolean) => act(() => SetGrillSubagent(props.grillId, on), 'change the setting')
