@@ -58,3 +58,6 @@ __pycache__/
 
 # TypeScript build info (tsconfig.node.json is composite)
 *.tsbuildinfo
+
+# Remotion compositing step for framed demo videos
+.agents/skills/demo-videos/remotion/node_modules/

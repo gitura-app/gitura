@@ -3,6 +3,8 @@
 Work dir layout: <clip>.mp4 + <clip>_caps.json per recorded clip, and a cuts.json:
   {"videos": {"gitura-Demo": [["dA", "dA", 1.0, 36.0], ["dL", "dL", 0.3, -0.2]], "gitura-Clip-Merge": [["cM", "cM", 0.9, -0.2]]}}
 Each part is [part name, clip, start s, end s]; an end <= 0 counts back from the clip's end.
+An optional top-level "framed": ["gitura-Demo"] composites those titles with remotion/ (needs Node): the app in a window on the
+card background, filling the frame during cards and chapters.
 
 <title>.narration.json holds the spoken script. Audio-first videos key it by the scene's d.say('key') calls; older ones by the
 logged caption/card text. Either way `script` and `voice` re-time it from the logs after any edit:
@@ -12,7 +14,7 @@ logged caption/card text. Either way `script` and `voice` re-time it from the lo
 A list adds rows "+" seconds after the caption (caption-keyed videos only). In "say", [pause] or [pause 1.2] is a beat of silence (default 0.6 s), and an
 entry's "voice": {"exaggeration": 0.6} overrides VOICE for that row.
 """
-import argparse, datetime, hashlib, json, os, re, subprocess, sys
+import argparse, datetime, hashlib, json, os, random, re, subprocess, sys
 from pathlib import Path
 
 W, H, FPS = 1920, 1200, 30
@@ -22,8 +24,14 @@ TV = 'setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709'
 COLOR = 'scale={w}:{h}:flags=lanczos:in_range=full:out_range=limited,format=yuv420p,' + TV
 # Chatterbox settings the team picked by ear; voiced lines are cached under voice/ by text + these.
 WPS = 2.8  # the voice's pace in words, for `script`'s line-length estimate
-# sps: target syllables a second; tts.py re-rolls takes more than 0.5 off it, since Chatterbox's pace varies take to take.
+# sps: target syllables a second; tts.py re-rolls only takes clearly off it (PACE there), keeping natural take-to-take variation.
 VOICE = {'exaggeration': 0.4, 'cfg_weight': 0.2, 'seed': 7, 'sps': 4.1}
+VOICE_FX = ('highpass=f=80,equalizer=f=250:t=q:w=1:g=-2,equalizer=f=3500:t=q:w=1.2:g=2,deesser=i=0.4,'
+            'acompressor=threshold=0.2:ratio=2.5:attack=15:release=200:knee=4,aecho=1:1:11|19|31|43|59|79:0.08|0.07|0.06|0.05|0.035|0.025')
+# Fallbacks for <dir>/sfx/<kind>*: a mouse press and release, a soft key thock, a card whoosh; and each kind's level in dB.
+SFX = {'click': ("anoisesrc=d=0.12:c=white:r=48000:s=1,highpass=f=1500,lowpass=f=7000,aeval='val(0)*if(lt(t,0.07),exp(-300*t),0.5*exp(-400*(t-0.07)))'", 0),
+       'key': ("anoisesrc=d=0.1:c=pink:r=48000:s=2,highpass=f=200,lowpass=f=1500,aeval='0.8*val(0)*exp(-120*t)+0.2*sin(2*PI*230*t)*exp(-80*t)'", -3),
+       'whoosh': ("anoisesrc=d=0.6:c=pink:r=48000:s=3,highpass=f=250,lowpass=f=2500,aeval='val(0)*if(lt(t,0.38),pow(t/0.38,3),exp(-14*(t-0.38)))'", 0)}
 PAUSE, PAUSE_S, MAX_SILENCE = re.compile(r'\[pause(?: ([0-9.]+))?\]'), 0.6, 3.0
 ENC = ['-c:v', 'libx264', '-preset', 'slow', '-tune', 'stillimage', '-pix_fmt', 'yuv420p',
        '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709']
@@ -101,7 +109,35 @@ def render(d, name, clip, a, b):
     return out
 
 
-def build(d, title, parts):
+def full_spans(d, parts, total):
+    """[start, end] seconds on the final clock of every full-screen card or chapter, each up to the next `stage` (hideStage)
+    or the end of its part, whichever comes first: a cut can drop the `stage` row, and a re-shot card never logs one."""
+    ends, spans = seams(d, parts) + [total], []
+    for t, c in timeline(d, parts)[0]:
+        if spans and spans[-1][1] is None and t >= spans[-1][2]:
+            spans[-1][1] = spans[-1][2]
+        if c['kind'] in ('card', 'chapter') and not (spans and spans[-1][1] is None):
+            a = 0.0 if t < 1.5 else t
+            spans.append([a, None, next((e for e in ends if e > a), total)])
+        elif c['kind'] == 'stage' and spans and spans[-1][1] is None:
+            spans[-1][1] = t
+    return [[a, b if b is not None else end] for a, b, end in spans]
+
+
+def frame(d, title, parts, raw, out):
+    """Composite raw onto the branded background in a window that fills the frame during cards (remotion/)."""
+    rd = Path(__file__).with_name('remotion')
+    if not (rd / 'node_modules').is_dir():
+        subprocess.run(['npm', 'ci', '--no-audit', '--no-fund'], cwd=rd, check=True)
+    n = round(dur(raw) * FPS)
+    props = d / f'_{title}-props.json'
+    props.write_text(json.dumps({'src': raw.name, 'fps': FPS, 'width': W, 'height': H, 'durationInFrames': n, 'full': full_spans(d, parts, n / FPS)}))
+    cmd = ['npx', 'remotion', 'render', 'src/index.ts', 'Framed', str(out.resolve()), f'--props={props.resolve()}', f'--public-dir={d.resolve()}',
+           '--codec=h264', '--crf=18', '--pixel-format=yuv420p', '--color-space=bt709', '--image-format=png', '--log=warn']
+    subprocess.run(cmd, cwd=rd, check=True)
+
+
+def build(d, title, parts, framed=False):
     files = [render(d, *p) for p in parts]
     ds = [dur(f) for f in files]
     inputs = sum((['-i', str(f)] for f in files), [])
@@ -113,7 +149,10 @@ def build(d, title, parts):
     total = sum(ds) - XF * (len(ds) - 1)
     fc += f'{prev}fade=t=in:st=0:d=0.4,fade=t=out:st={total - 0.6:.3f}:d=0.6,{TV}[v]'
     out, small = d / f'{title}.mp4', d / f'{title}-small.mp4'
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', *inputs, '-filter_complex', fc, '-map', '[v]', *ENC, '-crf', '18', '-movflags', '+faststart', str(out)], check=True)
+    raw = d / f'_{title}-raw.mp4' if framed else out
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', *inputs, '-filter_complex', fc, '-map', '[v]', *ENC, '-crf', '18', '-movflags', '+faststart', str(raw)], check=True)
+    if framed:
+        frame(d, title, parts, raw, out)
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', str(out), '-vf', f'scale=1440:900:flags=lanczos,{TV}', *ENC, '-crf', '24', '-movflags', '+faststart', str(small)], check=True)
     for f in (out, small):
         print(f, subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'stream=color_range:format=duration,size', '-of', 'compact=p=0', str(f)]).decode().strip())
@@ -142,7 +181,7 @@ def timeline(d, parts):
                     pos += b - a
     rows.sort(key=lambda r: r[0])
     # A splice logs the same card in both clips' logs; keep the later one. One log entry reused by two parts is deliberate.
-    rows = [r for i, r in enumerate(rows) if r[1]['kind'] == 'click' or not any(q[1] is not r[1] and q[1]['a'] == r[1]['a'] and 0 < q[0] - r[0] < 2 for q in rows[i + 1:])]
+    rows = [r for i, r in enumerate(rows) if r[1]['kind'] in ('click', 'stage') or not any(q[1] is not r[1] and q[1]['a'] == r[1]['a'] and 0 < q[0] - r[0] < 2 for q in rows[i + 1:])]
     return rows, off + XF
 
 
@@ -188,7 +227,7 @@ def narration(d, title, parts):
             sections.append([c['a'], []])
         elif chapters and c['kind'] == 'card':
             sections.append(['Intro' if len(sections) == 1 else 'Outro', []])
-        if c['kind'] == 'click' or audio_first != (c['kind'] == 'voice'):
+        if c['kind'] in ('click', 'stage') or audio_first != (c['kind'] == 'voice'):
             continue
         entry = nar.get(c['a'])
         if entry is None:
@@ -233,53 +272,59 @@ def speakable(say):
     return re.sub(r'\s*→\s*', ', then ', re.sub(r'[*`]', '', say)).strip()
 
 
-def segments(say, over, vdir, jobs):
-    """One line as [[clip, seconds of silence after it], …], split at [pause]; queues clips not generated yet in jobs."""
-    settings, bits, segs = {**VOICE, **over}, PAUSE.split(speakable(say)), []
+def segments(say, over, vdir, jobs, ref=None):
+    """One line as [[clip, seconds of silence after it], …], split at [pause]; queues the line in jobs unless all its clips
+    exist. tts.py voices the whole line as one take and cuts it at the pauses; ref is voice-ref.wav's hash."""
+    settings, bits, texts, segs = {**VOICE, **over}, PAUSE.split(speakable(say)), [], []
     for k, text in enumerate(bits[::2]):
         if text.strip():
-            p = vdir / f"{hashlib.sha1(json.dumps([text.strip(), settings]).encode()).hexdigest()[:12]}.wav"
-            segs.append([p, 0.0])
-            if not p.exists():
-                jobs[str(p)] = {'text': text.strip(), 'out': str(p), 'voice': settings}
+            texts.append(text.strip()); segs.append([None, 0.0])
         if k < len(bits) // 2 and segs:
             segs[-1][1] += float(bits[2 * k + 1] or PAUSE_S)
+    # A one-part line without a reference keeps its pre-split cache key, so existing voice/ clips stay valid.
+    h = hashlib.sha1(json.dumps([texts[0] if len(texts) == 1 else texts, settings, *([ref] if ref else [])]).encode()).hexdigest()[:12]
+    for i, s in enumerate(segs):
+        s[0] = vdir / (f'{h}.wav' if len(segs) == 1 else f'{h}-{i}.wav')
+    if not all(s[0].exists() for s in segs):
+        jobs[h] = {'parts': texts, 'outs': [str(s[0]) for s in segs], 'voice': settings}
     return segs
 
 
 def voice(d, title, parts=None):
     """Voice <title>.narration.json with Chatterbox (tts.py) and write each line's length for d.say() (voice/lengths.json,
     __voice.js). Once <title>.mp4 is built, mix the lines, click sounds and room tone into it, and the same plus a music bed
-    ducked under the voice (<dir>/music.*) into <title>-music.mp4."""
+    ducked under the voice (<dir>/music.*) into <title>-music.mp4. <dir>/voice-ref.wav, when present, is the voice to clone;
+    <dir>/sfx/click*, key* and whoosh* replace the synthesised click, keypress and card sounds."""
     nar = json.loads((d / f'{title}.narration.json').read_text())
-    vdir = d / 'voice'
+    vdir, ref = d / 'voice', d / 'voice-ref.wav'
     vdir.mkdir(exist_ok=True)
-    jobs, firsts = {}, {}
+    jobs, firsts, rh = {}, {}, hashlib.sha1(ref.read_bytes()).hexdigest()[:12] if ref.exists() else None
     for k, v in nar.items():
         if k != '_heading':
             for i, e in enumerate(v if isinstance(v, list) else [v]):
-                segs = segments(e['say'], e.get('voice', {}), vdir, jobs)
+                segs = segments(e['say'], e.get('voice', {}), vdir, jobs, rh)
                 if i == 0:
                     firsts[k] = segs
     if jobs:
         spec = vdir / '_jobs.json'
-        spec.write_text(json.dumps({'jobs': list(jobs.values())}))
+        spec.write_text(json.dumps({'ref': str(ref.resolve()) if rh else None, 'jobs': list(jobs.values())}))
         env = dict(os.environ)
         if Path('/run/opengl-driver/lib').is_dir():  # NixOS keeps libcuda out of the default loader path
             env['LD_LIBRARY_PATH'] = '/run/opengl-driver/lib:' + env.get('LD_LIBRARY_PATH', '')
+            env['TRITON_LIBCUDA_PATH'] = '/run/opengl-driver/lib'  # Whisper's word timestamps use Triton, which looks libcuda up with /sbin/ldconfig
         subprocess.run(['uv', 'run', '--script', str(Path(__file__).with_name('tts.py')), str(spec)], check=True, env=env)
     lp = vdir / 'lengths.json'
     lengths = {**(json.loads(lp.read_text()) if lp.exists() else {}), **{k: round(sum(dur(p) + g for p, g in ss), 2) for k, ss in firsts.items()}}
     lp.write_text(json.dumps(lengths, ensure_ascii=False, indent=1))
     (d / '__voice.js').write_text('window.__voice = ' + json.dumps(lengths, ensure_ascii=False) + ';\n')
-    print(f'{title}: {len(firsts)} lines, {len(jobs)} clips generated, lengths in {d / "__voice.js"}')
+    print(f'{title}: {len(firsts)} lines, {len(jobs)} voiced, lengths in {d / "__voice.js"}')
     if not parts or not (d / f'{title}.mp4').exists():
         return
 
     _, sections, total = narration(d, title, parts)
     rows, _ = timeline(d, parts)
     ins, fc, vo, end = [], '', [], 0.0
-    lines = [(t, ' '.join(speakable(PAUSE.sub(' ', say)).split()), segments(say, over, vdir, jobs)) for t, _, say, over in flat_rows(sections) if not say.startswith('TODO (')]
+    lines = [(t, ' '.join(speakable(PAUSE.sub(' ', say)).split()), segments(say, over, vdir, jobs, rh)) for t, _, say, over in flat_rows(sections) if not say.startswith('TODO (')]
     for (t, text, segs), nxt in zip(lines, [x[0] for x in lines[1:]] + [total]):
         if t - end > MAX_SILENCE:
             print(f'⚠ {fmt(end)} {t - end:.1f}s of silence before "{text}"', file=sys.stderr)
@@ -291,23 +336,35 @@ def voice(d, title, parts=None):
             print(f'⚠ {fmt(t)} runs {end - nxt:.1f}s into the next line: "{text}"', file=sys.stderr)
     if total - end > MAX_SILENCE + 1:
         print(f'⚠ {fmt(end)} {total - end:.1f}s of silence to the end', file=sys.stderr)
-    click = vdir / '_click.wav'
-    if not click.exists():
-        subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', 'anoisesrc=d=0.035:c=pink:a=0.8:r=48000,highpass=f=1500,lowpass=f=6000,afade=t=out:d=0.035', str(click)], check=True)
-    clicks = [t for t, c in rows if c['kind'] == 'click']
+    sfx = {}
+    for kind, (synth, _) in SFX.items():
+        sfx[kind] = sorted(p for p in (d / 'sfx').glob(f'{kind}*') if p.is_file())
+        if not sfx[kind]:
+            p = vdir / f"_{kind}-{hashlib.sha1(synth.encode()).hexdigest()[:8]}.wav"
+            if not p.exists():
+                subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i', synth, str(p)], check=True)
+            sfx[kind] = [p]
+    events = [(t, 'whoosh' if c['kind'] != 'click' else 'key' if c['b'] == 'key' else 'click') for t, c in rows if c['kind'] in ('click', 'card', 'chapter')]
+    clicks = [e for e in events if e[1] != 'whoosh']
     music = next(iter(sorted(d.glob('music.*'))), None)
-    ins = sum((['-i', str(p)] for p in vo), []) + ['-i', str(click)] + (['-stream_loop', '-1', '-i', str(music)] if music else [])
     n, T, ST = len(vo), f'{total:.3f}', 'aformat=channel_layouts=stereo'
-    fc += ''.join(f'[a{i}]' for i in range(n)) + f'amix=inputs={n}:normalize=0,{ST},apad=whole_dur={T},loudnorm=I=-18:TP=-2,asplit=3[vA][vB][vK];'
-    fc += f'[{n}:a]asplit={len(clicks) + 1}' + ''.join(f'[k{i}]' for i in range(len(clicks) + 1)) + ';'
-    fc += ''.join(f'[k{i}]adelay={round(t * 1000)}:all=1[kd{i}];' for i, t in enumerate(clicks)) + f'aevalsrc=0:d={T}:s=48000[k0z];[k{len(clicks)}]anullsink;'
-    fc += '[k0z]' + ''.join(f'[kd{i}]' for i in range(len(clicks))) + f'amix=inputs={len(clicks) + 1}:normalize=0,volume=0.3,{ST},apad=whole_dur={T},asplit=2[cA][cB];'
+    ins = sum((['-i', str(p)] for p in vo), [])
+    rng, seen = random.Random(0), {}
+    for i, (t, kind) in enumerate(events):
+        seen[kind] = seen.get(kind, -1) + 1
+        rate = round(48000 * rng.uniform(0.96, 1.04))
+        ins += ['-i', str(sfx[kind][seen[kind] % len(sfx[kind])])]
+        fc += f'[{n + i}:a]aresample=48000,asetrate={rate},aresample=48000,volume={SFX[kind][1] + rng.uniform(-3, 3):.1f}dB,{ST},adelay={round(t * 1000)}:all=1[e{i}];'
+    m = n + len(events)
+    ins += ['-stream_loop', '-1', '-i', str(music)] if music else []
+    fc += ''.join(f'[a{i}]' for i in range(n)) + f'amix=inputs={n}:normalize=0,{VOICE_FX},{ST},apad=whole_dur={T},loudnorm=I=-18:TP=-2,asplit=3[vA][vB][vK];'
+    fc += f'aevalsrc=0:d={T}:s=48000,{ST}[e0z];[e0z]' + ''.join(f'[e{i}]' for i in range(len(events))) + f'amix=inputs={len(events) + 1}:normalize=0,volume=0.3,apad=whole_dur={T},asplit=2[cA][cB];'
     fc += f'anoisesrc=d={T}:c=brown:a=0.01:r=48000,lowpass=f=250,volume=0.3,{ST}[tone];'
     fc += '[vA][cA][tone]amix=inputs=3:normalize=0,loudnorm=I=-16:TP=-1.5:LRA=11[base];[vK]anullsink;'
     outs = ['-map', '[base]', '-ar', '48000', str(d / f'_voice_{title}.wav')]
     if music:
         fc = fc.replace('[vK]anullsink;', '')
-        fc += (f'[{n + 1}:a]atrim=0:{T},asetpts=N/SR/TB,aresample=48000,{ST},loudnorm=I=-30:TP=-6,afade=t=in:d=1.5,afade=t=out:st={total - 3:.3f}:d=3[mu];'
+        fc += (f'[{m}:a]atrim=0:{T},asetpts=N/SR/TB,aresample=48000,{ST},loudnorm=I=-30:TP=-6,afade=t=in:d=1.5,afade=t=out:st={total - 3:.3f}:d=3[mu];'
                '[mu][vK]sidechaincompress=threshold=0.015:ratio=6:attack=30:release=600[duck];'
                '[vB][cB][duck]amix=inputs=3:normalize=0,loudnorm=I=-16:TP=-1.5:LRA=11[mix]')
         outs += ['-map', '[mix]', '-ar', '48000', str(d / f'_voice_music_{title}.wav')]
@@ -392,18 +449,18 @@ def main():
         for title in a.title:
             gif(d / f'{title}.mp4', d / f'{title}.gif')
     else:
-        videos = json.loads((d / 'cuts.json').read_text())['videos']
-        for title, parts in videos.items():
+        cuts = json.loads((d / 'cuts.json').read_text())
+        for title, parts in cuts['videos'].items():
             if a.only and title not in a.only:
                 continue
             if a.cmd == 'build':
-                build(d, title, parts)
+                build(d, title, parts, title in cuts.get('framed', ()))
             elif a.cmd == 'script':
                 write_script(d, title, parts)
             else:
                 rows, total = timeline(d, parts)
                 print(f'## {title} ({int(total // 60)}:{total % 60:04.1f})\n\n| Time | On screen | Narration |\n| --- | --- | --- |')
-                for t, c in (r for r in rows if r[1]['kind'] != 'click'):
+                for t, c in (r for r in rows if r[1]['kind'] not in ('click', 'stage')):
                     print(f"| {fmt(t)} | {c['kind']}: {c['a']} | {c['b']} |")
                 print()
 

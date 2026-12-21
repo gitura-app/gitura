@@ -70,8 +70,7 @@
     @keyframes demoGlow{0%,100%{box-shadow:0 0 0 3px rgba(16,185,129,.18),0 0 22px rgba(16,185,129,.25)}50%{box-shadow:0 0 0 7px rgba(16,185,129,.10),0 0 34px rgba(16,185,129,.45)}}
     #demo-ring .tag{position:absolute;right:-3px;top:-30px;background:${A};color:#fff;font:600 13px ${SANS};padding:5px 10px;border-radius:8px 8px 0 8px;white-space:nowrap}
     #demo-ring .tag:empty{display:none}
-    #demo-cursor{position:fixed;z-index:2147483646;width:28px;height:28px;pointer-events:none;left:-40px;top:-40px;
-      transition:left .65s cubic-bezier(.3,.7,.2,1),top .65s cubic-bezier(.3,.7,.2,1)}
+    #demo-cursor{position:fixed;z-index:2147483646;width:28px;height:28px;pointer-events:none;left:-40px;top:-40px}
     #demo-cursor svg{filter:drop-shadow(0 3px 4px rgba(0,0,0,.35))}
     .demo-click{position:fixed;z-index:2147483646;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;pointer-events:none;
       background:radial-gradient(circle,rgba(16,185,129,.45) 0,rgba(16,185,129,.15) 55%,transparent 70%);border:3px solid ${A};animation:demoPulse .65s ease-out forwards}
@@ -114,7 +113,8 @@
     #demo-stage .bar2{width:120px;height:6px;border-radius:3px;background:${E};margin:22px 0 0}
   `;
   document.head.appendChild(css);
-  const root = document.createElement('div'); root.id = 'demo-root'; document.body.appendChild(root);
+  // On <html>, not <body>: zoom() transforms body, and the overlay must stay unscaled.
+  const root = document.createElement('div'); root.id = 'demo-root'; document.documentElement.appendChild(root);
   const mk = (id, html = '') => { const d = document.createElement('div'); d.id = id; d.innerHTML = html; root.appendChild(d); return d; };
   const cap = mk('demo-cap', '<div class="ic"></div><div class="tx"></div>');
   const chip = mk('demo-chip', '<div class="n"></div><div class="t"></div>');
@@ -125,8 +125,31 @@
   const cur = mk('demo-cursor', `<svg width="28" height="28" viewBox="0 0 24 24"><path d="M3 2l7 19 2.5-7.5L20 11z" fill="#fff" stroke="${Z9}" stroke-width="1.7" stroke-linejoin="round"/></svg>`);
   // window.__fast = true replays scenes off camera to rebuild app state. Holds collapse to 1 s, which still covers a save and the reload after it.
   const sleep = (ms) => new Promise(r => setTimeout(r, window.__fast ? Math.min(ms, 1000) : ms));
+  // The camera: body's transform, which maps an untransformed viewport point p to s·p + t (body is fixed at 0,0 while zoomed).
+  const cam = () => { const t = getComputedStyle(document.body).transform; return t === 'none' ? new DOMMatrix() : new DOMMatrix(t); };
+  let zoomSeq = 0, zoomed = false;
+  const setCam = (s, x, y, ms) => {
+    const seq = ++zoomSeq, B = document.body.style;
+    // Fixed so the scaled body adds no scrollable overflow that scrollIntoView could scroll the page by.
+    if (s !== 1) Object.assign(B, { position: 'fixed', inset: '0', transformOrigin: '0 0' });
+    B.transition = ms ? `transform ${ms}ms cubic-bezier(.65,0,.35,1)` : 'none';
+    B.transform = `translate(${x}px,${y}px) scale(${s})`; zoomed = s !== 1;
+    return new Promise(res => setTimeout(() => {
+      // Even an identity transform makes body the containing block of fixed elements, so drop it once fully out.
+      if (seq === zoomSeq && s === 1) Object.assign(B, { position: '', inset: '', transformOrigin: '', transform: '', transition: '' });
+      res();
+    }, ms));
+  };
+  // A re-injection must not inherit a zoom the previous overlay left on body.
+  if (document.body.style.transform) setCam(1, 0, 0, 0);
+  const resetCam = () => { const seq = zoomSeq; if (document.body.style.transform) setTimeout(() => { if (seq === zoomSeq) setCam(1, 0, 0, 0); }, 460); };
   const visible = async (el) => {
-    const r = el.getBoundingClientRect();
+    let r = el.getBoundingClientRect();
+    if (zoomed) {
+      const x = r.left + r.width / 2, y = r.top + r.height / 2;
+      if (x >= 0 && x <= innerWidth && y >= 0 && y <= innerHeight) return;
+      await api.zoom(); r = el.getBoundingClientRect();
+    }
     if (r.top < 50 || r.bottom > innerHeight - 10) {
       el.scrollIntoView({ block: 'center', behavior: 'smooth' });
       // Smooth scrolls start a few frames late and outlast any fixed delay: wait for movement, then for two still samples.
@@ -139,22 +162,39 @@
     }
   };
   // The ring follows its element every frame, so a scroll or reflow after ring() cannot leave it outlining empty space.
-  let ringEl = null, ringPad = 6;
-  const placeRing = () => {
+  // The cursor lives in untransformed coordinates and is drawn through the camera, so it stays on its spot as the camera moves.
+  let ringEl = null, ringPad = 6, cx = -40, cy = -40, move = null;
+  const frame = (now) => {
     if (ringEl?.isConnected) {
       const r = ringEl.getBoundingClientRect();
       Object.assign(ring.style, { left: r.left - ringPad + 'px', top: r.top - ringPad + 'px', width: r.width + ringPad * 2 + 'px', height: r.height + ringPad * 2 + 'px' });
     }
-    requestAnimationFrame(placeRing);
+    if (move) {
+      const t = Math.min(1, (now - move.t0) / move.ms), e = t < .5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
+      // The bump overshoots past the target near the end and returns to 0 at t = 1, so the cursor settles onto it.
+      const u = e + move.over * Math.sin(Math.PI * t) ** 2 * t * t, a = (1 - u) ** 2, b = 2 * (1 - u) * u, c = u * u;
+      cx = a * move.x0 + b * move.qx + c * move.x1; cy = a * move.y0 + b * move.qy + c * move.y1;
+      if (t === 1) { move.done(); move = null; }
+    }
+    const p = cam().transformPoint({ x: cx, y: cy });
+    cur.style.left = p.x + 'px'; cur.style.top = p.y + 'px';
+    requestAnimationFrame(frame);
   };
-  requestAnimationFrame(placeRing);
+  requestAnimationFrame(frame);
+  const moveTo = (x1, y1) => new Promise(done => {
+    const dx = x1 - cx, dy = y1 - cy, dist = Math.hypot(dx, dy), bend = (Math.random() < .5 ? -1 : 1) * (.08 + Math.random() * .14);
+    move?.done();
+    move = { x0: cx, y0: cy, x1, y1, qx: cx + dx / 2 - dy * bend, qy: cy + dy / 2 + dx * bend, over: .2 + Math.random() * .1,
+      ms: window.__fast ? 100 : Math.min(1000, 350 + dist * .55), t0: performance.now(), done };
+  });
   // A hidden ring snaps to its target; a visible one glides there, then tracks with no position transition so it never trails a scroll.
-  let glide;
+  let glide, glideEnd = 0;
   const showRing = (place) => {
     const hidden = ring.style.opacity !== '1';
     ring.style.transition = hidden ? 'opacity .3s' : '';
     place(); if (hidden) void ring.offsetWidth;
     ring.style.opacity = 1;
+    glideEnd = Date.now() + (hidden ? 0 : 500);
     clearTimeout(glide); glide = setTimeout(() => { ring.style.transition = 'opacity .3s'; }, hidden ? 0 : 500);
   };
   const find = (q) => {
@@ -196,17 +236,17 @@
     },
     progress(f) { prog.style.width = Math.max(0, Math.min(1, f)) * 100 + '%'; },
     showStage(html) { stage.innerHTML = bg + `<div class="wrap">${html}</div>`; stage.classList.remove('on'); void stage.offsetWidth; stage.classList.add('on'); },
-    hideStage() { stage.classList.remove('on'); },
+    hideStage() { stage.classList.remove('on'); logCap('stage', ''); },
     intro(h, p, chips = [], cta = '') {
       const c = chips.map((x, i) => (i ? `<span class="arr in" style="animation-delay:${0.9 + i * .25 - .12}s">${icon('chevron-right', 22)}</span>` : '') +
         `<div class="c in" style="animation-delay:${0.9 + i * .25}s">${icon(x[0], 26)}${x[1]}</div>`).join('');
-      cap.classList.remove('on'); chip.classList.remove('on'); api.unring(); logCap('card', h, p);
+      cap.classList.remove('on'); chip.classList.remove('on'); api.unring(); resetCam(); logCap('card', h, p);
       api.showStage(`<div class="logo in" style="animation-delay:.1s">${logo}</div><h1 class="in" style="animation-delay:.3s">${h}</h1>` +
         `<p class="in" style="animation-delay:.55s">${p}</p>` + (c ? `<div class="chips">${c}</div>` : '') +
         (cta ? `<div class="cta in" style="animation-delay:${1 + chips.length * .25}s">${cta}</div>` : ''));
     },
     async chapter(n, title, sub, ic, ms = 2800, kick = '') {
-      cap.classList.remove('on'); api.unring(); logCap('chapter', (kick || 'Step ' + n) + ' · ' + title, sub);
+      cap.classList.remove('on'); api.unring(); resetCam(); logCap('chapter', (kick || 'Step ' + n) + ' · ' + title, sub);
       const num = n === null ? '' : `<div class="num in" style="animation-delay:.05s">${String(n).padStart(2, '0')}<span>${String(n).padStart(2, '0')}</span></div>`;
       api.showStage(`<div class="chap">${num}<div><div class="icon in">${icon(ic, 64)}</div></div>` +
         `<div><div class="kick in" style="animation-delay:.3s">${kick || 'Step ' + n}</div><h1 class="in" style="animation-delay:.42s">${title}</h1><p class="in" style="animation-delay:.6s">${sub}</p><div class="bar2 in" style="animation-delay:.75s"></div></div></div>`);
@@ -227,8 +267,22 @@
     async point(q) {
       const el = find(q); if (!el) return null;
       await visible(el); const r = el.getBoundingClientRect();
-      cur.style.left = r.left + r.width / 2 + 'px'; cur.style.top = r.top + r.height / 2 + 'px';
-      await sleep(750); return el;
+      const p = cam().inverse().transformPoint({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+      await moveTo(p.x, p.y); await sleep(window.__fast ? 50 : 120 + Math.random() * 180); return el;
+    },
+    // Eases the camera toward `q` (no target: back to 1), keeping the zoomed page over the whole viewport.
+    async zoom(q, scale = 1.6, ms = 900) {
+      if (window.__fast) ms = 0;
+      // Let a ring finish gliding first: a glide's CSS transition would trail the moving target.
+      await new Promise(r => setTimeout(r, Math.max(0, glideEnd - Date.now())));
+      if (q == null) return document.body.style.transform ? setCam(1, 0, 0, ms) : undefined;
+      const el = find(q); if (!el) throw new Error('not found: ' + q);
+      await visible(el);
+      const r = el.getBoundingClientRect(), m = cam().inverse();
+      const a = m.transformPoint({ x: r.left, y: r.top }), b = m.transformPoint({ x: r.right, y: r.bottom });
+      // Centre the element on each axis it fits on; on one it overflows (a full-width row), frame its start, where its label is.
+      const fit = (lo, hi, V) => Math.min(0, Math.max(V - scale * V, (hi - lo) * scale <= V - 64 ? V / 2 - scale * (lo + hi) / 2 : 32 - scale * lo));
+      return setCam(scale, fit(a.x, b.x, innerWidth), fit(a.y, b.y, innerHeight), ms);
     },
     async click(q) {
       const el = await api.point(q); if (!el) throw new Error('not found: ' + q);
@@ -243,7 +297,10 @@
       const el = await api.click(q); el.focus();
       const setter = Object.getOwnPropertyDescriptor(el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, 'value').set;
       setter.call(el, ''); el.dispatchEvent(new Event('input', { bubbles: true }));
-      for (const ch of String(text)) { setter.call(el, el.value + ch); el.dispatchEvent(new Event('input', { bubbles: true })); await sleep(delay); }
+      for (const ch of String(text)) {
+        setter.call(el, el.value + ch); el.dispatchEvent(new Event('input', { bubbles: true }));
+        await sleep(delay * (.6 + Math.random() * .8) + (/[\s.,;:!?]/.test(ch) ? delay * (.8 + Math.random()) : 0));
+      }
       el.dispatchEvent(new Event('change', { bubbles: true })); return el;
     },
     // Presses a shortcut (`'n'`, `'v'`, `{ key: 'M', ctrlKey: true, shiftKey: true }`) and shows it as a keycap.
@@ -254,7 +311,7 @@
       keycap.innerHTML = caps.map(c => `<kbd>${c}</kbd>`).join(''); keycap.classList.add('on');
       clearTimeout(keyTimer); keyTimer = setTimeout(() => keycap.classList.remove('on'), 1400);
       const t = document.activeElement || document.body;
-      logCap('click', '');
+      logCap('click', '', 'key');
       t.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...o }));
       t.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, cancelable: true, ...o }));
       await sleep(400);
@@ -289,7 +346,7 @@
       // Log once the flash is painted, not when it is added: a busy first frame can paint a few hundred ms late.
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); logCap('sync', ''); await sleep(300); m.remove(); };
     (async () => { await sync(); for (const n of [].concat(names)) { L('▶ ' + n); await window.__S[n](api, L, ...args); } })()
-      .then(() => { window.__scene = 'done'; }, (e) => { window.__scene = 'error: ' + e.message + ' after ' + window.__log.slice(-1); });
+      .then(() => { window.__scene = 'done'; }, (e) => { setCam(1, 0, 0, 0); window.__scene = 'error: ' + e.message + ' after ' + window.__log.slice(-1); });
     return 'started';
   };
   return 'ok';

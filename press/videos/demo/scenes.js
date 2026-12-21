@@ -2,6 +2,11 @@
   const S = window.__S;
   // Narration-timed holds: keep a highlight up for at least `ms`, even when the line is shorter.
   const hold = (d, v, ms) => Promise.all([v, d.sleep(ms)]);
+  // Like hold, but the zoom eases back out to land as the hold ends; t0 is when line `key` started.
+  const holdOut = async (d, v, key, t0, ms) => {
+    const end = Math.max(t0 + window.__voice[key] * 1000, Date.now() + ms);
+    await d.sleep(Math.max(0, end - 900 - Date.now())); await d.zoom(); await v;
+  };
   const must = (el, what) => el || (() => { throw new Error('not found: ' + what); })();
   const until = async (d, fn, what, ms = 45000) => { for (let i = 0; i < ms / 200; i++) { const r = fn(); if (r) return r; await d.sleep(200); } throw new Error('timed out: ' + what); };
   // Each seed run opens new PR numbers, so rows are found by title.
@@ -81,7 +86,7 @@
     const reply = () => [...document.querySelectorAll('section li')].find(li => li.firstElementChild?.innerText.trim() === 'Agent');
     await until(d, reply, 'agent answer', 20 * 60000);
     L('answered'); await d.sleep(500);
-    await d.ring(reply(), 4); await d.sleep(4000); d.unring(); await d.sleep(300);
+    await d.ring(reply(), 4); await d.zoom(reply(), 1.3); await d.sleep(2200); await d.zoom(); d.unring(); await d.sleep(300);
   };
 
   S.run = async (d, L) => {
@@ -104,7 +109,7 @@
   S.runOut = async (d, L) => {
     // The caption would sit on the run panel, which is what this beat shows.
     d.caption('');
-    const v = d.say('runOut');
+    const t0 = Date.now(), v = d.say('runOut');
     const r = must(S.lastRun?.isConnected && S.lastRun, 'the new run');
     if (r.getAttribute('aria-expanded') !== 'true') await d.click(r);
     await d.sleep(700);
@@ -112,21 +117,21 @@
     out.scrollIntoView({ block: 'start', behavior: 'smooth' }); await d.sleep(700);
     // The output box caps its height, so scroll it down to the proposed diff as a reader would.
     const pre = out.nextElementSibling;
-    await d.ring(pre, 4); await d.sleep(2400);
+    await d.ring(pre, 4); await Promise.all([d.zoom(pre, 1.4), d.sleep(2400)]);
     pre.scrollTo({ top: pre.scrollHeight, behavior: 'smooth' });
-    await hold(d, v, 6000); d.unring(); L('runOut');
+    await holdOut(d, v, 'runOut', t0, 6000); d.unring(); L('runOut');
   };
 
   S.tree = async (d, L) => {
     d.caption(''); await toList(d);
     d.step('Stacks', 3); d.progress(3 / N);
     await d.caption('Stacks, as a tree', '<b>Tree</b> nests each PR under the one it builds on', 'list-tree');
-    const v = d.say('tree');
+    const t0 = Date.now(), v = d.say('tree');
     await d.sleep(1700);
     await d.click(d.btn('Tree')); await d.sleep(700);
-    await d.ring(row('Cache trips for offline use'), 2); await d.sleep(1600);
+    const parent = await d.ring(row('Cache trips for offline use'), 2); await Promise.all([d.zoom(parent, 1.5), d.sleep(1600)]);
     await d.ring(row('Refresh cached trips on reconnect'), 2);
-    await hold(d, v, 1600); d.unring(); L('tree');
+    await holdOut(d, v, 'tree', t0, 1600); d.unring(); L('tree');
   };
 
   S.files = async (d, L) => {
@@ -146,7 +151,7 @@
     await d.key('n'); await at(1.8);
     await d.key('n'); await at(3.3);
     await d.key('n'); await at(4.9);
-    await d.key('n'); await at(6.5);
+    await d.key('n'); await at(Math.max(6.5, window.__voice.keys - 1.8));
     await d.key('v'); await d.need('File 5 of 6');
     await hold(d, v, 1000); L('keys');
   };
@@ -157,11 +162,12 @@
     d.step('Outdated threads', 5); d.progress(5 / N);
     await d.caption('Outdated? See the code now', '<b>Show current code</b> on any outdated thread', 'rotate-ccw-clock');
     await d.key('ArrowRight', '→'); await d.sleep(700); await d.key('ArrowRight', '→'); await d.need('Thread 3 of 3');
-    const v = d.say('outdated');
+    const t0 = Date.now(), v = d.say('outdated');
     await d.click(must(d.btn('Show current code'), 'Show current code'));
     const note = await until(d, () => [...document.querySelectorAll('p')].find(p => p.innerText.startsWith('The commented line is no longer')), 'current code');
     await d.sleep(300); await d.ring(note.parentElement, 6);
-    await hold(d, v, 3500); d.unring(); L('outdated');
+    const zoomed = d.zoom(note.parentElement, 1.4);
+    await holdOut(d, v, 'outdated', t0, 3500); await zoomed; d.unring(); L('outdated');
   };
 
   S.submodule = async (d, L) => {
@@ -171,7 +177,7 @@
     await d.caption('Inside the submodule', 'A bump lists the files it changes', 'git-commit');
     const v = d.say('submodule');
     const head = must([...document.querySelectorAll('li[role=none]')].find(e => /^submodules$/i.test(e.innerText.trim())), 'Submodules group');
-    await d.ring(head.parentElement, 4); await d.sleep(2200);
+    await d.ring(head.parentElement, 4); await d.zoom(head.parentElement, 1.5, 700); await d.sleep(800); await d.zoom(null, 1, 700);
     d.unring(); await d.key('n'); await d.need('File 2 of 5'); await d.sleep(1100);
     await d.key('n'); await d.need('File 3 of 5');
     await hold(d, v, 1500); L('submodule');
@@ -206,13 +212,16 @@
     await d.click('[aria-label^="Account menu"]'); await d.click(item('Settings')); await d.sleep(300); L('settings');
     const v = d.say('ignore');
     await tab(d, 'Ignored commenters');
+    // The camera leans in while the cursor heads for the button, so the zoom adds no time.
+    const zoomed = d.zoom(d.dialog(), 1.3);
     await d.click(d.btn('Add commenter', d.dialog()));
     // The field takes focus as it opens, so type straight into it.
     const input = vis('[aria-label="GitHub username to ignore"]'), set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
     for (const ch of 'github-actions[bot]') { set.call(input, input.value + ch); input.dispatchEvent(new Event('input', { bubbles: true })); await d.sleep(35); }
     await d.sleep(200);
     await d.click('[aria-label="Add ignored commenter"]'); await until(d, () => d.dialog()?.querySelector('button[aria-label$=" from ignored commenters"]'), 'ignored row');
-    await d.sleep(200); await d.key('Escape'); await until(d, () => !d.dialog(), 'settings to close'); L('closed');
+    await d.sleep(200); await zoomed; const out = d.zoom();
+    await d.key('Escape'); await until(d, () => !d.dialog(), 'settings to close'); await out; L('closed');
     await d.click('[aria-label="Refresh pull request"]');
     await until(d, () => general().querySelector('h2 + span')?.innerText.trim() === '0', 'comment hidden');
     await d.ring(general(), 4);
