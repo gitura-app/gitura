@@ -116,16 +116,16 @@ const MAIN: Record<GrillMain, { label: () => string; short: () => string; icon: 
     ? { label: () => 'Design doc written', short: () => 'Doc written', icon: FileText }
     : { label: () => 'Open design doc', short: () => 'Open doc', icon: FileText, run: openDoc },
   working: { label: () => `Working… ${workingFor.value}s`, short: () => `${workingFor.value}s`, icon: Loader2 },
-  docAsked: { label: () => 'Design doc requested', short: () => 'Doc requested', icon: FileText },
+  docAsked: { label: () => 'Finishing grill…', short: () => 'Finishing…', icon: FileText },
   send: { label: () => `Send ${grill.value?.staged.length ?? 0} to agent`, short: () => `Send ${grill.value?.staged.length ?? 0}`, icon: Send, run: send },
   sendDisabled: { label: () => 'Send to agent', short: () => 'Send', icon: Send },
-  sendAndFinish: { label: () => 'Send and write design doc', short: () => 'Send and write doc', icon: FileText, run: askFinish },
-  finish: { label: () => 'Write design doc', short: () => 'Write doc', icon: FileText, run: askFinish },
+  sendAndFinish: { label: () => 'Send and finish grill', short: () => 'Send and finish', icon: FileText, run: askFinish },
+  finish: { label: () => 'Finish grill', short: () => 'Finish', icon: FileText, run: askFinish },
   askMore: { label: () => 'Ask for more questions', short: () => 'More questions', icon: Send, run: send },
 }
 const MENU: Record<Exclude<GrillMenu, null>, { label: string; run: () => unknown }> = {
-  sendAndFinish: { label: 'Send and write design doc', run: askFinishFromMenu },
-  finishNow: { label: 'Write design doc now', run: askFinishFromMenu },
+  sendAndFinish: { label: 'Send and finish grill', run: askFinishFromMenu },
+  finishNow: { label: 'Finish grill now', run: askFinishFromMenu },
   sendOnly: { label: 'Send only', run: send },
   askMore: { label: 'Ask for more questions', run: send },
 }
@@ -186,7 +186,7 @@ onUnmounted(off)
     <Dialog :open="confirming" @update:open="confirming = finishing || $event">
       <DialogContent class="max-w-sm" @close-auto-focus="restoreFocus">
         <DialogHeader>
-          <DialogTitle>Write design doc?</DialogTitle>
+          <DialogTitle>Finish the grill?</DialogTitle>
           <DialogDescription>
             The agent writes <code class="font-mono">{{ grill.doc }}</code> and ends the grill.
             <span v-if="openWarning" class="text-warning">{{ openWarning }}</span>
@@ -194,7 +194,7 @@ onUnmounted(off)
         </DialogHeader>
         <DialogFooter>
           <Button variant="ghost" :disabled="finishing" @click="confirming = false">Cancel</Button>
-          <Button @click="finish"><FileText class="size-3.5" aria-hidden="true" /> <BusyLabel :busy="finishing">Write design doc</BusyLabel></Button>
+          <Button @click="finish"><FileText class="size-3.5" aria-hidden="true" /> <BusyLabel :busy="finishing">Finish grill</BusyLabel></Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
