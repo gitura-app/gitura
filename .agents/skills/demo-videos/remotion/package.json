@@ -2,7 +2,7 @@
   "name": "gitura-demo-framed",
   "private": true,
   "dependencies": {
-    "@remotion/cli": "4.0.548",
+    "@remotion/cli": "4.0.551",
     "@remotion/motion-blur": "4.0.548",
     "react": "19.2.9",
     "react-dom": "19.2.9",
