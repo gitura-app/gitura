@@ -20,4 +20,5 @@ var All = []db.Migration{
 	{Name: "2026_12_12_000100_add_bridge_replies", Run: addBridgeReplies},
 	{Name: "2026_12_14_000100_add_scope_to_oauth_tables", Run: addScopeToOAuthTables},
 	{Name: "2026_12_15_000100_create_push_subscriptions_table", Run: createPushSubscriptionsTable},
+	{Name: "2026_12_21_000100_add_settled_to_grill_sessions", Run: addSettledToGrillSessions},
 }

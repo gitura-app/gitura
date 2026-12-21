@@ -26,6 +26,7 @@ const (
 	ActionExplore        = "explore"
 	ActionVisualize      = "visualize"
 	ActionFinish         = "finish"
+	ActionContinue       = "continue"
 )
 
 const maxStaged = 200
@@ -66,7 +67,7 @@ func actionTarget(specs map[string]model.GrillQuestionSpec, a model.GrillAction)
 		if !asks {
 			return spec, fmt.Errorf("%w: question %q", ErrNotFound, a.QuestionID)
 		}
-	case ActionVisualFeedback, ActionVisualize, ActionFinish:
+	case ActionVisualFeedback, ActionVisualize, ActionFinish, ActionContinue:
 		if a.QuestionID != "" {
 			return spec, fmt.Errorf("validation: a %s action is about no question", a.Type)
 		}
@@ -114,8 +115,25 @@ func (s *Store) Discard(ctx context.Context, id, questionID string) error {
 	})
 }
 
-func (s *Store) editStaged(ctx context.Context, id string, edit func(map[string]model.GrillQuestionSpec, []model.GrillAction) ([]model.GrillAction, error)) error {
+// inputTx is openTx for the user's input, which a pending finish also closes: the agent ends the grill once it
+// writes the doc, so anything sent after would go unread.
+func (s *Store) inputTx(ctx context.Context, id string, fn func(context.Context, models.GrillSession) error) error {
 	return s.openTx(ctx, id, func(ctx context.Context, r models.GrillSession) error {
+		sends, err := s.Sends(ctx, id, r.HandledSeq)
+		if err != nil {
+			return err
+		}
+		for _, send := range sends {
+			if slices.ContainsFunc(send.Actions, func(a model.GrillAction) bool { return a.Type == ActionFinish }) {
+				return errors.New("validation: the grill is finishing")
+			}
+		}
+		return fn(ctx, r)
+	})
+}
+
+func (s *Store) editStaged(ctx context.Context, id string, edit func(map[string]model.GrillQuestionSpec, []model.GrillAction) ([]model.GrillAction, error)) error {
+	return s.inputTx(ctx, id, func(ctx context.Context, r models.GrillSession) error {
 		specs, err := s.questionSpecs(ctx, id)
 		if err != nil {
 			return err
@@ -138,13 +156,13 @@ func (s *Store) saveStaged(ctx context.Context, id string, staged []model.GrillA
 // Send sends every staged action to the agent, followed by a request to write the design doc and end the
 // grill when finish is set.
 func (s *Store) Send(ctx context.Context, id string, finish bool) error {
-	return s.openTx(ctx, id, func(ctx context.Context, r models.GrillSession) error {
+	return s.inputTx(ctx, id, func(ctx context.Context, r models.GrillSession) error {
 		actions := r.Staged.V
 		if finish {
 			actions = append(actions, model.GrillAction{Type: ActionFinish})
 		}
 		if len(actions) == 0 {
-			return errors.New("validation: there is nothing to send")
+			actions = []model.GrillAction{{Type: ActionContinue}}
 		}
 		if err := s.send(ctx, r, actions); err != nil {
 			return err
@@ -169,7 +187,7 @@ func (s *Store) Visualize(ctx context.Context, id string) error {
 }
 
 func (s *Store) sendNow(ctx context.Context, id string, a model.GrillAction) error {
-	return s.openTx(ctx, id, func(ctx context.Context, r models.GrillSession) error {
+	return s.inputTx(ctx, id, func(ctx context.Context, r models.GrillSession) error {
 		return s.send(ctx, r, []model.GrillAction{a})
 	})
 }

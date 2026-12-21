@@ -207,7 +207,7 @@ func (s *Store) Get(ctx context.Context, id string) (imodel.GrillSession, error)
 func toSession(r models.GrillSession) imodel.GrillSession {
 	m := r.Visual.V
 	out := imodel.GrillSession{
-		ID: r.ID, Topic: r.Topic, Intent: r.Intent, Doc: r.Doc, Project: r.Project, Status: r.Status, Note: r.Note,
+		ID: r.ID, Topic: r.Topic, Intent: r.Intent, Doc: r.Doc, Project: r.Project, Status: r.Status, Note: r.Note, Settled: r.Settled,
 		UseSubagent: r.UseSubagent, Axes: r.Axes.V, Terms: r.Terms.V, Staged: r.Staged.V, HandledSeq: r.HandledSeq,
 		CreatedAt: agentstore.FormatStamp(r.CreatedAt), UpdatedAt: agentstore.FormatStamp(r.UpdatedAt), Pending: []imodel.GrillAction{},
 		Visual: imodel.GrillVisual{

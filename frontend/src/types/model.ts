@@ -125,7 +125,7 @@ export interface GrillAction {
    */
   id?: string;
   /**
-   * Type is "answer", "note", "defer", "explore", "visualize", "visual_feedback" or "finish".
+   * Type is "answer", "note", "defer", "explore", "visualize", "visual_feedback", "continue" or "finish".
    */
   type: string;
   question_id?: string;
@@ -173,6 +173,10 @@ export interface GrillSession {
    * Note is the agent's one-line status for the user, e.g. that every branch is settled.
    */
   note: string;
+  /**
+   * Settled is the agent's call that the design doc is next; new questions clear it.
+   */
+  settled: boolean;
   use_subagent: boolean;
   axes: GrillAxis[];
   terms: GrillTerm[];

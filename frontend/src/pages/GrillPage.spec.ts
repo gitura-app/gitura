@@ -58,6 +58,7 @@ function session(over: Partial<model.GrillSession> = {}): model.GrillSession {
     project: '/p',
     status: 'open',
     note: '',
+    settled: true,
     use_subagent: true,
     axes: [{ key: 'ux', name: 'UX' }, { key: 'risk', name: 'Risk' }],
     terms: [],
@@ -113,7 +114,7 @@ describe('GrillPage', () => {
     const staged = [{ id: 's1', type: 'answer', question_id: 'q1', answer: { kind: 'accept' } }]
     const w = await open(session({ staged }))
     // Every question has an answer once the staged one goes out, so writing the doc is the main action.
-    expect(buttonNamed('Send and write design doc')).toBeTruthy()
+    expect(buttonNamed('Send and finish grill')).toBeTruthy()
     const w2 = await open(session({ staged: [{ id: 's1', type: 'note', question_id: 'q1', text: 'why?' }] }))
     await buttonNamed('Send 1 to agent')?.trigger('click')
     expect(api.SendGrill).toHaveBeenCalledWith('g', false)
@@ -123,11 +124,18 @@ describe('GrillPage', () => {
 
   it('asks before writing the design doc and warns about open questions', async () => {
     const w = await open(session({ questions: session().questions.map((q) => ({ ...q, status: 'answered', answer: { kind: 'accept' } })) }))
-    await buttonNamed('Write design doc')?.trigger('click')
+    await buttonNamed('Finish grill')?.trigger('click')
     expect(document.body.textContent).toContain('and ends the grill.')
     expect(document.body.textContent).not.toContain('no answer yet')
-    await new DOMWrapper(document.body).findAll('button').filter((b) => b.text().includes('Write design doc')).at(-1)?.trigger('click')
+    await new DOMWrapper(document.body).findAll('button').filter((b) => b.text().includes('Finish grill')).at(-1)?.trigger('click')
     expect(api.SendGrill).toHaveBeenCalledWith('g', true)
+    w.unmount()
+  })
+
+  it('asks for another round until the agent says the design is settled', async () => {
+    const w = await open(session({ settled: false, questions: session().questions.map((q) => ({ ...q, status: 'answered', answer: { kind: 'accept' } })) }))
+    await buttonNamed('Ask for more questions')?.trigger('click')
+    expect(api.SendGrill).toHaveBeenCalledWith('g', false)
     w.unmount()
   })
 
@@ -136,7 +144,7 @@ describe('GrillPage', () => {
     const more = new DOMWrapper(document.body).get('button[aria-label="More actions"]')
     await more.trigger('click')
     await flushPromises()
-    await new DOMWrapper(document.body).findAll('[role="menuitem"]').find((i) => i.text() === 'Write design doc now')?.trigger('click')
+    await new DOMWrapper(document.body).findAll('[role="menuitem"]').find((i) => i.text() === 'Finish grill now')?.trigger('click')
     await flushPromises()
     await buttonNamed('Cancel')?.trigger('click')
     await vi.waitFor(() => expect(document.activeElement).toBe(more.element))

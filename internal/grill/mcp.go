@@ -19,16 +19,16 @@ const instructions = `Design grills: gitura shows the user a design interview. Y
 ratings and a recommendation; the user answers them in any order, discusses them with you, and sends
 their changes in batches. At the end you write the design doc.
 
-1. start_grill with the topic, the user's intent, the project directory, the doc path and round 1: one to
-   three independent questions.
+1. start_grill with the topic, the user's intent, the project directory, the doc path and round 1: every
+   question that assumes no other question's answer.
 2. Loop on wait_for_grill_events with the last_seq from start_grill, then from each wait. Every send is
    user input: act on it in that turn. gitura already applied its answers, defers and notes; reply to
    each note, write explore rows, add the next round (questions whose deps are settled) and call
    update_grill once with all of it, for every send the wait returned, then wait again. Passing that
    wait's last_seq as after_seq to update_grill, or to the next wait, acknowledges its sends, which ends
    the user's "Working" state.
-3. visualize and visual_feedback ask you to draw the visual (set_visual); finish asks you to write the
-   design doc, then call finish_grill.
+3. visualize and visual_feedback ask you to draw the visual (set_visual); continue asks for the next
+   round even if you judged the tree walked; finish asks you to write the design doc, then call finish_grill.
 No sends after a timeout only means the timeout passed: wait again.`
 
 // MCPTools returns the grill tools for the guide MCP server; open shows a grill to the user.
@@ -57,7 +57,7 @@ type startIn struct {
 	Doc       string                    `json:"doc,omitempty" jsonschema:"where the design doc goes, relative to project; default docs/design.md"`
 	Axes      []model.GrillAxis         `json:"axes,omitempty" jsonschema:"what options are rated on; default ux, correct, risk, cost. Fixed for the whole grill"`
 	Terms     []model.GrillTerm         `json:"terms,omitempty"`
-	Questions []model.GrillQuestionSpec `json:"questions" jsonschema:"round 1: one to three independent questions"`
+	Questions []model.GrillQuestionSpec `json:"questions" jsonschema:"round 1: every question that assumes no other question's answer"`
 	Note      string                    `json:"note,omitempty" jsonschema:"one sentence shown above the questions"`
 }
 
@@ -90,6 +90,7 @@ type updateIn struct {
 	Explore   []Explored                `json:"explore,omitempty" jsonschema:"pros and cons for questions the user asked to compare"`
 	Terms     []model.GrillTerm         `json:"terms,omitempty" jsonschema:"settled vocabulary; a known term is replaced"`
 	Note      *string                   `json:"note,omitempty" jsonschema:"one sentence shown above the questions, e.g. that every branch is settled; empty clears it"`
+	Settled   *bool                     `json:"settled,omitempty" jsonschema:"true when every branch is settled and the design doc is next: the user's main button then writes the doc instead of asking for another round; new questions clear it"`
 	AfterSeq  int64                     `json:"after_seq,omitempty" jsonschema:"last_seq from the wait whose sends this update handles, once it handles all of them; acknowledges them so the user can send again"`
 }
 
@@ -101,7 +102,7 @@ type updateOut struct {
 func (t tools) update(ctx context.Context, _ *mcp.CallToolRequest, in updateIn) (*mcp.CallToolResult, updateOut, error) {
 	err := t.store.Update(ctx, in.GrillID, Update{
 		Questions: in.Questions, Reopen: in.Reopen, Answers: in.Answers, Replies: in.Replies, Explore: in.Explore, Terms: in.Terms, Note: in.Note,
-		AfterSeq: in.AfterSeq,
+		Settled: in.Settled, AfterSeq: in.AfterSeq,
 	})
 	if err != nil {
 		return nil, updateOut{}, err
@@ -126,7 +127,7 @@ type waitIn struct {
 }
 
 type waitOut struct {
-	Sends   []Send `json:"sends" jsonschema:"each send's actions: answer, note, defer, explore, visualize, visual_feedback, finish"`
+	Sends   []Send `json:"sends" jsonschema:"each send's actions: answer, note, defer, explore, visualize, visual_feedback, continue, finish"`
 	LastSeq int64  `json:"last_seq"`
 	Status  string `json:"status"`
 }

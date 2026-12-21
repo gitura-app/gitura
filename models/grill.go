@@ -20,6 +20,7 @@ type GrillSession struct {
 	Project     string                       `json:"project"`
 	Status      string                       `json:"status"`
 	Note        string                       `json:"note"`
+	Settled     bool                         `json:"settled"`
 	UseSubagent bool                         `json:"use_subagent"`
 	Axes        db.JSON[[]model.GrillAxis]   `json:"axes"`
 	Terms       db.JSON[[]model.GrillTerm]   `json:"terms"`

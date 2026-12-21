@@ -18,7 +18,7 @@ import { desktop } from '@/lib/platform/desktop'
 import { GetGrill, SendGrill, SetGrillSubagent, VisualizeGrill } from '@/api/grill'
 import type * as model from '@/types/model'
 import { onEvent } from '@/lib/platform/events'
-import { busy as agentBusy, isOpen, listening, mainAction, sortQuestions, unsettled, type GrillMain, type GrillMenu } from '@/lib/agents/grill'
+import { busy as agentBusy, finishAsked, isOpen, listening, mainAction, sortQuestions, unsettled, type GrillMain, type GrillMenu } from '@/lib/agents/grill'
 import { errorMessage } from '@/lib/utils'
 import { serverBuild } from '@/lib/platform/serverBuild'
 import { useMobile, usePaneBack } from '@/composables/useMobile'
@@ -74,7 +74,14 @@ const openWarning = computed(() => {
   return n ? `${n} ${n === 1 ? 'question has' : 'questions have'} no answer yet.` : ''
 })
 const action = computed(() =>
-  mainAction({ finished: finished.value, working: busy.value, staged: grill.value?.staged.length ?? 0, unsettled: unsettledCount.value }),
+  mainAction({
+    finished: finished.value,
+    working: busy.value,
+    docAsked: !!grill.value && finishAsked(grill.value),
+    settled: !!grill.value?.settled,
+    staged: grill.value?.staged.length ?? 0,
+    unsettled: unsettledCount.value,
+  }),
 )
 
 const { busy: sending, start: send } = pending(() => act(() => SendGrill(props.grillId, false), 'send'))
@@ -109,15 +116,18 @@ const MAIN: Record<GrillMain, { label: () => string; short: () => string; icon: 
     ? { label: () => 'Design doc written', short: () => 'Doc written', icon: FileText }
     : { label: () => 'Open design doc', short: () => 'Open doc', icon: FileText, run: openDoc },
   working: { label: () => `Working… ${workingFor.value}s`, short: () => `${workingFor.value}s`, icon: Loader2 },
+  docAsked: { label: () => 'Finishing grill…', short: () => 'Finishing…', icon: FileText },
   send: { label: () => `Send ${grill.value?.staged.length ?? 0} to agent`, short: () => `Send ${grill.value?.staged.length ?? 0}`, icon: Send, run: send },
   sendDisabled: { label: () => 'Send to agent', short: () => 'Send', icon: Send },
-  sendAndFinish: { label: () => 'Send and write design doc', short: () => 'Send and write doc', icon: FileText, run: askFinish },
-  finish: { label: () => 'Write design doc', short: () => 'Write doc', icon: FileText, run: askFinish },
+  sendAndFinish: { label: () => 'Send and finish grill', short: () => 'Send and finish', icon: FileText, run: askFinish },
+  finish: { label: () => 'Finish grill', short: () => 'Finish', icon: FileText, run: askFinish },
+  askMore: { label: () => 'Ask for more questions', short: () => 'More questions', icon: Send, run: send },
 }
 const MENU: Record<Exclude<GrillMenu, null>, { label: string; run: () => unknown }> = {
-  sendAndFinish: { label: 'Send and write design doc', run: askFinishFromMenu },
-  finishNow: { label: 'Write design doc now', run: askFinishFromMenu },
+  sendAndFinish: { label: 'Send and finish grill', run: askFinishFromMenu },
+  finishNow: { label: 'Finish grill now', run: askFinishFromMenu },
   sendOnly: { label: 'Send only', run: send },
+  askMore: { label: 'Ask for more questions', run: send },
 }
 const main = computed(() => MAIN[action.value.main])
 const menu = computed(() => (action.value.menu ? MENU[action.value.menu] : null))
@@ -140,7 +150,7 @@ useEventListener(window, 'keydown', (e: KeyboardEvent) => {
   const t = e.target
   // Not from a dialog over the page, nor from a note box holding text that hasn't been added yet.
   if ((t instanceof Element && t.closest('[role="dialog"]')) || (t instanceof HTMLTextAreaElement && t.value.trim())) return
-  if (!grill.value?.staged.length || busy.value || finished.value) return
+  if (!grill.value?.staged.length || busy.value || finished.value || action.value.main === 'docAsked') return
   e.preventDefault()
   void send()
 })
@@ -176,7 +186,7 @@ onUnmounted(off)
     <Dialog :open="confirming" @update:open="confirming = finishing || $event">
       <DialogContent class="max-w-sm" @close-auto-focus="restoreFocus">
         <DialogHeader>
-          <DialogTitle>Write design doc?</DialogTitle>
+          <DialogTitle>Finish the grill?</DialogTitle>
           <DialogDescription>
             The agent writes <code class="font-mono">{{ grill.doc }}</code> and ends the grill.
             <span v-if="openWarning" class="text-warning">{{ openWarning }}</span>
@@ -184,7 +194,7 @@ onUnmounted(off)
         </DialogHeader>
         <DialogFooter>
           <Button variant="ghost" :disabled="finishing" @click="confirming = false">Cancel</Button>
-          <Button @click="finish"><FileText class="size-3.5" aria-hidden="true" /> <BusyLabel :busy="finishing">Write design doc</BusyLabel></Button>
+          <Button @click="finish"><FileText class="size-3.5" aria-hidden="true" /> <BusyLabel :busy="finishing">Finish grill</BusyLabel></Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

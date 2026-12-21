@@ -8,7 +8,7 @@ import BusyLabel from '@/components/motion/BusyLabel.vue'
 import { collapse, collapsible, scaleIn } from '@/components/motion/motion'
 import { StageGrillAction, UnstageGrillAction } from '@/api/grill'
 import type * as model from '@/types/model'
-import { LEVELS, deferShown, isRec, level, ownText, pickAnswer, picked, shownAnswer, stagedFor } from '@/lib/agents/grill'
+import { LEVELS, closed, deferShown, isRec, level, ownText, pickAnswer, picked, shownAnswer, stagedFor } from '@/lib/agents/grill'
 import GrillDiscussion from './GrillDiscussion.vue'
 import { act, onEnter, pending } from './act'
 
@@ -21,7 +21,7 @@ const RATING_CLASS: Record<string, string> = {
 }
 const LEVEL_CLASS = { careful: 'text-warning', yours: 'text-info', check: '', skim: '' }
 
-const finished = computed(() => props.grill.status === 'finished')
+const finished = computed(() => closed(props.grill))
 const q = computed(() => props.question)
 const lvl = computed(() => level(q.value))
 // The answer just picked, until the page reloads the grill with it, so quick toggles on a multi question build on each other.

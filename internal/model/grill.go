@@ -91,7 +91,7 @@ type GrillQuestion struct {
 type GrillAction struct {
 	// ID tells staged actions apart; empty on sent ones.
 	ID string `json:"id,omitempty"`
-	// Type is "answer", "note", "defer", "explore", "visualize", "visual_feedback" or "finish".
+	// Type is "answer", "note", "defer", "explore", "visualize", "visual_feedback", "continue" or "finish".
 	Type       string       `json:"type"`
 	QuestionID string       `json:"question_id,omitempty"`
 	Answer     *GrillAnswer `json:"answer,omitempty"`
@@ -123,7 +123,9 @@ type GrillSession struct {
 	// Status is "open" or "finished".
 	Status string `json:"status"`
 	// Note is the agent's one-line status for the user, e.g. that every branch is settled.
-	Note        string          `json:"note"`
+	Note string `json:"note"`
+	// Settled is the agent's call that the design doc is next; new questions clear it.
+	Settled     bool            `json:"settled"`
 	UseSubagent bool            `json:"use_subagent"`
 	Axes        []GrillAxis     `json:"axes"`
 	Terms       []GrillTerm     `json:"terms"`
