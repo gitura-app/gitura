@@ -10,6 +10,7 @@ import GlideList from '@/components/motion/GlideList.vue'
 import { ROW_GLIDE, SWAP } from '@/components/motion/motion'
 import { StageGrillAction, UnstageGrillAction } from '@/api/grill'
 import type * as model from '@/types/model'
+import { closed } from '@/lib/agents/grill'
 import GrillStagedNote from './GrillStagedNote.vue'
 import { act, onEnter, pending } from './act'
 
@@ -47,7 +48,7 @@ const unstage = (a: model.GrillAction) => act(() => UnstageGrillAction(props.gri
             <div class="min-h-0"><p class="pb-3 text-xs text-muted-foreground">Feedback you add here goes out with your next send, and the agent redraws with it.</p></div>
           </div>
         </Transition>
-        <Composer v-if="grill.status !== 'finished'" class="-mx-4 px-4">
+        <Composer v-if="!closed(grill)" class="-mx-4 px-4">
           <Textarea v-model="draft" aria-label="Feedback on the visual" placeholder="e.g. Put the streak count on the left" rows="2" @keydown.enter.exact="onEnter($event, addFeedback)" />
           <template #end>
             <Button size="sm" variant="secondary" :disabled="!draft.trim()" @click="addFeedback"><BusyLabel :busy="adding">Add feedback</BusyLabel></Button>

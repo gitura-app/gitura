@@ -18,7 +18,7 @@ import { desktop } from '@/lib/platform/desktop'
 import { GetGrill, SendGrill, SetGrillSubagent, VisualizeGrill } from '@/api/grill'
 import type * as model from '@/types/model'
 import { onEvent } from '@/lib/platform/events'
-import { busy as agentBusy, isOpen, listening, mainAction, sortQuestions, unsettled, type GrillMain, type GrillMenu } from '@/lib/agents/grill'
+import { busy as agentBusy, finishAsked, isOpen, listening, mainAction, sortQuestions, unsettled, type GrillMain, type GrillMenu } from '@/lib/agents/grill'
 import { errorMessage } from '@/lib/utils'
 import { serverBuild } from '@/lib/platform/serverBuild'
 import { useMobile, usePaneBack } from '@/composables/useMobile'
@@ -77,7 +77,7 @@ const action = computed(() =>
   mainAction({
     finished: finished.value,
     working: busy.value,
-    docAsked: !!grill.value?.pending.some((a) => a.type === 'finish'),
+    docAsked: !!grill.value && finishAsked(grill.value),
     settled: !!grill.value?.settled,
     staged: grill.value?.staged.length ?? 0,
     unsettled: unsettledCount.value,

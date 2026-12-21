@@ -46,8 +46,7 @@ type Update struct {
 	// Terms are merged in by name.
 	Terms []model.GrillTerm
 	// Note, when set, replaces the note shown above the questions.
-	Note *string
-	// Settled, when set, says whether the design doc is next rather than another round.
+	Note    *string
 	Settled *bool
 	// AfterSeq, when set, acknowledges every send up to it, as a wait with it would.
 	AfterSeq int64
@@ -87,13 +86,14 @@ func (s *Store) update(ctx context.Context, id string, u Update) error {
 		return err
 	}
 	for _, step := range []func() error{
+		// Before putQuestions, so a new question clears settled even when this update sets it.
+		func() error { return s.putSettled(ctx, id, u.Settled) },
 		func() error { return s.putQuestions(ctx, r, rows, u.Questions) },
 		func() error { return s.putAnswers(ctx, id, u.Answers) },
 		func() error { return s.putExplore(ctx, id, u.Explore) },
 		func() error { return s.putReplies(ctx, id, u.Replies) },
 		func() error { return s.putTerms(ctx, r, u.Terms) },
 		func() error { return s.putNote(ctx, id, u.Note) },
-		func() error { return s.putSettled(ctx, id, u.Settled) },
 	} {
 		if err := step(); err != nil {
 			return err

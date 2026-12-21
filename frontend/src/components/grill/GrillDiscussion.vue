@@ -10,13 +10,13 @@ import GlideList from '@/components/motion/GlideList.vue'
 import { ROW_GLIDE } from '@/components/motion/motion'
 import { AskGrill, ExploreGrill, StageGrillAction, UnstageGrillAction } from '@/api/grill'
 import type * as model from '@/types/model'
-import { replying, stagedFor } from '@/lib/agents/grill'
+import { closed, replying, stagedFor } from '@/lib/agents/grill'
 import GrillStagedNote from './GrillStagedNote.vue'
 import { act, onEnter, pending } from './act'
 
 const props = defineProps<{ grill: model.GrillSession; question: model.GrillQuestion; busy: boolean }>()
 
-const finished = computed(() => props.grill.status === 'finished')
+const finished = computed(() => closed(props.grill))
 const q = computed(() => props.question)
 const notes = computed(() => stagedFor(props.grill.staged, q.value.id).filter((a) => a.type === 'note'))
 const explored = computed(() => q.value.explore.length > 0)

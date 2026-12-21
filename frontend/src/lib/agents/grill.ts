@@ -113,14 +113,17 @@ export const busy = (g: model.GrillSession) => g.working && !!g.listen_until && 
 /** Whether the agent owes a reply on question id: the user sent a note on it the agent hasn't handled. */
 export const replying = (g: model.GrillSession, id: string) => g.pending.some((a) => a.type === 'note' && a.question_id === id)
 
+export const finishAsked = (g: model.GrillSession) => g.pending.some((a) => a.type === 'finish')
+
+/** Whether the grill takes no more input: anything sent after a finish would go unread, since the agent ends the grill. */
+export const closed = (g: model.GrillSession) => g.status === 'finished' || finishAsked(g)
+
 export type GrillMain = 'openDoc' | 'working' | 'docAsked' | 'send' | 'sendDisabled' | 'sendAndFinish' | 'finish' | 'askMore'
 export type GrillMenu = 'sendAndFinish' | 'finishNow' | 'sendOnly' | 'askMore' | null
 
 /**
  * The header's split button: its main action follows the grill's state, and its menu holds the other one. Once every
  * question has an answer, the agent's `settled` picks the main action: writing the doc, or asking for another round.
- * Once the doc is asked for, nothing more can be sent: the agent ends the grill after writing it, so later sends would
- * go unread.
  */
 export function mainAction(s: {
   finished: boolean

@@ -137,7 +137,7 @@ func (s *Store) saveStaged(ctx context.Context, id string, staged []model.GrillA
 }
 
 // Send sends every staged action to the agent, followed by a request to write the design doc and end the
-// grill when finish is set. With nothing staged and no finish, it asks the agent for more questions.
+// grill when finish is set.
 func (s *Store) Send(ctx context.Context, id string, finish bool) error {
 	return s.openTx(ctx, id, func(ctx context.Context, r models.GrillSession) error {
 		actions := r.Staged.V

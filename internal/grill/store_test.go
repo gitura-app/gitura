@@ -238,10 +238,10 @@ func TestStoreUpdate_Settled_HoldsUntilANewRound(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, got.Settled, "a revised question is no new round")
 
-	require.NoError(t, s.Update(ctx, g.ID, Update{Questions: []model.GrillQuestionSpec{question("q2", 2, "A")}}))
+	require.NoError(t, s.Update(ctx, g.ID, Update{Questions: []model.GrillQuestionSpec{question("q2", 2, "A")}, Settled: &settled}))
 	got, err = s.Get(ctx, g.ID)
 	require.NoError(t, err)
-	assert.False(t, got.Settled)
+	assert.False(t, got.Settled, "a new question wins over settled in the same update")
 }
 
 func TestStoreUpdate_ChangedRec_MarksUpdatedUntilAnswered(t *testing.T) {

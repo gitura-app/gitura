@@ -174,7 +174,7 @@ export interface GrillSession {
    */
   note: string;
   /**
-   * Settled is set by the agent when every branch is settled and the design doc is next; a new round clears it.
+   * Settled is the agent's call that the design doc is next; new questions clear it.
    */
   settled: boolean;
   use_subagent: boolean;

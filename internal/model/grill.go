@@ -124,7 +124,7 @@ type GrillSession struct {
 	Status string `json:"status"`
 	// Note is the agent's one-line status for the user, e.g. that every branch is settled.
 	Note string `json:"note"`
-	// Settled is set by the agent when every branch is settled and the design doc is next; a new round clears it.
+	// Settled is the agent's call that the design doc is next; new questions clear it.
 	Settled     bool            `json:"settled"`
 	UseSubagent bool            `json:"use_subagent"`
 	Axes        []GrillAxis     `json:"axes"`

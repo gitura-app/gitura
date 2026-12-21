@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 import type { GrillQuestion, GrillSession } from '@/types/model'
-import { answerLabel, busy, level, listening, mainAction, pickAnswer, picked, preview, replying, rounds, shownAnswer, sortQuestions, unsettled } from './grill'
+import { answerLabel, busy, closed, level, listening, mainAction, pickAnswer, picked, preview, replying, rounds, shownAnswer, sortQuestions, unsettled } from './grill'
 
 const question = (q: Partial<GrillQuestion>): GrillQuestion => ({
   id: 'q1', round: 1, title: 'T', level: 'check', level_reason: '', rec: { option: 'A', why: 'w' }, status: 'open', answer: null,
@@ -89,6 +89,12 @@ describe('mainAction', () => {
 })
 
 describe('agent state', () => {
+  it('closes the grill once a finish waits, not only once it is finished', () => {
+    expect(closed(session({}))).toBe(false)
+    expect(closed(session({ pending: [{ type: 'finish' }] }))).toBe(true)
+    expect(closed(session({ status: 'finished' }))).toBe(true)
+  })
+
   it('reads listening from listen_until and replying from pending notes', () => {
     const g = session({ listen_until: '2026-01-01T00:00:10.000Z', pending: [{ type: 'note', question_id: 'q2', text: 'why' }] })
     expect(listening(g, Date.parse('2026-01-01T00:00:05Z'))).toBe(true)
