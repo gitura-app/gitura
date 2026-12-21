@@ -342,7 +342,7 @@
     const L = (m) => window.__log.push(m);
     // The recording's first frame lags preview_recording_start by up to a second: `video.py save` finds this magenta
     // flash in the video and shifts the clip's log by the difference, so narration lands on the frame it was logged at.
-    const sync = async () => { const m = document.createElement('div'); m.style.cssText = 'position:fixed;left:0;top:0;width:48px;height:48px;background:#f0f;z-index:2147483647'; document.body.appendChild(m);
+    const sync = async () => { const m = document.createElement('div'); m.style.cssText = 'position:fixed;left:0;top:0;width:48px;height:48px;background:#f0f;z-index:2147483647'; root.appendChild(m);
       // Log once the flash is painted, not when it is added: a busy first frame can paint a few hundred ms late.
       await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); logCap('sync', ''); await sleep(300); m.remove(); };
     (async () => { await sync(); for (const n of [].concat(names)) { L('▶ ' + n); await window.__S[n](api, L, ...args); } })()
