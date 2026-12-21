@@ -124,8 +124,10 @@ const menu = computed(() => (action.value.menu ? MENU[action.value.menu] : null)
 
 const visual = computed(() => grill.value?.visual)
 const { busy: opening, start: toggleVisual } = pending(async () => {
-  if (!showVisual.value && visual.value && !visual.value.version && !visual.value.drawing && !finished.value) {
-    if (!(await act(() => VisualizeGrill(props.grillId), 'ask for a visual'))) return
+  // With nothing drawn yet, stay on the questions: the button's spinner shows the draw.
+  if (!showVisual.value && !visual.value?.version) {
+    if (!visual.value?.drawing && !finished.value) await act(() => VisualizeGrill(props.grillId), 'ask for a visual')
+    return
   }
   showVisual.value = !showVisual.value
 })
@@ -205,7 +207,7 @@ onUnmounted(off)
       <label v-if="!finished" class="flex items-center gap-1.5 text-muted-foreground" title="The agent runs drawing and research in a subagent, which keeps the interview’s context small.">
         <Checkbox :model-value="grill.use_subagent" @update:model-value="(v) => setSubagent(v === true)" /> <span class="max-md:hidden">Use subagent</span><span class="md:hidden">Subagent</span>
       </label>
-      <Button v-if="!finished || visual?.version" :variant="showVisual ? 'secondary' : 'outline'" size="xs" @click="toggleVisual">
+      <Button v-if="!finished || visual?.version" :variant="showVisual ? 'secondary' : 'outline'" size="xs" :disabled="!showVisual && visual?.drawing && !visual.version" @click="toggleVisual">
         <ArrowLeft v-if="showVisual" class="size-3.5" aria-hidden="true" />
         <Loader2 v-else-if="visual?.drawing" class="size-3.5 animate-spin" aria-hidden="true" />
         <Eye v-else class="size-3.5" aria-hidden="true" />

@@ -180,6 +180,17 @@ describe('GrillPage', () => {
     w.unmount()
   })
 
+  it('asks for a first visual without leaving the questions', async () => {
+    const w = await open(session())
+    await buttonNamed('Visualize')?.trigger('click')
+    await flushPromises()
+    const { VisualizeGrill } = await import('@/api/grill')
+    expect(VisualizeGrill).toHaveBeenCalledWith('g')
+    expect(buttonNamed('Visualize')).toBeTruthy()
+    expect(w.find('section[aria-label="Visual"]').exists()).toBe(false)
+    w.unmount()
+  })
+
   it('opens the design doc once finished', async () => {
     const w = await open(session({ status: 'finished' }))
     await buttonNamed('Open design doc')?.trigger('click')
