@@ -12,7 +12,7 @@
         pkgs = nixpkgs.legacyPackages.${system};
         fs = pkgs.lib.fileset;
 
-        version = "2.10.1"; # x-release-please-version
+        version = "2.11.0"; # x-release-please-version
 
         # Fetch bun frontend dependencies as a fixed-output derivation.
         # After updating dependencies, recompute with:

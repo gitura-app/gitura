@@ -18,7 +18,7 @@
         PackageDisplayName="gitura"
         PublisherName="CN=gitura-app"
         PublisherDisplayName="gitura-app"
-        Version="2.10.1.0"
+        Version="2.11.0.0"
         PackageDescription="A gitura application">
         <!-- x-release-please-end -->
         <Capabilities>

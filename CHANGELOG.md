@@ -1,5 +1,41 @@
 # Changelog
 
+## [2.11.0](https://github.com/gitura-app/gitura/compare/v2.10.1...v2.11.0) (2026-12-22)
+
+
+### Features
+
+* **embed:** serve the UI and JSON routes to another program on this machine ([fc87555](https://github.com/gitura-app/gitura/commit/fc87555c8f81cf7d6eb72090c5840c52c862148c))
+* **inbox:** say which repository and session an item came from ([0c2bdba](https://github.com/gitura-app/gitura/commit/0c2bdba263d1ff8c2ddb75425317b08d55bdc431))
+* **proposals:** store the replies agents propose to review threads ([359cba3](https://github.com/gitura-app/gitura/commit/359cba37627bbe2a3b29695c86290ff26f6e0eb2))
+* **review:** act only on the PR you're looking at, keep it live, and let agents propose replies ([#235](https://github.com/gitura-app/gitura/issues/235)) ([cec4ea6](https://github.com/gitura-app/gitura/commit/cec4ea6e5f17286ae628e1fd8b6c25fc8555a5e1))
+* **review:** keep every review action on its own PR, live, with replies agents propose ([fae7773](https://github.com/gitura-app/gitura/commit/fae7773fee3b11feea4cd11204b08b295093f2fc))
+
+
+### Bug Fixes
+
+* **auth:** keep unsent reviews through a sign-in as the same account ([7d55e08](https://github.com/gitura-app/gitura/commit/7d55e08e6fc1b9df7366fbf96761fd637e1bfc90))
+* **diff:** highlight what changed, not the re-indentation around it ([#232](https://github.com/gitura-app/gitura/issues/232)) ([a55ab37](https://github.com/gitura-app/gitura/commit/a55ab37820b5727e356c5f0193d96f30a2975c4f))
+* **diff:** pair each changed line with its closest match, not the first ([e1b1650](https://github.com/gitura-app/gitura/commit/e1b165087c1036b25e08409888f70fcce83b99eb))
+* **diff:** stop highlighting re-indentation next to a real word change ([0055c2b](https://github.com/gitura-app/gitura/commit/0055c2b2d8ef9f16fa589c4e280f9429da378856))
+* **embed:** stay open while a review is unsent or a request runs ([f7587d3](https://github.com/gitura-app/gitura/commit/f7587d334167939df2b0e2d6249c3c60475c0641))
+* **frontend:** act on what is on screen when a suggestion, merge or run is confirmed ([c5110b4](https://github.com/gitura-app/gitura/commit/c5110b4ee4de83a85424b8bb890fc154fd67459a))
+* **frontend:** drop unsent replies when another account signs in ([cc5999c](https://github.com/gitura-app/gitura/commit/cc5999cf2e04b864be7d9ae9db625b3cccd7fa24))
+* **ghapi:** read every comment of a long thread when loading a pending review ([11e1e8f](https://github.com/gitura-app/gitura/commit/11e1e8f7d7b38ea14c960fb97322edfa6c1c7311))
+* **press:** close the stand-in inbox item with a note that matches the chosen action ([931c57d](https://github.com/gitura-app/gitura/commit/931c57d05c7b6ae4fe24a634ff59eb206db9860d))
+* **press:** keep portrait clip sides even for the encoder ([9f4d33f](https://github.com/gitura-app/gitura/commit/9f4d33f51424e8d60954ae95512ac17a1c1c2369))
+* **press:** keep portrait clips at their own size when building ([dbbe061](https://github.com/gitura-app/gitura/commit/dbbe0617eeb8d0a874308d7c05c65dfb0a0dd65f))
+* **proposals:** keep proposals, attempts and embed on the GitHub account signed in ([7f90c8f](https://github.com/gitura-app/gitura/commit/7f90c8f26d871d7efb291f93fd3317dc784d3a4d))
+* **proposals:** never post a reply twice or overwrite an earlier one ([bd8185e](https://github.com/gitura-app/gitura/commit/bd8185e5405f27f6631e2786ac8a5e36559871b2))
+* **proposals:** work on one account throughout a post and notify only what is new ([6523014](https://github.com/gitura-app/gitura/commit/6523014018614d1d89150f6b9902f0d4c24004dc))
+* **review:** bring in edited comments and keep the description being read ([6cef5ea](https://github.com/gitura-app/gitura/commit/6cef5ea51e1ee6ad635d4dd1d240628fb9cf8555))
+* **review:** edit a pending review loaded from GitHub in place on submit ([80b9b37](https://github.com/gitura-app/gitura/commit/80b9b3759033ec3d534682a99a576ac86cc76591))
+* **review:** keep a loaded review synced through failed discards and foreign submits ([c1a4880](https://github.com/gitura-app/gitura/commit/c1a48805d4229ee15a267e2065dfa3dd41c0b14f))
+* **review:** keep restored replies visible and editable in every case ([27176c6](https://github.com/gitura-app/gitura/commit/27176c61331bd9a14db67426b97c5f91f4724c8d))
+* **review:** load pending reviews that reply to existing threads ([934b1c0](https://github.com/gitura-app/gitura/commit/934b1c0e6076e57e75f3d924fd13ff3ff34f2876))
+* **review:** load pending reviews with replies and edit them in place on submit ([#234](https://github.com/gitura-app/gitura/issues/234)) ([f63d3a3](https://github.com/gitura-app/gitura/commit/f63d3a383abaaaf346ef0c5bc62482da537da3fe))
+* **review:** target draft edits by the backend's draft ID ([2a770d8](https://github.com/gitura-app/gitura/commit/2a770d87133da0fa41d7599e7405a2a0026f5c0b))
+
 ## [2.10.1](https://github.com/gitura-app/gitura/compare/v2.10.0...v2.10.1) (2026-12-21)
 
 
