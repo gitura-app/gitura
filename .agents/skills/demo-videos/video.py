@@ -44,7 +44,7 @@ def dur(p):
 def size(p):
     """W×H for desktop recordings; any other shape (a phone-sized tab) keeps its own size."""
     w, h = map(int, subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', str(p)]).split(b','))
-    return (W, H) if w * H == h * W else (w, h)
+    return (W, H) if w * H == h * W else (w // 2 * 2, h // 2 * 2)  # yuv420p needs even sides
 
 
 def started_ms(iso):
