@@ -16,7 +16,8 @@ scheduled run. It stays in gitura's inbox until it is handled; posting never ope
 
 1. post_inbox_item with a source (who asks, e.g. "Support ticket sweep"), a title, body_md with the full
    context (drafts in full), and actions: buttons the user can click. Give a key that stays the same across
-   runs (e.g. "support:48213") so the next run updates the item instead of adding another.
+   runs (e.g. "support:48213") so the next run updates the item instead of adding another. Say where it
+   came from: repo ("owner/repo") when it is about a GitHub repository, and session, your own session.
 2. Get the answer one of two ways: give reply_command (argv, run without a shell, the answer on its stdin)
    to have gitura run a command that reaches you, or loop on wait_for_inbox_events with the last_seq from
    post_inbox_item. A response event carries the action and the user's reply in message.
@@ -30,7 +31,7 @@ func MCPTools(store *Store) guide.MCPTools {
 	return guide.MCPTools{Instructions: instructions, Add: func(s *mcp.Server) {
 		mcp.AddTool(s, &mcp.Tool{Name: "post_inbox_item", Description: "Post a decision for the user to the gitura inbox, or update the item with the same key that is not done yet. Never opens a window."}, t.post)
 		mcp.AddTool(s, &mcp.Tool{Name: "close_inbox_item", Description: "Mark an inbox item done, by id or key, once you have acted on the user's answer."}, t.close)
-		mcp.AddTool(s, &mcp.Tool{Name: "list_inbox_items", Description: "List inbox items, newest first, optionally only one status or source."}, t.list)
+		mcp.AddTool(s, &mcp.Tool{Name: "list_inbox_items", Description: "List inbox items, newest first, optionally only one status, source or repo."}, t.list)
 		mcp.AddTool(s, &mcp.Tool{Name: "wait_for_inbox_events", Description: "Wait for what happens to inbox items after after_seq: responses, reply command results, closes and dismissals. Returns no events when the timeout passes first."}, t.wait)
 	}}
 }
@@ -75,17 +76,12 @@ func (t tools) close(ctx context.Context, _ *mcp.CallToolRequest, in closeIn) (*
 	return nil, closeOut{ID: it.ID, Status: it.Status}, nil
 }
 
-type listIn struct {
-	Status string `json:"status,omitempty" jsonschema:"open, actioned or done; omit for all"`
-	Source string `json:"source,omitempty" jsonschema:"only items from this source"`
-}
-
 type listOut struct {
 	Items []model.InboxItem `json:"items"`
 }
 
-func (t tools) list(ctx context.Context, _ *mcp.CallToolRequest, in listIn) (*mcp.CallToolResult, listOut, error) {
-	items, err := t.store.List(ctx, in.Status, in.Source)
+func (t tools) list(ctx context.Context, _ *mcp.CallToolRequest, in ListFilter) (*mcp.CallToolResult, listOut, error) {
+	items, err := t.store.List(ctx, in)
 	return nil, listOut{Items: items}, err
 }
 

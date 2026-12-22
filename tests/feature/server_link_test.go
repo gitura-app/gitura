@@ -116,7 +116,7 @@ func TestServerLink_SignInBridge_BridgeStartsSignedInAndSignsOut(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, kept, `"client_id"`, "the bridge keeps its client, which queued replies go to")
 	box = remote.NewInbox(s.BridgeEndpoint(), bridgeKeys)
-	_, err = box.ListItems(bg, "", "")
+	_, err = box.ListItems(bg, inbox.ListFilter{})
 	require.Error(t, err)
 	require.NoError(t, box.Close())
 }

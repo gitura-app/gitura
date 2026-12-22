@@ -423,6 +423,14 @@ export interface InboxReplyCommand {
   cwd?: string;
 }
 /**
+ * InboxSession is the agent session that asks, so a program can link back to it.
+ */
+export interface InboxSession {
+  app: string;
+  id: string;
+  url?: string;
+}
+/**
  * InboxPost is an item as an agent or script posts it.
  */
 export interface InboxPost {
@@ -435,6 +443,11 @@ export interface InboxPost {
   summary?: string;
   body_md?: string;
   links?: InboxLink[];
+  /**
+   * Repo and Session say where the item came from; posting its key again without them clears them.
+   */
+  repo?: string;
+  session?: InboxSession;
   /**
    * Actions are the buttons; none leaves only the reply box and Dismiss.
    */
@@ -494,6 +507,8 @@ export interface InboxItem {
   summary?: string;
   body_md: string;
   links: InboxLink[];
+  repo?: string;
+  session?: InboxSession;
   actions: InboxAction[];
   allow_reply: boolean;
   reply_command?: InboxReplyCommand;

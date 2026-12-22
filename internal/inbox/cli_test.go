@@ -40,6 +40,7 @@ func TestRunCLI_PostBadInput_ExitsOne(t *testing.T) {
 		"unknown field": `{"source":"S","title":"T","bogus":1}`,
 		"not json":      `nope`,
 		"invalid item":  `{"source":"S"}`,
+		"bad session":   `{"source":"S","title":"T","session":{"app":"t3","id":"1","name":"x"}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			out := runCLI(t, newTestStore(t), stdin, "post")
@@ -123,9 +124,25 @@ func TestRunCLI_List_PrintsTableOrJSON(t *testing.T) {
 	assert.Equal(t, "[]\n", empty.stdout)
 }
 
+func TestRunCLI_ListRepo_PrintsOnlyThatRepo(t *testing.T) {
+	s := newTestStore(t)
+	mustPost(t, s, post("a", "Elsewhere"))
+	posted := runCLI(t, s, `{"source":"S","title":"T","repo":"Acme/API","session":{"app":"pi","id":"s1","url":"https://pi.example/s1"}}`, "post")
+	require.Equal(t, 0, posted.code, posted.stderr)
+
+	out := runCLI(t, s, "", "list", "--json", "--repo", "acme/api")
+	require.Equal(t, 0, out.code, out.stderr)
+	var items []model.InboxItem
+	require.NoError(t, json.Unmarshal([]byte(out.stdout), &items))
+	require.Len(t, items, 1)
+	assert.Equal(t, "Acme/API", items[0].Repo)
+	assert.Equal(t, &model.InboxSession{App: "pi", ID: "s1", URL: "https://pi.example/s1"}, items[0].Session)
+}
+
 func TestRunCLI_ListBadInput_ExitsWithError(t *testing.T) {
 	s := newTestStore(t)
 	assert.Equal(t, 1, runCLI(t, s, "", "list", "--status", "bogus").code)
+	assert.Equal(t, 1, runCLI(t, s, "", "list", "--repo", "api").code)
 	assert.Equal(t, 2, runCLI(t, s, "", "list", "extra").code)
 	assert.Equal(t, 2, runCLI(t, s, "", "list", "--bogus").code)
 }

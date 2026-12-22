@@ -99,6 +99,21 @@ describe('InboxPage', () => {
     expect(article.get('details code.block').text()).toBe('t3 thread send thr_1 -')
   })
 
+  it('shows the repo and links to the session that asked', async () => {
+    const url = 'https://t3.example/thr_1'
+    const w = await open([item({ links: [], repo: 'acme/api', session: { app: 't3', id: 'thr_1', url } })])
+    const article = w.get('article')
+    expect(article.text()).toContain('acme/api')
+    expect(article.get(`a[href="${url}"]`).text()).toBe('Open session')
+  })
+
+  it('shows nothing for a session without a URL', async () => {
+    const w = await open([item({ session: { app: 't3', id: 'no-link' } })])
+    expect(w.get('article').text()).not.toContain('Open session')
+    expect(w.get('article').text()).not.toContain('no-link')
+    expect(w.findAll('article a')).toHaveLength(1)
+  })
+
   it('filters by source from a row chip and clears the filter', async () => {
     const w = await open()
     const chip = w.findAll('aside button[title="Show only CI watcher"]')[0]

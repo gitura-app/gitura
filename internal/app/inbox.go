@@ -29,7 +29,7 @@ func (a *App) ListInboxItems() ([]model.InboxItem, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.List(a.ctx, "", "")
+	return s.List(a.ctx, inbox.ListFilter{})
 }
 
 // GetInboxItem returns an inbox item with its log.

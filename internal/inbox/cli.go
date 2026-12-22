@@ -16,10 +16,11 @@ import (
 const cliUsage = `Usage: gitura inbox [--server URL | --local] post   < item.json   (prints the item's id)
        gitura inbox [--server URL | --local] close <id|key> [--note text]
        gitura inbox [--server URL | --local] list [--json] [--status open|actioned|done] [--source name]
+                                                        [--repo owner/repo]
 
 post reads one item as JSON on stdin: {"source", "title", "body_md", "key", "summary", "links",
-"actions", "allow_reply", "reply_command": {"argv", "cwd"}, "done_on_response"}. A key whose item
-is not done updates that item.
+"repo", "session": {"app", "id", "url"}, "actions", "allow_reply", "reply_command": {"argv", "cwd"},
+"done_on_response"}. A key whose item is not done updates that item.
 
 The commands work on this machine's gitura database and never open a window: a running gitura
 shows the item within a second, a closed one the next time it opens.
@@ -40,8 +41,8 @@ type Backend interface {
 	PostItem(ctx context.Context, p model.InboxPost) (string, error)
 	// CloseItem marks the item with id or key ref done, with note, and returns its id.
 	CloseItem(ctx context.Context, ref, note string) (string, error)
-	// ListItems lists the items, newest first, only those with status and from source when they are set.
-	ListItems(ctx context.Context, status, source string) ([]model.InboxItem, error)
+	// ListItems lists the items f matches, newest first.
+	ListItems(ctx context.Context, f ListFilter) ([]model.InboxItem, error)
 }
 
 // Local is the Backend of store.
@@ -61,9 +62,9 @@ func (l local) CloseItem(ctx context.Context, ref, note string) (string, error) 
 	return it.ID, err
 }
 
-// ListItems lists the store's items.
-func (l local) ListItems(ctx context.Context, status, source string) ([]model.InboxItem, error) {
-	return l.s.List(ctx, status, source)
+// ListItems lists the store's items f matches.
+func (l local) ListItems(ctx context.Context, f ListFilter) ([]model.InboxItem, error) {
+	return l.s.List(ctx, f)
 }
 
 // Target splits the server selection off `gitura inbox`'s args: the server to work on, "" for this
@@ -188,15 +189,17 @@ func cliList(ctx context.Context, b Backend, args []string, stdout io.Writer) er
 	fs := flag.NewFlagSet("list", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	asJSON := fs.Bool("json", false, "")
-	status := fs.String("status", "", "")
-	source := fs.String("source", "", "")
+	var f ListFilter
+	fs.StringVar(&f.Status, "status", "", "")
+	fs.StringVar(&f.Source, "source", "", "")
+	fs.StringVar(&f.Repo, "repo", "", "")
 	if err := fs.Parse(args); err != nil {
 		return usageError(err.Error())
 	}
 	if fs.NArg() > 0 {
 		return usageError("list takes no arguments besides its flags")
 	}
-	items, err := b.ListItems(ctx, *status, *source)
+	items, err := b.ListItems(ctx, f)
 	if err != nil {
 		return err
 	}

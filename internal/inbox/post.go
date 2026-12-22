@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"unicode"
 
 	"app/internal/agentstore"
 	"app/internal/model"
@@ -18,21 +19,27 @@ const (
 	maxActions  = 8
 	maxLinks    = 20
 	maxArgv     = 64
+	maxURL      = 4096
 	// MaxPostBytes caps the JSON `gitura inbox post` reads.
 	MaxPostBytes = 1 << 20
 )
 
-var actionID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+var (
+	idPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+	// An owner has an underscore only when it is an enterprise managed user, such as octocat_acme.
+	repoPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,38}/[A-Za-z0-9._-]{1,100}$`)
+)
 
 // normalize trims and validates a post, filling its defaults.
 func normalize(p model.InboxPost) (model.InboxPost, error) {
 	p.Key, p.Source, p.Title, p.Summary = strings.TrimSpace(p.Key), strings.TrimSpace(p.Source), strings.TrimSpace(p.Title), strings.TrimSpace(p.Summary)
+	p.Repo, p.Session = strings.TrimSpace(p.Repo), trimSession(p.Session)
 	if p.Source == "" || p.Title == "" {
 		return p, errors.New("validation: source and title are required")
 	}
 	err := errors.Join(
 		agentstore.CheckLen("key", p.Key, maxLine), agentstore.CheckLen("source", p.Source, maxLine), agentstore.CheckLen("title", p.Title, maxLine), agentstore.CheckLen("summary", p.Summary, maxLine),
-		agentstore.CheckLen("body_md", p.BodyMD, maxMarkdown), checkLinks(p.Links), checkActions(p.Actions), CheckReplyCommand(p.ReplyCommand),
+		agentstore.CheckLen("body_md", p.BodyMD, maxMarkdown), checkLinks(p.Links), checkRepo(p.Repo), checkSession(p.Session), checkActions(p.Actions), CheckReplyCommand(p.ReplyCommand),
 	)
 	if err != nil {
 		return p, err
@@ -60,19 +67,64 @@ func checkLinks(links []model.InboxLink) error {
 		return fmt.Errorf("validation: an item has at most %d links", maxLinks)
 	}
 	for i, l := range links {
-		u, err := url.Parse(l.URL)
-		// Links open from the app, so only web URLs: no file:, javascript: or custom schemes.
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return fmt.Errorf("validation: links[%d].url %q must be an http or https URL", i, l.URL)
+		if err := checkWebURL(fmt.Sprintf("links[%d].url", i), l.URL); err != nil {
+			return err
 		}
 		if strings.TrimSpace(l.Label) == "" {
 			return fmt.Errorf("validation: links[%d].label is required", i)
 		}
-		if err := errors.Join(agentstore.CheckLen(fmt.Sprintf("links[%d].label", i), l.Label, maxLine), agentstore.CheckLen(fmt.Sprintf("links[%d].url", i), l.URL, 4096)); err != nil {
+		if err := agentstore.CheckLen(fmt.Sprintf("links[%d].label", i), l.Label, maxLine); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// checkWebURL refuses file:, javascript: and custom schemes, since the URL opens from the app.
+func checkWebURL(name, raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("validation: %s %q must be an http or https URL", name, raw)
+	}
+	return agentstore.CheckLen(name, raw, maxURL)
+}
+
+// checkRepo validates a trimmed owner/repo; "" is none.
+func checkRepo(repo string) error {
+	if repo == "" {
+		return nil
+	}
+	if !repoPattern.MatchString(repo) || strings.HasSuffix(repo, "/.") || strings.HasSuffix(repo, "/..") {
+		return fmt.Errorf("validation: repo %q must be a GitHub repository as owner/repo", repo)
+	}
+	return nil
+}
+
+func trimSession(s *model.InboxSession) *model.InboxSession {
+	if s == nil {
+		return nil
+	}
+	return &model.InboxSession{App: strings.TrimSpace(s.App), ID: strings.TrimSpace(s.ID), URL: strings.TrimSpace(s.URL)}
+}
+
+// checkSession validates a trimmed session; nil is none.
+func checkSession(s *model.InboxSession) error {
+	if s == nil {
+		return nil
+	}
+	if !idPattern.MatchString(s.App) {
+		return fmt.Errorf("validation: session.app %q must be 1-64 letters, digits, dot, underscore or dash", s.App)
+	}
+	if s.ID == "" {
+		return errors.New("validation: session.id is required")
+	}
+	if strings.ContainsFunc(s.ID, unicode.IsControl) {
+		return fmt.Errorf("validation: session.id %q must be one line without control characters", s.ID)
+	}
+	if err := agentstore.CheckLen("session.id", s.ID, maxLine); err != nil || s.URL == "" {
+		return err
+	}
+	return checkWebURL("session.url", s.URL)
 }
 
 func checkActions(actions []model.InboxAction) error {
@@ -81,7 +133,7 @@ func checkActions(actions []model.InboxAction) error {
 	}
 	seen := map[string]bool{}
 	for i, a := range actions {
-		if !actionID.MatchString(a.ID) || seen[a.ID] {
+		if !idPattern.MatchString(a.ID) || seen[a.ID] {
 			return fmt.Errorf("validation: actions[%d].id %q must be 1-64 letters, digits, dot, underscore or dash, unique in the item", i, a.ID)
 		}
 		seen[a.ID] = true

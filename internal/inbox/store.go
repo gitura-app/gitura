@@ -128,41 +128,10 @@ func (s *Store) notice(it imodel.InboxItem) {
 	}
 }
 
-// startup is where the inbox log stood when Follow began: posts up to it are old news.
-type startup struct {
-	// seq is the log's last event then, when it could be read; known says whether it was.
-	seq   int64
-	known bool
-	// at is when following began, the boundary when seq is unknown.
-	at time.Time
-}
-
-func (b startup) before(r models.InboxEvent) bool {
-	if b.known {
-		return r.ID <= b.seq
-	}
-	return r.CreatedAt.Before(b.at)
-}
-
-// startupOf reads where the log stands now; a failed read leaves the time as the boundary.
-func (s *Store) startupOf(ctx context.Context) startup {
-	b := startup{at: agentstore.Stamp(s.now())}
-	last, err := s.events().Max[*int64](ctx, "id")
-	if err != nil {
-		logger.L.Warn("inbox: can't read the event log; posts made in the same millisecond as startup may notify", "err", err)
-		return b
-	}
-	b.known = true
-	if last != nil {
-		b.seq = *last
-	}
-	return b
-}
-
 // noticePosted reports the items rows posted after b; a following store learns of posts only through here.
-func (s *Store) noticePosted(ctx context.Context, rows []models.InboxEvent, b startup) {
+func (s *Store) noticePosted(ctx context.Context, rows []models.InboxEvent, b agentstore.Startup) {
 	for _, r := range rows {
-		if r.Kind != KindPosted || s.OnNotice == nil || b.before(r) {
+		if r.Kind != KindPosted || s.OnNotice == nil || b.Before(r.ID, r.CreatedAt) {
 			continue
 		}
 		it, err := s.item(ctx, r.ItemID)
@@ -182,12 +151,16 @@ func (s *Store) upsert(ctx context.Context, p imodel.InboxPost) (string, int64, 
 	content := db.Values{
 		"source": p.Source, "title": p.Title, "summary": p.Summary, "body_md": p.BodyMD,
 		"links": db.JSON[[]imodel.InboxLink]{V: p.Links}, "actions": db.JSON[[]imodel.InboxAction]{V: p.Actions},
+		"repo": p.Repo, "session": nil,
 		"allow_reply": *p.AllowReply, "done_on_response": p.DoneOnResponse,
 		"status": StatusOpen, "created_at": now, "updated_at": now, "reply_command": nil,
 		"reply_client": host.Client, "reply_host": host.Name,
 	}
-	if c := replyCommand(p.ReplyCommand); c != nil {
+	if c := nullableJSON(p.ReplyCommand); c != nil {
 		content["reply_command"] = c
+	}
+	if v := nullableJSON(p.Session); v != nil {
+		content["session"] = v
 	}
 	if p.Key != "" {
 		live, err := s.live(ctx, p.Key)
@@ -212,7 +185,8 @@ func (s *Store) upsert(ctx context.Context, p imodel.InboxPost) (string, int64, 
 	it := models.InboxItem{
 		UserID: s.user, Key: p.Key, Source: p.Source, Title: p.Title, Summary: p.Summary, BodyMD: p.BodyMD,
 		Links: db.JSON[[]imodel.InboxLink]{V: p.Links}, Actions: db.JSON[[]imodel.InboxAction]{V: p.Actions},
-		AllowReply: *p.AllowReply, ReplyCommand: replyCommand(p.ReplyCommand), DoneOnResponse: p.DoneOnResponse,
+		Repo: p.Repo, Session: nullableJSON(p.Session),
+		AllowReply: *p.AllowReply, ReplyCommand: nullableJSON(p.ReplyCommand), DoneOnResponse: p.DoneOnResponse,
 		ReplyClient: host.Client, ReplyHost: host.Name, Status: StatusOpen, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := model.Create(ctx, &it); err != nil {
@@ -222,11 +196,11 @@ func (s *Store) upsert(ctx context.Context, p imodel.InboxPost) (string, int64, 
 	return it.ID, seq, true, err
 }
 
-func replyCommand(c *imodel.InboxReplyCommand) *db.JSON[imodel.InboxReplyCommand] {
-	if c == nil {
+func nullableJSON[T any](v *T) *db.JSON[T] {
+	if v == nil {
 		return nil
 	}
-	return &db.JSON[imodel.InboxReplyCommand]{V: *c}
+	return &db.JSON[T]{V: *v}
 }
 
 // live returns the item key names that is not done.
@@ -503,7 +477,7 @@ func (s *Store) lockedRow(ctx context.Context, id string) (models.InboxItem, err
 func toItem(r models.InboxItem) imodel.InboxItem {
 	it := imodel.InboxItem{
 		ID: r.ID, Key: r.Key, Source: r.Source, Title: r.Title, Summary: r.Summary, BodyMD: r.BodyMD,
-		Links: r.Links.V, Actions: r.Actions.V, AllowReply: r.AllowReply, DoneOnResponse: r.DoneOnResponse, ReplyHost: r.ReplyHost,
+		Links: r.Links.V, Repo: r.Repo, Actions: r.Actions.V, AllowReply: r.AllowReply, DoneOnResponse: r.DoneOnResponse, ReplyHost: r.ReplyHost,
 		Status: r.Status, CreatedAt: agentstore.FormatStamp(r.CreatedAt), UpdatedAt: agentstore.FormatStamp(r.UpdatedAt),
 		Events: []imodel.InboxEvent{},
 	}
@@ -517,6 +491,10 @@ func toItem(r models.InboxItem) imodel.InboxItem {
 		c := r.ReplyCommand.V
 		it.ReplyCommand = &c
 	}
+	if r.Session != nil {
+		v := r.Session.V
+		it.Session = &v
+	}
 	return it
 }
 
@@ -528,19 +506,33 @@ func toEvent(r models.InboxEvent) imodel.InboxEvent {
 	}
 }
 
-// List returns the items, newest post first, without their logs; status and source filter them when set.
-func (s *Store) List(ctx context.Context, status, source string) ([]imodel.InboxItem, error) {
-	switch status {
+// ListFilter narrows a list of items; an empty field matches every item.
+type ListFilter struct {
+	Status string `json:"status,omitempty" jsonschema:"open, actioned or done; omit for all"`
+	Source string `json:"source,omitempty" jsonschema:"only items from this source"`
+	Repo   string `json:"repo,omitempty" jsonschema:"only items about this GitHub repository, as owner/repo, in any case"`
+}
+
+// List returns the items f matches, newest post first, without their logs.
+func (s *Store) List(ctx context.Context, f ListFilter) ([]imodel.InboxItem, error) {
+	switch f.Status {
 	case "", StatusOpen, StatusActioned, StatusDone:
 	default:
-		return nil, fmt.Errorf("validation: status %q must be open, actioned or done", status)
+		return nil, fmt.Errorf("validation: status %q must be open, actioned or done", f.Status)
+	}
+	repo := strings.TrimSpace(f.Repo)
+	if err := checkRepo(repo); err != nil {
+		return nil, err
 	}
 	rows, err := s.items().
-		When(status != "", func(q *model.Builder[models.InboxItem]) *model.Builder[models.InboxItem] {
-			return q.WhereEq("status", status)
+		When(f.Status != "", func(q *model.Builder[models.InboxItem]) *model.Builder[models.InboxItem] {
+			return q.WhereEq("status", f.Status)
 		}).
-		When(source != "", func(q *model.Builder[models.InboxItem]) *model.Builder[models.InboxItem] {
-			return q.WhereEq("source", source)
+		When(f.Source != "", func(q *model.Builder[models.InboxItem]) *model.Builder[models.InboxItem] {
+			return q.WhereEq("source", f.Source)
+		}).
+		When(repo != "", func(q *model.Builder[models.InboxItem]) *model.Builder[models.InboxItem] {
+			return q.WhereRaw("LOWER(repo) = ?", strings.ToLower(repo))
 		}).
 		OrderByDesc("created_at").
 		Get(ctx)
@@ -577,32 +569,9 @@ func (s *Store) Events(ctx context.Context, after int64) ([]imodel.InboxEvent, e
 // one to arrive, and the last seq it read: entries up to it that didn't match needn't be read again. It returns
 // none when the timeout passes first.
 func (s *Store) Wait(ctx context.Context, after int64, timeout time.Duration, match func(imodel.InboxEvent) bool) ([]imodel.InboxEvent, int64, error) {
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
-	for {
-		// Watch before reading, so an entry logged between the read and the wait still wakes it.
-		woke := s.watch()
-		events, err := s.Events(ctx, after)
-		if err != nil {
-			return nil, after, err
-		}
-		if len(events) > 0 {
-			after = events[len(events)-1].Seq
-		}
-		if match != nil {
-			events = slices.DeleteFunc(events, func(e imodel.InboxEvent) bool { return !match(e) })
-		}
-		if len(events) > 0 {
-			return events, after, nil
-		}
-		select {
-		case <-woke:
-		case <-timer.C:
-			return []imodel.InboxEvent{}, after, nil
-		case <-ctx.Done():
-			return nil, after, ctx.Err()
-		}
-	}
+	return agentstore.WaitLog(ctx, agentstore.Log[imodel.InboxEvent]{
+		Watch: s.watch, Read: s.Events, Seq: func(e imodel.InboxEvent) int64 { return e.Seq },
+	}, after, timeout, match)
 }
 
 func (s *Store) watch() <-chan struct{} {
@@ -626,18 +595,10 @@ func (s *Store) changed(id string) {
 func (s *Store) Follow(ctx context.Context, every time.Duration) {
 	s.following.Store(true)
 	// Posts from before following are old news, even when the first reads fail and a later one finds them.
-	since := s.startupOf(ctx)
+	since := agentstore.StartupOf(ctx, "inbox", s.events(), s.now())
 	agentstore.FollowTables(ctx, every, "inbox", agentstore.Tables{
 		Fingerprint: func(ctx context.Context) (string, string, error) {
-			ids, err := s.items().OrderBy("id").Pluck[string](ctx, "id")
-			if err != nil {
-				return "", "", err
-			}
-			latest, err := s.items().Max[*time.Time](ctx, "updated_at")
-			if err != nil || latest == nil {
-				return strings.Join(ids, ","), "", err
-			}
-			return strings.Join(ids, ","), agentstore.FormatStamp(*latest), nil
+			return agentstore.Fingerprint(ctx, s.items(), "updated_at")
 		},
 		UpdatedAfter: func(ctx context.Context, after string) ([]string, error) {
 			t, err := agentstore.ParseStamp(after)

@@ -118,7 +118,7 @@ func TestStorePost_SameKeyNotDone_UpdatesInPlace(t *testing.T) {
 	assert.Equal(t, KindReposted, last(second).Kind)
 	assert.Equal(t, last(second).Seq, seq)
 
-	items, err := s.List(ctx, "", "")
+	items, err := s.List(ctx, ListFilter{})
 	require.NoError(t, err)
 	assert.Len(t, items, 1)
 }
@@ -133,7 +133,7 @@ func TestStorePost_SameKeyAfterDone_CreatesNewItem(t *testing.T) {
 	second := mustPost(t, s, post("k1", "Two"))
 	assert.NotEqual(t, first.ID, second.ID)
 	assert.Equal(t, []string{KindPosted}, kinds(second))
-	items, err := s.List(ctx, "", "")
+	items, err := s.List(ctx, ListFilter{})
 	require.NoError(t, err)
 	assert.Len(t, items, 2)
 }
@@ -156,6 +156,9 @@ func TestStorePost_InvalidInput_ReturnsValidationError(t *testing.T) {
 	cmd := func(argv []string, cwd string) func(*model.InboxPost) {
 		return func(p *model.InboxPost) { p.ReplyCommand = &model.InboxReplyCommand{Argv: argv, Cwd: cwd} }
 	}
+	session := func(s model.InboxSession) func(*model.InboxPost) {
+		return func(p *model.InboxPost) { p.Session = &s }
+	}
 	for name, mutate := range map[string]func(*model.InboxPost){
 		"no source":         func(p *model.InboxPost) { p.Source = "  " },
 		"no title":          func(p *model.InboxPost) { p.Title = "" },
@@ -175,7 +178,29 @@ func TestStorePost_InvalidInput_ReturnsValidationError(t *testing.T) {
 		"too many links":    func(p *model.InboxPost) { p.Links = make([]model.InboxLink, maxLinks+1) },
 		"body too long":     func(p *model.InboxPost) { p.BodyMD = strings.Repeat("x", maxMarkdown+1) },
 		"argv entry length": cmd([]string{"cat", strings.Repeat("x", 4097)}, ""),
-		"invalid utf-8":     func(p *model.InboxPost) { p.BodyMD = "ok \xff" },
+		"repo no owner":     func(p *model.InboxPost) { p.Repo = "api" },
+		"repo empty name":   func(p *model.InboxPost) { p.Repo = "acme/" },
+		"repo two slashes":  func(p *model.InboxPost) { p.Repo = "acme/api/pulls" },
+		"repo URL":          func(p *model.InboxPost) { p.Repo = "https://github.com/acme/api" },
+		"repo bad char":     func(p *model.InboxPost) { p.Repo = "acme/my api" },
+		"repo dots":         func(p *model.InboxPost) { p.Repo = "acme/.." },
+		"repo owner length": func(p *model.InboxPost) { p.Repo = strings.Repeat("a", 40) + "/api" },
+		"repo name length":  func(p *model.InboxPost) { p.Repo = "acme/" + strings.Repeat("a", 101) },
+		"session no app":    session(model.InboxSession{ID: "1"}),
+		"session bad app":   session(model.InboxSession{App: "t 3", ID: "1"}),
+		"session long app":  session(model.InboxSession{App: strings.Repeat("a", 65), ID: "1"}),
+		"session no id":     session(model.InboxSession{App: "t3", ID: "  "}),
+		"session two lines": session(model.InboxSession{App: "t3", ID: "a\nb"}),
+		"session long id":   session(model.InboxSession{App: "t3", ID: strings.Repeat("a", 301)}),
+		"session id utf-8":  session(model.InboxSession{App: "t3", ID: "a\xff"}),
+		"session js url":    session(model.InboxSession{App: "t3", ID: "1", URL: "javascript:alert(1)"}),
+		"session app url":   session(model.InboxSession{App: "t3", ID: "1", URL: "t3://thread/1"}),
+		"session no host":   session(model.InboxSession{App: "t3", ID: "1", URL: "https:///thread/1"}),
+		"session long url":  session(model.InboxSession{App: "t3", ID: "1", URL: "https://t3.example/" + strings.Repeat("a", maxURL)}),
+		"link too long": func(p *model.InboxPost) {
+			p.Links = []model.InboxLink{{Label: "x", URL: "https://example.com/" + strings.Repeat("a", maxURL)}}
+		},
+		"invalid utf-8": func(p *model.InboxPost) { p.BodyMD = "ok \xff" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := newTestStore(t)
@@ -186,6 +211,43 @@ func TestStorePost_InvalidInput_ReturnsValidationError(t *testing.T) {
 			assert.True(t, strings.HasPrefix(err.Error(), "validation:"), err.Error())
 		})
 	}
+}
+
+func TestStorePost_RepoAndSession_AreTrimmedAndStored(t *testing.T) {
+	s := newTestStore(t)
+	p := post("k", "T")
+	p.Repo = " Octocat_acme/api.v2-x \n"
+	p.Session = &model.InboxSession{App: " t3 ", ID: " thr 1/é ", URL: " https://t3.example/thr_1?a=b#c "}
+	it := mustPost(t, s, p)
+	assert.Equal(t, "Octocat_acme/api.v2-x", it.Repo)
+	assert.Equal(t, &model.InboxSession{App: "t3", ID: "thr 1/é", URL: "https://t3.example/thr_1?a=b#c"}, it.Session)
+
+	items, err := s.List(testCtx(t), ListFilter{})
+	require.NoError(t, err)
+	require.Len(t, items, 1)
+	assert.Equal(t, it.Repo, items[0].Repo)
+	assert.Equal(t, it.Session, items[0].Session)
+}
+
+func TestStorePost_SameKeyWithOtherOrigin_ReplacesThenClearsIt(t *testing.T) {
+	s := newTestStore(t)
+	first := mustPost(t, s, post("k", "T"))
+	assert.Empty(t, first.Repo)
+	assert.Nil(t, first.Session)
+
+	p := post("k", "T")
+	p.Repo, p.Session = "acme/api", &model.InboxSession{App: "pi", ID: "s1", URL: "https://pi.example/s1"}
+	mustPost(t, s, p)
+	p.Repo, p.Session = "acme/web", &model.InboxSession{App: "claude", ID: "s2"}
+	replaced := mustPost(t, s, p)
+	assert.Equal(t, first.ID, replaced.ID)
+	assert.Equal(t, "acme/web", replaced.Repo)
+	assert.Equal(t, p.Session, replaced.Session)
+
+	cleared := mustPost(t, s, post("k", "T"))
+	assert.Equal(t, first.ID, cleared.ID)
+	assert.Empty(t, cleared.Repo)
+	assert.Nil(t, cleared.Session)
 }
 
 func TestStorePost_ValidReplyCommand_IsStored(t *testing.T) {
@@ -431,7 +493,7 @@ func TestStoreList_Filters_ReturnsNewestPostFirst(t *testing.T) {
 	mustPost(t, s, post("a", "A again"))
 
 	ids := func(status, source string) []string {
-		items, err := s.List(ctx, status, source)
+		items, err := s.List(ctx, ListFilter{Status: status, Source: source})
 		require.NoError(t, err)
 		out := []string{}
 		for _, it := range items {
@@ -445,7 +507,31 @@ func TestStoreList_Filters_ReturnsNewestPostFirst(t *testing.T) {
 	assert.Equal(t, []string{c.ID}, ids("", "Nightly"))
 	assert.Equal(t, []string{}, ids(StatusActioned, ""))
 
-	_, err := s.List(ctx, "closed", "")
+	_, err := s.List(ctx, ListFilter{Status: "closed"})
+	require.Error(t, err)
+	assert.True(t, strings.HasPrefix(err.Error(), "validation:"), err.Error())
+}
+
+func TestStoreList_RepoFilter_IgnoresCase(t *testing.T) {
+	s := newTestStore(t)
+	ctx := testCtx(t)
+	mustPost(t, s, post("none", "None"))
+	for _, repo := range []string{"Acme/API", "acme/api-docs"} {
+		p := post(repo, repo)
+		p.Repo = repo
+		mustPost(t, s, p)
+	}
+	for _, repo := range []string{"Acme/API", "acme/api", " ACME/api "} {
+		items, err := s.List(ctx, ListFilter{Repo: repo})
+		require.NoError(t, err)
+		require.Len(t, items, 1, repo)
+		assert.Equal(t, "Acme/API", items[0].Repo, "the posted case is kept")
+	}
+	items, err := s.List(ctx, ListFilter{Repo: "acme/api", Status: StatusDone})
+	require.NoError(t, err)
+	assert.Empty(t, items)
+
+	_, err = s.List(ctx, ListFilter{Repo: "api"})
 	require.Error(t, err)
 	assert.True(t, strings.HasPrefix(err.Error(), "validation:"), err.Error())
 }

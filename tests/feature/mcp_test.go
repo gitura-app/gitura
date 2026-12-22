@@ -168,7 +168,7 @@ func TestMCP_AgentPostsInboxItem_OnlyItsUserSeesIt(t *testing.T) {
 
 	c.ActingAs(alice).GetJSON("/ui/inbox/items").AssertOK().AssertJSONCount("", 1).AssertJSONPath("0.title", "Approve deploy")
 	c.ActingAs(bob).GetJSON("/ui/inbox/items").AssertOK().AssertJSONCount("", 0)
-	items, err := inbox.NewStore(bob.ID).List(c.Context(), "", "")
+	items, err := inbox.NewStore(bob.ID).List(c.Context(), inbox.ListFilter{})
 	require.NoError(t, err)
 	assert.Empty(t, items)
 }
