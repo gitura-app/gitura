@@ -178,44 +178,7 @@ func (s *Session) settleUnsure(got []model.DraftCommentDTO) {
 // edited on the other stays. Callers hold prMu.
 func (s *Session) mergeRemote(got []model.DraftCommentDTO) bool {
 	sr := s.synced
-	byID := remoteByID(got)
-	local := map[string]int{}
-	for i, d := range s.pendingComments {
-		if d.RemoteID != "" {
-			local[d.RemoteID] = i
-		}
-	}
-	changed := false
-	var added []model.DraftCommentDTO
-	drop := map[int64]bool{}
-	for _, id := range slices.Sorted(maps.Keys(sr.known)) {
-		base := sr.known[id]
-		c, there := byID[id]
-		i, linked := local[id]
-		switch {
-		case !there:
-			changed = true
-			delete(sr.known, id)
-			if linked && s.pendingComments[i].Body == base {
-				drop[s.pendingComments[i].ID] = true
-			} else if linked {
-				s.pendingComments[i].RemoteID = ""
-			}
-		case c.Body == base:
-		default:
-			changed = true
-			sr.known[id] = c.Body
-			switch {
-			case !linked:
-				added = append(added, c)
-			case s.pendingComments[i].Body == base:
-				s.pendingComments[i].Body = c.Body
-			case s.pendingComments[i].Body != c.Body:
-				c.RemoteID = ""
-				added = append(added, c)
-			}
-		}
-	}
+	added, drop, changed := s.mergeKnown(remoteByID(got))
 	for _, c := range got {
 		if _, known := sr.known[c.RemoteID]; !known {
 			changed = true
@@ -229,6 +192,62 @@ func (s *Session) mergeRemote(got []model.DraftCommentDTO) bool {
 		s.pendingComments = append(s.pendingComments, s.withID(d))
 	}
 	return changed
+}
+
+// mergeKnown merges the changes GitHub made to the comments gitura knew of, byID being the review's comments now,
+// returning the drafts to add, the IDs of the drafts to drop and whether anything changed. Callers hold prMu.
+func (s *Session) mergeKnown(byID map[string]model.DraftCommentDTO) (added []model.DraftCommentDTO, drop map[int64]bool, changed bool) {
+	sr := s.synced
+	local := map[string]int{}
+	for i, d := range s.pendingComments {
+		if d.RemoteID != "" {
+			local[d.RemoteID] = i
+		}
+	}
+	drop = map[int64]bool{}
+	for _, id := range slices.Sorted(maps.Keys(sr.known)) {
+		base := sr.known[id]
+		c, there := byID[id]
+		if there && c.Body == base {
+			continue
+		}
+		changed = true
+		if there {
+			sr.known[id] = c.Body
+		} else {
+			delete(sr.known, id)
+		}
+		i, linked := local[id]
+		if !linked {
+			if there {
+				added = append(added, c)
+			}
+			continue
+		}
+		add, gone := mergeLinked(&s.pendingComments[i], base, c, there)
+		added = append(added, add...)
+		if gone {
+			drop[s.pendingComments[i].ID] = true
+		}
+	}
+	return added, drop, changed
+}
+
+// mergeLinked merges GitHub's change to a comment last seen with body base, now c or gone when !there, into d,
+// the draft linked to it, returning a draft to add and whether d goes.
+func mergeLinked(d *model.DraftCommentDTO, base string, c model.DraftCommentDTO, there bool) (add []model.DraftCommentDTO, drop bool) {
+	switch {
+	case !there && d.Body == base:
+		return nil, true
+	case !there:
+		d.RemoteID = ""
+	case d.Body == base:
+		d.Body = c.Body
+	case d.Body != c.Body:
+		c.RemoteID = ""
+		return []model.DraftCommentDTO{c}, false
+	}
+	return nil, false
 }
 
 // submitSynced submits the synced review with req's verdict and text after making it hold comments, the drafts

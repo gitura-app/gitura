@@ -31,12 +31,6 @@ import (
 func (s *Session) SubmitReview(req model.ReviewSubmitRequest) (model.ReviewSubmitResult, error) {
 	s.prMu.Lock()
 	defer s.prMu.Unlock()
-	if s.ghClient() == nil {
-		return model.ReviewSubmitResult{}, fmt.Errorf("auth: not authenticated")
-	}
-	if s.prCache == nil {
-		return model.ReviewSubmitResult{}, fmt.Errorf("notfound: no PR loaded; call LoadPR first")
-	}
 	parentURL, quoted, err := s.prepareSubmit(req)
 	if err != nil {
 		return model.ReviewSubmitResult{}, err
@@ -58,11 +52,8 @@ func (s *Session) SubmitReview(req model.ReviewSubmitRequest) (model.ReviewSubmi
 	result := model.ReviewSubmitResult{SubmoduleReviewURLs: s.subReviewURLs, SubmoduleCommentURLs: s.subCommentURLs, FoldedComments: len(folded)}
 	body := withFolded(req.Body, folded)
 	if s.onlySubmoduleReviews(comments, body, req.Verdict) {
-		// Every comment of a synced review was deleted here, so nothing is left in it to submit.
-		if s.synced != nil {
-			if err := s.deletePendingReview(s.prOwner, s.prRepo, s.prNumber, s.synced.id); err != nil {
-				return model.ReviewSubmitResult{}, err
-			}
+		if err := s.dropSyncedReview(); err != nil {
+			return model.ReviewSubmitResult{}, err
 		}
 		s.resetDrafts()
 		return result, nil
@@ -83,10 +74,25 @@ func (s *Session) SubmitReview(req model.ReviewSubmitRequest) (model.ReviewSubmi
 	return result, nil
 }
 
+// dropSyncedReview deletes the synced review, if any, once every comment of it was deleted here and nothing is
+// left in it to submit. Callers hold prMu.
+func (s *Session) dropSyncedReview() error {
+	if s.synced == nil {
+		return nil
+	}
+	return s.deletePendingReview(s.prOwner, s.prRepo, s.prNumber, s.synced.id)
+}
+
 // prepareSubmit checks req, settles earlier uncertain sends, then checks what is left to send, all without
 // writing; parentURL is set when an earlier attempt at the loaded PR's review turned out to have gone through,
 // folded to the submodule drafts its text quoted.
 func (s *Session) prepareSubmit(req model.ReviewSubmitRequest) (parentURL string, folded int, err error) {
+	if s.ghClient() == nil {
+		return "", 0, fmt.Errorf("auth: not authenticated")
+	}
+	if s.prCache == nil {
+		return "", 0, fmt.Errorf("notfound: no PR loaded; call LoadPR first")
+	}
 	if err := s.loadPRFiles(); err != nil {
 		return "", 0, err
 	}
