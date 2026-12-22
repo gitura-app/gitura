@@ -1168,6 +1168,10 @@ export const NoticeGrill = "grill";
 /**
  * Notice kinds, one per notification toggle ("notify_" + kind).
  */
+export const NoticeProposal = "proposal";
+/**
+ * Notice kinds, one per notification toggle ("notify_" + kind).
+ */
 export const NoticeRun = "run";
 /**
  * Notice is something an agent or a command did that the user may want a notification about: a desktop
@@ -1181,9 +1185,160 @@ export interface Notice {
   title: string;
   body?: string;
   /**
-   * ID is the inbox item, guided review or design grill a click opens; "" opens nothing in particular.
+   * ID is the inbox item, guided review or design grill a click opens, or the pull request ("owner/repo#12") of reply proposals; "" opens nothing in particular.
    */
   id?: string;
+}
+
+//////////
+// source: pr_status.go
+
+/**
+ * PRID names one pull request.
+ */
+export interface PRID {
+  owner: string;
+  repo: string;
+  number: number /* int */;
+}
+/**
+ * PRHead is a branch of a repository, the head a pull request may have.
+ */
+export interface PRHead {
+  owner: string;
+  repo: string;
+  branch: string;
+}
+/**
+ * PRStatus is the compact state of a pull request, for lists and for noticing changes.
+ */
+export interface PRStatus extends PRID {
+  title: string;
+  state: string; // "open", "closed" or "merged"
+  is_draft: boolean;
+  html_url: string;
+  author_login: string; // empty when the account was deleted
+  head_branch: string;
+  head_sha: string;
+  base_branch: string;
+  has_conflicts: boolean; // false while GitHub is still computing mergeability
+  mergeable: string; // "mergeable", "conflicting" or "unknown"
+  review_decision: string; // "approved", "changes_requested", "review_required" or "" when no review is required
+  thread_count: number /* int */;
+  unresolved_count: number /* int */;
+  unresolved_capped: boolean; // more threads than were read, so UnresolvedCount may be low
+  comment_count: number /* int */; // comments on the conversation, not in review threads
+  review_count: number /* int */; // submitted reviews; a reply in a thread counts as one
+  checks: PRChecks;
+  updated_at: string; // RFC3339
+}
+/**
+ * PRChecks sums up the check runs and commit statuses of a pull request's head commit.
+ */
+export interface PRChecks {
+  state: string; // "success", "failure", "pending" or "none"
+  total: number /* int */;
+  passed: number /* int */;
+  failed: number /* int */;
+  pending: number /* int */;
+  skipped: number /* int */; // skipped or neutral
+  failures: PRCheck[]; // at most 20 of the failed ones
+}
+/**
+ * PRCheck is one check run or commit status.
+ */
+export interface PRCheck {
+  name: string;
+  state: string; // GitHub's conclusion in lower case, such as "failure" or "timed_out"
+  url: string;
+}
+
+//////////
+// source: proposal.go
+
+/**
+ * ReplyDraft is a reply to a pull request's review thread as an agent proposes it.
+ */
+export interface ReplyDraft {
+  thread_id: number /* int64 */;
+  body: string;
+  note?: string;
+  resolve?: boolean;
+}
+/**
+ * ReplyProposal is a reply to a pull request's review thread that an agent drafted. Only the user posts it,
+ * edited or not, or discards it.
+ */
+export interface ReplyProposal {
+  id: string;
+  source: string;
+  owner: string;
+  repo: string;
+  number: number /* int */;
+  /**
+   * ThreadID is the ID of the thread's root comment.
+   */
+  thread_id: number /* int64 */;
+  /**
+   * Body is the reply's markdown: the agent's draft, or the user's text once they pressed Post.
+   */
+  body: string;
+  /**
+   * Note is why the agent suggests the reply, for the user only.
+   */
+  note?: string;
+  /**
+   * Resolve is whether posting the reply also resolves the thread.
+   */
+  resolve: boolean;
+  status: string;
+  /**
+   * URL is the posted reply.
+   */
+  url?: string;
+  /**
+   * Error is why the last post failed.
+   */
+  error?: string;
+  /**
+   * CreatedAt moves to a revision's time.
+   */
+  created_at: string;
+  updated_at: string;
+}
+/**
+ * ProposalEvent is one entry of the reply proposals' log.
+ */
+export interface ProposalEvent {
+  seq: number /* int64 */;
+  proposal_id: string;
+  owner: string;
+  repo: string;
+  number: number /* int */;
+  thread_id: number /* int64 */;
+  kind: string;
+  /**
+   * Body is the text the user sent, only on posted events.
+   */
+  body?: string;
+  /**
+   * Error is why a post failed.
+   */
+  error?: string;
+  /**
+   * URL is the posted reply.
+   */
+  url?: string;
+  created_at: string;
+}
+/**
+ * ProposalUpdate is the "proposal:updated" event's payload: the pull request whose proposals changed, empty
+ * when unknown, as when rows were added or removed by another process.
+ */
+export interface ProposalUpdate {
+  owner: string;
+  repo: string;
+  number: number /* int */;
 }
 
 //////////

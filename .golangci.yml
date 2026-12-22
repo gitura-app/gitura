@@ -51,6 +51,8 @@ linters:
               desc: shared agent infrastructure must not depend on a feature store
             - pkg: app/internal/inbox
               desc: shared agent infrastructure must not depend on a feature store
+            - pkg: app/internal/proposal
+              desc: shared agent infrastructure must not depend on a feature store
         model:
           files:
             - "**/internal/model/**"
