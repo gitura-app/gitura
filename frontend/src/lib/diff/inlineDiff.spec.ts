@@ -9,8 +9,8 @@ describe('inlineDiff', () => {
     const a = '    public function handle(AbstractResponseType $response): bool'
     const b = '    public function handle(SubmissionResult|ValidationResult $result): bool'
     const d = inlineDiff(a, b)
-    expect(pick(a, d.a)).toEqual(['AbstractResponseType', 'response'])
-    expect(pick(b, d.b)).toEqual(['SubmissionResult|ValidationResult', 'result'])
+    expect(pick(a, d.a)).toEqual(['AbstractResponseType $response'])
+    expect(pick(b, d.b)).toEqual(['SubmissionResult|ValidationResult $result'])
     expect(d.similarity).toBeGreaterThan(0.4)
   })
 
@@ -18,6 +18,20 @@ describe('inlineDiff', () => {
     const d = inlineDiff('foo(a)', 'foo(a, b)')
     expect(d.a).toEqual([])
     expect(pick('foo(a, b)', d.b)).toEqual([', b'])
+  })
+
+  it('ignores re-indentation next to a real change', () => {
+    const a = '                $billable->stripe()->paymentIntents->retrieve('
+    const b = '            $payment = new Payment($billable->stripe()->paymentIntents->retrieve($paymentIntent));'
+    const d = inlineDiff(a, b)
+    expect(d.a).toEqual([])
+    expect(pick(b, d.b)).toEqual(['$payment = new Payment(', '$paymentIntent));'])
+  })
+
+  it('marks whitespace when it is the only change', () => {
+    const d = inlineDiff('    return x;', '  return x;  ')
+    expect(pick('    return x;', d.a)).toEqual(['    '])
+    expect(pick('  return x;  ', d.b)).toEqual(['  ', '  '])
   })
 })
 

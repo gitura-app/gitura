@@ -1,7 +1,8 @@
 /** Half-open `[start, end)` character range of a line. */
 export type Range = [number, number]
 
-const TOKEN = /\w+|\s+|[^\w\s]/g
+// A sigil stays on its name, so `$payment` vs `$billable` marks whole variables.
+const TOKEN = /[$@]?\w+|\s+|[^\w\s]/g
 // Past this many differing tokens per side the whole middle is marked instead of running the quadratic LCS.
 const MAX_TOKENS = 100
 // Larger blocks pair lines by position instead of trying every pair.
@@ -9,12 +10,12 @@ const MAX_PAIRS = 400
 // Share of non-whitespace characters two lines must have in common to be compared word by word.
 const MIN_SIMILARITY = 0.4
 
-function changedRanges(line: string, tokens: string[], kept: boolean[]): Range[] {
+function changedRanges(line: string, tokens: string[], kept: boolean[], spaces: boolean): Range[] {
   const out: Range[] = []
   let pos = 0
   tokens.forEach((t, i) => {
     const end = pos + t.length
-    if (!kept[i]) {
+    if (!kept[i] && (spaces || solid(t))) {
       const last = out[out.length - 1]
       // Changes split only by whitespace read as one change.
       if (last && !line.slice(last[1], pos).trim()) last[1] = end
@@ -27,10 +28,8 @@ function changedRanges(line: string, tokens: string[], kept: boolean[]): Range[]
 
 const solid = (t: string) => (/\s/.test(t[0]) ? 0 : t.length)
 
-/** Word-level diff of two lines: the changed ranges on each side and how similar the lines are (0–1). */
-export function inlineDiff(a: string, b: string): { a: Range[]; b: Range[]; similarity: number } {
-  const ta = a.match(TOKEN) ?? []
-  const tb = b.match(TOKEN) ?? []
+/** Marks which tokens of each side are common to both, by token key. */
+function keep(ta: string[], tb: string[]): [boolean[], boolean[]] {
   const keptA = ta.map(() => false)
   const keptB = tb.map(() => false)
 
@@ -55,14 +54,31 @@ export function inlineDiff(a: string, b: string): { a: Range[]; b: Range[]; simi
       else j++
     }
   }
+  return [keptA, keptB]
+}
 
+const space = (t: string) => (solid(t) ? t : ' ')
+
+/**
+ * Word-level diff of two lines: the changed ranges on each side and how similar the lines are (0–1).
+ * Whitespace is marked only when it is all that changed; next to a real change, re-indentation is noise.
+ */
+export function inlineDiff(a: string, b: string): { a: Range[]; b: Range[]; similarity: number } {
+  const ta = a.match(TOKEN) ?? []
+  const tb = b.match(TOKEN) ?? []
+  const [keptA, keptB] = keep(ta.map(space), tb.map(space))
   const total = ta.reduce((t, x) => t + solid(x), 0) + tb.reduce((t, x) => t + solid(x), 0)
   const common = ta.reduce((t, x, i) => t + (keptA[i] ? solid(x) : 0), 0)
-  return {
-    a: changedRanges(a, ta, keptA),
-    b: changedRanges(b, tb, keptB),
-    similarity: total ? (2 * common) / total : 1,
+  const similarity = total ? (2 * common) / total : 1
+
+  let ra = changedRanges(a, ta, keptA, false)
+  let rb = changedRanges(b, tb, keptB, false)
+  if (!ra.length && !rb.length && a !== b) {
+    const [wa, wb] = keep(ta, tb)
+    ra = changedRanges(a, ta, wa, true)
+    rb = changedRanges(b, tb, wb, true)
   }
+  return { a: ra, b: rb, similarity }
 }
 
 /**
