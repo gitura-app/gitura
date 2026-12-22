@@ -49,7 +49,11 @@ func NewDesktop(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 
 // NewDesktopWindow builds the desktop window's application and starts the App behind the window, on settings of its own.
 func NewDesktopWindow(t testing.TB) (*laraveltest.Client, *app.App) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	// os.UserConfigDir reads HOME on macOS and AppData on Windows.
+	dir := t.TempDir()
+	for _, name := range []string{"XDG_CONFIG_HOME", "HOME", "AppData"} {
+		t.Setenv(name, dir)
+	}
 	window := app.New("")
 	window.Emit = func(string, any) {}
 	var web *laravel.App

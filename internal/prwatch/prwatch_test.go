@@ -227,3 +227,46 @@ func TestWatch_AskedAgainAfterAChange_ReportsIt(t *testing.T) {
 		assert.Equal(t, []int{3}, reported(), "the first tab must hear of it")
 	})
 }
+
+func TestWatcherPoke_BackingOff_WaitsForTheBackoff(t *testing.T) {
+	inBubble(t, func(ctx context.Context) {
+		f := &fakeGitHub{now: map[int]*model.PRStatus{1: status(1, 0)}, err: &github.RateLimitError{Rate: github.Rate{Reset: github.Timestamp{Time: time.Now().Add(8 * time.Minute)}}}}
+		w, _ := watching(ctx, f)
+		w.Watch(status(1, 0))
+		pass(90 * time.Second)
+		assert.Equal(t, 1, f.polled())
+		w.Poke(status(1, 0).PRID)
+		pass(5 * time.Minute)
+		assert.Equal(t, 1, f.polled(), "GitHub said when to come back")
+	})
+}
+
+func TestWatch_DuringASlowPoll_KeepsTheLaterStatus(t *testing.T) {
+	inBubble(t, func(ctx context.Context) {
+		f := &fakeGitHub{now: map[int]*model.PRStatus{1: status(1, 0)}}
+		w, reported := watching(ctx, f)
+		w.Fetch = func(ctx context.Context, ids []model.PRID) ([]*model.PRStatus, error) {
+			out, err := f.fetch(ctx, ids)
+			time.Sleep(10 * time.Second)
+			return out, err
+		}
+		w.Watch(status(1, 0))
+		pass(65 * time.Second)
+		f.set(status(1, 5))
+		w.Watch(status(1, 5))
+		pass(3 * time.Minute)
+		assert.Equal(t, []int{5}, reported(), "the poll read the older status before it")
+	})
+}
+
+func TestWatch_ToldMergeabilityIsUnknown_HearsWhenItSettles(t *testing.T) {
+	inBubble(t, func(ctx context.Context) {
+		f := &fakeGitHub{now: map[int]*model.PRStatus{1: status(1, 0)}}
+		w, reported := watching(ctx, f)
+		unsure := status(1, 0)
+		unsure.Mergeable = unknown
+		w.Watch(unsure)
+		pass(4 * time.Minute)
+		assert.Equal(t, []int{0}, reported())
+	})
+}

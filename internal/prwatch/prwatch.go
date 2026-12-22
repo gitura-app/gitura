@@ -23,6 +23,8 @@ const (
 	pokeDelay = time.Second
 	// maxBackoff caps the wait after failed polls.
 	maxBackoff = 10 * time.Minute
+	// unknown is the Mergeable of a pull request GitHub is still working out.
+	unknown = "unknown"
 )
 
 // Watcher polls the pull requests of one workspace, while any is watched and someone listens.
@@ -42,12 +44,18 @@ type Watcher struct {
 	watched map[string]*watch
 	running bool
 	poked   chan struct{}
+	// seq numbers the statuses clients brought and the polls, so a poll never replaces a status fetched after it began.
+	seq int64
 }
 
 // watch is one pull request watched until expires, and its status as last seen.
 type watch struct {
 	seen    model.PRStatus
 	expires time.Time
+	// unsettled is set while a client was told GitHub is still working out whether it can merge.
+	unsettled bool
+	// at is the Watcher's seq when a client last brought the status.
+	at int64
 }
 
 // Watch watches the pull requests of statuses, just fetched, for a Lease; nil ones are skipped. One that was watched
@@ -79,7 +87,9 @@ func (w *Watcher) lease(statuses []*model.PRStatus) (changed []*model.PRStatus) 
 		} else if now := *s; one.moved(&now) {
 			changed = append(changed, &now)
 		}
-		one.expires = time.Now().Add(Lease)
+		one.unsettled = one.unsettled || s.Mergeable == unknown
+		w.seq++
+		one.at, one.expires = w.seq, time.Now().Add(Lease)
 	}
 	for len(w.watched) > maxWatched {
 		delete(w.watched, w.oldest())
@@ -126,7 +136,7 @@ func (w *Watcher) Forget() {
 func (w *Watcher) run() {
 	wait, failures := w.Every, 0
 	for {
-		if !w.sleep(wait) {
+		if !w.sleep(wait, failures == 0) {
 			w.mu.Lock()
 			w.running = false
 			w.mu.Unlock()
@@ -150,8 +160,13 @@ func (w *Watcher) run() {
 	}
 }
 
-// sleep waits for d, or for pokeDelay once poked; false when Ctx ended.
-func (w *Watcher) sleep(d time.Duration) bool {
+// sleep waits for d, or for pokeDelay once poked when pokes count, which they don't during a backoff; false when Ctx
+// ended.
+func (w *Watcher) sleep(d time.Duration, pokes bool) bool {
+	poked := w.poked
+	if !pokes {
+		poked = nil
+	}
 	timer := time.NewTimer(d)
 	defer timer.Stop()
 	select {
@@ -159,7 +174,7 @@ func (w *Watcher) sleep(d time.Duration) bool {
 		return false
 	case <-timer.C:
 		return true
-	case <-w.poked:
+	case <-poked:
 	}
 	select {
 	case <-w.Ctx.Done():
@@ -190,32 +205,39 @@ func (w *Watcher) live() []model.PRID {
 
 // poll fetches ids and reports those that changed, also when only part of them could be read.
 func (w *Watcher) poll(ids []model.PRID) error {
+	w.mu.Lock()
+	w.seq++
+	began := w.seq
+	w.mu.Unlock()
 	statuses, err := w.Fetch(w.Ctx, ids)
 	for _, s := range statuses {
-		if s != nil && w.moved(s) {
+		if s != nil && w.moved(s, began) {
 			w.Changed(*s)
 		}
 	}
 	return err
 }
 
-// moved records s and reports whether it differs from what was seen before.
-func (w *Watcher) moved(s *model.PRStatus) bool {
+// moved records s, fetched by the poll that began at seq began, and reports whether it differs from what was seen
+// before. It ignores one a client has brought a later status for.
+func (w *Watcher) moved(s *model.PRStatus, began int64) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	one := w.watched[s.Key()]
-	return one != nil && one.moved(s)
+	return one != nil && one.at < began && one.moved(s)
 }
 
 // moved records s and reports whether it differs from what was seen before. Callers hold the Watcher's mu.
 func (one *watch) moved(s *model.PRStatus) bool {
-	if s.Mergeable == "unknown" {
+	settled := one.unsettled && s.Mergeable != unknown
+	one.unsettled = one.unsettled && !settled
+	if s.Mergeable == unknown {
 		// GitHub is still working it out, as after every push to the base branch.
-		s.HasConflicts = one.seen.HasConflicts
+		s.HasConflicts, s.Mergeable = one.seen.HasConflicts, one.seen.Mergeable
 	}
 	before := one.seen.Version()
 	one.seen = *s
-	return s.Version() != before
+	return settled || s.Version() != before
 }
 
 // backoff is how long to wait after a poll that failed with err, the last of failures+1: twice as long each time,

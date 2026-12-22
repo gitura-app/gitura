@@ -32,10 +32,13 @@ type Guard struct {
 	Public func(path string) bool
 	// Ancestors are the origins that may frame the UI.
 	Ancestors []string
-	// Idle is how long the UI may go without an open page before Closed is closed.
+	// Idle is how long the UI may go without an open page or a request before Start's channel is closed.
 	Idle time.Duration
+	// Busy reports whether closing now would lose something of the user's, which puts it off; nil is never.
+	Busy func() bool
 
-	mu     sync.Mutex
+	mu sync.Mutex
+	// pages counts the requests being answered, an open page's event stream among them.
 	pages  int
 	timer  *time.Timer
 	closed chan struct{}
@@ -46,12 +49,31 @@ type Guard struct {
 	stop     context.CancelFunc
 }
 
-// Start begins the wait for the first page and returns the channel closed once no page has been open for Idle.
+// firstPage is the least time the program gets to open the address it was given, however short Idle is.
+const firstPage = 30 * time.Second
+
+// Start begins the wait for the first page and returns the channel closed once nothing has been open for Idle.
 func (g *Guard) Start() <-chan struct{} {
 	g.closed = make(chan struct{})
 	g.stopping, g.stop = context.WithCancel(context.Background())
-	g.timer = time.AfterFunc(g.Idle, func() { g.once.Do(func() { close(g.closed) }) })
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.timer = time.AfterFunc(max(g.Idle, firstPage), g.expire)
 	return g.closed
+}
+
+func (g *Guard) expire() {
+	busy := g.Busy != nil && g.Busy()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.pages > 0 {
+		return
+	}
+	if busy {
+		g.timer.Reset(max(g.Idle, time.Second))
+		return
+	}
+	g.once.Do(func() { close(g.closed) })
 }
 
 // ServeHTTP sends the key's page load to the page's own path, and hands the viewer's requests on to Next without it.
@@ -71,9 +93,9 @@ func (g *Guard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, refusal, http.StatusForbidden)
 		return
 	}
+	g.enter()
+	defer g.leave()
 	if r.URL.Path == EventsPath {
-		g.enter()
-		defer g.leave()
 		ctx, cancel := context.WithCancel(r.Context())
 		defer cancel()
 		defer context.AfterFunc(g.stopping, cancel)()
@@ -141,13 +163,15 @@ func (g *Guard) enter() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.pages++
-	g.timer.Stop()
+	if g.timer != nil {
+		g.timer.Stop()
+	}
 }
 
 func (g *Guard) leave() {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	if g.pages--; g.pages == 0 {
+	if g.pages--; g.pages == 0 && g.timer != nil {
 		g.timer.Reset(g.Idle)
 	}
 }

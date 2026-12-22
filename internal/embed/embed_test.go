@@ -4,7 +4,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -135,4 +137,50 @@ func TestGuard_OpenPage_KeepsItAliveUntilItCloses(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("still open after the page closed")
 	}
+}
+
+func TestGuard_RequestUnderWayOrBusy_StaysOpen(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		release := make(chan struct{})
+		var busy atomic.Bool
+		g := guard(func(http.ResponseWriter, *http.Request) { <-release })
+		g.Idle = time.Second
+		g.Busy = busy.Load
+		closed := g.Start()
+		over := func() bool {
+			time.Sleep(time.Minute)
+			synctest.Wait()
+			select {
+			case <-closed:
+				return true
+			default:
+				return false
+			}
+		}
+		go send(g, http.MethodPost, "/ui/prs/o/r/1/review/submit", bearer("secret"))
+		assert.False(t, over(), "a submit is under way")
+
+		busy.Store(true)
+		close(release)
+		assert.False(t, over(), "a review is unsent")
+
+		busy.Store(false)
+		assert.True(t, over())
+	})
+}
+
+func TestStart_ShortIdle_WaitsForTheFirstPage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		g := guard(ok)
+		g.Idle = 0
+		closed := g.Start()
+		time.Sleep(20 * time.Second)
+		synctest.Wait()
+		select {
+		case <-closed:
+			t.Fatal("closed before the program could open the page")
+		default:
+		}
+		<-closed
+	})
 }

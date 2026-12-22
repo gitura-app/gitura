@@ -536,6 +536,9 @@ func (a *App) postOnce(s *guide.Store, id string, t publishTarget, req *github.P
 		})
 		return err
 	})
+	if err == nil || errors.Is(err, errUnrecorded) {
+		a.watch().Poke(model.PRID{Owner: t.owner, Repo: t.repo, Number: t.number})
+	}
 	if !began {
 		if eerr := s.EndPost(a.ctx, id, key, token, false); eerr != nil {
 			logger.L.Warn("guide: post claim not released", "pr", key, "err", eerr)
@@ -577,7 +580,7 @@ func (a *App) postClaimed(p review.Poster, s *guide.Store, id, key, token string
 // unconfirmed reports whether a send that ended with err may still have reached GitHub: one that got no
 // definite refusal.
 func unconfirmed(err error, sent bool) bool {
-	if err == nil || !sent {
+	if err == nil || !sent || errors.Is(err, review.ErrSignedOut) {
 		return false
 	}
 	var er *github.ErrorResponse

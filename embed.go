@@ -39,9 +39,12 @@ const embedShutdown = 10 * time.Second
 func runEmbed(args []string) error {
 	flags := flag.NewFlagSet("gitura embed", flag.ContinueOnError)
 	ancestors := flags.String("ancestors", "", "comma-separated `origins` of the pages that may frame the UI")
-	idle := flags.Duration("idle", embedIdle, "how `long` to stay after the page closes, keeping its unsubmitted review comments")
+	idle := flags.Duration("idle", embedIdle, "how `long` to stay after the last page closes; unsubmitted review comments keep it open longer")
 	if err := flags.Parse(args); err != nil {
 		return err
+	}
+	if *idle < 0 {
+		return errors.New("--idle must not be negative")
 	}
 	origins, err := frameOrigins(*ancestors)
 	if err != nil {
@@ -78,7 +81,7 @@ func runEmbed(args []string) error {
 	if err != nil {
 		return err
 	}
-	guard := &embed.Guard{Next: embeddedUI(web, spa()), Key: rand.Text(), Public: staticAsset, Port: port, Ancestors: origins, Idle: *idle}
+	guard := &embed.Guard{Next: embeddedUI(web, spa()), Key: rand.Text(), Public: staticAsset, Port: port, Ancestors: origins, Idle: *idle, Busy: a.Reviews().Holding}
 	return serveEmbedded(ctx, ln, guard)
 }
 
