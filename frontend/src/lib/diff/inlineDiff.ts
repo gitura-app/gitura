@@ -28,7 +28,6 @@ function changedRanges(line: string, tokens: string[], kept: boolean[], spaces: 
 
 const solid = (t: string) => (/\s/.test(t[0]) ? 0 : t.length)
 
-/** Marks which tokens of each side are common to both, by token key. */
 function keep(ta: string[], tb: string[]): [boolean[], boolean[]] {
   const keptA = ta.map(() => false)
   const keptB = tb.map(() => false)
@@ -82,8 +81,8 @@ export function inlineDiff(a: string, b: string): { a: Range[]; b: Range[]; simi
 }
 
 /**
- * Pairs removed with added lines, in order, for the highest total similarity and returns the
- * changed ranges of every paired line; lines too unlike any other stay unpaired (undefined).
+ * Pairs removed with added lines in order for the highest total similarity, not greedily, so a short
+ * line can't claim the match of a closer one. Lines too unlike any other stay unpaired (undefined).
  */
 export function pairChanges(dels: string[], adds: string[]): [(Range[] | undefined)[], (Range[] | undefined)[]] {
   const left: (Range[] | undefined)[] = dels.map(() => undefined)
@@ -99,7 +98,6 @@ export function pairChanges(dels: string[], adds: string[]): [(Range[] | undefin
     return [left, right]
   }
   const diffs = dels.map((d) => adds.map((a) => inlineDiff(d, a)))
-  // best[i][j]: highest similarity sum pairing dels[i..] with adds[j..] in order.
   const best = Array.from({ length: dels.length + 1 }, () => Array.from<number>({ length: adds.length + 1 }).fill(0))
   for (let i = dels.length - 1; i >= 0; i--)
     for (let j = adds.length - 1; j >= 0; j--) {
