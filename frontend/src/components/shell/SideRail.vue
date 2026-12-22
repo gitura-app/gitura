@@ -9,7 +9,7 @@ import { useReviewTabs } from '@/composables/useReviewTabs'
 import { serverBuild } from '@/lib/platform/serverBuild'
 import type { PRRef } from '@/types/pr'
 
-const { reviewTab, tabBadges } = useReviewTabs()
+const { reviewTab, tabBadges, proposalCount } = useReviewTabs()
 // The server build never reads its own disk for a user, so it has no local reviews.
 const local = !serverBuild()
 
@@ -37,7 +37,9 @@ const VIEWS = [
 
 function viewLabel(v: (typeof VIEWS)[number]): string {
   const count = tabBadges[v.value]
-  return count ? `${v.label} (${count} ${v.counted})` : v.label
+  const proposed = v.value === 'conversation' ? proposalCount.value : 0
+  const counts = [count && `${count} ${v.counted}`, proposed && `${proposed} proposed ${proposed === 1 ? 'reply' : 'replies'}`].filter(Boolean)
+  return counts.length ? `${v.label} (${counts.join(', ')})` : v.label
 }
 
 // Guided reviews, design grills and the inbox stay out of the way until there is something in them.
@@ -192,6 +194,18 @@ const idle = 'text-muted-foreground hover:bg-accent hover:text-foreground'
                 class="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-primary text-primary-foreground text-[0.625rem] font-semibold leading-4 text-center tabular-nums"
                 aria-hidden="true"
               >{{ tabBadges[v.value] > 99 ? '99+' : tabBadges[v.value] }}</span>
+            </Transition>
+            <Transition
+              enter-active-class="wow-pop"
+              leave-active-class="animate-out fade-out-0 zoom-out-75 ease-out animation-duration-faster"
+            >
+              <span
+                v-if="v.value === 'conversation' && proposalCount"
+                :key="Math.min(proposalCount, 100)"
+                :style="{ '--i': 0 }"
+                class="absolute -bottom-0.5 -left-0.5 h-4 min-w-4 rounded-full border border-info bg-background px-0.5 text-center text-[0.625rem] leading-3.5 font-semibold tabular-nums"
+                aria-hidden="true"
+              >{{ proposalCount > 99 ? '99+' : proposalCount }}</span>
             </Transition>
           </button>
         </div>

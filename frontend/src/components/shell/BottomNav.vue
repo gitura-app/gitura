@@ -7,7 +7,7 @@ import UserMenu from './UserMenu.vue'
 import { useReviewTabs } from '@/composables/useReviewTabs'
 import type { PRRef } from '@/types/pr'
 
-const { reviewTab, tabBadges } = useReviewTabs()
+const { reviewTab, tabBadges, proposalCount } = useReviewTabs()
 
 const props = defineProps<{
   meta: PRRef | null
@@ -28,7 +28,9 @@ const VIEWS = [
 
 function viewLabel(v: (typeof VIEWS)[number]): string {
   const count = tabBadges[v.value]
-  return count ? `${v.label} (${count} ${v.counted})` : v.label
+  const proposed = v.value === 'conversation' ? proposalCount.value : 0
+  const counts = [count && `${count} ${v.counted}`, proposed && `${proposed} proposed ${proposed === 1 ? 'reply' : 'replies'}`].filter(Boolean)
+  return counts.length ? `${v.label} (${counts.join(', ')})` : v.label
 }
 
 const home = computed(() => !props.guides && !props.grills && !props.inbox)
@@ -65,6 +67,11 @@ const badge = 'absolute -top-1 left-[calc(50%+0.25rem)] min-w-4 h-4 px-1 rounded
           <span class="relative">
             <component :is="v.icon" class="size-5" aria-hidden="true" />
             <span v-if="tabBadges[v.value]" :class="badge" aria-hidden="true">{{ tabBadges[v.value] > 99 ? '99+' : tabBadges[v.value] }}</span>
+            <span
+              v-if="v.value === 'conversation' && proposalCount"
+              class="absolute -top-1 right-[calc(50%+0.25rem)] h-4 min-w-4 rounded-full border border-info bg-background px-0.5 text-center text-[0.625rem] leading-3.5 font-semibold tabular-nums"
+              aria-hidden="true"
+            >{{ proposalCount > 99 ? '99+' : proposalCount }}</span>
           </span>
           {{ v.label }}
         </button>

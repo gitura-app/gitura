@@ -12,6 +12,7 @@ import DiffDraftComment, { type DraftActions } from './DiffDraftComment.vue'
 import { commands } from '@/composables/useCommands'
 import { setToggle } from '@/composables/useToggles'
 import type * as model from '@/types/model'
+import { REVIEW_TARGET } from '@/composables/useReviewTarget'
 
 const draft = { body: 'Rename this', path: 'a.go', line: 3, side: 'RIGHT' } as model.DraftCommentDTO
 
@@ -19,7 +20,7 @@ function mountDraft() {
   const actions = { indexOf: (_d: model.DraftCommentDTO) => 0, update: vi.fn(), remove: vi.fn(async () => {}), ran: vi.fn() } satisfies DraftActions
   const w = mount(DiffDraftComment, {
     props: { draft },
-    global: { provide: { draftActions: actions, viewerLogin: ref('dev') } },
+    global: { provide: { [REVIEW_TARGET]: () => ({ local: 1, path: '/repo' }), draftActions: actions, viewerLogin: ref('dev') } },
   })
   return { w, actions }
 }

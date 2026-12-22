@@ -15,6 +15,9 @@ import { draftIdentity } from '@/lib/agents/guide'
 import { isPointer } from '@/lib/diff/fileTree'
 import type { DiffReview } from '@/composables/useDiffReview'
 import type * as model from '@/types/model'
+import type { ReviewTarget } from '@/types/pr'
+import { requirePR } from '@/composables/useReviewTarget'
+import { runCommands } from '@/composables/useRuns'
 
 /** What a submit tells the view holding the review, which passes each on as its own event. */
 export interface ReviewSubmitEvents {
@@ -26,14 +29,16 @@ export interface ReviewSubmitEvents {
 
 /** The submit, local send and discard dialogs of a diff review, and what sending the pending review does. */
 export function useReviewSubmit(review: DiffReview, opts: {
-  local: boolean
+  target: () => ReviewTarget
+  /** The head on screen, which a review without comments must still find on the PR. */
+  headSha: () => string
   draftsStale: Ref<boolean>
   /** Settles once the first load of the files and pending review has. */
   firstSync: () => Promise<void>
   events: ReviewSubmitEvents
 }) {
-  const { pendingReview, files, loadFiles, loadPendingReview, submitReview, discardPendingReview } = review
-  const { events } = opts
+  const { pendingReview, files, loadFiles, loadPendingReview, submitReview, discardPendingReview, leftBehind } = review
+  const { events, target } = opts
 
   const pendingCount = computed(() => pendingReview.value?.comments?.length ?? 0)
   // An unsettled submit may have left a pending review on GitHub even with no drafts here.
@@ -52,6 +57,8 @@ export function useReviewSubmit(review: DiffReview, opts: {
   const verdict = ref<Verdict>('COMMENT')
   const reviewBody = ref('')
   const submitLoading = ref(false)
+  /** Whether the review is on its way: leaving before it is settled would lose its `sent`. */
+  const sending = ref(false)
   const submoduleDrafts = ref<model.SubmoduleDraftsDTO[]>([])
   const submoduleChoices = ref<Record<string, SubmoduleChoice>>({})
   const submoduleDraftsLoading = ref(false)
@@ -79,7 +86,7 @@ export function useReviewSubmit(review: DiffReview, opts: {
     }
     snapshotReview()
     submitPanelOpen.value = true
-    if (opts.local) return
+    if ('local' in target()) return
     // Opened before the first sync of the pending review: its drafts, and the choices they need, are still on the way.
     submoduleDraftsLoading.value = true
     await opts.firstSync()
@@ -96,7 +103,7 @@ export function useReviewSubmit(review: DiffReview, opts: {
     submoduleDraftsLoading.value = !!pendingReview.value?.comments?.some((c) => c.submodule)
     if (!submoduleDraftsLoading.value) return
     try {
-      const drafts = await SubmoduleDrafts(retry)
+      const drafts = await SubmoduleDrafts(requirePR(target()), retry)
       if (request !== draftsRequest) return
       submoduleDrafts.value = drafts
       submoduleChoices.value = keepChoices(drafts, submoduleChoices.value)
@@ -126,7 +133,7 @@ export function useReviewSubmit(review: DiffReview, opts: {
 
   async function handleSubmitReview(event: MouseEvent): Promise<void> {
     const from = (event.currentTarget as HTMLElement).getBoundingClientRect()
-    submitLoading.value = true
+    submitLoading.value = sending.value = true
     const drafts = pendingReview.value?.comments ?? []
     const token = Symbol('review')
     events.submitting(token)
@@ -134,6 +141,7 @@ export function useReviewSubmit(review: DiffReview, opts: {
       const result = await submitReview({
         verdict: verdict.value,
         body: reviewBody.value,
+        head_sha: opts.headSha(),
         submodules: submoduleRequest(submoduleDrafts.value, submoduleChoices.value),
       })
       submitted = true
@@ -159,6 +167,8 @@ export function useReviewSubmit(review: DiffReview, opts: {
       if (posted.length) events.sent(token, posted)
       toast.error('Could not submit the review: ' + errorMessage(err), posted.length ? { description: 'Some comments were already posted and are no longer pending.' } : {})
       submitLoading.value = false
+    } finally {
+      sending.value = false
     }
   }
 
@@ -192,12 +202,12 @@ export function useReviewSubmit(review: DiffReview, opts: {
 
   async function sendLocalReview(event: MouseEvent): Promise<void> {
     const from = (event.currentTarget as HTMLElement).getBoundingClientRect()
-    submitLoading.value = true
+    submitLoading.value = sending.value = true
     const drafts = pendingReview.value?.comments ?? []
     const token = Symbol('run')
     events.submitting(token)
     try {
-      await (await desktop()).RunCommands([commandName.value], localMarkdown.value, {} as model.RunContext)
+      await runCommands(target(), [commandName.value], localMarkdown.value)
       events.sent(token, drafts)
       await discardPendingReview()
       submitted = true
@@ -205,8 +215,11 @@ export function useReviewSubmit(review: DiffReview, opts: {
       sendOff(from)
       events.ran()
     } catch (err) {
+      if (leftBehind(err)) return
       toast.error('Could not run the command: ' + errorMessage(err))
       submitLoading.value = false
+    } finally {
+      sending.value = false
     }
   }
 
@@ -218,13 +231,14 @@ export function useReviewSubmit(review: DiffReview, opts: {
       discardDialogOpen.value = false
       toast('Review discarded')
     } catch (err) {
+      if (leftBehind(err)) return
       toast.error('Could not discard the review: ' + errorMessage(err))
       discardLoading.value = false
     }
   }
 
   return {
-    pendingReview, pendingCount, canDiscard, dialog, submitPanelOpen, verdict, reviewBody, submitLoading,
+    pendingReview, pendingCount, canDiscard, dialog, submitPanelOpen, verdict, reviewBody, submitLoading, sending,
     submoduleDrafts, submoduleChoices, submoduleDraftsLoading, submoduleDraftsError, submitBlocked, canSubmit,
     discardDialogOpen, discardLoading, flight, commands, commandName,
     openSubmitPanel, openLocalPanel, openDiscardDialog, loadSubmoduleDrafts, handleSubmitReview,

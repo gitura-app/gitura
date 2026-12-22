@@ -1,5 +1,7 @@
 import { useAuth } from '@/composables/useAuth'
 import { serverBuild } from '@/lib/platform/serverBuild'
+import { parsePR } from '@/lib/pr/prParam'
+import type { PRRef } from '@/types/pr'
 
 interface Notice {
   kind: string
@@ -18,7 +20,7 @@ function isPing(data: unknown): boolean {
  * Opens what a push notification names, in the server build: the service worker messages an open tab, or opens a new
  * one on `?notice=kind:id`, which the shell hands to `openNoticeParam` once it is signed in.
  */
-export function useNotices(open: { inbox: () => void; guide: (id: string) => void; grill: (id: string) => void }) {
+export function useNotices(open: { inbox: () => void; guide: (id: string) => void; grill: (id: string) => void; proposals: (pr: PRRef) => void }) {
   const { authState } = useAuth()
 
   /** Opens what a notification names; a finished run has nothing to open. */
@@ -26,6 +28,10 @@ export function useNotices(open: { inbox: () => void; guide: (id: string) => voi
     if (kind === 'inbox') open.inbox()
     else if (kind === 'review' && id) open.guide(id)
     else if (kind === 'grill' && id) open.grill(id)
+    else if (kind === 'proposal' && id) {
+      const pr = parsePR(id)
+      if (pr) open.proposals(pr)
+    }
   }
 
   function openNoticeParam() {

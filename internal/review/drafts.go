@@ -13,9 +13,14 @@ import (
 // Comments are stored in-memory only; no GitHub API calls are made during
 // the draft phase. All comments are submitted together by SubmitReview.
 // The comment's Submodule names the repository of the file commented on, as its FileKeyDTO does.
-// Error prefix: "auth:" — no client; "notfound:" — no PR loaded; "conflict:" — drafts on an older commit;
+// Error prefix: "auth:" — no client; "notfound:" — PR absent; "conflict:" — drafts on an older commit;
 // "validation:" — Submodule is not a submodule the loaded change has that file in.
 func (s *Session) AddDraftComment(comment model.DraftCommentDTO) (model.PendingReviewDTO, error) {
+	if s.prNumber != 0 && s.ghClient() != nil {
+		if err := s.ensureLoaded(); err != nil {
+			return model.PendingReviewDTO{}, err
+		}
+	}
 	s.prMu.Lock()
 	defer s.prMu.Unlock()
 	if err := s.draftTarget(&comment); err != nil {
@@ -26,13 +31,13 @@ func (s *Session) AddDraftComment(comment model.DraftCommentDTO) (model.PendingR
 	return s.pendingReviewState(), nil
 }
 
-// draftTarget checks that comment was written on the PR or checkout now loaded, which a switch between them may
-// have replaced while the call was on its way, and that it can join that change's drafts. Callers hold prMu.
+// draftTarget checks that comment was written on this Session's pull request, or on the checkout now open, which
+// another may have replaced while the call was on its way, and that it can join its drafts. Callers hold prMu.
 func (s *Session) draftTarget(comment *model.DraftCommentDTO) error {
 	l := s.local.Load()
 	if l == nil {
 		if comment.Session != 0 {
-			return fmt.Errorf("conflict: the checkout this comment was written on is no longer open")
+			return errLocalGone
 		}
 		return s.prDraft(comment)
 	}
@@ -63,7 +68,7 @@ func (s *Session) prDraft(comment *model.DraftCommentDTO) error {
 		return fmt.Errorf("auth: not authenticated")
 	}
 	if s.prCache == nil {
-		return fmt.Errorf("notfound: no PR loaded; call LoadPR first")
+		return errNoLocal
 	}
 	if err := s.checkCommentHead(*comment); err != nil {
 		return err

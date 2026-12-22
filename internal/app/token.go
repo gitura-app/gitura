@@ -5,9 +5,12 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/google/go-github/v93/github"
 	"go.laravel.com/auth/social"
 	"go.laravel.com/config"
 	"golang.org/x/oauth2"
@@ -25,27 +28,140 @@ func UseGitHubToken(a *App, token social.Token) error {
 // useToken points the GitHub clients at tok. With the server build's OAuth credentials, a token that expires is
 // refreshed shortly before it does, and each new one saved to the user's row.
 func (a *App) useToken(tok social.Token) error {
+	a.storedMu.Lock()
+	defer a.storedMu.Unlock()
+	_, err := a.signIn(tok)
+	return err
+}
+
+func (a *App) signIn(tok social.Token) (*account, error) {
 	ts := tokenSource(a.ctx, refreshConfig(a.ctx), a.user, tok)
 	client, err := ghapi.NewClientFrom(ts, tok.Access)
 	if err != nil {
-		return fmt.Errorf("github: %w", err)
+		return nil, fmt.Errorf("github: %w", err)
 	}
-	a.tokens, a.tokenScope, a.ghClient, a.login = ts, tok.Access, client, ""
-	return nil
+	acc := &account{client: client, tokens: ts, scope: tok.Access}
+	a.account.Store(acc)
+	a.last = acc
+	return acc, nil
+}
+
+// restore returns the sign-in, made from the user's stored token when there is none yet; nil when there is no token.
+func (a *App) restore() (*account, error) {
+	if acc := a.account.Load(); acc != nil {
+		return acc, nil
+	}
+	a.storedMu.Lock()
+	defer a.storedMu.Unlock()
+	tok, err := models.GitHubToken(a.ctx, a.user)
+	if err != nil {
+		return nil, fmt.Errorf("auth: read the GitHub token: %w", err)
+	}
+	if tok == nil {
+		return nil, nil
+	}
+	return a.adopt(*tok)
+}
+
+// adopt signs in with tok, the user's stored token. When it replaces another, it first drops the unsent reviews and
+// watches unless both are the same account's: the next one must not see or send them. Callers hold storedMu.
+//
+// Error prefix: "github:" — GitHub couldn't say whose tok is, so nothing changed.
+func (a *App) adopt(tok social.Token) (*account, error) {
+	last := a.last
+	// A server user's row, unlike the desktop's, only ever holds tokens of one GitHub account.
+	if last == nil || last.scope == tok.Access || refreshConfig(a.ctx) != nil {
+		return a.signIn(tok)
+	}
+	login, err := a.loginOf(tok)
+	if err != nil {
+		return nil, err
+	}
+	if before := last.login.Load(); before == nil || !strings.EqualFold(*before, login) {
+		a.clearToken()
+		a.forgetReviews()
+	}
+	acc, err := a.signIn(tok)
+	if err == nil {
+		acc.login.Store(&login)
+	}
+	return acc, err
+}
+
+func (a *App) loginOf(tok social.Token) (string, error) {
+	client, err := ghapi.NewClientFrom(oauth2.StaticTokenSource(&oauth2.Token{AccessToken: tok.Access}), tok.Access)
+	if err != nil {
+		return "", fmt.Errorf("github: %w", err)
+	}
+	u, _, err := client.Users.Get(a.ctx, "")
+	if err != nil {
+		return "", fmt.Errorf("github: get authenticated user: %w", err)
+	}
+	return u.GetLogin(), nil
+}
+
+// forgetReviews drops every pull request's unsent review and watch, for the next account to sign in.
+func (a *App) forgetReviews() {
+	a.Reviews().Forget()
+	a.watch().Forget()
 }
 
 // clearToken forgets the GitHub clients, but not the stored token.
 func (a *App) clearToken() {
-	a.tokens, a.tokenScope, a.ghClient, a.login = nil, "", nil, ""
+	a.account.Store(nil)
 }
 
-// gitHubHTTP returns a client for GitHub's GraphQL and raw REST calls, authenticated as ghClient is.
-func (a *App) gitHubHTTP() *http.Client {
-	ts := a.tokens
-	if ts == nil {
-		ts = oauth2.StaticTokenSource(&oauth2.Token{})
+// account is a GitHub sign-in. It is swapped whole, so a call under way keeps the client it started with.
+type account struct {
+	client *github.Client
+	// tokens is client's token source, and scope keeps its cached responses apart.
+	tokens oauth2.TokenSource
+	scope  string
+	// login is the user's login, nil until viewerLogin or GetAuthState reads it.
+	login atomic.Pointer[string]
+}
+
+// github returns the authenticated GitHub client, nil until signed in.
+func (a *App) github() *github.Client {
+	if acc := a.account.Load(); acc != nil {
+		return acc.client
 	}
-	return ghapi.NewHTTPClientFrom(ts, a.tokenScope)
+	return nil
+}
+
+// gitHubHTTP returns a client for GitHub's GraphQL and raw REST calls, authenticated as github's is.
+func (a *App) gitHubHTTP() *http.Client {
+	if acc := a.account.Load(); acc != nil && acc.tokens != nil {
+		return ghapi.NewHTTPClientFrom(acc.tokens, acc.scope)
+	}
+	return ghapi.NewHTTPClientFrom(oauth2.StaticTokenSource(&oauth2.Token{}), "")
+}
+
+// viewerLogin returns the authenticated user's login, fetched once per sign-in.
+func (a *App) viewerLogin() (string, error) {
+	acc := a.account.Load()
+	if acc == nil {
+		return "", fmt.Errorf("auth: not authenticated")
+	}
+	if login := acc.login.Load(); login != nil {
+		return *login, nil
+	}
+	u, _, err := acc.client.Users.Get(a.ctx, "")
+	if err != nil {
+		return "", fmt.Errorf("github: get authenticated user: %w", err)
+	}
+	acc.login.Store(u.Login)
+	return u.GetLogin(), nil
+}
+
+// knownLogin is the authenticated user's login when it was read before, else "".
+func (a *App) knownLogin() string {
+	if acc := a.account.Load(); acc != nil {
+		if login := acc.login.Load(); login != nil {
+			return *login
+		}
+	}
+	return ""
 }
 
 // refreshConfig returns the OAuth credentials and token endpoint users sign in with, or nil when the application has

@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -123,6 +124,9 @@ func (a *App) noticeClicked(r notifications.NotificationResult) {
 		t.guideID = id
 	case model.NoticeGrill:
 		t.grillID = id
+	case model.NoticeProposal:
+		t.repo, t.ref, _ = strings.Cut(id, "#")
+		t.proposals = true
 	default:
 		return
 	}

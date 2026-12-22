@@ -23,4 +23,5 @@ func agentRoutes(route *routing.Router) {
 	inboxRoutes(route)
 	guides(route)
 	grillRoutes(route)
+	proposalRoutes(route)
 }

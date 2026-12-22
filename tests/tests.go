@@ -2,14 +2,18 @@
 package tests
 
 import (
+	"context"
 	"os"
 	"testing"
 	"testing/fstest"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/config"
 	"go.laravel.com/laraveltest"
 
 	"app/bootstrap"
+	"app/internal/app"
+	"app/services"
 )
 
 var testEnv = map[string]string{
@@ -41,6 +45,24 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 // NewDesktop builds the desktop window's application.
 func NewDesktop(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 	return build(t, bootstrap.Desktop(testEnv, nil), with)
+}
+
+// NewDesktopWindow builds the desktop window's application and starts the App behind the window, on settings of its own.
+func NewDesktopWindow(t testing.TB) (*laraveltest.Client, *app.App) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	window := app.New("")
+	window.Emit = func(string, any) {}
+	var web *laravel.App
+	options := bootstrap.Desktop(testEnv, window)
+	options.Services = laravel.BuildServices(func(env *config.Env, la *laravel.App) services.Services {
+		web = la
+		return services.Desktop(window)(env, la)
+	})
+	c := build(t, options, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	app.StartEmbedded(ctx, window, web)
+	return c, window
 }
 
 func build(t testing.TB, options laravel.Options, with []laraveltest.Option) *laraveltest.Client {

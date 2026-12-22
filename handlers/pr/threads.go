@@ -4,6 +4,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/handlers/ui"
+	"app/internal/review"
 )
 
 // ThreadsQuery says whether resolved threads are listed.
@@ -11,18 +12,18 @@ type ThreadsQuery struct {
 	IncludeResolved bool `json:"include_resolved"`
 }
 
-// Threads returns the loaded PR's review threads.
-func Threads(r *web.Request) *web.Response {
+// Threads returns the PR's review threads.
+func Threads(r *web.Request, s *review.Session) *web.Response {
 	in, err := r.Query[ThreadsQuery]()
 	if err != nil {
 		return web.Fail(err)
 	}
-	return ui.Reply(ui.Workspace(r).Review().GetCommentThreads(in.IncludeResolved))
+	return ui.Reply(s.GetCommentThreads(in.IncludeResolved))
 }
 
-// Reload fetches the loaded PR's threads and reviews again.
-func Reload(r *web.Request) *web.Response {
-	return ui.Reply(ui.Workspace(r).Review().ReloadReviewActivity())
+// Reload fetches the PR's threads and reviews again.
+func Reload(_ *web.Request, s *review.Session) *web.Response {
+	return ui.Reply(s.ReloadReviewActivity())
 }
 
 // Body is a comment's text.
@@ -31,7 +32,7 @@ type Body struct {
 }
 
 // Reply posts a reply to a thread, named by its root comment.
-func Reply(r *web.Request) *web.Response {
+func Reply(r *web.Request, s *review.Session) *web.Response {
 	id, err := r.PathInt("thread")
 	if err != nil {
 		return web.Fail(err)
@@ -40,7 +41,7 @@ func Reply(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return ui.Reply(ui.Workspace(r).Review().ReplyToComment(id, in.Body))
+	return ui.Reply(s.ReplyToComment(id, in.Body))
 }
 
 // Edit replaces a body with Next while GitHub still holds Expected.
@@ -50,7 +51,7 @@ type Edit struct {
 }
 
 // UpdateBody replaces the PR description or a comment body, named by kind and id, unless it changed on GitHub.
-func UpdateBody(r *web.Request) *web.Response {
+func UpdateBody(r *web.Request, s *review.Session) *web.Response {
 	id, err := r.PathInt("id")
 	if err != nil {
 		return web.Fail(err)
@@ -59,32 +60,32 @@ func UpdateBody(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return ui.Reply(ui.Workspace(r).Review().UpdateBodyIfUnchanged(r.PathValue("kind"), id, in.Expected, in.Next))
+	return ui.Reply(s.UpdateBodyIfUnchanged(r.PathValue("kind"), id, in.Expected, in.Next))
 }
 
 // DeleteComment deletes an issue or review comment.
-func DeleteComment(r *web.Request) *web.Response {
+func DeleteComment(r *web.Request, s *review.Session) *web.Response {
 	id, err := r.PathInt("id")
 	if err != nil {
 		return web.Fail(err)
 	}
-	return ui.Done(ui.Workspace(r).Review().DeleteComment(r.PathValue("kind"), id))
+	return ui.Done(s.DeleteComment(r.PathValue("kind"), id))
 }
 
 // Resolve marks a thread resolved.
-func Resolve(r *web.Request) *web.Response {
+func Resolve(r *web.Request, s *review.Session) *web.Response {
 	id, err := r.PathInt("thread")
 	if err != nil {
 		return web.Fail(err)
 	}
-	return ui.Done(ui.Workspace(r).Review().ResolveThread(id))
+	return ui.Done(s.ResolveThread(id))
 }
 
 // Unresolve marks a thread unresolved.
-func Unresolve(r *web.Request) *web.Response {
+func Unresolve(r *web.Request, s *review.Session) *web.Response {
 	id, err := r.PathInt("thread")
 	if err != nil {
 		return web.Fail(err)
 	}
-	return ui.Done(ui.Workspace(r).Review().UnresolveThread(id))
+	return ui.Done(s.UnresolveThread(id))
 }

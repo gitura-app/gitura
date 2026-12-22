@@ -1,4 +1,6 @@
-const AVATAR_PROXY_PATH = '/__avatar'
+import { BASE } from '@/lib/platform/http'
+
+const AVATAR_PROXY_PATH = BASE + '/__avatar'
 
 /**
  * buildAvatarProxyURL rewrites a GitHub avatar URL to an in-app route so the

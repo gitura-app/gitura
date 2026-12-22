@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"go.laravel.com/routing"
+	"go.laravel.com/web"
 
 	"app/handlers/pr"
 )
@@ -12,42 +13,54 @@ import (
 // submitting a review across submodule PRs.
 const prTimeout = 5 * time.Minute
 
-// PR registers the pull request review routes. Every route but Load and the list serves the PR the user's last
-// Load made current.
+// PR registers the pull request review routes. Each names its PR, which it loads first when nothing has yet.
 func PR(route *routing.Router) {
 	route = route.Timeout(prTimeout)
 	route.Get("/prs", pr.Index)
 	route.Get("/prs/search", pr.Search)
-	route.Post("/prs/{owner}/{repo}/{number}/load", pr.Load)
+	route.Post("/prs/status", pr.Statuses)
+	route.Prefix("/prs/{owner}/{repo}/{number}").Group(func(route *routing.Router) {
+		route.Post("/load", pr.Of(pr.Load))
+		route.Get("/overview", pr.Of(pr.Overview))
+		route.Get("/timeline", pr.Of(pr.Timeline))
+		route.Post("/merge", pr.Of(pr.MergePR))
+		route.Post("/close", pr.Of(pr.ClosePR))
+		route.Post("/comments", pr.Of(pr.PostComment))
+		route.Post("/comments/{comment}/suggestion", pr.Of(pr.CommitSuggestion))
 
-	route.Get("/pr/overview", pr.Overview)
-	route.Get("/pr/timeline", pr.Timeline)
-	route.Post("/pr/merge", pr.MergePR)
-	route.Post("/pr/close", pr.ClosePR)
-	route.Post("/pr/comments/{comment}/suggestion", pr.CommitSuggestion)
+		route.Get("/files/head", pr.Of(pr.Head))
 
-	route.Get("/pr/files", pr.Files)
-	route.Get("/pr/files/viewed", pr.Viewed)
-	route.Post("/pr/files/viewed", pr.SetViewed)
-	route.Get("/pr/files/head", pr.Head)
-	route.Get("/pr/files/diff", pr.Diff)
+		route.Get("/threads", pr.Of(pr.Threads))
+		route.Post("/threads/reload", pr.Of(pr.Reload))
+		route.Post("/threads/{thread}/replies", pr.Of(pr.Reply))
+		route.Post("/threads/{thread}/resolve", pr.Of(pr.Resolve))
+		route.Post("/threads/{thread}/unresolve", pr.Of(pr.Unresolve))
+		route.Put("/bodies/{kind}/{id}", pr.Of(pr.UpdateBody))
+		route.Delete("/bodies/{kind}/{id}", pr.Of(pr.DeleteComment))
 
-	route.Get("/pr/threads", pr.Threads)
-	route.Post("/pr/threads/reload", pr.Reload)
-	route.Post("/pr/threads/{thread}/replies", pr.Reply)
-	route.Post("/pr/threads/{thread}/resolve", pr.Resolve)
-	route.Post("/pr/threads/{thread}/unresolve", pr.Unresolve)
-	route.Put("/pr/bodies/{kind}/{id}", pr.UpdateBody)
-	route.Delete("/pr/bodies/{kind}/{id}", pr.DeleteComment)
+		route.Get("/review/submodules", pr.Of(pr.SubmoduleDrafts))
+		route.Post("/review/submit", pr.Of(pr.Submit))
+		changes(route, pr.Of)
+	})
+}
 
-	route.Post("/pr/review/sync", pr.SyncReview)
-	route.Post("/pr/review/drafts", pr.AddDraft)
-	route.Put("/pr/review/drafts/{index}", pr.UpdateDraft)
-	route.Delete("/pr/review/drafts/{index}", pr.DeleteDraft)
-	route.Get("/pr/review/submodules", pr.SubmoduleDrafts)
-	route.Post("/pr/review/submit", pr.Submit)
-	route.Delete("/pr/review", pr.DiscardReview)
-	route.Post("/pr/comments", pr.PostComment)
+// LocalReview registers the routes of a local checkout under review, which only the desktop has.
+func LocalReview(route *routing.Router) {
+	route.Timeout(prTimeout).Prefix("/local/{session}").Group(func(route *routing.Router) { changes(route, pr.Local) })
+}
+
+// changes registers what a pull request and a local checkout share: the changed files and the pending review.
+func changes(route *routing.Router, of func(pr.Handler) func(*web.Request) *web.Response) {
+	route.Get("/files", of(pr.Files))
+	route.Get("/files/viewed", of(pr.Viewed))
+	route.Post("/files/viewed", of(pr.SetViewed))
+	route.Get("/files/diff", of(pr.Diff))
+
+	route.Post("/review/sync", of(pr.SyncReview))
+	route.Post("/review/drafts", of(pr.AddDraft))
+	route.Put("/review/drafts/{index}", of(pr.UpdateDraft))
+	route.Delete("/review/drafts/{index}", of(pr.DeleteDraft))
+	route.Delete("/review", of(pr.DiscardReview))
 }
 
 // PRAssets registers the avatar and markdown image proxies the frontend's images load through; the desktop window

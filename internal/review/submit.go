@@ -24,12 +24,22 @@ import (
 // review body. A retry after a failure does not repost the submodule reviews or comments that went through.
 // Every check, and every lookup of what an earlier attempt sent, runs before anything is written.
 // Side effect: clears pendingReviewID and pendingComments on success.
-// Error prefix: "auth:" — no client; "notfound:" — no PR loaded; "validation:" — bad verdict or
+// Error prefix: "auth:" — no client; "notfound:" — PR absent; "validation:" — bad verdict or
 // submodule choice, or an empty review; "conflict:" — a submodule PR closed or moved on since it was
 // loaded, a choice differs from that of an earlier attempt that may have reached GitHub, or the synced
 // review changed on GitHub (its changes are then merged into the drafts); "github:" — API error.
 func (s *Session) SubmitReview(req model.ReviewSubmitRequest) (model.ReviewSubmitResult, error) {
-	s.prMu.Lock()
+	res, err := s.submitReview(req)
+	if err == nil {
+		s.changed()
+	}
+	return res, err
+}
+
+func (s *Session) submitReview(req model.ReviewSubmitRequest) (model.ReviewSubmitResult, error) {
+	if err := s.lockLoaded(); err != nil {
+		return model.ReviewSubmitResult{}, err
+	}
 	defer s.prMu.Unlock()
 	parentURL, quoted, err := s.prepareSubmit(req)
 	if err != nil {
@@ -87,12 +97,6 @@ func (s *Session) dropSyncedReview() error {
 // writing; parentURL is set when an earlier attempt at the loaded PR's review turned out to have gone through,
 // folded to the submodule drafts its text quoted.
 func (s *Session) prepareSubmit(req model.ReviewSubmitRequest) (parentURL string, folded int, err error) {
-	if s.ghClient() == nil {
-		return "", 0, fmt.Errorf("auth: not authenticated")
-	}
-	if s.prCache == nil {
-		return "", 0, fmt.Errorf("notfound: no PR loaded; call LoadPR first")
-	}
 	if err := s.loadPRFiles(); err != nil {
 		return "", 0, err
 	}
@@ -130,6 +134,11 @@ func (s *Session) reconciledParent(url string, folded int) (model.ReviewSubmitRe
 func (s *Session) checkSubmit(req model.ReviewSubmitRequest) error {
 	if !slices.Contains(reviewVerdicts, req.Verdict) {
 		return fmt.Errorf("validation: unknown verdict %q", req.Verdict)
+	}
+	// Another tab may have loaded, and commented on, a later commit than the one the user looked at. Comments pin the
+	// review to the commit they were written on, which can only be older than the loaded head.
+	if req.HeadSHA != "" && req.HeadSHA != s.prCache.HeadSHA && req.HeadSHA != s.reviewCommitSHA() {
+		return fmt.Errorf("conflict: the pull request changed since you opened it; refresh to see its latest commits, then submit again")
 	}
 	if err := s.checkSubmoduleChoices(req.Submodules); err != nil {
 		return err
@@ -456,7 +465,7 @@ func (s *Session) dropPendingReview() error {
 
 // deletePendingReview deletes review id on owner/repo#number; one already gone counts as deleted.
 func (s *Session) deletePendingReview(owner, repo string, number int, id int64) error {
-	_, resp, err := s.ghClient().PullRequests.DeletePendingReview(s.ctx, owner, repo, number, id)
+	_, resp, err := s.api().PullRequests.DeletePendingReview(s.ctx, owner, repo, number, id)
 	if err != nil && (resp == nil || resp.StatusCode != http.StatusNotFound) {
 		return fmt.Errorf("github: delete pending review: %w", err)
 	}
@@ -513,7 +522,7 @@ func (s *Session) findPendingReview(owner, repo string, number int) (*github.Pul
 
 // findReview returns the first review on owner/repo#number that match accepts, or nil.
 func (s *Session) findReview(ctx context.Context, owner, repo string, number int, match func(*github.PullRequestReview) bool) (*github.PullRequestReview, error) {
-	for r, err := range s.ghClient().PullRequests.ListReviewsIter(ctx, owner, repo, number, &github.ListOptions{PerPage: 100}) {
+	for r, err := range s.api().PullRequests.ListReviewsIter(ctx, owner, repo, number, &github.ListOptions{PerPage: 100}) {
 		if err != nil {
 			return nil, err
 		}

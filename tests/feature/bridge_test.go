@@ -24,6 +24,7 @@ import (
 	"app/bootstrap"
 	"app/internal/inbox"
 	"app/internal/keyring"
+	imodel "app/internal/model"
 	"app/internal/remote"
 	"app/models"
 	"app/services"
@@ -69,9 +70,9 @@ func consentAs(ctx context.Context, user *models.User) func(string) error {
 			return err
 		}
 		q := u.Query()
-		scope := models.ScopeMCP
+		scope := models.ScopeMCP + " " + models.ScopePRs
 		if q.Get("scope") == models.ScopeApp {
-			scope = models.ScopeApp
+			scope = models.ScopeApp + " " + models.ScopePRs
 		}
 		code, err := models.IssueOAuthCode(ctx, user.ID, q.Get("client_id"), q.Get("redirect_uri"), q.Get("code_challenge"), scope)
 		if err != nil {
@@ -152,7 +153,7 @@ func TestRemoteRun_ReplyCommand_KeptOnTheHostAndRunThereWhenTheUserResponds(t *t
 
 	out := filepath.Join(t.TempDir(), "reply.txt")
 	res, err := session.CallTool(context.Background(), &mcp.CallToolParams{Name: "post_inbox_item", Arguments: map[string]any{
-		"source": "Bridge", "title": "Ship it?", "actions": []map[string]any{{"id": "go", "label": "Go"}},
+		"source": "Bridge", "title": "Ship it?", "repo": "acme/api", "session": map[string]any{"app": "pi", "id": "s1"}, "actions": []map[string]any{{"id": "go", "label": "Go"}},
 		"reply_command": map[string]any{"argv": []string{"sh", "-c", `cat > "$0"; echo ran here`, out}},
 	}})
 	require.NoError(t, err)
@@ -161,6 +162,9 @@ func TestRemoteRun_ReplyCommand_KeptOnTheHostAndRunThereWhenTheUserResponds(t *t
 	row, err := model.Query[models.InboxItem]().WhereEq("user_id", alice.ID).First(ctx)
 	require.NoError(t, err)
 	assert.Nil(t, row.ReplyCommand, "the argv never reaches the server")
+	assert.Equal(t, "acme/api", row.Repo)
+	require.NotNil(t, row.Session)
+	assert.Equal(t, imodel.InboxSession{App: "pi", ID: "s1"}, row.Session.V)
 	assert.NotEmpty(t, row.ReplyClient)
 	assert.Contains(t, row.ReplyHost, "gitura mcp on ")
 

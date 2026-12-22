@@ -37,7 +37,7 @@ func TestServerLink_RealServer_SignsInForwardsAndSignsOut(t *testing.T) {
 	tokens, err := model.Query[models.OAuthToken]().WhereEq("user_id", alice.ID).Get(ctx)
 	require.NoError(t, err)
 	require.Len(t, tokens, 1)
-	assert.Equal(t, models.ScopeApp, tokens[0].Scope)
+	assert.True(t, models.HasScope(tokens[0].Scope, models.ScopeApp))
 
 	require.NoError(t, s.Call(bg, http.MethodGet, "/inbox/count", nil, nil), "ConnectServer's check that the server serves desktop apps")
 	var items []imodel.InboxItem
@@ -99,7 +99,7 @@ func TestServerLink_SignInBridge_BridgeStartsSignedInAndSignsOut(t *testing.T) {
 
 	require.NoError(t, s.SignInBridge(bg, bridgeKeys))
 	require.NoError(t, s.SignInBridge(bg, bridgeKeys), "a bridge already signed in keeps its sign-in")
-	mcpTokens, err := model.Query[models.OAuthToken]().WhereEq("user_id", alice.ID).WhereEq("scope", models.ScopeMCP).Count(ctx)
+	mcpTokens, err := model.Query[models.OAuthToken]().WhereEq("user_id", alice.ID).WhereEq("scope", models.ScopeMCP+" "+models.ScopePRs).Count(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, 1, mcpTokens)
 
@@ -109,7 +109,7 @@ func TestServerLink_SignInBridge_BridgeStartsSignedInAndSignsOut(t *testing.T) {
 	require.NoError(t, box.Close())
 
 	require.NoError(t, s.SignOutBridge(bg, bridgeKeys))
-	mcpTokens, err = model.Query[models.OAuthToken]().WhereEq("user_id", alice.ID).WhereEq("scope", models.ScopeMCP).Count(ctx)
+	mcpTokens, err = model.Query[models.OAuthToken]().WhereEq("user_id", alice.ID).WhereEq("scope", models.ScopeMCP+" "+models.ScopePRs).Count(ctx)
 	require.NoError(t, err)
 	assert.Zero(t, mcpTokens, "signing the bridge out revokes it on the server")
 	kept, err := keyring.ServerSignIn(bridgeKeys, s.BridgeEndpoint())

@@ -181,16 +181,12 @@ func (s *Session) canGoToSubmodulePR(d model.DraftCommentDTO) bool {
 // go to its open PR and how many SubmitReview adds to the review body regardless. A failed lookup
 // of the submodule's PR is retried first, at most once per submoduleRetryDelay unless retry is set, and
 // one that found none is repeated past submodulePRMaxAge.
-// Error prefix: "auth:" — no client; "notfound:" — no PR loaded; "github:" — API error.
+// Error prefix: "auth:" — no client; "notfound:" — PR absent; "github:" — API error.
 func (s *Session) SubmoduleDrafts(retry bool) ([]model.SubmoduleDraftsDTO, error) {
-	s.prMu.Lock()
+	if err := s.lockLoaded(); err != nil {
+		return nil, err
+	}
 	defer s.prMu.Unlock()
-	if s.ghClient() == nil {
-		return nil, fmt.Errorf("auth: not authenticated")
-	}
-	if s.prCache == nil {
-		return nil, fmt.Errorf("notfound: no PR loaded; call LoadPR first")
-	}
 	if err := s.loadPRFiles(); err != nil {
 		return nil, err
 	}

@@ -14,6 +14,9 @@
                 gitura is full right now, so your GitHub account is on the waitlist. Sign in again later to check whether
                 you've been admitted.
               </CardDescription>
+              <CardDescription v-else-if="embedded()">
+                GitHub didn't accept your sign-in. Open the gitura app, sign in there, then reload.
+              </CardDescription>
               <CardDescription v-else-if="server">
                 gitura can read and change every repository your GitHub account can.
               </CardDescription>
@@ -34,7 +37,7 @@
                 </div>
               </Transition>
 
-              <Button v-if="server" as="a" :href="GITHUB_SIGN_IN_URL" class="w-full wow-sheen">
+              <Button v-if="server && !embedded()" as="a" :href="GITHUB_SIGN_IN_URL" class="w-full wow-sheen">
                 Sign in with GitHub
               </Button>
 
@@ -132,6 +135,7 @@ import ThemeToggle from '@/components/shell/ThemeToggle.vue'
 import { openExternal } from '@/lib/platform/openExternal'
 import { GITHUB_SIGN_IN_URL, useAuth } from '@/composables/useAuth'
 import { serverBuild } from '@/lib/platform/serverBuild'
+import { embedded } from '@/lib/platform/embedded'
 import { confetti, vPointer } from '@/components/motion/wow'
 
 const { authState, deviceFlowInfo, polling, error, startDeviceFlow, cancelDeviceFlow } = useAuth()

@@ -4,7 +4,6 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -12,12 +11,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/google/go-github/v93/github"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 	laravel "go.laravel.com"
-	"golang.org/x/oauth2"
 
 	"app/internal/agentstore"
 	"app/internal/grill"
@@ -25,10 +22,15 @@ import (
 	"app/internal/inbox"
 	"app/internal/logger"
 	"app/internal/model"
+	"app/internal/proposal"
+	"app/internal/prwatch"
 	"app/internal/review"
 	"app/internal/settings"
 	"app/models"
 )
+
+// desktopPRPoll is how often the desktop checks the pull requests on screen for changes.
+const desktopPRPoll = 30 * time.Second
 
 // UIPrefix starts the frontend's JSON routes, which the Laravel application answers; keep in step with
 // routes.UIPrefix.
@@ -42,6 +44,8 @@ func init() {
 	application.RegisterEvent[model.RunResult]("command:run:complete")
 	application.RegisterEvent[model.RunOutput]("command:run:output")
 	application.RegisterEvent[model.LoadProgress]("pr:load-progress")
+	application.RegisterEvent[model.PRUpdate]("pr:updated")
+	application.RegisterEvent[model.ProposalUpdate]("proposal:updated")
 	application.RegisterEvent[application.Void]("launch")
 	application.RegisterEvent[application.Void]("auth:device-flow-complete")
 	application.RegisterEvent[application.Void]("auth:device-flow-expired")
@@ -72,18 +76,24 @@ type App struct {
 	// clientID is the GitHub OAuth app client ID used for the device flow.
 	clientID string
 
-	// Authenticated GitHub client; nil until auth is complete.
-	ghClient *github.Client
-	// tokens is ghClient's token source, and tokenScope keeps its cached responses apart; see useToken.
-	tokens     oauth2.TokenSource
-	tokenScope string
+	// account is the GitHub sign-in, nil until auth is complete; read it through github, gitHubHTTP and viewerLogin.
+	account atomic.Pointer[account]
+	// storedMu keeps signing out from crossing a sign-in from the stored token, which would undo it.
+	storedMu sync.Mutex
+	// last is the latest sign-in, kept once signed out; guarded by storedMu.
+	last *account
 	// prefs keeps the server user's preferences; nil on the desktop, which keeps them in settings.toml.
 	prefs prefStore
 
-	// review is the PR review engine; Review builds it on first use, which comes after startup or ForUser has set
-	// ctx and user.
-	review     *review.Session
-	reviewOnce sync.Once
+	// reviews holds the review engines, and watcher follows the pull requests on screen; engines builds both on first
+	// use, which comes after startup or ForUser has set ctx and user.
+	reviews     *review.Sessions
+	watcher     *prwatch.Watcher
+	enginesOnce sync.Once
+	// PRPoll is how often the pull requests on screen are checked for changes; 0 never.
+	PRPoll time.Duration
+	// Listening reports whether anyone receives this App's events; nil when the desktop window does.
+	Listening func() bool
 
 	// configMu orders setters' read-change-save on settings.toml.
 	configMu sync.Mutex
@@ -120,6 +130,8 @@ type App struct {
 	guideOpen atomic.Pointer[string]
 	// grills stores the user's design grills; nil when the local user could not be loaded.
 	grills *grill.Store
+	// proposals stores the replies agents propose to review threads; nil when the local user could not be loaded.
+	proposals *proposal.Store
 	// grillOpen is the design grill to show next; see TakeGrillOpen.
 	grillOpen atomic.Pointer[string]
 	// inbox stores the decisions agents ask the user for; nil when the state database could not be opened.
@@ -143,15 +155,14 @@ type App struct {
 	postReceipts map[string]string
 
 	// Device-flow state, held in memory only during the OAuth flow.
-	deviceCode string
-	// login is the authenticated user's login, "" until viewerLogin or GetAuthState reads it.
-	login string
+	deviceCode atomic.Pointer[string]
 }
 
 // New creates an App that authenticates with the given GitHub OAuth app client ID.
 func New(clientID string) *App {
 	return &App{
 		clientID:   clientID,
+		PRPoll:     desktopPRPoll,
 		runCancels: make(map[string]context.CancelFunc),
 	}
 }
@@ -163,13 +174,28 @@ func Configure(opts *application.Options, a *App, web *laravel.App) {
 	configureNotices(opts, a)
 	opts.Assets.Middleware = func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			p := r.URL.Path
-			if strings.HasPrefix(p, UIPrefix+"/") || p == "/__avatar" || p == "/__markdown-image" {
+			if Routed(r.URL.Path) {
 				web.ServeHTTP(w, r)
 				return
 			}
 			next.ServeHTTP(w, r)
 		})
+	}
+}
+
+// Routed reports whether the Laravel application answers path p; the built frontend answers the rest.
+func Routed(p string) bool {
+	return strings.HasPrefix(p, UIPrefix+"/") || p == "/__avatar" || p == "/__markdown-image"
+}
+
+// StartEmbedded starts a, whose Emit must be set, for `gitura embed` over web: as the desktop window's App, but without
+// a window, notifications or agents to serve. ctx is cancelled on shutdown.
+func StartEmbedded(ctx context.Context, a *App, web *laravel.App) {
+	a.web = web
+	a.startup(ctx)
+	// A program that calls the routes itself never asks for the sign-in state first, as the frontend does.
+	if _, err := a.restore(); err != nil {
+		logger.L.Warn("could not restore the GitHub sign-in", "err", err)
 	}
 }
 
@@ -250,31 +276,36 @@ func (a *App) updateConfig(fn func(*settings.Config) error) (settings.Config, er
 	return cfg, nil
 }
 
-// Review returns the PR review engine: the PR or local checkout loaded, and the pending review on it.
-func (a *App) Review() *review.Session {
-	a.reviewOnce.Do(func() {
-		a.review = review.New(review.Deps{
+// Reviews returns the review engines: one per pull request, and the local checkout's.
+func (a *App) Reviews() *review.Sessions {
+	a.engines()
+	return a.reviews
+}
+
+// watch returns the watcher of the pull requests on screen.
+func (a *App) watch() *prwatch.Watcher {
+	a.engines()
+	return a.watcher
+}
+
+func (a *App) engines() {
+	a.enginesOnce.Do(func() {
+		a.watcher = &prwatch.Watcher{
+			Ctx: a.ctx, Every: a.PRPoll, Fetch: a.fetchStatuses, Listening: a.Listening,
+			Changed: func(s model.PRStatus) {
+				a.emit("pr:updated", model.PRUpdate{Owner: s.Owner, Repo: s.Repo, Number: s.Number, Status: s})
+			},
+		}
+		a.reviews = review.NewSessions(review.Deps{
 			Ctx: a.ctx, User: a.user,
-			Client:  func() *github.Client { return a.ghClient },
+			Client:  a.github,
 			HTTP:    a.gitHubHTTP,
 			Login:   a.viewerLogin,
 			Ignored: a.ignoredLogins,
 			Emit:    a.emit,
+			Changed: a.watcher.Poke,
 		})
 	})
-	return a.review
-}
-
-// viewerLogin returns the authenticated user's login, fetched once per client.
-func (a *App) viewerLogin() (string, error) {
-	if a.login == "" {
-		u, _, err := a.ghClient.Users.Get(a.ctx, "")
-		if err != nil {
-			return "", fmt.Errorf("github: get authenticated user: %w", err)
-		}
-		a.login = u.GetLogin()
-	}
-	return a.login, nil
 }
 
 // emit sends a named event to the frontend, through Emit when set, else as a Wails event; data must match the
@@ -314,7 +345,7 @@ func mainWindow() (application.Window, bool) {
 
 // Quotas cap what one server user stores; the desktop has none.
 type Quotas struct {
-	Inbox, Guides, Grills agentstore.Limits
+	Inbox, Guides, Grills, Proposals agentstore.Limits
 }
 
 // ForUser returns an App serving user's data in the server build; ctx carries the Laravel application and lasts
@@ -327,7 +358,8 @@ func ForUser(ctx context.Context, clientID string, user *models.User, quotas Quo
 	a.openInbox(user.ID)
 	a.openGuides(user.ID)
 	a.openGrills(user.ID)
-	a.inbox.Limits, a.guides.Limits, a.grills.Limits = quotas.Inbox, quotas.Guides, quotas.Grills
+	a.openProposals(user.ID)
+	a.inbox.Limits, a.guides.Limits, a.grills.Limits, a.proposals.Limits = quotas.Inbox, quotas.Guides, quotas.Grills, quotas.Proposals
 	if user.GitHubToken != nil {
 		if err := a.useToken(user.GitHubToken.Value); err != nil {
 			logger.L.Warn("auth: GitHub client unavailable", "user", user.ID, "err", err)

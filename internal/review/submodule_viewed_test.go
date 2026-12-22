@@ -541,7 +541,7 @@ func TestLoadSubViewed_OuterSubmoduleFailsToLoad_KeepsNestedMarksUntilItLoadsAga
 	require.NoError(t, viewedErr(app.SetFileViewed("lib/deps/core", "lib/deps/core/x.txt", false, true)))
 
 	compareFails.Store(true)
-	app.prFilesCache, app.prSubmodules, app.prSubmoduleOf, app.subChanges = nil, nil, nil, subChangesCache{}
+	app.prFilesCache, app.prSubmodules, app.prSubmoduleOf, app.caches = nil, nil, nil, &caches{}
 	files, err := app.GetPRFiles()
 	require.NoError(t, err)
 	require.Len(t, files, 1)

@@ -297,7 +297,7 @@ func (s *Session) postedReviewComment(owner, repo string, number int, sent githu
 	}
 	earliest := start.Add(-clockSkew)
 	opts := &github.PullRequestListCommentsOptions{Since: earliest, ListOptions: github.ListOptions{PerPage: 100}}
-	for c, err := range s.ghClient().PullRequests.ListCommentsIter(s.ctx, owner, repo, number, opts) {
+	for c, err := range s.api().PullRequests.ListCommentsIter(s.ctx, owner, repo, number, opts) {
 		if err != nil {
 			return nil, err
 		}
@@ -330,7 +330,7 @@ func (s *Session) postedIssueComment(owner, repo string, number int, body string
 	}
 	since := start.Add(-clockSkew)
 	opts := &github.IssueListCommentsOptions{Since: &since, ListOptions: github.ListOptions{PerPage: 100}}
-	for c, err := range s.ghClient().Issues.ListCommentsIter(s.ctx, owner, repo, number, opts) {
+	for c, err := range s.api().Issues.ListCommentsIter(s.ctx, owner, repo, number, opts) {
 		if err != nil {
 			return nil, err
 		}
@@ -399,7 +399,7 @@ func (s *Session) createReviewIn(ctx context.Context, owner, repo string, number
 		review = r
 		return r.GetHTMLURL(), r != nil, err
 	}, func() (*github.Response, error) {
-		r, resp, err := s.ghClient().PullRequests.CreateReview(ctx, owner, repo, number, req)
+		r, resp, err := s.api().PullRequests.CreateReview(ctx, owner, repo, number, req)
 		if err == nil && r.GetID() == 0 {
 			err = errNoReview
 		}
@@ -493,7 +493,7 @@ func (s *Session) attempts() []*uncertainError {
 // fail, the error is an *uncertainError.
 func (s *Session) submitPending(p orphanReview, req github.PullRequestSubmitReviewRequest) (*github.PullRequestReview, error) {
 	start := time.Now()
-	review, resp, err := s.ghClient().PullRequests.SubmitReview(s.ctx, p.owner, p.repo, p.number, p.id, req)
+	review, resp, err := s.api().PullRequests.SubmitReview(s.ctx, p.owner, p.repo, p.number, p.id, req)
 	if err == nil && review.GetID() == 0 {
 		err = errNoReview
 	}
@@ -506,7 +506,7 @@ func (s *Session) submitPending(p orphanReview, req github.PullRequestSubmitRevi
 // readBackSubmit reads pending review p back after its submit req, started at start, failed with err without
 // telling whether GitHub applied it.
 func (s *Session) readBackSubmit(p orphanReview, req github.PullRequestSubmitReviewRequest, start time.Time, err error) (*github.PullRequestReview, error) {
-	r, _, gerr := s.ghClient().PullRequests.GetReview(s.ctx, p.owner, p.repo, p.number, p.id)
+	r, _, gerr := s.api().PullRequests.GetReview(s.ctx, p.owner, p.repo, p.number, p.id)
 	switch {
 	case gerr == nil && r.GetID() == p.id && r.GetState() == "PENDING":
 		return nil, err
@@ -572,7 +572,7 @@ func (s *Session) pendingOutcome(p orphanReview, req github.PullRequestSubmitRev
 
 // readReview reads review p; gone is set when GitHub no longer has it.
 func (s *Session) readReview(p orphanReview) (r *github.PullRequestReview, gone bool, err error) {
-	r, resp, err := s.ghClient().PullRequests.GetReview(s.ctx, p.owner, p.repo, p.number, p.id)
+	r, resp, err := s.api().PullRequests.GetReview(s.ctx, p.owner, p.repo, p.number, p.id)
 	if resp != nil && resp.StatusCode == http.StatusNotFound {
 		return nil, true, nil
 	}
@@ -596,7 +596,7 @@ func draftKey(d model.DraftCommentDTO) commentKey {
 // sameReviewComments reports whether submitted review r holds exactly sent's line comments.
 func (s *Session) sameReviewComments(ctx context.Context, owner, repo string, number int, r *github.PullRequestReview, sent *github.PullRequestReviewRequest) (bool, error) {
 	var got []commentKey
-	for c, err := range s.ghClient().PullRequests.ListReviewCommentsIter(ctx, owner, repo, number, r.GetID(), &github.ListOptions{PerPage: 100}) {
+	for c, err := range s.api().PullRequests.ListReviewCommentsIter(ctx, owner, repo, number, r.GetID(), &github.ListOptions{PerPage: 100}) {
 		if err != nil {
 			return false, fmt.Errorf("read the comments of review %d: %w", r.GetID(), err)
 		}

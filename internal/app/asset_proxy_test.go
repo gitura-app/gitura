@@ -60,7 +60,7 @@ func newImageProxyTestApp(t *testing.T, status int) (*App, *atomic.Int32) {
 	base := srv.URL + "/"
 	client, err := github.NewClient(github.WithURLs(&base, nil))
 	require.NoError(t, err)
-	return &App{ghClient: client}, &hits
+	return signedIn(client), &hits
 }
 
 func renderMarkdownImage(app *App, images *repoImageCache, target string) *httptest.ResponseRecorder {
@@ -156,7 +156,7 @@ func TestHandleMarkdownImageProxy_DownloadFailsOnce_NotCachedAndRetried(t *testi
 	base := srv.URL + "/"
 	client, err := github.NewClient(github.WithURLs(&base, nil))
 	require.NoError(t, err)
-	app, images := &App{ghClient: client}, newRepoImageCache()
+	app, images := signedIn(client), newRepoImageCache()
 	target := "/__markdown-image?owner=o&repo=r&ref=main&path=a.png"
 
 	assert.Equal(t, http.StatusBadGateway, renderMarkdownImage(app, images, target).Code)

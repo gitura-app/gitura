@@ -20,6 +20,7 @@ func TestReplyToComment_ThreadsReloadedDuringRequest_KeepsReply(t *testing.T) {
 		prOwner:  "o",
 		prRepo:   "r",
 		prNumber: 1,
+		prCache:  &model.PullRequestSummary{},
 		threads: []model.CommentThreadDTO{
 			{RootID: 5},
 			{RootID: 10},

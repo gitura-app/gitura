@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/go-github/v93/github"
@@ -158,7 +159,7 @@ func (s *Session) loadPRFiles() error {
 	if s.prFilesCache != nil {
 		return nil
 	}
-	raw, err := ghapi.FetchPRFilesRaw(s.ctx, s.ghClient(), s.prOwner, s.prRepo, s.prNumber)
+	raw, err := ghapi.FetchPRFilesRaw(s.ctx, s.api(), s.prOwner, s.prRepo, s.prNumber)
 	if err != nil {
 		return err
 	}
@@ -321,13 +322,13 @@ func (s *Session) submoduleChanges(sub *prSubmodule) (ghapi.SubmoduleChanges, er
 		return ghapi.SubmoduleChanges{}, err
 	}
 	key := subChangesKey{owner, repo, ref, sub.in.rel(sub.path), sub.from, sub.to}
-	if ch, ok := s.subChanges.get(s.ghClient(), key); ok {
+	if ch, ok := s.caches.subChanges.get(s.api(), key); ok {
 		return ch, nil
 	}
-	ch, err := ghapi.FetchSubmoduleChanges(s.ctx, s.ghClient(), owner, repo, ref, key.path, sub.from, sub.to)
+	ch, err := ghapi.FetchSubmoduleChanges(s.ctx, s.api(), owner, repo, ref, key.path, sub.from, sub.to)
 	// Access may be granted later.
 	if err == nil && ch.Unavailable != "no access" {
-		s.subChanges.put(s.ghClient(), key, ch)
+		s.caches.subChanges.put(s.api(), key, ch)
 	}
 	return ch, err
 }
@@ -340,12 +341,15 @@ const subChangesCap = 128
 
 // subChangesCache holds the bumps client fetched; commits never change, so neither does what a bump changes.
 type subChangesCache struct {
+	mu sync.Mutex
 	// client is who fetched them: another account may lack access to the repositories.
 	client *github.Client
 	m      map[subChangesKey]ghapi.SubmoduleChanges
 }
 
 func (c *subChangesCache) get(client *github.Client, k subChangesKey) (ghapi.SubmoduleChanges, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	ch, ok := c.m[k]
 	if !ok || c.client != client {
 		return ghapi.SubmoduleChanges{}, false
@@ -354,6 +358,8 @@ func (c *subChangesCache) get(client *github.Client, k subChangesKey) (ghapi.Sub
 }
 
 func (c *subChangesCache) put(client *github.Client, k subChangesKey, ch ghapi.SubmoduleChanges) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	// ponytail: empties when full rather than evicting the oldest; LRU if reviews span that many bumps.
 	if c.client != client || len(c.m) >= subChangesCap {
 		c.client, c.m = client, map[subChangesKey]ghapi.SubmoduleChanges{}
@@ -393,7 +399,7 @@ func (s *Session) submoduleRef(to string) (string, error) {
 	if to != "" {
 		return s.prCache.HeadSHA, nil
 	}
-	c, _, err := s.ghClient().Repositories.CompareCommits(s.ctx, s.prOwner, s.prRepo, s.prCache.BaseBranch, s.prCache.HeadSHA, &github.ListOptions{PerPage: 1})
+	c, _, err := s.api().Repositories.CompareCommits(s.ctx, s.prOwner, s.prRepo, s.prCache.BaseBranch, s.prCache.HeadSHA, &github.ListOptions{PerPage: 1})
 	if err != nil {
 		return "", fmt.Errorf("github: get PR merge base: %w", err)
 	}
@@ -402,7 +408,7 @@ func (s *Session) submoduleRef(to string) (string, error) {
 
 // findSubmodulePR looks up sub's open PR at its new commit and that PR's files, setting prUnknown when either fails.
 func (s *Session) findSubmodulePR(sub *prSubmodule) {
-	pr, err := ghapi.FindOpenPRForCommit(s.ctx, s.ghClient(), sub.Owner, sub.Repo, sub.to)
+	pr, err := ghapi.FindOpenPRForCommit(s.ctx, s.api(), sub.Owner, sub.Repo, sub.to)
 	if err != nil {
 		logger.L.Warn("submodule PR lookup failed", "path", sub.path, "err", err)
 		sub.prUnknown = true
@@ -415,7 +421,7 @@ func (s *Session) findSubmodulePR(sub *prSubmodule) {
 		sub.failures = 0
 		return
 	}
-	prFiles, err := ghapi.FetchPRFilesRaw(s.ctx, s.ghClient(), sub.Owner, sub.Repo, pr.GetNumber())
+	prFiles, err := ghapi.FetchPRFilesRaw(s.ctx, s.api(), sub.Owner, sub.Repo, pr.GetNumber())
 	if err != nil {
 		// Without its files the PR can take neither comments nor viewed marks.
 		logger.L.Warn("submodule PR files unavailable", "path", sub.path, "err", err)
@@ -439,7 +445,7 @@ func (s *prSubmodule) setPR(pr *github.PullRequest, files []*github.CommitFile) 
 // A PR retargeted to another base keeps its head but not its diff, so its files are read again, as they are
 // when refetch is set, and its viewed marks with them.
 func (s *Session) revalidateSubmodulePR(sub *prSubmodule, refetch bool) (bool, error) {
-	pr, _, err := s.ghClient().PullRequests.Get(s.ctx, sub.Owner, sub.Repo, sub.pr.GetNumber())
+	pr, _, err := s.api().PullRequests.Get(s.ctx, sub.Owner, sub.Repo, sub.pr.GetNumber())
 	if err != nil {
 		return false, fmt.Errorf("github: check %s is still open: %w", sub.prName(), err)
 	}
@@ -449,7 +455,7 @@ func (s *Session) revalidateSubmodulePR(sub *prSubmodule, refetch bool) (bool, e
 		return true, nil
 	}
 	if refetch || pr.GetBase().GetSHA() != sub.pr.GetBase().GetSHA() {
-		files, err := ghapi.FetchPRFilesRaw(s.ctx, s.ghClient(), sub.Owner, sub.Repo, pr.GetNumber())
+		files, err := ghapi.FetchPRFilesRaw(s.ctx, s.api(), sub.Owner, sub.Repo, pr.GetNumber())
 		if err != nil {
 			return false, fmt.Errorf("github: read the files of %s again: %w", sub.prName(), err)
 		}

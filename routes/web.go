@@ -51,6 +51,9 @@ func Web(spa fs.FS, landing []byte) func(*routing.Router, *config.Config) {
 				agentRoutes(route)
 			}
 			PR(route)
+			if spa == nil {
+				LocalReview(route)
+			}
 			Preferences(route)
 			Account(route, spa != nil)
 			Push(route, spa != nil)

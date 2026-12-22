@@ -22,7 +22,8 @@ import (
 type Services struct {
 	// Workspaces finds the App that holds a user's data and loaded state.
 	Workspaces Workspaces
-	// Live delivers events to the server build's event streams; nil on the desktop, whose window gets Wails events.
+	// Live delivers events to the event streams of the server build and `gitura embed`; nil on the desktop, whose window
+	// gets Wails events.
 	Live *live.Hub
 	// Guards are the open sign-up limits; zero on the desktop, which has none.
 	Guards Guards
@@ -45,6 +46,8 @@ type Guards struct {
 	// MaxWaitSeconds caps how long an agent's wait_for_* call on /mcp blocks; keep it under the host's request
 	// timeout (Laravel Cloud's is at most 60 seconds).
 	MaxWaitSeconds int
+	// PRPoll is how often the pull requests a user has on screen are checked for changes; 0 never.
+	PRPoll time.Duration
 	// Quotas cap what each user stores.
 	Quotas app.Quotas
 }
@@ -58,10 +61,12 @@ func readGuards(env *config.Env) Guards {
 		MaxUsers:        env.Int("GITURA_MAX_USERS", 0),
 		IdleDays:        env.Int("GITURA_IDLE_DAYS", 180),
 		MaxWaitSeconds:  env.Int("GITURA_MCP_MAX_WAIT_SECONDS", 50),
+		PRPoll:          time.Duration(max(env.Int("GITURA_PR_POLL_SECONDS", 60), 0)) * time.Second,
 		Quotas: app.Quotas{
-			Inbox:  agentstore.Limits{Open: env.Int("GITURA_MAX_OPEN_INBOX_ITEMS", 200), Bytes: env.Int("GITURA_MAX_INBOX_BODY_BYTES", 64<<10)},
-			Guides: agentstore.Limits{Open: env.Int("GITURA_MAX_OPEN_GUIDES", 50), Bytes: env.Int("GITURA_MAX_TOUR_BYTES", 256<<10)},
-			Grills: agentstore.Limits{Open: env.Int("GITURA_MAX_OPEN_GRILLS", 20), Bytes: env.Int("GITURA_MAX_VISUAL_BYTES", 1<<20)},
+			Inbox:     agentstore.Limits{Open: env.Int("GITURA_MAX_OPEN_INBOX_ITEMS", 200), Bytes: env.Int("GITURA_MAX_INBOX_BODY_BYTES", 64<<10)},
+			Guides:    agentstore.Limits{Open: env.Int("GITURA_MAX_OPEN_GUIDES", 50), Bytes: env.Int("GITURA_MAX_TOUR_BYTES", 256<<10)},
+			Proposals: agentstore.Limits{Open: env.Int("GITURA_MAX_OPEN_REPLY_PROPOSALS", 500), Bytes: env.Int("GITURA_MAX_REPLY_PROPOSAL_BYTES", 64<<10)},
+			Grills:    agentstore.Limits{Open: env.Int("GITURA_MAX_OPEN_GRILLS", 20), Bytes: env.Int("GITURA_MAX_VISUAL_BYTES", 1<<20)},
 		},
 	}
 }
@@ -98,6 +103,7 @@ func New(env *config.Env, la *laravel.App) Services {
 			quotas:   guards.Quotas,
 			hub:      hub,
 			vapid:    vapid,
+			prPoll:   guards.PRPoll,
 			apps:     map[int64]*app.App{},
 		},
 	}
@@ -107,6 +113,13 @@ func New(env *config.Env, la *laravel.App) Services {
 func Desktop(a *app.App) func(*config.Env, *laravel.App) Services {
 	return func(*config.Env, *laravel.App) Services {
 		return Services{Workspaces: one{a}}
+	}
+}
+
+// Embedded builds the services of `gitura embed`: the desktop's, with a's events going to its page's stream.
+func Embedded(a *app.App, hub *live.Hub) func(*config.Env, *laravel.App) Services {
+	return func(*config.Env, *laravel.App) Services {
+		return Services{Workspaces: one{a}, Live: hub}
 	}
 }
 
@@ -131,6 +144,7 @@ type perUser struct {
 	quotas   app.Quotas
 	hub      *live.Hub
 	vapid    push.VAPID
+	prPoll   time.Duration
 
 	mu   sync.Mutex
 	apps map[int64]*app.App
@@ -147,6 +161,8 @@ func (p *perUser) For(user *models.User) *app.App {
 	a := app.ForUser(p.ctx, p.clientID, user, p.quotas, func(name string, data any) {
 		p.hub.Publish(id, live.Event{Name: name, Data: data})
 	})
+	a.PRPoll = p.prPoll
+	a.Listening = func() bool { return p.hub.Listening(id) }
 	if p.vapid.Enabled() {
 		a.Push = p.pusher(id)
 	}

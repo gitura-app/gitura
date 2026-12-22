@@ -25,6 +25,8 @@ declare module "@wailsio/runtime" {
             "launch": void;
             "local:changed": void;
             "pr:load-progress": model$0.LoadProgress;
+            "pr:updated": model$0.PRUpdate;
+            "proposal:updated": model$0.ProposalUpdate;
         }
     }
 }

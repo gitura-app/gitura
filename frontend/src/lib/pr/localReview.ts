@@ -1,4 +1,10 @@
 import type * as model from '@/types/model'
+import { errorMessage } from '@/lib/utils'
+
+/** Whether err says that the local review session a call named was closed or replaced. */
+export function checkoutClosed(err: unknown): boolean {
+  return errorMessage(err).includes('checkout is no longer open')
+}
 
 /** Renders local review comments as markdown a coding agent can act on. */
 export function formatLocalReview(comments: model.DraftCommentDTO[]): string {

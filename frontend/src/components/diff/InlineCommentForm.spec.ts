@@ -11,6 +11,10 @@ import InlineCommentForm from './InlineCommentForm.vue'
 import { commands } from '@/composables/useCommands'
 import { setToggle } from '@/composables/useToggles'
 import type * as model from '@/types/model'
+import { REVIEW_TARGET } from '@/composables/useReviewTarget'
+
+const pr = { owner: 'o', repo: 'r', number: 1 }
+const global = { provide: { [REVIEW_TARGET]: () => pr } }
 
 const target = { path: 'a.ts', line: 3, side: 'RIGHT' }
 const text = (w: ReturnType<typeof mount>) => (w.find('textarea').element as HTMLTextAreaElement).value
@@ -18,7 +22,7 @@ const text = (w: ReturnType<typeof mount>) => (w.find('textarea').element as HTM
 describe('InlineCommentForm', () => {
   it('keeps the typed comment when posting fails and clears it on success', async () => {
     const post = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
-    const wrapper = mount(InlineCommentForm, { props: { target, post } })
+    const wrapper = mount(InlineCommentForm, { props: { target, post }, global })
     await wrapper.find('textarea').setValue('important feedback')
 
     await wrapper.find('[aria-label="Add as single comment"]').trigger('click')
@@ -34,7 +38,7 @@ describe('InlineCommentForm', () => {
   it('locks the form while a post is in flight', async () => {
     let resolve!: (ok: boolean) => void
     const post = vi.fn(() => new Promise<boolean>((r) => (resolve = r)))
-    const wrapper = mount(InlineCommentForm, { props: { target, post } })
+    const wrapper = mount(InlineCommentForm, { props: { target, post }, global })
     await wrapper.find('textarea').setValue('first version')
 
     await wrapper.find('[aria-label="Add as single comment"]').trigger('click')
@@ -48,7 +52,7 @@ describe('InlineCommentForm', () => {
   })
 
   it('ignores Escape while the comment has text', async () => {
-    const wrapper = mount(InlineCommentForm, { props: { target, post: vi.fn() } })
+    const wrapper = mount(InlineCommentForm, { props: { target, post: vi.fn() }, global })
     await wrapper.find('textarea').setValue('keep me')
     await wrapper.find('textarea').trigger('keydown', { key: 'Escape' })
     expect(wrapper.emitted('cancel')).toBeUndefined()
@@ -63,11 +67,11 @@ describe('InlineCommentForm', () => {
       commands.value = [{ name: 'fix', command: 'echo' } as model.CommandDTO]
       await setToggle('remove_draft_after_run', remove)
       const post = vi.fn()
-      const wrapper = mount(InlineCommentForm, { props: { target, post } })
+      const wrapper = mount(InlineCommentForm, { props: { target, post }, global })
       await wrapper.find('textarea').setValue('  try this  ')
       await wrapper.find('button[aria-busy]').trigger('click')
       await flushPromises()
-      expect(run).toHaveBeenLastCalledWith(['fix'], 'try this', expect.anything())
+      expect(run).toHaveBeenLastCalledWith(['fix'], 'try this', expect.objectContaining({ path: 'a.ts', line: 3, pr }))
       expect(post).not.toHaveBeenCalled()
       return wrapper
     }

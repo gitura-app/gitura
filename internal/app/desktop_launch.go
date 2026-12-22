@@ -24,16 +24,20 @@ type launchTarget struct {
 	guideID, grillID string
 	// inbox shows the inbox.
 	inbox bool
+	// proposals shows the conversation of the PR, where replies agents proposed wait.
+	proposals bool
 }
 
 // Launch is what the command line asked to open: a PR, local changes at LocalPath, the guided review
 // GuideID (imported from a tour.json file or started by an agent), the design grill GrillID, or the inbox.
+// Proposals opens the PR on its conversation.
 type Launch struct {
 	PR        *model.PullRequestSummary `json:"pr,omitempty"`
 	LocalPath string                    `json:"local_path,omitempty"`
 	GuideID   string                    `json:"guide_id,omitempty"`
 	GrillID   string                    `json:"grill_id,omitempty"`
 	Inbox     bool                      `json:"inbox,omitempty"`
+	Proposals bool                      `json:"proposals,omitempty"`
 }
 
 type launchArgs struct {
@@ -56,7 +60,7 @@ func parseArgs(args []string, dir string, usage io.Writer) (launchArgs, error) {
 	openGuide := fs.String("open-guide", "", "show the stored guided review `id` (gitura mcp uses it while the app is closed)")
 	openGrill := fs.String("open-grill", "", "show the stored design grill `id` (gitura mcp uses it while the app is closed)")
 	fs.Usage = func() {
-		if _, err := fmt.Fprintln(fs.Output(), "Usage: gitura [--new-window | --focus] [--repo owner/repo] [PR number | branch]\n       gitura [--new-window | --focus] --local [path]\n       gitura [--new-window | --focus] --tour file\n       gitura mcp [--server URL]   (MCP server for agents, on stdio; --server relays to a gitura server)\n       gitura inbox post|close|list   (the inbox, for scripts; gitura inbox --help)"); err == nil {
+		if _, err := fmt.Fprintln(fs.Output(), "Usage: gitura [--new-window | --focus] [--repo owner/repo] [PR number | branch]\n       gitura [--new-window | --focus] --local [path]\n       gitura [--new-window | --focus] --tour file\n       gitura mcp [--server URL]   (MCP server for agents, on stdio; --server relays to a gitura server)\n       gitura inbox post|close|list   (the inbox, for scripts; gitura inbox --help)\n       gitura embed [--ancestors origins] [--idle 30s]   (the UI on a local port, for a page in another program)"); err == nil {
 			fs.PrintDefaults()
 		}
 	}
@@ -190,7 +194,7 @@ func (a *App) IsFocused() bool {
 //
 // Error prefixes: "auth:", "validation:", "git:", "notfound:", "github:", "db:", "io:".
 func (a *App) TakeLaunch() (*Launch, error) {
-	if a.ghClient == nil {
+	if a.github() == nil {
 		return nil, fmt.Errorf("auth: not authenticated")
 	}
 	t := a.launch.Swap(nil)
@@ -214,7 +218,7 @@ func (a *App) TakeLaunch() (*Launch, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Launch{PR: pr}, nil
+	return &Launch{PR: pr, Proposals: t.proposals}, nil
 }
 
 // launchLocal opens the local checkout t names, or the open PR for its branch when everything is pushed.
@@ -260,11 +264,11 @@ func (a *App) resolveLaunchPR(t *launchTarget) (*model.PullRequestSummary, error
 
 	number, err := strconv.Atoi(strings.TrimPrefix(t.ref, "#"))
 	if err != nil {
-		if number, err = ghapi.FindPRByBranch(a.ctx, a.ghClient, owner, repo, t.ref); err != nil {
+		if number, err = ghapi.FindPRByBranch(a.ctx, a.github(), owner, repo, t.ref); err != nil {
 			return nil, err
 		}
 	}
-	return ghapi.FetchPR(a.ctx, a.ghClient, owner, repo, number)
+	return ghapi.FetchPR(a.ctx, a.github(), owner, repo, number)
 }
 
 // absIn is path resolved against dir when it is relative, made absolute against the working directory.

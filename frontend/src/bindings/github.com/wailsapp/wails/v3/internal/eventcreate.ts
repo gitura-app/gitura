@@ -19,6 +19,8 @@ function configure() {
         "guide:updated": $$createType3,
         "inbox:updated": $$createType4,
         "pr:load-progress": $$createType5,
+        "pr:updated": $$createType6,
+        "proposal:updated": $$createType7,
     }));
 }
 
@@ -29,5 +31,7 @@ const $$createType2 = model$0.GrillUpdate.createFrom;
 const $$createType3 = model$0.GuideUpdate.createFrom;
 const $$createType4 = model$0.InboxUpdate.createFrom;
 const $$createType5 = model$0.LoadProgress.createFrom;
+const $$createType6 = model$0.PRUpdate.createFrom;
+const $$createType7 = model$0.ProposalUpdate.createFrom;
 
 configure();

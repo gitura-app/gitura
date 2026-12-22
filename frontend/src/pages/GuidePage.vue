@@ -44,7 +44,7 @@ import { chordOf, keyLabel, useKeybindings } from '@/composables/useKeybindings'
 import { usePaneWidth } from '@/composables/usePaneWidth'
 import { useMobile, usePaneBack } from '@/composables/useMobile'
 import { useReviewTabs } from '@/composables/useReviewTabs'
-import { currentChoice, draftIdentity, draftsFor, forgetGuide, groupStops, moveDraft, parsePRRef, postedThisSession, readOrder, saveChain, sentByStop, targetKey, withPosted, type StopVerdict, type UnsavedComment } from '@/lib/agents/guide'
+import { currentChoice, draftIdentity, draftsFor, forgetGuide, groupStops, moveDraft, parsePRRef, postedThisSession, readOrder, saveChain, sentByStop, targetKey, withPosted, writtenOn, type StopVerdict, type UnsavedComment } from '@/lib/agents/guide'
 import { errorMessage } from '@/lib/utils'
 import { openExternal } from '@/lib/platform/openExternal'
 import { serverBuild } from '@/lib/platform/serverBuild'
@@ -116,7 +116,7 @@ watch(stops, (list, old) => {
 })
 const stepLabel = computed(() => (stop.value ? `${step.value + 1} of ${stops.value.length} · ${stop.value.title}` : step.value < 0 ? 'Overview' : 'Summary'))
 
-// The stop whose PR or checkout is mounted; it stays mounted over the overview and summary, so its drafts survive.
+// The stop whose PR or checkout is mounted; it stays mounted over the overview and summary, so what is being written there survives.
 const active = ref<model.GuideStop | null>(null)
 // Maps, not objects: stop IDs come from tours, and one like "constructor" would read Object.prototype.
 const localPaths = ref(new Map<string, string>())
@@ -153,8 +153,8 @@ async function chooseCheckout(): Promise<void> {
   }
 }
 
-// ── Leaving a PR or checkout with unsent drafts ────────────────────────────
-const guard = ref<{ count: number; proceed: () => void } | null>(null)
+// ── Leaving a PR or checkout with unsent comments ───────────────────────────
+const guard = ref<{ count: number; pr: boolean; proceed: () => void } | null>(null)
 const guardOpen = ref(false)
 const discarding = ref(false)
 
@@ -171,7 +171,7 @@ async function unsentNow(): Promise<number> {
 
 function guarded(count: number, then: () => void): void {
   if (!count) return then()
-  guard.value = { count, proceed: then }
+  guard.value = { count, pr: !!active.value?.pr, proceed: then }
   guardOpen.value = true
 }
 
@@ -207,7 +207,7 @@ async function moveFocus(next: model.GuideStop): Promise<void> {
 
 /**
  * Runs then once the stop's comment is saved and the reviewer has kept or discarded the mounted PR's or checkout's
- * unsent drafts; for leaving the guide. A failed stop save keeps the reviewer here unless they choose to leave anyway.
+ * unsent comments; for leaving the guide. A failed stop save keeps the reviewer here unless they choose to leave anyway.
  */
 // A "Leave anyway" offer belongs to the attempt that made it: clicked later, from wherever, it would replay that exit.
 let leaveOffer: string | number | undefined
@@ -226,7 +226,8 @@ async function discardAndGo(): Promise<void> {
   if (!then) return
   discarding.value = true
   try {
-    await pane.value?.discardPendingReview()
+    // A PR's pending review outlives its page: what is dropped there is text not added to it yet.
+    if (pane.value && 'discardPendingReview' in pane.value) await pane.value.discardPendingReview()
     guardOpen.value = false
     then()
   } catch (err) {
@@ -326,6 +327,7 @@ async function message(body: string, done: (sent: boolean) => void): Promise<voi
 // Unsent messages to the agent by stop, and the summary's choices by PR, kept for this guide across remounts.
 const kept = draftsFor(props.guideId)
 const messageDrafts = ref(kept.messages)
+const written = () => writtenOn(kept, active.value ? targetKey(active.value, activePath.value) : '')
 const stopMessages = computed(() => review.value?.messages.filter((m) => m.stop_id === stop.value?.id) ?? [])
 // An agent may write about the whole review rather than one stop; the overview shows those.
 const reviewMessages = computed(() => review.value?.messages.filter((m) => !m.stop_id) ?? [])
@@ -337,7 +339,7 @@ const sendingFrom = new Map<symbol, string>()
 async function reportSent(token: symbol, drafts: model.DraftCommentDTO[]): Promise<void> {
   const fallback = sendingFrom.get(token) || active.value?.id || ''
   sendingFrom.delete(token)
-  for (const [id, list] of sentByStop(drafts, kept.inline, fallback)) {
+  for (const [id, list] of sentByStop(drafts, written(), fallback)) {
     try {
       await ReportGuideInlineComments(props.guideId, id, list.map((d) => ({ path: d.path, side: d.side, line: d.line, start_line: d.start_line, body: d.body })))
     } catch (err) {
@@ -350,7 +352,7 @@ const addingFrom = new Map<symbol, string>()
 function noteDraft(token: symbol, d: model.DraftCommentDTO): void {
   const id = addingFrom.get(token)
   addingFrom.delete(token)
-  if (id) kept.inline.set(draftIdentity(d), id)
+  if (id) written().set(draftIdentity(d), id)
 }
 
 // ── Summary ─────────────────────────────────────────────────────────────────
@@ -613,7 +615,7 @@ onUnmounted(() => {
             @submitting="(token) => sendingFrom.set(token, active?.id ?? '')"
             @draft-adding="(token) => addingFrom.set(token, active?.id ?? '')"
             @draft-added="noteDraft"
-            @draft-edited="(from, to) => moveDraft(kept.inline, from, to)"
+            @draft-edited="(from, to) => moveDraft(written(), from, to)"
           />
           <LocalReviewPage
             v-else-if="active?.local && activePath"
@@ -629,7 +631,7 @@ onUnmounted(() => {
             @submitting="(token) => sendingFrom.set(token, active?.id ?? '')"
             @draft-adding="(token) => addingFrom.set(token, active?.id ?? '')"
             @draft-added="noteDraft"
-            @draft-edited="(from, to) => moveDraft(kept.inline, from, to)"
+            @draft-edited="(from, to) => moveDraft(written(), from, to)"
           />
           <PageState v-else-if="active?.local && !onDesktop">
             <p>Open this tour in the desktop app to review local changes.</p>
@@ -667,7 +669,11 @@ onUnmounted(() => {
       <DialogContent class="max-w-sm">
         <DialogHeader>
           <DialogTitle>Unsent comments</DialogTitle>
-          <DialogDescription>
+          <DialogDescription v-if="guard?.pr">
+            {{ guard.count }} comment{{ guard.count === 1 ? " isn't" : "s aren't" }} in your review yet. Leaving this pull request
+            drops them. Stay to add them, or discard them.
+          </DialogDescription>
+          <DialogDescription v-else>
             {{ guard?.count }} comment{{ guard?.count === 1 ? ' is' : 's are' }} still pending here. The next stop opens another
             change, which drops them. Stay to submit them from Files, or discard them.
           </DialogDescription>

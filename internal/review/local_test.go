@@ -40,7 +40,7 @@ func TestLocalReview_TrackedDirBecomesSubmodule_DiffsViewedAndDraftsPerFile(t *t
 	app := signIn(&Session{ctx: context.Background()}, nil, "")
 	_, err := app.StartLocalReview(dir, "HEAD")
 	require.NoError(t, err)
-	t.Cleanup(app.stopLocal)
+	t.Cleanup(func() { stopLocal(app) })
 
 	files, err := app.GetPRFiles()
 	require.NoError(t, err)
@@ -90,7 +90,7 @@ func TestLocalReview_ParentFileAndNestedPointerSharePath_SeparateRows(t *testing
 	app := signIn(&Session{ctx: context.Background()}, nil, "")
 	_, err := app.StartLocalReview(dir, "HEAD")
 	require.NoError(t, err)
-	t.Cleanup(app.stopLocal)
+	t.Cleanup(func() { stopLocal(app) })
 
 	files, err := app.GetPRFiles()
 	require.NoError(t, err)
@@ -159,7 +159,7 @@ func TestLocalReview_SubmoduleAndFileSwapAtOnePath_EachRowHasOwnDiffViewedAndDra
 			app := signIn(&Session{ctx: context.Background()}, nil, "")
 			_, err := app.StartLocalReview(typeChangeRepo(t, fileFirst), "HEAD")
 			require.NoError(t, err)
-			t.Cleanup(app.stopLocal)
+			t.Cleanup(func() { stopLocal(app) })
 
 			files, err := app.GetPRFiles()
 			require.NoError(t, err)
@@ -213,7 +213,7 @@ func TestLocalReview_RefreshDuringDraftsViewedAndRestarts_NoRace(t *testing.T) {
 	app := signIn(&Session{ctx: context.Background()}, nil, "")
 	_, err := app.StartLocalReview(dir, "HEAD")
 	require.NoError(t, err)
-	t.Cleanup(app.stopLocal)
+	t.Cleanup(func() { stopLocal(app) })
 	_, err = app.GetPRFiles()
 	require.NoError(t, err)
 
@@ -231,7 +231,7 @@ func TestLocalReview_RefreshDuringDraftsViewedAndRestarts_NoRace(t *testing.T) {
 		_, _ = app.SetFileViewed("", "a.txt", false, true)
 		_, _ = app.GetViewedFiles()
 		if i%2 == 0 {
-			app.stopLocal()
+			stopLocal(app)
 		}
 		_, err = app.StartLocalReview(dir, "HEAD")
 		require.NoError(t, err)
@@ -246,7 +246,7 @@ func TestStopLocalReview_LateStopOfAReplacedSession_KeepsTheNewOne(t *testing.T)
 	require.NoError(t, err)
 	current, err := app.StartLocalReview(dir, "HEAD")
 	require.NoError(t, err)
-	t.Cleanup(app.stopLocal)
+	t.Cleanup(func() { stopLocal(app) })
 
 	app.StopLocalReview(old)
 	require.NotNil(t, app.local.Load(), "a stop for the replaced session must leave the new one running")
@@ -262,7 +262,7 @@ func TestAddDraftComment_WrittenOnAReplacedSessionOrAPR_IsRefused(t *testing.T) 
 	require.NoError(t, err)
 	current, err := app.StartLocalReview(dir, "HEAD")
 	require.NoError(t, err)
-	t.Cleanup(app.stopLocal)
+	t.Cleanup(func() { stopLocal(app) })
 
 	_, err = app.AddDraftComment(model.DraftCommentDTO{Path: "lib", Line: 1, Side: "RIGHT", Body: "late", Session: old})
 	assert.ErrorContains(t, err, "conflict:")
@@ -275,4 +275,11 @@ func TestAddDraftComment_WrittenOnAReplacedSessionOrAPR_IsRefused(t *testing.T) 
 	app.StopLocalReview(current)
 	_, err = app.AddDraftComment(model.DraftCommentDTO{Path: "lib", Line: 1, Side: "RIGHT", Body: "after", Session: current})
 	assert.ErrorContains(t, err, "conflict:")
+}
+
+// stopLocal closes the checkout s has open, whichever session opened it.
+func stopLocal(s *Session) {
+	if l := s.local.Load(); l != nil {
+		s.StopLocalReview(l.session)
+	}
 }

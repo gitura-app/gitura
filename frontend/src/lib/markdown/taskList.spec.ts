@@ -37,13 +37,14 @@ describe('onTaskChange', () => {
 
 describe('taskToggler', () => {
   it('runs quick clicks on one body one after another, each on the latest body', async () => {
-    UpdateBodyIfUnchanged.mockImplementation(async (_k, _id, _expected: string, next: string) => next)
+    UpdateBodyIfUnchanged.mockImplementation(async (_pr, _k, _id, _expected: string, next: string) => next)
+    const pr = { owner: 'o', repo: 'r', number: 1 }
     const target = { body: '- [ ] a\n- [ ] b' }
-    const toggle = taskToggler('issue_comment', 7, target)
+    const toggle = taskToggler(pr, 'issue_comment', 7, target)
     await Promise.all([toggle(0, true), toggle(1, true)])
-    expect(UpdateBodyIfUnchanged.mock.calls.map((c) => [c[2], c[3]])).toEqual([
-      ['- [ ] a\n- [ ] b', '- [x] a\n- [ ] b'],
-      ['- [x] a\n- [ ] b', '- [x] a\n- [x] b'],
+    expect(UpdateBodyIfUnchanged.mock.calls.map((c) => [c[0], c[3], c[4]])).toEqual([
+      [pr, '- [ ] a\n- [ ] b', '- [x] a\n- [ ] b'],
+      [pr, '- [x] a\n- [ ] b', '- [x] a\n- [x] b'],
     ])
     expect(target.body).toBe('- [x] a\n- [x] b')
   })

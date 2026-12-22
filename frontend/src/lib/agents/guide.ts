@@ -17,7 +17,7 @@ export function parsePRRef(ref: string): { owner: string; repo: string; number: 
   return m ? { owner: m[1], repo: m[2], number: Number(m[3]) } : null
 }
 
-/** Stops with the same key are reviewed in the same loaded PR or checkout. */
+/** Stops with the same key are reviewed in the same PR or checkout. */
 export function targetKey(stop: model.GuideStop, localPath = ''): string {
   return stop.pr ? `pr:${stop.pr}` : `local:${localPath}:${stop.local?.base ?? ''}`
 }
@@ -90,12 +90,12 @@ export function postedThisSession(guideId: string): Set<string> {
 
 /**
  * What a guide's reviewer wrote but hasn't sent: messages to the agent by stop, the summary's choices by PR, and the
- * stop each diff draft was written at, by draftIdentity.
+ * stop each diff draft was written at, by its change's targetKey and then draftIdentity.
  */
 export interface GuideDrafts {
   messages: Map<string, string>
   summary: Map<string, SummaryChoice>
-  inline: Map<string, string>
+  inline: Map<string, Map<string, string>>
 }
 
 const drafts = new Map<string, GuideDrafts>()
@@ -105,6 +105,13 @@ export function draftsFor(guideId: string): GuideDrafts {
   let d = drafts.get(guideId)
   if (!d) drafts.set(guideId, (d = { messages: new Map(), summary: new Map(), inline: new Map() }))
   return d
+}
+
+/** The stop each draft on change was written at; kept per change, as two PRs can have the same comment on the same line. */
+export function writtenOn(kept: GuideDrafts, change: string): Map<string, string> {
+  let w = kept.inline.get(change)
+  if (!w) kept.inline.set(change, (w = new Map()))
+  return w
 }
 
 /** Tells a diff draft apart from the others in its pending review, as the pending review returns it. */

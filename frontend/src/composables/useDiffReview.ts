@@ -2,18 +2,34 @@ import { ref, computed } from 'vue'
 import { isTestFile } from '@/lib/diff/testFiles'
 import { AddDraftComment, DeleteDraftComment, DiscardPendingReview, GetFileDiff, GetPRFiles, GetViewedFiles, PostImmediateComment, SetFileViewed, SubmitReview, SyncPendingReview, UpdateDraftComment } from '@/api/pr'
 import type * as model from '@/types/model'
+import type { ReviewTarget } from '@/types/pr'
+import { requirePR } from '@/composables/useReviewTarget'
 import { errorMessage } from '@/lib/utils'
 import { toast } from 'vue-sonner'
 import { toggleRef } from '@/composables/useToggles'
+import { checkoutClosed } from '@/lib/pr/localReview'
+import { tryOnScopeDispose } from '@vueuse/core'
 import { submodulesLast } from '@/lib/diff/submodules'
 import { fileKey, isPointer, keyOf, repoOf } from '@/lib/diff/fileTree'
 
 /**
- * useDiffReview provides reactive state and actions for the diff review view.
+ * useDiffReview provides reactive state and actions for the diff review view of target.
  * Manages file list, current file selection, diff loading and pending review state.
- * `local` is set when reviewing a local working tree instead of a pull request.
+ * `onClosed` hears of a local review session that a load or a Viewed mark found closed, in place of an error: only the
+ * page knows whether it started another one meanwhile.
  */
-export function useDiffReview(local = false) {
+export function useDiffReview(target: () => ReviewTarget, onClosed: (session: number) => void = () => {}) {
+  const local = 'local' in target()
+  let gone = false
+  tryOnScopeDispose(() => { gone = true })
+  /** Whether err only says that the checkout of a page since left is closed. */
+  const leftBehind = (err: unknown) => gone && checkoutClosed(err)
+  function closed(at: ReviewTarget, err: unknown): boolean {
+    if (!('local' in at) || !checkoutClosed(err)) return false
+    onClosed(at.local)
+    return true
+  }
+
   const files = ref<model.PRFileDTO[]>([])
   const filesLoading = ref(false)
   const filesError = ref('')
@@ -78,9 +94,10 @@ export function useDiffReview(local = false) {
   /** An earlier error stays until this load answers, so a retry does not blank the message first. */
   async function loadFiles(): Promise<void> {
     filesLoading.value = true
+    const at = target()
     try {
       const pending = new Map(files.value.filter((f) => viewedSaving.value.has(fileKey(f))).map((f) => [fileKey(f), f.viewed]))
-      files.value = submodulesLast(await GetPRFiles()).map((f) => {
+      files.value = submodulesLast(await GetPRFiles(at)).map((f) => {
         const viewed = pending.get(fileKey(f))
         return viewed === undefined ? f : { ...f, viewed }
       })
@@ -90,6 +107,7 @@ export function useDiffReview(local = false) {
         await selectFile(fileKey(startFile.value))
       }
     } catch (err) {
+      if (closed(at, err)) return
       filesError.value = errorMessage(err)
       // The error screen only shows when there are no files, so a failed refresh needs its own notice.
       if (files.value.length) toast.error('Could not refresh files: ' + filesError.value)
@@ -99,8 +117,9 @@ export function useDiffReview(local = false) {
   }
 
   async function loadViewed(): Promise<void> {
+    const at = target()
     try {
-      const result = await GetViewedFiles()
+      const result = await GetViewedFiles(at)
       const viewed = new Set(result.files.map((k) => keyOf(k.submodule ?? '', k.path, !!k.pointer)))
       const unknown = new Set(result.unknown_submodules)
       for (const f of files.value) {
@@ -110,6 +129,7 @@ export function useDiffReview(local = false) {
       }
       viewedError.value = ''
     } catch (err) {
+      if (closed(at, err)) return
       viewedError.value = errorMessage(err)
     }
   }
@@ -122,12 +142,13 @@ export function useDiffReview(local = false) {
    */
   async function selectFile(key: string, keep = false): Promise<void> {
     const request = ++diffRequest
+    const at = target()
     currentFileKey.value = key
     if (!keep) diffLoading.value = true
     try {
       const file = files.value.find((f) => fileKey(f) === key)
       if (!file) throw new Error('This file is no longer changed')
-      const diff = await GetFileDiff(repoOf(file), file.filename, isPointer(file))
+      const diff = await GetFileDiff(at, repoOf(file), file.filename, isPointer(file))
       if (request !== diffRequest) return
       const listed = files.value.find((f) => fileKey(f) === key && f.lines_unknown)
       if (listed) {
@@ -137,7 +158,7 @@ export function useDiffReview(local = false) {
       shownFileKey.value = key
       diffError.value = ''
     } catch (err) {
-      if (request === diffRequest) diffError.value = errorMessage(err)
+      if (request === diffRequest && !closed(at, err)) diffError.value = errorMessage(err)
     } finally {
       if (request === diffRequest) diffLoading.value = false
     }
@@ -167,23 +188,26 @@ export function useDiffReview(local = false) {
     viewedSaving.value = new Set([...viewedSaving.value, ...saving])
     // GitHub keeps one mark per path, so a pointer row and the file replacing it may share it.
     const twinned = !local && todo.some((f) => files.value.some((g) => g !== f && repoOf(g) === repoOf(f) && g.filename === f.filename))
+    const at = target()
     let i = 0
     let rerouted = false
+    let lost = false
     try {
       // One at a time: the backend's viewed map is not safe for concurrent writes.
-      for (; i < todo.length; i++) if (await SetFileViewed(repoOf(todo[i]), todo[i].filename, isPointer(todo[i]), viewed)) rerouted = true
+      for (; i < todo.length; i++) if (await SetFileViewed(at, repoOf(todo[i]), todo[i].filename, isPointer(todo[i]), viewed)) rerouted = true
     } catch (err) {
       // Look the files up again: a refresh meanwhile replaces the file objects.
       const unsaved = new Set(saving.slice(i))
       for (const f of files.value) if (unsaved.has(fileKey(f))) f.viewed = !viewed
-      throw err
+      lost = closed(at, err)
+      if (!lost) throw err
     } finally {
       const next = new Set(viewedSaving.value)
       for (const key of saving) next.delete(key)
       viewedSaving.value = next
       // The submodule's PR no longer takes Viewed marks: its header and rows read differently now.
       if (rerouted) void loadFiles()
-      else if (twinned) void loadViewed()
+      else if (twinned || lost) void loadViewed()
     }
   }
 
@@ -191,8 +215,9 @@ export function useDiffReview(local = false) {
   const draftWrites = new Set<Promise<unknown>>()
   let draftTail: Promise<unknown> = Promise.resolve()
   // One at a time: each returns the whole pending review, and concurrent ones could answer out of the order they applied in.
-  function draftWrite(call: () => Promise<model.PendingReviewDTO>): Promise<void> {
-    const write = draftTail.then(call).then((r) => void (pendingReview.value = r))
+  function draftWrite(call: (at: ReviewTarget) => Promise<model.PendingReviewDTO>): Promise<void> {
+    const at = target()
+    const write = draftTail.then(() => call(at)).then((r) => void (pendingReview.value = r))
     draftTail = write.catch(() => {})
     draftWrites.add(write)
     void draftTail.finally(() => draftWrites.delete(write))
@@ -205,18 +230,18 @@ export function useDiffReview(local = false) {
 
   async function addDraftComment(comment: model.DraftCommentDTO): Promise<void> {
     try {
-      await draftWrite(() => AddDraftComment(comment))
+      await draftWrite((at) => AddDraftComment(at, comment))
     } catch (err) {
       throw new Error(errorMessage(err))
     }
   }
 
   async function postImmediateComment(comment: model.DraftCommentDTO): Promise<model.ReviewCommentDTO> {
-    return PostImmediateComment(comment)
+    return PostImmediateComment(requirePR(target()), comment)
   }
 
   async function submitReview(req: model.ReviewSubmitRequest): Promise<model.ReviewSubmitResult> {
-    const result = await SubmitReview(req)
+    const result = await SubmitReview(requirePR(target()), req)
     pendingReview.value = null
     return result
   }
@@ -231,32 +256,38 @@ export function useDiffReview(local = false) {
   }
 
   async function updateDraftComment(draft: model.DraftCommentDTO, base: string, next: string): Promise<void> {
-    await draftWrite(() => UpdateDraftComment(draftAt(draft.id), base, next))
+    await draftWrite((at) => UpdateDraftComment(at, draftAt(draft.id), base, next))
   }
 
   async function deleteDraftComment(draft: model.DraftCommentDTO): Promise<void> {
-    await draftWrite(async () => {
-      try {
-        return await DeleteDraftComment(draftAt(draft.id), draft.body)
-      } catch (err) {
-        // Deleting the last draft found the pending review changed on GitHub, so its changes were loaded instead.
-        if (errorMessage(err).includes('changed on GitHub')) await loadPendingReview()
-        throw err
-      }
-    })
+    try {
+      await draftWrite(async (at) => {
+        try {
+          return await DeleteDraftComment(at, draftAt(draft.id), draft.body)
+        } catch (err) {
+          // Deleting the last draft found the pending review changed on GitHub, so its changes were loaded instead.
+          if (errorMessage(err).includes('changed on GitHub')) await loadPendingReview()
+          throw err
+        }
+      })
+    } catch (err) {
+      if (!leftBehind(err)) throw err
+    }
   }
 
   async function discardPendingReview(): Promise<void> {
-    await DiscardPendingReview()
+    await DiscardPendingReview(target())
     pendingReview.value = null
   }
 
-  /** Reloads the pending review; false when the sync failed and it was cleared instead. */
+  /** Reloads the pending review; false when the sync failed, and it was cleared unless its checkout had closed. */
   async function loadPendingReview(): Promise<boolean> {
+    const at = target()
     try {
-      pendingReview.value = await SyncPendingReview()
+      pendingReview.value = await SyncPendingReview(at)
       return true
     } catch (err) {
+      if (closed(at, err)) return false
       pendingReview.value = null
       const message = errorMessage(err)
       if (message.includes('conflict:')) toast.error('Could not load the pending review: ' + message)
@@ -305,6 +336,7 @@ export function useDiffReview(local = false) {
     updateDraftComment,
     deleteDraftComment,
     draftsSettled,
+    leftBehind,
   }
 }
 

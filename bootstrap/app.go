@@ -70,9 +70,13 @@ func renderError(r *web.Request, err error) *web.Response {
 // frontend. The window is the only client and holds no cookies, so it has no session or CSRF check, and every
 // request is the local user's.
 func Desktop(vars map[string]string, window *app.App) laravel.Options {
+	return local(vars, services.Desktop(window))
+}
+
+func local(vars map[string]string, build func(*config.Env, *laravel.App) services.Services) laravel.Options {
 	o := Options(nil, nil)
 	o.Env = config.NewEnv(vars)
-	o.Services = laravel.BuildServices(services.Desktop(window))
+	o.Services = laravel.BuildServices(build)
 	o.Middleware = func(m *laravel.Middleware, _ *config.Config) {
 		removeInputRewrites(m)
 		m.Remove(middleware.TrustHosts{})

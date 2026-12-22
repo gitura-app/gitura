@@ -66,7 +66,7 @@ func handleAvatarProxy(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleMarkdownImageProxy(w http.ResponseWriter, r *http.Request, images *repoImageCache) {
-	client := a.ghClient
+	client := a.github()
 	if u, ok := parseMarkdownImageRequestURL(r); ok {
 		if !serveRepoImageURL(w, r, client, images, u) {
 			logger.L.Debug("markdown image proxy remote", "url", u.String())

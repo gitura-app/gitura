@@ -139,6 +139,8 @@
                   :arriving="arriving"
                   :changed="changedRows.has(pr.html_url)"
                   :menu-active="menuOpen && menuPR === pr"
+                  :status="statuses.get(prKey(pr).toLowerCase())"
+                  :proposals="proposalCounts.get(prKey(pr).toLowerCase())"
                   @open="openPR(pr)"
                   @ignore="openIgnoreMenu(pr, $event)"
                   @ring-done="changedRows.delete(pr.html_url)"
@@ -187,6 +189,8 @@ import PRListFilters from '@/components/pr/PRListFilters.vue'
 import PRListRow from '@/components/pr/PRListRow.vue'
 import { usePRFilters } from '@/composables/usePRFilters'
 import { useRowMotion } from '@/composables/useRowMotion'
+import { useRowStatuses } from '@/composables/useRowStatuses'
+import { useProposalCounts } from '@/composables/useProposals'
 import { toggleRef } from '@/composables/useToggles'
 import { usePaneBack } from '@/composables/useMobile'
 import { ListOpenPRs } from '@/api/pr'
@@ -295,6 +299,9 @@ const loadedItems = computed<model.PRListItem[]>(() => {
  */
 const visibleItems = computed<model.PRListItem[]>(() => filters.applyFilters(loadedItems.value))
 
+const { statuses, renew: renewStatuses } = useRowStatuses(visibleItems)
+const proposalCounts = useProposalCounts()
+
 const rows = computed<PRTreeRow[]>(() => (tree.value ? prTree(visibleItems.value, loadedItems.value) : visibleItems.value.map((pr) => ({ pr, depth: 0 }))))
 
 const countNoun = computed(() => (visibleItems.value.length === 1 ? 'pull request' : 'pull requests'))
@@ -336,6 +343,7 @@ async function fetchPRs(background = false, entrance = false): Promise<void> {
         arriving.value = true
         endArrival()
       }
+      renewStatuses()
       rawResult.value = res
       myOpenPRs.value = res.items ?? []
       // GitHub's search index lags edits and merges; drop an update once search reflects it.

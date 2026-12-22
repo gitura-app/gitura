@@ -10,6 +10,7 @@ import BusyLabel from '@/components/motion/BusyLabel.vue'
 import SwapBox from '@/components/motion/SwapBox.vue'
 import { collapse, collapsible } from '@/components/motion/motion'
 import { SectionHeading } from '@/components/layout'
+import { useReviewPR } from '@/composables/useReviewTarget'
 
 const props = defineProps<{
   comment: model.ReviewCommentDTO
@@ -18,6 +19,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'committed', result: model.SuggestionCommitResult): void
 }>()
+
+const pr = useReviewPR()
 
 // Parse the suggestion block lines for display.
 function parseSuggestionLines(body: string): string[] {
@@ -57,7 +60,7 @@ async function handleCommit() {
   }
   submitting.value = true
   try {
-    const result = await CommitSuggestion(props.comment.id, commitMessage.value.trim())
+    const result = await CommitSuggestion(pr, props.comment.id, props.comment.body, commitMessage.value.trim())
     error.value = ''
     committed.value = result
     showInput.value = false
@@ -68,6 +71,8 @@ async function handleCommit() {
       error.value = 'Conflict: the file has changed since this suggestion was made. Please re-review the latest version.'
     } else if (msg.startsWith('validation:')) {
       error.value = msg.replace('validation:', '').trim()
+    } else if (msg.startsWith('conflict:')) {
+      error.value = 'This suggestion was edited. Refresh to see the latest version.'
     } else {
       error.value = msg.replace('github:', '').trim() || 'Failed to commit suggestion.'
     }

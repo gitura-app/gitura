@@ -15,6 +15,8 @@ const props = defineProps<{
   index: number
   selected: boolean
   reviewLabel: string
+  /** An agent proposes a reply to the thread. */
+  proposed?: boolean
   /** Part of the list's opening cascade. */
   cascade?: boolean
 }>()
@@ -138,6 +140,9 @@ function handleKeydown(event: KeyboardEvent): void {
         <div class="flex items-center gap-1.5 text-xs text-muted-foreground min-w-0">
           <span class="truncate">{{ thread.path }}<span v-if="thread.line" class="text-muted-foreground/70">:{{ thread.line }}</span></span>
           <span v-if="thread.outdated" class="shrink-0 rounded border border-muted-foreground/40 px-1 text-[0.625rem] leading-3.5">Outdated</span>
+          <Transition v-bind="scaleIn">
+            <span v-if="proposed" class="shrink-0 rounded border border-info/40 px-1 text-[0.625rem] leading-3.5 text-info">Proposed reply</span>
+          </Transition>
         </div>
         <!-- Two lines reserved: an edited comment must not change the height of its row and move the rows below. -->
         <p class="text-xs text-muted-foreground mt-0.5 min-h-8 line-clamp-2">

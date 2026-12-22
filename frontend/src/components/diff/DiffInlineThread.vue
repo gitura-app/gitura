@@ -8,6 +8,7 @@ import MarkdownBody from '@/components/markdown/MarkdownBody.vue'
 import ReplyComposer from '@/components/comment/ReplyComposer.vue'
 import EditableComment from '@/components/comment/EditableComment.vue'
 import CommentDiffHunk from '@/components/comment/CommentDiffHunk.vue'
+import ProposedReply from '@/components/comment/ProposedReply.vue'
 import { useAvatarFallback } from '@/composables/useAvatarFallback'
 import { taskToggler } from '@/lib/markdown/taskList'
 import { markdownPreview } from '@/lib/markdown/markdown'
@@ -18,6 +19,9 @@ import DiffDraftComment from './DiffDraftComment.vue'
 import { commands } from '@/composables/useCommands'
 import { threadInput } from '@/lib/runInput'
 import { formatShortTimestamp } from '@/lib/time'
+import { useReviewPR } from '@/composables/useReviewTarget'
+import { useProposals } from '@/composables/useProposals'
+import { collapse, collapsible } from '@/components/motion/motion'
 
 const props = defineProps<{
   thread: model.CommentThreadDTO
@@ -31,12 +35,16 @@ const emit = defineEmits<{
   (e: 'ran'): void
 }>()
 
+const pr = useReviewPR()
 const cmds = computed(() => commands.value ?? [])
 
 const replyDrafts = inject<(threadId: string) => model.DraftCommentDTO[]>('replyDrafts', () => [])
 const drafts = computed(() => replyDrafts(props.thread.node_id))
-// A pending reply keeps the thread open, so the reply isn't hidden.
-const collapsed = ref((props.thread.resolved || props.thread.outdated) && !drafts.value.length)
+const { proposalFor } = useProposals(pr)
+const proposal = computed(() => proposalFor(props.thread.root_id))
+
+// A pending or proposed reply keeps the thread open, so the reply isn't hidden.
+const collapsed = ref((props.thread.resolved || props.thread.outdated) && !drafts.value.length && !proposal.value)
 watch(() => drafts.value.length, (n, was) => { if (n > was) collapsed.value = false })
 const root = computed(() => props.thread.comments[0])
 const preview = computed(() => markdownPreview(root.value?.body ?? ''))
@@ -70,6 +78,9 @@ function toggleResolved(): void {
       <span class="min-w-0 flex-1 truncate text-muted-foreground transition-opacity duration-fast" :class="{ 'opacity-0': !collapsed }" :aria-hidden="!collapsed">{{ preview }}</span>
       <Reveal axis="x" :open="thread.comments.length > 1" class="shrink-0 text-muted-foreground" :class="{ '-ml-2': thread.comments.length < 2 }">
         {{ Math.max(thread.comments.length - 1, 1) }} repl{{ thread.comments.length > 2 ? 'ies' : 'y' }}
+      </Reveal>
+      <Reveal axis="x" :open="!!proposal" class="shrink-0" :class="{ '-ml-2': !proposal }">
+        <Badge variant="outline" class="border-info/40 text-info" size="sm">Proposed reply</Badge>
       </Reveal>
       <Badge v-if="thread.outdated" variant="secondary" class="shrink-0" size="sm">Outdated</Badge>
       <Reveal axis="x" :open="thread.resolved" class="shrink-0" :class="{ '-ml-2': !thread.resolved }">
@@ -122,7 +133,7 @@ function toggleResolved(): void {
                     />
                   </div>
                 </template>
-                <MarkdownBody :content="comment.body" :toggle-task="taskToggler('review_comment', comment.id, comment)" />
+                <MarkdownBody :content="comment.body" :toggle-task="taskToggler(pr, 'review_comment', comment.id, comment)" />
               </EditableComment>
             </div>
           </div>
@@ -130,6 +141,16 @@ function toggleResolved(): void {
       </GlideList>
 
       <DiffDraftComment v-for="d in drafts" :key="`reply:${d.id}`" :draft="d" />
+
+      <Transition v-bind="collapse">
+        <div v-if="proposal" :key="proposal.id" :class="collapsible">
+          <div class="min-h-0">
+            <div class="border-t border-border p-3">
+              <ProposedReply :proposal="proposal" :thread="thread" @posted="(p) => (collapsed ||= p.proposal.resolve && !p.warning)" />
+            </div>
+          </div>
+        </div>
+      </Transition>
 
       <div class="border-t border-border bg-muted/30 px-3 py-2">
         <ReplyComposer :thread-root-id="thread.root_id" @reply-sent="emit('reply-sent', $event)">

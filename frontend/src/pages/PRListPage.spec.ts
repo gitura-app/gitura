@@ -21,7 +21,10 @@ function pr(owner: string, repo: string, number: number) {
 }
 
 const listOpenPRs = vi.hoisted(() => vi.fn())
-vi.mock('@/api/pr', () => ({ ListOpenPRs: listOpenPRs }))
+const statuses = vi.hoisted(() => vi.fn(async (): Promise<object> => ({ prs: [] })))
+vi.mock('@/api/pr', () => ({ ListOpenPRs: listOpenPRs, PRStatuses: statuses }))
+const listProposals = vi.hoisted(() => vi.fn(async (): Promise<object[]> => []))
+vi.mock('@/api/proposals', () => ({ ListProposals: listProposals }))
 const ignored = vi.hoisted(() => ({ list: [] as string[] }))
 const ignorePR = vi.hoisted(() => vi.fn((entry: string) => Promise.resolve([entry])))
 vi.mock('@/api/preferences', () => ({
@@ -234,5 +237,27 @@ describe('PRListPage ignored pull requests', () => {
 
     expect(wrapper.findAll('[role="list"] > li')).toHaveLength(0)
     expect(document.activeElement).toBe(wrapper.get('main > div[tabindex="-1"]').element)
+  })
+})
+
+describe('PRListPage row status', () => {
+  it('lists the rows first, then adds checks, unresolved threads and proposed replies from one call', async () => {
+    document.body.innerHTML = '<div id="title-strip-actions"></div>'
+    listOpenPRs.mockResolvedValue({ items: [pr('acme', 'web', 1), pr('acme', 'web', 2)] })
+    listProposals.mockResolvedValue([{ owner: 'Acme', repo: 'web', number: 1 }])
+    let answer!: (r: object) => void
+    statuses.mockReset().mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))
+    const wrapper = mount(PRListPage, { attachTo: document.body })
+    await flushPromises()
+    const rows = () => wrapper.findAll('[role="list"] > li')
+    expect(rows()).toHaveLength(2)
+    expect(statuses).toHaveBeenCalledOnce()
+    expect(rows()[0].text()).toContain('1 proposed reply')
+
+    answer({ prs: [{ owner: 'acme', repo: 'web', number: 1, unresolved_count: 3, checks: { state: 'failure', total: 4, failed: 2, failures: [] } }, null] })
+    await flushPromises()
+    expect(rows()[0].text()).toContain('3 unresolved threads')
+    expect(rows()[0].text()).toContain('2 of 4 checks failed')
+    expect(rows()[1].text()).not.toContain('checks')
   })
 })

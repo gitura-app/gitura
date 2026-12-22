@@ -611,6 +611,10 @@ export interface ReviewCommentDTO {
   created_at: string; // RFC3339
   is_suggestion: boolean;
   html_url?: string;
+  /**
+   * Pending is set on a comment of the user's own unsubmitted review, which only they see.
+   */
+  pending?: boolean;
 }
 /**
  * CommentThreadDTO groups a root ReviewComment with all its replies.
@@ -994,6 +998,10 @@ export interface ReviewSubmitRequest {
   body?: string; // optional top-level review message
   verdict: string; // "APPROVE" | "REQUEST_CHANGES" | "COMMENT"
   /**
+   * HeadSHA is the head commit the user looked at; a review without comments is refused once another was loaded.
+   */
+  head_sha?: string;
+  /**
    * Submodules says what to do with the drafts that can go to each submodule's PR, one per submodule
    * with drafts; a "fold" choice has them added to Body.
    */
@@ -1108,6 +1116,10 @@ export interface AppearanceDTO {
  * Path and Line place a run launched from a pending comment, which has no thread yet.
  */
 export interface RunContext {
+  /**
+   * PR is the pull request the command is about; without it, the open local checkout.
+   */
+  pr?: PRID;
   thread_root_id?: number /* int64 */;
   comment_id?: number /* int64 */;
   path?: string;
@@ -1122,9 +1134,13 @@ export interface RunOutput {
   chunk: string;
 }
 /**
- * LoadProgress reports how many review threads of Total have loaded; Total is -1 while unknown.
+ * LoadProgress reports how many review threads of Total have loaded for pull request Owner/Repo#Number; Total is -1
+ * while unknown.
  */
 export interface LoadProgress {
+  owner: string;
+  repo: string;
+  number: number /* int */;
   loaded: number /* int */;
   total: number /* int */;
 }
@@ -1251,6 +1267,49 @@ export interface PRCheck {
   name: string;
   state: string; // GitHub's conclusion in lower case, such as "failure" or "timed_out"
   url: string;
+}
+
+//////////
+// source: pr_update.go
+
+/**
+ * PRStatusQuery asks for the status of pull requests, by name or by the branch they come from.
+ */
+export interface PRStatusQuery {
+  prs: PRID[];
+  heads: PRHead[];
+  /**
+   * Watch has the "pr:updated" event report their changes for the next 10 minutes; ask again sooner to keep it up.
+   */
+  watch: boolean;
+}
+/**
+ * PRStatusResult answers a PRStatusQuery in its order, with null for a pull request that doesn't exist or that the
+ * user can't see.
+ */
+export interface PRStatusResult {
+  prs: (PRStatus | undefined)[];
+  heads: (PRStatus | undefined)[];
+  /**
+   * Error says why some are missing, "" when all could be read.
+   */
+  error?: string;
+}
+/**
+ * PRUpdate is the "pr:updated" event's payload: a watched pull request changed to Status.
+ */
+export interface PRUpdate {
+  owner: string;
+  repo: string;
+  number: number /* int */;
+  status: PRStatus;
+}
+/**
+ * PostedProposal answers posting a reply proposal. Warning says what else was asked but failed, "" when nothing.
+ */
+export interface PostedProposal {
+  proposal: ReplyProposal;
+  warning?: string;
 }
 
 //////////

@@ -4,26 +4,77 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"go.laravel.com/rate"
 
 	"app/internal/grill"
 	"app/internal/guide"
 	"app/internal/inbox"
+	"app/internal/prtools"
 	"app/models"
 )
 
+// AgentLimits are the server build's limits on a user's agents; a zero field is no limit.
+type AgentLimits struct {
+	// MaxWaitSeconds caps how long a wait_for_* call blocks.
+	MaxWaitSeconds int
+	// PRCallsPerMinute caps the calls that read pull requests from GitHub.
+	PRCallsPerMinute int
+}
+
 // AgentServer returns the MCP server a's user's agents reach at the server build's /mcp: a's stores, with
-// the tool parameters that would read the server's files or run commands on it refused, and waits capped at
-// maxWait seconds (0 is no cap).
-func AgentServer(a *App, maxWait int) *mcp.Server {
+// the tool parameters that would read the server's files or run commands on it refused, within limits.
+func AgentServer(a *App, limits AgentLimits) *mcp.Server {
 	a.agentsOnce.Do(func() {
-		a.agents = guide.NewMCPServer(a.guides, a.openGuide, grill.MCPTools(a.grills, a.openGrill), inbox.MCPTools(a.inbox))
-		a.agents.AddReceivingMiddleware(refuseServerSide, capWait(maxWait), bridgeReply)
+		a.agents = a.newMCPServer(a.openGuide, a.openGrill)
+		a.agents.AddReceivingMiddleware(refuseServerSide, capWait(limits.MaxWaitSeconds), a.guardPRs(limits.PRCallsPerMinute), bridgeReply)
 	})
 	return a.agents
+}
+
+// newMCPServer returns the MCP server with every agent feature of a; openGuide and openGrill show one to the user.
+func (a *App) newMCPServer(openGuide, openGrill func(id string)) *mcp.Server {
+	prs := prtools.MCPTools(prtools.Workspace{Reviews: a.Reviews(), Proposals: a.proposals, Statuses: a.PRStatuses})
+	return guide.NewMCPServer(a.guides, openGuide, grill.MCPTools(a.grills, openGrill), inbox.MCPTools(a.inbox), prs)
+}
+
+// errNoPRScope refuses the pull request tools to a sign-in the user made before the consent page mentioned them.
+var errNoPRScope = errors.New("auth: this sign-in can't read pull requests, as it is older than that feature; ask the user to sign you out in gitura under Settings, Agents (or, for gitura mcp on their computer, to disconnect and connect the server in the app), then sign in again")
+
+// guardPRs refuses the pull request tools to sign-ins without the scope for them, and counts the others' calls
+// against perMinute.
+func (a *App) guardPRs(perMinute int) mcp.Middleware {
+	return func(next mcp.MethodHandler) mcp.MethodHandler {
+		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+			call, ok := req.(*mcp.CallToolRequest)
+			if !ok || call.Params == nil || !slices.Contains(prtools.Tools, call.Params.Name) {
+				return next(ctx, method, req)
+			}
+			var err error
+			if !readsPRs(call) {
+				err = errNoPRScope
+			} else if perMinute > 0 && !strings.HasPrefix(call.Params.Name, "wait_for_") {
+				_, err = rate.Attempt(ctx, fmt.Sprintf("mcp-prs:%d", a.user), rate.PerMinute(perMinute))
+			}
+			if err != nil {
+				return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil
+			}
+			return next(ctx, method, req)
+		}
+	}
+}
+
+func readsPRs(call *mcp.CallToolRequest) bool {
+	if call.Extra == nil || call.Extra.TokenInfo == nil {
+		return false
+	}
+	reads, _ := call.Extra.TokenInfo.Extra[ReadsPRsKey].(bool)
+	return reads
 }
 
 // InboxOf returns a's inbox store, for the server build's bridge replies endpoint.
@@ -33,6 +84,9 @@ func InboxOf(a *App) (*inbox.Store, error) {
 
 // ClientIDKey is the key of the OAuth client's ID in an MCP request's auth.TokenInfo.Extra.
 const ClientIDKey = "client_id"
+
+// ReadsPRsKey is the key there of whether the sign-in may read the user's pull requests, a bool.
+const ReadsPRsKey = "reads_prs"
 
 // serverRefused maps each tool parameter the server build refuses to why, and what to send instead.
 var serverRefused = map[string]string{

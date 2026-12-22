@@ -72,6 +72,7 @@ describe('SettingsPage notifications', () => {
 
     expect(wrapper.find('#toggle-notify_inbox-label').exists()).toBe(true)
     expect(wrapper.find('#toggle-notify_run-label').exists()).toBe(false)
+    expect(wrapper.get('#toggle-notify_proposal-label').text()).toBe('Proposed replies')
     expect(wrapper.find('#push-label').exists()).toBe(true)
     expect(wrapper.text()).toContain('Push notifications are off on this server.')
     expect(wrapper.get('[aria-labelledby="push-label"]').attributes('disabled')).toBeDefined()

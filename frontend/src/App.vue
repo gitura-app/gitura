@@ -73,6 +73,7 @@
             :key="prKey(selectedPRItem)"
             :class="cell"
             :pr-item="selectedPRItem"
+            :tab="openTab"
             @update-pr-meta="handleUpdatePRMeta"
             @close-review="focused ? quit() : handleCloseReview()"
           />
@@ -176,7 +177,8 @@ import { morphing } from '@/components/shell/morph'
 import '@/components/shell/viewTransitions.css'
 import PRSearchDialog from '@/components/pr/PRSearchDialog.vue'
 import { myOpenPRs } from '@/lib/pr/prQuery'
-import { prKey } from '@/lib/pr/prKey'
+import { prKey, samePR } from '@/lib/pr/prKey'
+import { prParam } from '@/lib/pr/prParam'
 import { clearIgnoredPRs } from '@/composables/useIgnoredPRs'
 import { chordOf, keyLabel, useKeybindings } from '@/composables/useKeybindings'
 import { useVimKeys } from '@/composables/useVimKeys'
@@ -278,10 +280,13 @@ onMounted(async () => {
   else void desktop().then((d) => d.IsFocused()).then((f) => (focused.value = f), () => (focused.value = false))
   await refreshAuthState()
   authChecked.value = true
-  if (serverBuild()) openNoticeParam()
+  if (!serverBuild()) return
+  const pr = prParam(location.search)
+  if (pr) handleOpenReview(pr)
+  else openNoticeParam()
 })
 
-const { openNoticeParam } = useNotices({ inbox: openInbox, guide: openGuide, grill: openGrill })
+const { openNoticeParam } = useNotices({ inbox: openInbox, guide: openGuide, grill: openGrill, proposals: openProposals })
 
 // Opens what the command line asked for (`gitura 123`, `gitura my-branch`, `gitura --local`) once signed in.
 async function openLaunch() {
@@ -289,7 +294,7 @@ async function openLaunch() {
   try {
     const launch = await (await desktop()).TakeLaunch()
     const pr = launch?.pr
-    if (pr) handleOpenReview({ owner: pr.owner, repo: pr.repo, number: pr.number, title: pr.title, state: pr.state, is_draft: pr.is_draft, html_url: pr.html_url })
+    if (pr) (launch.proposals ? openProposals : handleOpenReview)({ owner: pr.owner, repo: pr.repo, number: pr.number, title: pr.title, state: pr.state, is_draft: pr.is_draft, html_url: pr.html_url })
     else if (launch?.local_path) handleOpenLocal(launch.local_path)
     else if (launch?.guide_id) openGuide(launch.guide_id)
     else if (launch?.grill_id) openGrill(launch.grill_id)
@@ -357,12 +362,22 @@ useVimKeys({
   enabled: () => toggles.value.vim_keys,
 })
 
-function handleOpenReview(item: PRRef) {
+// The review view a pull request opens on.
+const openTab = ref<ReviewTab>('overview')
+
+function handleOpenReview(item: PRRef, tab: ReviewTab = 'overview') {
   void turnPage(false, item, () => {
+    openTab.value = tab
     selectedPRItem.value = item
     reviewNavMeta.value = { ...item }
     currentPage.value = 'review'
   })
+}
+
+/** Opens the pull request agents proposed replies on, at its threads; one on screen only changes its view. */
+function openProposals(pr: PRRef) {
+  if (currentPage.value === 'review' && selectedPRItem.value && samePR(selectedPRItem.value, pr)) reviewTab.value = 'conversation'
+  else handleOpenReview(pr, 'conversation')
 }
 
 function handleOpenLocal(path: string) {

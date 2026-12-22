@@ -13,6 +13,7 @@ import { desktop } from '@/lib/platform/desktop'
 import type * as model from '@/types/model'
 import { serverBuild } from '@/lib/platform/serverBuild'
 import { onEvent } from '@/lib/platform/events'
+import type { ReviewTarget } from '@/types/pr'
 
 export type Run = model.RunResult
 
@@ -95,6 +96,13 @@ function subscribe(): void {
     outputBuffers.set(payload.run_id, buffered)
     scheduleFlush()
   })
+}
+
+/** Starts the named commands on input, for the PR target names or else the open local checkout, and returns their pending runs. */
+export async function runCommands(target: ReviewTarget, names: string[], input: string, context: model.RunContext = {}): Promise<model.RunResult[]> {
+  // A run without a PR is about the open local checkout.
+  const runContext: model.RunContext = 'local' in target ? context : { ...context, pr: target }
+  return (await desktop()).RunCommands(names, input, runContext)
 }
 
 export function useRuns() {

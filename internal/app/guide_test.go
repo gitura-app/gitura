@@ -51,8 +51,9 @@ func TestParseArgs_Tour_ReturnsTourTarget(t *testing.T) {
 func TestTakeLaunch_Tour_ImportsGuide(t *testing.T) {
 	a := newTestAppWithGuides(t)
 	var err error
-	a.ghClient, err = github.NewClient()
+	client, err := github.NewClient()
 	require.NoError(t, err)
+	signInAs(a, client, "")
 	dir := t.TempDir()
 	writeTour(t, dir, `{"version":1,"title":"Shared","stops":[{"id":"a","title":"A","pr":"acme/api#1"}]}`)
 	a.launch.Store(&launchTarget{dir: dir, ref: "x.tour.json", tour: true})
@@ -91,8 +92,9 @@ func TestImportGuide_InvalidTour_ReturnsValidationError(t *testing.T) {
 func TestTakeLaunch_InvalidTour_ReturnsValidationError(t *testing.T) {
 	a := newTestAppWithGuides(t)
 	var err error
-	a.ghClient, err = github.NewClient()
+	client, err := github.NewClient()
 	require.NoError(t, err)
+	signInAs(a, client, "")
 	dir := t.TempDir()
 	writeTour(t, dir, `{"version":1,"title":"x","stops":[]}`)
 	a.launch.Store(&launchTarget{dir: dir, ref: "x.tour.json", tour: true})
@@ -215,7 +217,7 @@ func TestPublishGuideReview_OwnPR_PostsOnlyTheShownAction(t *testing.T) {
 	client, err := github.NewClient(github.WithURLs(&base, nil))
 	require.NoError(t, err)
 	a := newTestAppWithGuides(t)
-	a.ghClient, a.login = client, "me"
+	signInAs(a, client, "me")
 	tour, err := guide.NormalizeTour(model.GuideTour{Title: "t", Stops: []model.GuideStop{{ID: "a", Title: "a", PR: "o/r#1"}}})
 	require.NoError(t, err)
 	g, err := a.guides.Create(a.ctx, tour, false, true)
@@ -276,7 +278,7 @@ func TestPostOnce_RetryAfterUncertainPost_FindsTheFirstDespiteAnEditedBody(t *te
 	client, err := github.NewClient(github.WithURLs(&base, nil))
 	require.NoError(t, err)
 	a := newTestAppWithGuides(t)
-	a.ghClient, a.login = client, "me"
+	signInAs(a, client, "me")
 	tour, err := guide.NormalizeTour(model.GuideTour{Title: "t", Stops: []model.GuideStop{{ID: "a", Title: "a", PR: "o/r#1"}}})
 	require.NoError(t, err)
 	g, err := a.guides.Create(a.ctx, tour, false, true)
@@ -324,7 +326,7 @@ func TestPostOnce_UnfoundPostWithNoAnswer_SendsAgainOnlyWhenForced(t *testing.T)
 			client, err := github.NewClient(github.WithURLs(&base, nil))
 			require.NoError(t, err)
 			a := newTestAppWithGuides(t)
-			a.ghClient, a.login = client, "me"
+			signInAs(a, client, "me")
 			tour, err := guide.NormalizeTour(model.GuideTour{Title: "t", Stops: []model.GuideStop{{ID: "a", Title: "a", PR: "o/r#1"}}})
 			require.NoError(t, err)
 			g, err := a.guides.Create(a.ctx, tour, false, true)
@@ -349,6 +351,20 @@ func TestPostOnce_UnfoundPostWithNoAnswer_SendsAgainOnlyWhenForced(t *testing.T)
 	}
 }
 
+func TestPostOnce_ReviewCannotOpen_ReleasesTheClaim(t *testing.T) {
+	a := newTestAppWithGuides(t)
+	tour, err := guide.NormalizeTour(model.GuideTour{Title: "t", Stops: []model.GuideStop{{ID: "a", Title: "a", PR: "o/r#1"}}})
+	require.NoError(t, err)
+	g, err := a.guides.Create(a.ctx, tour, false, true)
+	require.NoError(t, err)
+	require.NoError(t, a.guides.SetVerdict(a.ctx, g.ID, "a", "approve", "", "h1"))
+	target := publishTarget{owner: "o", repo: "r", number: 0, verdict: "APPROVE"}
+	for range 2 {
+		_, err = a.postOnce(a.guides, g.ID, target, &github.PullRequestReviewRequest{}, false)
+		require.ErrorContains(t, err, "validation:", "the first try's claim must not block the second")
+	}
+}
+
 func TestPostOnce_ForcedRetryRefused_KeepsTheFirstUnconfirmed(t *testing.T) {
 	statuses := []int{http.StatusBadGateway, http.StatusUnprocessableEntity}
 	var posts int
@@ -365,7 +381,7 @@ func TestPostOnce_ForcedRetryRefused_KeepsTheFirstUnconfirmed(t *testing.T) {
 	client, err := github.NewClient(github.WithURLs(&base, nil))
 	require.NoError(t, err)
 	a := newTestAppWithGuides(t)
-	a.ghClient, a.login = client, "me"
+	signInAs(a, client, "me")
 	tour, err := guide.NormalizeTour(model.GuideTour{Title: "t", Stops: []model.GuideStop{{ID: "a", Title: "a", PR: "o/r#1"}}})
 	require.NoError(t, err)
 	g, err := a.guides.Create(a.ctx, tour, false, true)
@@ -398,7 +414,7 @@ func TestPostOnce_PostedButNotRecorded_NextPublishRecordsItWithoutPosting(t *tes
 	base := srv.URL + "/"
 	client, err := github.NewClient(github.WithURLs(&base, nil))
 	require.NoError(t, err)
-	a.ghClient, a.login = client, "me"
+	signInAs(a, client, "me")
 	tour, err := guide.NormalizeTour(model.GuideTour{Title: "t", Stops: []model.GuideStop{{ID: "a", Title: "a", PR: "o/r#1"}}})
 	require.NoError(t, err)
 	g, err := a.guides.Create(a.ctx, tour, false, true)

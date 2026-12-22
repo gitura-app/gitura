@@ -12,6 +12,7 @@ import * as model$0 from "../model/models.js";
 /**
  * Launch is what the command line asked to open: a PR, local changes at LocalPath, the guided review
  * GuideID (imported from a tour.json file or started by an agent), the design grill GrillID, or the inbox.
+ * Proposals opens the PR on its conversation.
  */
 export class Launch {
     "pr"?: model$0.PullRequestSummary | null;
@@ -19,6 +20,7 @@ export class Launch {
     "guide_id"?: string;
     "grill_id"?: string;
     "inbox"?: boolean;
+    "proposals"?: boolean;
 
     /** Creates a new Launch instance. */
     constructor($$source: Partial<Launch> = {}) {

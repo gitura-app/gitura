@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 import type * as model from '@/types/model'
-import { currentChoice, draftIdentity, draftsFor, forgetGuide, groupStops, isPublished, moveDraft, parsePRRef, postedThisSession, publishChoices, readOrder, saveChain, sentByStop, withPosted } from './guide'
+import { currentChoice, draftIdentity, draftsFor, forgetGuide, groupStops, isPublished, moveDraft, parsePRRef, postedThisSession, publishChoices, readOrder, saveChain, sentByStop, withPosted, writtenOn } from './guide'
 
 const stop = (s: Partial<model.GuideStop>): model.GuideStop => ({ id: s.title ?? 'x', title: 'x', ...s }) as model.GuideStop
 
@@ -176,5 +176,17 @@ describe('moveDraft', () => {
     expect([...sentByStop([draft('uno')], written, 'second').keys()]).toEqual(['first'])
     moveDraft(written, draft('missing'), draft('other'))
     expect(written.size).toBe(0)
+  })
+})
+
+describe('writtenOn', () => {
+  it('tells the same comment on the same line of two PRs apart', () => {
+    const kept = draftsFor('two-prs')
+    const same = { path: 'a.go', side: 'RIGHT', line: 1, body: 'nit' } as model.DraftCommentDTO
+    writtenOn(kept, 'pr:a/b#1').set(draftIdentity(same), 'first')
+    writtenOn(kept, 'pr:a/b#2').set(draftIdentity(same), 'second')
+    expect([...sentByStop([same], writtenOn(kept, 'pr:a/b#1'), '').keys()]).toEqual(['first'])
+    expect([...sentByStop([same], writtenOn(kept, 'pr:a/b#2'), '').keys()]).toEqual(['second'])
+    forgetGuide('two-prs')
   })
 })

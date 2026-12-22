@@ -5,11 +5,16 @@ import DiffReviewView from '@/components/diff/DiffReviewView.vue'
 import CommentDetailPanel from '@/components/comment/CommentDetailPanel.vue'
 import RunPanel from '@/components/run/RunPanel.vue'
 import { useReviewTabs } from '@/composables/useReviewTabs'
+import { GetCommentThreads, LoadPR, MergePR, PRStatuses, ReloadReviewActivity } from '@/api/pr'
+import type * as model from '@/types/model'
 
 const api = vi.hoisted(() => ({ GetPRLocalPath: vi.fn(async (): Promise<string> => '') }))
 vi.mock('@/api/pr', () => ({
-  LoadPR: vi.fn(async () => ({ title: 'Example', state: 'open' })),
+  MergePR: vi.fn(async () => {}),
+  LoadPR: vi.fn(async () => ({ title: 'Example', state: 'open', head_sha: 'abc' })),
   GetCommentThreads: vi.fn(async () => []),
+  PRStatuses: vi.fn(async () => ({ prs: [], heads: [] })),
+  ReloadReviewActivity: vi.fn(async () => []),
   GetPROverview: vi.fn(async () => ({ reviews: [] })),
 }))
 vi.mock('@/bindings/app/internal/app/desktop', () => api)
@@ -21,7 +26,16 @@ vi.mock('@/composables/useCommands', async () => {
   const { ref } = await import('vue')
   return { commands: ref([]), loadCommands: vi.fn(async () => {}) }
 })
-vi.mock('@wailsio/runtime', () => ({ Events: { On: () => () => {} } }))
+const events = vi.hoisted(() => new Map<string, Set<(data: object) => void>>())
+vi.mock('@/lib/platform/events', () => ({
+  onEvent: (name: string, fn: (data: object) => void) => {
+    const fns = events.get(name) ?? new Set()
+    events.set(name, fns.add(fn))
+    return () => fns.delete(fn)
+  },
+}))
+const proposals = vi.hoisted(() => ({ ListProposals: vi.fn(async (): Promise<object[]> => []), PostProposal: vi.fn(), DiscardProposal: vi.fn(async () => {}) }))
+vi.mock('@/api/proposals', () => proposals)
 
 describe('PRReviewPage visibility', () => {
   it('shows merge controls and enables Files shortcuts by default, but not while explicitly hidden', async () => {
@@ -107,5 +121,172 @@ describe('PRReviewPage runs', () => {
     } finally {
       wrapper.unmount()
     }
+  })
+})
+
+describe('PRReviewPage merge', () => {
+  it('stays on its own PR when another page opens while the merge is on its way', async () => {
+    let merged!: () => void
+    vi.mocked(MergePR).mockImplementationOnce(() => new Promise((resolve) => (merged = resolve)))
+    document.body.innerHTML = '<div id="title-strip-actions"></div><div id="title-strip-pr-actions"></div>'
+    const open = (number: number) => mount(PRReviewPage, {
+      props: { prItem: { owner: 'org', repo: 'repo', number, title: 'Example' } },
+      attachTo: document.body,
+      global: { stubs: { DiffReviewView: true, RunPanel: true, PROverviewPanel: true, CommentSummaryList: true, CommentDetailPanel: true } },
+    })
+    const press = async (role: string, label: string) => {
+      const el = [...document.body.querySelectorAll<HTMLElement>(role)].find((b) => b.textContent?.trim() === label)
+      expect(el).toBeDefined()
+      el?.click()
+      await flushPromises()
+    }
+    const first = open(1)
+    await flushPromises()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'M', ctrlKey: true, shiftKey: true }))
+    await flushPromises()
+    await press('[role="menuitem"]', 'Merge')
+    await press('[role="dialog"] button', 'Merge')
+    first.unmount()
+
+    const second = open(2)
+    await flushPromises()
+    vi.mocked(LoadPR).mockClear()
+    merged()
+    await flushPromises()
+    const pr = { owner: 'org', repo: 'repo', number: 1 }
+    expect(vi.mocked(MergePR).mock.calls).toEqual([[pr, 'merge', 'abc']])
+    expect(vi.mocked(LoadPR).mock.calls).toEqual([[pr]])
+    second.unmount()
+  })
+})
+
+describe('PRReviewPage following GitHub', () => {
+  const pr = { owner: 'org', repo: 'repo', number: 1 }
+  const status = (s: Partial<model.PRStatus> = {}) => ({ ...pr, title: 'Example', state: 'open', head_sha: 'abc', mergeable: 'mergeable', thread_count: 1, checks: { state: 'none', failures: [] }, ...s }) as model.PRStatus
+  const comment = (id: number, body: string) => ({ id, body, in_reply_to_id: 0, review_id: 1, author_login: 'dev', author_avatar: '', diff_hunk: '', created_at: '', is_suggestion: false })
+  const thread = (root_id: number, extra: Partial<model.CommentThreadDTO> = {}): model.CommentThreadDTO => ({
+    root_id, review_id: 1, node_id: '', comments: [comment(root_id, `thread ${root_id}`)], resolved: false, path: 'a.ts', line: 1, side: 'RIGHT', outdated: false, ...extra,
+  })
+  const proposal = (id: string, thread_id: number) => ({ ...pr, id, thread_id, source: 'Claude Code', body: `answer ${id}`, resolve: true, status: 'open', created_at: 'a', updated_at: 'a' })
+  const emit = (name: string, data: object) => events.get(name)?.forEach((fn) => fn(data))
+
+  async function open(threads: model.CommentThreadDTO[]) {
+    document.body.innerHTML = '<div id="title-strip-actions"></div><div id="title-strip-pr-actions"></div>'
+    vi.mocked(PRStatuses).mockResolvedValue({ prs: [status()], heads: [] })
+    vi.mocked(GetCommentThreads).mockResolvedValue(threads)
+    vi.mocked(ReloadReviewActivity).mockReset().mockResolvedValue(threads)
+    const wrapper = mount(PRReviewPage, {
+      props: { prItem: { ...pr, title: 'Example' }, tab: 'conversation' },
+      attachTo: document.body,
+      global: { stubs: { DiffReviewView: true, RunPanel: true, PROverviewPanel: true } },
+    })
+    await flushPromises()
+    return wrapper
+  }
+  const refresh = () => new DOMWrapper(document.body).get('#title-strip-pr-actions button')
+
+  it('opens on the view it is given', async () => {
+    const wrapper = await open([thread(1)])
+    expect(useReviewTabs().reviewTab.value).toBe('conversation')
+    wrapper.unmount()
+  })
+
+  it('brings in a new reply without touching the open thread or the reply being written', async () => {
+    const wrapper = await open([thread(1), thread(2)])
+    const box = wrapper.get('textarea')
+    await box.setValue('half a reply')
+    vi.mocked(ReloadReviewActivity).mockResolvedValue([thread(1, { comments: [comment(1, 'thread 1'), comment(10, 'a new reply')] }), thread(2), thread(3)])
+    emit('pr:updated', { ...pr, status: status({ review_count: 1 }) })
+    await flushPromises()
+    expect(wrapper.text()).toContain('a new reply')
+    expect(wrapper.findAll('[role="option"]')).toHaveLength(3)
+    expect(wrapper.get('textarea').element).toBe(box.element)
+    expect(box.element.value).toBe('half a reply')
+    await box.setValue('')
+    wrapper.unmount()
+  })
+
+  it('only offers a refresh for new commits, and loads them when pressed', async () => {
+    const wrapper = await open([thread(1)])
+    vi.mocked(LoadPR).mockClear()
+    expect(refresh().attributes('aria-label')).toBe('Refresh pull request')
+    emit('pr:updated', { ...pr, status: status({ head_sha: 'def' }) })
+    await flushPromises()
+    expect(refresh().text().replace(/\s+/g, ' ')).toBe('New commits.Refresh')
+    expect(LoadPR).not.toHaveBeenCalled()
+
+    vi.mocked(LoadPR).mockResolvedValueOnce({ title: 'Example', state: 'open', head_sha: 'def' } as model.PullRequestSummary)
+    vi.mocked(PRStatuses).mockResolvedValue({ prs: [status({ head_sha: 'def' })], heads: [] })
+    await refresh().trigger('click')
+    await flushPromises()
+    expect(LoadPR).toHaveBeenCalledOnce()
+    expect(refresh().attributes('aria-label')).toBe('Refresh pull request')
+    wrapper.unmount()
+  })
+
+  it('drops the Merge button and reports the state and checks when the PR is merged elsewhere', async () => {
+    const wrapper = await open([])
+    const merge = () => document.body.querySelector('[aria-label="Merge or close pull request"]')
+    expect(merge()).not.toBeNull()
+    const checks = { state: 'success', total: 1, passed: 1, failed: 0, pending: 0, skipped: 0, failures: [] }
+    emit('pr:updated', { ...pr, status: status({ state: 'merged', checks }) })
+    await flushPromises()
+    expect(merge()).toBeNull()
+    expect(wrapper.emitted('update-pr-meta')?.at(-1)).toEqual([expect.objectContaining({ ...pr, state: 'merged', checks })])
+    wrapper.unmount()
+  })
+
+  it('lists a resolved thread with a proposed reply, and offers Discard for one whose thread is gone', async () => {
+    proposals.ListProposals.mockResolvedValue([proposal('a', 2), proposal('b', 77)])
+    const wrapper = await open([thread(1), thread(2, { resolved: true }), thread(3, { resolved: true })])
+    expect(wrapper.findAll('[role="option"]').map((o) => o.attributes('data-root-id'))).toEqual(['1', '2'])
+    expect(wrapper.findAll('[role="option"]')[1].text()).toContain('Proposed reply')
+    expect(useReviewTabs().proposalCount.value).toBe(2)
+    // Read again first: the thread may be newer than those loaded.
+    expect(ReloadReviewActivity).toHaveBeenCalledOnce()
+    expect(wrapper.text()).toContain('Replies without a thread')
+    const stray = wrapper.get('aside [aria-label^="Reply proposed"]')
+    expect(stray.text()).toContain('answer b')
+    await stray.get('button').trigger('click')
+    await flushPromises()
+    expect(proposals.DiscardProposal).toHaveBeenCalledWith('b')
+    expect(wrapper.text()).not.toContain('Replies without a thread')
+    wrapper.unmount()
+  })
+
+  it('shows a posted reply in its thread at once, before GitHub lists it', async () => {
+    proposals.ListProposals.mockResolvedValue([proposal('a', 1)])
+    const wrapper = await open([thread(1), thread(2)])
+    useReviewTabs().reviewTab.value = 'conversation'
+    proposals.PostProposal.mockResolvedValueOnce({
+      proposal: { ...proposal('a', 1), body: 'as I wrote it', status: 'posted', url: 'https://github.com/org/repo/pull/1#discussion_r99' },
+      warning: 'The conversation could not be resolved.',
+    })
+    const card = wrapper.get('[aria-label^="Reply proposed"]')
+    await card.findAll('button').find((b) => b.text() === 'Post reply')?.trigger('click')
+    await flushPromises()
+    expect(proposals.PostProposal).toHaveBeenCalledWith('a', 'answer a', true)
+    expect(wrapper.text()).toContain('as I wrote it')
+    expect(ReloadReviewActivity).toHaveBeenCalled()
+    expect(useReviewTabs().proposalCount.value).toBe(0)
+    // Resolving failed, so the thread stays open.
+    expect(wrapper.findAll('[role="option"]')).toHaveLength(2)
+    wrapper.unmount()
+    proposals.ListProposals.mockResolvedValue([])
+  })
+
+  it('moves an edited reply that was withdrawn meanwhile to the reply box of its thread', async () => {
+    proposals.ListProposals.mockResolvedValue([proposal('w', 1)])
+    const wrapper = await open([thread(1)])
+    const card = wrapper.get('[aria-label^="Reply proposed"]')
+    await card.findAll('button').find((b) => b.text() === 'Edit')?.trigger('click')
+    await card.get('textarea').setValue('my own words')
+    proposals.ListProposals.mockResolvedValue([])
+    emit('proposal:updated', pr)
+    await flushPromises()
+    const box = wrapper.get('textarea[placeholder^="Write a reply"]')
+    expect((box.element as HTMLTextAreaElement).value).toBe('my own words')
+    await box.setValue('')
+    wrapper.unmount()
   })
 })

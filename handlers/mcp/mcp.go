@@ -36,16 +36,19 @@ func requireToken(next http.Handler) http.Handler {
 	})
 }
 
-// verify resolves an access token to its user, with its client under app.ClientIDKey.
+// verify resolves an access token to its user, with its client under app.ClientIDKey, and under app.ReadsPRsKey
+// whether it may read the user's pull requests.
 func verify(ctx context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
 	t, ok, err := models.OAuthAccess(ctx, token)
 	if err != nil {
 		return nil, err
 	}
-	if !ok || t.Scope != models.ScopeMCP {
+	if !ok || !models.HasScope(t.Scope, models.ScopeMCP) {
 		return nil, fmt.Errorf("%w: unknown, expired or revoked token", auth.ErrInvalidToken)
 	}
-	return &auth.TokenInfo{UserID: strconv.FormatInt(t.UserID, 10), Expiration: t.AccessExpiresAt, Extra: map[string]any{app.ClientIDKey: t.ClientID}}, nil
+	return &auth.TokenInfo{UserID: strconv.FormatInt(t.UserID, 10), Expiration: t.AccessExpiresAt, Extra: map[string]any{
+		app.ClientIDKey: t.ClientID, app.ReadsPRsKey: models.HasScope(t.Scope, models.ScopePRs),
+	}}, nil
 }
 
 // workspace returns the App of the user verify found; nil if the user is gone.
@@ -69,5 +72,6 @@ func server(req *http.Request) *mcp.Server {
 	if a == nil {
 		return nil
 	}
-	return app.AgentServer(a, services.From(req.Context()).Guards.MaxWaitSeconds)
+	g := services.From(req.Context()).Guards
+	return app.AgentServer(a, app.AgentLimits{MaxWaitSeconds: g.MaxWaitSeconds, PRCallsPerMinute: g.StrictPerMinute})
 }

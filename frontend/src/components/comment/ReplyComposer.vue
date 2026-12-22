@@ -6,6 +6,11 @@ import { reactive } from 'vue'
 // collapsing or switching tabs keeps unsent text and a thread can't be sent twice at once.
 const replyDrafts = reactive<Record<number, string>>({})
 const sendingThreads = reactive<Record<number, boolean>>({})
+
+/** Puts text in the reply box of thread rootId, after what is written there. */
+export function addToReplyDraft(rootId: number, text: string): void {
+  replyDrafts[rootId] = [replyDrafts[rootId], text].filter(Boolean).join('\n\n')
+}
 </script>
 
 <script setup lang="ts">
@@ -17,6 +22,7 @@ import { Textarea } from '@/components/ui/textarea'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import { crossfade } from '@/components/motion/motion'
 import { ShortcutHint } from '@/components/layout'
+import { useReviewPR } from '@/composables/useReviewTarget'
 
 const props = defineProps<{
   threadRootId: number
@@ -25,6 +31,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'reply-sent', comment: model.ReviewCommentDTO): void
 }>()
+
+const pr = useReviewPR()
 
 const draft = computed({
   get: () => replyDrafts[props.threadRootId] ?? '',
@@ -43,7 +51,7 @@ async function submit(): Promise<void> {
   sendingThreads[rootId] = true
 
   try {
-    const comment = await ReplyToComment(rootId, sent)
+    const comment = await ReplyToComment(pr, rootId, sent)
     if (replyDrafts[rootId] === sent) delete replyDrafts[rootId]
     inlineError.value = ''
     emit('reply-sent', comment)

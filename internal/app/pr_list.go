@@ -22,7 +22,7 @@ const branchRefsTimeout = 5 * time.Second
 func (a *App) ListOpenPRs(filters model.PRListFilters) (model.PRListResult, error) {
 	logger.L.Debug("ListOpenPRs called", "include_drafts", filters.IncludeDrafts)
 
-	if a.ghClient == nil {
+	if a.github() == nil {
 		logger.L.Warn("ListOpenPRs called without authenticated client")
 		return model.PRListResult{Error: "not authenticated"}, nil
 	}
@@ -33,7 +33,7 @@ func (a *App) ListOpenPRs(filters model.PRListFilters) (model.PRListResult, erro
 		return model.PRListResult{Error: "not authenticated"}, nil
 	}
 
-	result, err := ghapi.SearchOpenPRs(a.ctx, a.ghClient, authState.Login, filters)
+	result, err := ghapi.SearchOpenPRs(a.ctx, a.github(), authState.Login, filters)
 	if err != nil {
 		logger.L.Error("SearchOpenPRs error", "err", err)
 		return model.PRListResult{Error: fmt.Sprintf("search failed: %v", err)}, nil
@@ -58,12 +58,12 @@ func (a *App) ListOpenPRs(filters model.PRListFilters) (model.PRListResult, erro
 // SearchPRs runs text as a GitHub pull request search across everything the user can see
 // and returns the 20 most recently updated matches. Errors are reported in PRListResult.Error.
 func (a *App) SearchPRs(text string) model.PRListResult {
-	if a.ghClient == nil {
+	if a.github() == nil {
 		return model.PRListResult{Error: "not authenticated"}
 	}
 	authState, err := a.GetAuthState()
 	if err != nil || !authState.IsAuthenticated {
 		return model.PRListResult{Error: "not authenticated"}
 	}
-	return ghapi.SearchPRs(a.ctx, a.ghClient, authState.Login, text)
+	return ghapi.SearchPRs(a.ctx, a.github(), authState.Login, text)
 }

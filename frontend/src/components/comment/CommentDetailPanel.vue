@@ -7,6 +7,7 @@ import CommentBody from './CommentBody.vue'
 import ReplyComposer from './ReplyComposer.vue'
 import EditableComment from './EditableComment.vue'
 import SuggestionBlock from './SuggestionBlock.vue'
+import ProposedReply from './ProposedReply.vue'
 import DrawnCheck from './DrawnCheck.vue'
 import SplitRunButton from '@/components/run/SplitRunButton.vue'
 import { Badge } from '@/components/ui/badge'
@@ -24,6 +25,8 @@ import { useAvatarFallback } from '@/composables/useAvatarFallback'
 import { taskToggler } from '@/lib/markdown/taskList'
 import { collapse, collapsible, crossfade } from '@/components/motion/motion'
 import { formatTimestamp } from '@/lib/time'
+import { useReviewPR } from '@/composables/useReviewTarget'
+import { useProposals } from '@/composables/useProposals'
 
 const props = defineProps<{
   thread: model.CommentThreadDTO | null
@@ -41,6 +44,10 @@ const emit = defineEmits<{
   (e: 'suggestion-committed', result: model.SuggestionCommitResult): void
   (e: 'ran'): void
 }>()
+
+const pr = useReviewPR()
+const { proposalFor } = useProposals(pr)
+const proposal = computed(() => (props.thread ? proposalFor(props.thread.root_id) : undefined))
 
 // A swap landing inside the previous one (held j/k, rapid clicks) cuts: stacked half-faded threads never become readable.
 const CUT_WITHIN_MS = 150
@@ -75,7 +82,7 @@ watch([() => props.thread, () => showCurrent.value && canShowCurrent.value], asy
   if (!wanted || !thread || !hunk || (current.value?.thread === thread && !current.value.error)) return
   let next: NonNullable<typeof current.value>
   try {
-    next = { thread, code: currentCode(await GetFileAtHead('', thread.path), hunk, thread.line) }
+    next = { thread, code: currentCode(await GetFileAtHead(pr, '', thread.path), hunk, thread.line) }
   } catch (err) {
     const msg = errorMessage(err)
     next = { thread, error: msg.startsWith('notfound:') ? 'This file is no longer at this path; it was deleted or renamed.' : `Could not load the file: ${msg}` }
@@ -195,7 +202,7 @@ defineExpose({ jumpComment })</script>
                   :commands="commands"
                   :thread-root-id="thread.root_id"
                   :comment-id="rootComment.id"
-                  :toggle-task="taskToggler('review_comment', rootComment.id, rootComment)"
+                  :toggle-task="taskToggler(pr, 'review_comment', rootComment.id, rootComment)"
                   @ran="emit('ran')"
                 />
                 <!-- Stays visible while its own menu is open, when the pointer has left the comment. -->
@@ -271,11 +278,17 @@ defineExpose({ jumpComment })</script>
                   <span class="text-xs text-muted-foreground">{{ formatTimestamp(reply.created_at) }}</span>
                 </template>
                 <div class="relative rounded-md bg-muted/30 px-3 py-2" :class="reply.id === freshReplyId && 'fresh-reply wow-glow'">
-                  <MarkdownBody :content="reply.body" :toggle-task="taskToggler('review_comment', reply.id, reply)" />
+                  <MarkdownBody :content="reply.body" :toggle-task="taskToggler(pr, 'review_comment', reply.id, reply)" />
                 </div>
               </EditableComment>
             </div>
           </TransitionGroup>
+
+          <Transition v-bind="collapse">
+            <div v-if="proposal" :key="proposal.id" data-thread-comment class="mt-4" :class="collapsible">
+              <div class="min-h-0"><ProposedReply :proposal="proposal" :thread="thread" /></div>
+            </div>
+          </Transition>
 
           <div class="mt-4 border-t border-border pt-3">
             <ReplyComposer
