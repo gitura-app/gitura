@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -104,15 +105,33 @@ func TestFetchPendingReviewDrafts_ReviewRepliesToThreadItStarts_ReturnsUnheldCom
 	assert.Equal(t, []model.DraftCommentDTO{{Path: "a.go", Body: "own", Line: 3, Side: "RIGHT"}}, drafts)
 }
 
-func TestFetchPendingReviewDrafts_ThreadCommentsHaveMorePages_ReturnsUnheldCommentsWithTheFirstPage(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"data":{"repository":{"pullRequest":{"reviewThreads":{
-			"pageInfo":{"hasNextPage":false},
-			"nodes":[
-				{"diffSide":"RIGHT","originalLine":9,"subjectType":"LINE",
-				 "comments":{"pageInfo":{"hasNextPage":true,"endCursor":"c100"},
-				  "nodes":[{"body":"own","path":"a.go","pullRequestReview":{"databaseId":7}}]}}
-			]}}}}}`))
+func TestFetchPendingReviewDrafts_ThreadCommentsHaveMorePages_ReadsThemAll(t *testing.T) {
+	var cursors []any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Query     string         `json:"query"`
+			Variables map[string]any `json:"variables"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		if strings.Contains(req.Query, "reviewThreads") {
+			_, _ = w.Write([]byte(`{"data":{"repository":{"pullRequest":{"reviewThreads":{
+				"pageInfo":{"hasNextPage":false},
+				"nodes":[
+					{"id":"T1","diffSide":"RIGHT","originalLine":9,"subjectType":"LINE",
+					 "comments":{"pageInfo":{"hasNextPage":true,"endCursor":"c1"},
+					  "nodes":[{"body":"bot says","path":"a.go","pullRequestReview":{"databaseId":3}}]}}
+				]}}}}}`))
+			return
+		}
+		assert.Equal(t, "T1", req.Variables["id"])
+		cursors = append(cursors, req.Variables["after"])
+		if req.Variables["after"] == "c1" {
+			_, _ = w.Write([]byte(`{"data":{"node":{"comments":{"pageInfo":{"hasNextPage":true,"endCursor":"c2"},
+				"nodes":[{"id":"C2","body":"other","pullRequestReview":{"databaseId":3}}]}}}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":{"node":{"comments":{"pageInfo":{"hasNextPage":false},
+			"nodes":[{"id":"C3","body":"own reply","pullRequestReview":{"databaseId":7}}]}}}}`))
 	}))
 	defer srv.Close()
 	origURL := githubGraphQLURL
@@ -120,8 +139,9 @@ func TestFetchPendingReviewDrafts_ThreadCommentsHaveMorePages_ReturnsUnheldComme
 	defer func() { githubGraphQLURL = origURL }()
 
 	drafts, err := FetchPendingReviewDrafts(context.Background(), srv.Client(), "o", "r", 1, 7)
-	require.ErrorIs(t, err, ErrUnheldComments)
-	assert.Equal(t, []model.DraftCommentDTO{{Path: "a.go", Body: "own", Line: 9, Side: "RIGHT"}}, drafts)
+	require.NoError(t, err)
+	assert.Equal(t, []any{"c1", "c2"}, cursors)
+	assert.Equal(t, []model.DraftCommentDTO{{Path: "a.go", Body: "own reply", Side: "RIGHT", ThreadID: "T1", RemoteID: "C3"}}, drafts)
 }
 
 func TestMapGraphQLThread_FileSubject_HasNoLine(t *testing.T) {

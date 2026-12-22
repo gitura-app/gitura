@@ -109,8 +109,6 @@ func (s *Session) refreshSynced() error {
 			return err
 		}
 		// Writes of unknown outcome that reached GitHub were published too, so they mustn't go again.
-		// shortcut: a comment past the first 100 of its thread isn't read, so its draft stays to be posted again;
-		// page through the thread if that ever matters.
 		s.settleUnsure(got)
 		s.unlinkSynced(remoteBodies(got))
 		return errSyncedSubmitted
