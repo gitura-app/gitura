@@ -160,6 +160,34 @@ describe('PRReviewPage merge', () => {
   })
 })
 
+describe('PRReviewPage merge head', () => {
+  it('merges the head on screen when the merge was asked for, not one a refresh brought behind the dialog', async () => {
+    document.body.innerHTML = '<div id="title-strip-actions"></div><div id="title-strip-pr-actions"></div>'
+    const wrapper = mount(PRReviewPage, {
+      props: { prItem: { owner: 'org', repo: 'repo', number: 1, title: 'Example' } },
+      attachTo: document.body,
+      global: { stubs: { DiffReviewView: true, RunPanel: true, PROverviewPanel: true, CommentSummaryList: true, CommentDetailPanel: true } },
+    })
+    await flushPromises()
+    let refreshed!: (s: model.PullRequestSummary) => void
+    vi.mocked(LoadPR).mockImplementationOnce(() => new Promise((resolve) => (refreshed = resolve)))
+    await new DOMWrapper(document.body).get('#title-strip-pr-actions button').trigger('click')
+    const press = async (selector: string) => {
+      [...document.body.querySelectorAll<HTMLElement>(selector)].find((b) => b.textContent?.trim() === 'Merge')?.click()
+      await flushPromises()
+    }
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'M', ctrlKey: true, shiftKey: true }))
+    await flushPromises()
+    await press('[role="menuitem"]')
+    refreshed({ title: 'Example', state: 'open', head_sha: 'unseen' } as model.PullRequestSummary)
+    await flushPromises()
+    vi.mocked(MergePR).mockClear()
+    await press('[role="dialog"] button')
+    expect(vi.mocked(MergePR).mock.calls).toEqual([[expect.anything(), 'merge', 'abc']])
+    wrapper.unmount()
+  })
+})
+
 describe('PRReviewPage following GitHub', () => {
   const pr = { owner: 'org', repo: 'repo', number: 1 }
   const status = (s: Partial<model.PRStatus> = {}) => ({ ...pr, title: 'Example', state: 'open', head_sha: 'abc', mergeable: 'mergeable', thread_count: 1, checks: { state: 'none', failures: [] }, ...s }) as model.PRStatus
@@ -288,5 +316,35 @@ describe('PRReviewPage following GitHub', () => {
     expect((box.element as HTMLTextAreaElement).value).toBe('my own words')
     await box.setValue('')
     wrapper.unmount()
+  })
+
+  it('keeps a reply on a new thread to itself when the threads could not be read, and looks again', async () => {
+    const wrapper = await open([thread(1)])
+    vi.mocked(ReloadReviewActivity).mockRejectedValueOnce(new Error('github: 502'))
+    proposals.ListProposals.mockResolvedValue([proposal('n', 9)])
+    emit('proposal:updated', pr)
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Replies without a thread')
+    emit('proposal:updated', pr)
+    await flushPromises()
+    expect(ReloadReviewActivity).toHaveBeenCalledTimes(2)
+    expect(wrapper.text()).toContain('Replies without a thread')
+    wrapper.unmount()
+    proposals.ListProposals.mockResolvedValue([])
+  })
+
+  it('rescues an edited reply that was withdrawn while the page was closed', async () => {
+    proposals.ListProposals.mockResolvedValue([proposal('c', 1)])
+    const first = await open([thread(1)])
+    const card = first.get('[aria-label^="Reply proposed"]')
+    await card.findAll('button').find((b) => b.text() === 'Edit')?.trigger('click')
+    await card.get('textarea').setValue('written before leaving')
+    first.unmount()
+    proposals.ListProposals.mockResolvedValue([])
+    const again = await open([thread(1)])
+    const box = again.get('textarea[placeholder^="Write a reply"]')
+    expect((box.element as HTMLTextAreaElement).value).toBe('written before leaving')
+    await box.setValue('')
+    again.unmount()
   })
 })

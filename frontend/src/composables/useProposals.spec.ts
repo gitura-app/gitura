@@ -59,7 +59,7 @@ describe('useProposals', () => {
   it('takes a posted reply off the list, and reads the list again when a post fails', async () => {
     const { proposals, post, isSending } = use(() => useProposals(pr))
     await flushPromises()
-    proposalEdits['1'] = { at: '', body: 'mine' }
+    proposalEdits['1'] = { at: '', pr: 'o/r#1', thread_id: 1, body: 'mine' }
     api.PostProposal.mockRejectedValueOnce(new Error('conflict: this reply is already posted'))
     const failing = post('1', 'mine', true)
     expect(isSending('1')).toBe(true)
@@ -73,6 +73,24 @@ describe('useProposals', () => {
     expect(proposals.value.map((p) => p.id)).toEqual(['2'])
     expect(proposalEdits['1']).toBeUndefined()
     expect(isSending('1')).toBe(false)
+  })
+
+  it('takes a post or discard whose answer was lost for done, but not another text', async () => {
+    const { post, discard } = use(() => useProposals(pr))
+    await flushPromises()
+    const lost = new Error('Failed to fetch')
+    api.PostProposal.mockRejectedValue(lost)
+    api.DiscardProposal.mockRejectedValue(lost)
+    proposalEdits['1'] = { at: '', pr: 'o/r#1', thread_id: 1, body: 'mine' }
+    const landed = proposal('1', { status: 'posted', body: 'mine', url: 'u' })
+    api.ListProposals.mockResolvedValue([landed])
+    expect(await post('1', 'mine', true)).toEqual({ proposal: landed })
+    expect(proposalEdits['1']).toBeUndefined()
+    await expect(post('1', 'other', true)).rejects.toThrow('Failed to fetch')
+
+    api.ListProposals.mockResolvedValue([proposal('2', { status: 'discarded' })])
+    await expect(discard('2')).resolves.toBeUndefined()
+    await expect(post('2', 'b', true)).rejects.toThrow('Failed to fetch')
   })
 
   it('keeps the list and says so when it cannot be read', async () => {

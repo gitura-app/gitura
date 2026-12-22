@@ -5,7 +5,13 @@ import { useRowStatuses } from './useRowStatuses'
 
 const PRStatuses = vi.hoisted(() => vi.fn())
 vi.mock('@/api/pr', () => ({ PRStatuses }))
-vi.mock('@/lib/platform/events', () => ({ onEvent: () => () => {} }))
+const events = vi.hoisted(() => new Set<(update: object) => void>())
+vi.mock('@/lib/platform/events', () => ({
+  onEvent: (_name: string, fn: (update: object) => void) => {
+    events.add(fn)
+    return () => events.delete(fn)
+  },
+}))
 
 const pr = (number: number) => ({ owner: 'O', repo: 'r', number })
 
@@ -36,6 +42,31 @@ describe('useRowStatuses', () => {
     scope.run(() => useRowStatuses(shallowRef(Array.from({ length: 130 }, (_, i) => pr(i + 1)))))
     await flushPromises()
     expect(PRStatuses.mock.calls.map(([prs]) => (prs as object[]).length)).toEqual([100, 30])
+    scope.stop()
+  })
+
+  it('drops an answer that an event or a later read overtook', async () => {
+    const answers: ((r: object) => void)[] = []
+    PRStatuses.mockReset().mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+    const rows = shallowRef([pr(1), pr(2)])
+    const scope = effectScope()
+    const got = scope.run(() => useRowStatuses(rows))
+    const title = (n: number) => got?.statuses.get(`o/r#${n}`)?.title
+    events.forEach((fn) => fn({ status: { ...pr(1), title: 'event' } }))
+    answers[0]({ prs: [{ ...pr(1), title: 'old' }, { ...pr(2), title: 'first' }] })
+    await flushPromises()
+    expect([title(1), title(2)]).toEqual(['event', 'first'])
+
+    got?.renew()
+    rows.value = [pr(2)]
+    await nextTick()
+    got?.renew()
+    rows.value = [pr(2)]
+    await nextTick()
+    answers[2]({ prs: [{ ...pr(2), title: 'third' }] })
+    answers[1]({ prs: [{ ...pr(2), title: 'second' }] })
+    await flushPromises()
+    expect(title(2)).toBe('third')
     scope.stop()
   })
 })

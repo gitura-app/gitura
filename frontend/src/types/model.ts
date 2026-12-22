@@ -1117,9 +1117,10 @@ export interface AppearanceDTO {
  */
 export interface RunContext {
   /**
-   * PR is the pull request the command is about; without it, the open local checkout.
+   * PR is the pull request the command is about; without it, the local checkout of review session LocalSession.
    */
   pr?: PRID;
+  local_session?: number /* int64 */;
   thread_root_id?: number /* int64 */;
   comment_id?: number /* int64 */;
   path?: string;

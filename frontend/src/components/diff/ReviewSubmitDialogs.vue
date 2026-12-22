@@ -200,6 +200,15 @@ export function useReviewSubmit(review: DiffReview, opts: {
     }
   }
 
+  /** Clears the comments a command was started on; the command has them, whatever comes of this. */
+  async function clearSent(): Promise<void> {
+    try {
+      await discardPendingReview()
+    } catch (err) {
+      if (!leftBehind(err)) toast.error('The command has your comments, but gitura couldn’t clear them here: ' + errorMessage(err), { description: 'Discard them yourself so you don’t send them twice.' })
+    }
+  }
+
   async function sendLocalReview(event: MouseEvent): Promise<void> {
     const from = (event.currentTarget as HTMLElement).getBoundingClientRect()
     submitLoading.value = sending.value = true
@@ -207,9 +216,11 @@ export function useReviewSubmit(review: DiffReview, opts: {
     const token = Symbol('run')
     events.submitting(token)
     try {
-      await runCommands(target(), [commandName.value], localMarkdown.value)
+      const runs = await runCommands(target(), [commandName.value], localMarkdown.value)
+      // One deleted elsewhere starts nothing, and the comments must stay.
+      if (!runs?.length) throw new Error(`${commandName.value} is no longer in Settings`)
       events.sent(token, drafts)
-      await discardPendingReview()
+      await clearSent()
       submitted = true
       submitPanelOpen.value = false
       sendOff(from)

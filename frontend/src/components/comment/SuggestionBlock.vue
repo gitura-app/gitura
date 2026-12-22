@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { errorMessage } from '@/lib/utils'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import type * as model from '@/types/model'
 import { CommitSuggestion } from '@/api/pr'
 import { Button } from '@/components/ui/button'
@@ -39,10 +39,12 @@ function parseSuggestionLines(body: string): string[] {
   return result
 }
 
-const suggestionLines = parseSuggestionLines(props.comment.body)
+const suggestionLines = computed(() => parseSuggestionLines(props.comment.body))
 
 // UI state
 const showInput = ref(false)
+// The comment as it read when the user chose to commit it: an edit arriving while they type is refused.
+let chosenBody = ''
 const commitMessage = ref('Apply suggestion from review')
 const submitting = ref(false)
 const error = ref('')
@@ -50,6 +52,7 @@ const committed = ref<model.SuggestionCommitResult | null>(null)
 
 function openInput() {
   showInput.value = true
+  chosenBody = props.comment.body
   error.value = ''
 }
 
@@ -60,7 +63,7 @@ async function handleCommit() {
   }
   submitting.value = true
   try {
-    const result = await CommitSuggestion(pr, props.comment.id, props.comment.body, commitMessage.value.trim())
+    const result = await CommitSuggestion(pr, props.comment.id, chosenBody, commitMessage.value.trim())
     error.value = ''
     committed.value = result
     showInput.value = false
@@ -72,7 +75,9 @@ async function handleCommit() {
     } else if (msg.startsWith('validation:')) {
       error.value = msg.replace('validation:', '').trim()
     } else if (msg.startsWith('conflict:')) {
-      error.value = 'This suggestion was edited. Refresh to see the latest version.'
+      const shown = chosenBody !== props.comment.body
+      error.value = shown ? 'This suggestion was edited. Check the new version above, then commit it.' : 'This suggestion was edited. Refresh to see the latest version.'
+      chosenBody = props.comment.body
     } else {
       error.value = msg.replace('github:', '').trim() || 'Failed to commit suggestion.'
     }

@@ -5,7 +5,12 @@ export function prKey(pr: PRId): string {
   return `${pr.owner}/${pr.repo}#${pr.number}`
 }
 
+/** prKey in lower case, for maps: GitHub ignores the case of owners and repositories. */
+export function prMapKey(pr: PRId): string {
+  return prKey(pr).toLowerCase()
+}
+
 /** Whether a and b are one pull request; GitHub ignores the case of owners and repositories. */
 export function samePR(a: PRId, b: PRId): boolean {
-  return prKey(a).toLowerCase() === prKey(b).toLowerCase()
+  return prMapKey(a) === prMapKey(b)
 }

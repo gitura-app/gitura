@@ -112,4 +112,22 @@ describe('LocalReviewPage', () => {
     await flushPromises()
     expect(vi.mocked(StartLocalReview).mock.calls).toEqual([['/repo', 'HEAD'], ['/repo', 'merge-base']])
   })
+
+  it('keeps the reason a restart failed over the note that the old session closed', async () => {
+    vi.mocked(StartLocalReview).mockResolvedValueOnce(1)
+    const w = mount(LocalReviewPage, {
+      props: { path: '/repo', base: 'HEAD', stopId: 'a' },
+      global: { stubs: { DiffReviewView, RunPanel: true, teleport: true } },
+    })
+    await flushPromises()
+    let fail!: (err: Error) => void
+    vi.mocked(StartLocalReview).mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)) as never)
+    await w.setProps({ base: 'merge-base', stopId: 'b' })
+    w.getComponent(DiffReviewView).vm.$emit('closed', 1)
+    await flushPromises()
+    fail(new Error('git: not a repository'))
+    await flushPromises()
+    expect(w.text()).toContain('git: not a repository')
+    w.unmount()
+  })
 })

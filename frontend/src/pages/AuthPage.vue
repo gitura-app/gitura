@@ -15,7 +15,8 @@
                 you've been admitted.
               </CardDescription>
               <CardDescription v-else-if="embedded()">
-                GitHub didn't accept your sign-in. Open the gitura app, sign in there, then reload.
+                gitura couldn’t confirm your GitHub sign-in. Check your connection, then reload. If that doesn’t help,
+                sign in again in the gitura app and reload.
               </CardDescription>
               <CardDescription v-else-if="server">
                 gitura can read and change every repository your GitHub account can.

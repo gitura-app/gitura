@@ -9,6 +9,8 @@
  *  - Blocks tagged ```run get a persistently-visible "Run" button.
  */
 import { computed } from 'vue'
+import { toast } from 'vue-sonner'
+import { errorMessage } from '@/lib/utils'
 import MarkdownBody from '@/components/markdown/MarkdownBody.vue'
 import CodeBlockWithRunner from '@/components/run/CodeBlockWithRunner.vue'
 import { parseCodeBlocks } from '@/lib/markdown/codeBlocks'
@@ -51,6 +53,7 @@ const taskOffsets = computed(() => {
 function handleRunCode(commandName: string, text: string, threadRootId: number, commentId: number): void {
   void runCommands(target(), [commandName], text, { thread_root_id: threadRootId, comment_id: commentId })
     .then(() => emit('ran'))
+    .catch((err: unknown) => toast.error('Could not run the command: ' + errorMessage(err)))
 }
 
 const runCodeCallback = computed(() =>

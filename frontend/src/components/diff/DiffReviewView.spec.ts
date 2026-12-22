@@ -6,7 +6,10 @@ import type { UnsentComments } from '@/lib/diff/diffLayout'
 import type { ReviewTarget } from '@/types/pr'
 import { REVIEW_TARGET } from '@/composables/useReviewTarget'
 
+const bindings = vi.hoisted(() => ({ GetCommands: vi.fn(async () => [{ name: 'fix', command: 'echo' }]), GetDefaultCommands: vi.fn(async () => ({})), RunCommands: vi.fn() }))
+vi.mock('@/bindings/app/internal/app/desktop', () => bindings)
 const api = vi.hoisted(() => ({
+  DiscardPendingReview: vi.fn(),
   SubmoduleDrafts: vi.fn(),
   SyncPendingReview: vi.fn(),
   SubmitReview: vi.fn(),
@@ -650,6 +653,50 @@ describe('DiffReviewView leaving', () => {
     await flushPromises()
     expect(wrapper.emitted('sent')).toHaveLength(1)
     expect(settled).toBe(true)
+    wrapper.unmount()
+  })
+})
+
+describe('DiffReviewView sending local comments', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    api.GetPRFiles.mockResolvedValue([])
+    api.GetViewedFiles.mockResolvedValue({ files: [] })
+    api.SyncPendingReview.mockResolvedValue(pending(draft('main.go')))
+    api.DiscardPendingReview.mockResolvedValue(undefined)
+    bindings.RunCommands.mockResolvedValue([{ input: 'x' }])
+  })
+
+  async function send() {
+    const wrapper = mountView('', {}, { local: 4, path: '/repo' })
+    await flushPromises()
+    await wrapper.findAll('button').find((b) => b.text().includes('Send comments'))?.trigger('click')
+    await flushPromises()
+    ;[...document.body.querySelectorAll<HTMLElement>('[role="dialog"] button')].find((b) => b.textContent?.includes('Send to fix'))?.click()
+    await flushPromises()
+    return wrapper
+  }
+
+  it('names its session, and reports comments it could not clear apart from the run, which started', async () => {
+    api.DiscardPendingReview.mockRejectedValueOnce(new Error('db: locked'))
+    const wrapper = await send()
+    expect(bindings.RunCommands).toHaveBeenCalledWith(['fix'], expect.any(String), { local_session: 4 })
+    expect(wrapper.emitted('sent')).toHaveLength(1)
+    expect(wrapper.emitted('ran')).toHaveLength(1)
+    expect(toastError).toHaveBeenCalledOnce()
+    expect(toastError.mock.calls[0][0]).toContain('The command has your comments')
+    wrapper.unmount()
+  })
+
+  it.each([
+    ['is refused', () => bindings.RunCommands.mockRejectedValueOnce(new Error('conflict: this checkout is no longer open')), 'no longer open'],
+    ['is gone', () => bindings.RunCommands.mockResolvedValueOnce([]), 'fix is no longer in Settings'],
+  ])('keeps the comments when the command %s', async (_, arrange, reason) => {
+    arrange()
+    const wrapper = await send()
+    expect(toastError).toHaveBeenCalledWith(expect.stringContaining(reason))
+    expect(api.DiscardPendingReview).not.toHaveBeenCalled()
+    expect(wrapper.emitted('sent')).toBeUndefined()
     wrapper.unmount()
   })
 })

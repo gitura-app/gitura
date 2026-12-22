@@ -67,8 +67,8 @@ func loadPR(t *testing.T, a *App, id model.PRID) {
 	}))
 }
 
-// openCheckout opens a new checkout for local review and returns its folder.
-func openCheckout(t *testing.T, a *App) string {
+// openCheckout opens a new checkout for local review and returns its folder and session.
+func openCheckout(t *testing.T, a *App) (string, int64) {
 	t.Helper()
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
@@ -77,7 +77,7 @@ func openCheckout(t *testing.T, a *App) string {
 	session, err := a.Reviews().Local().StartLocalReview(dir, gitlocal.BaseHEAD)
 	require.NoError(t, err)
 	t.Cleanup(func() { a.Reviews().Local().StopLocalReview(session) })
-	return dir
+	return dir, session
 }
 
 func TestRunTarget_AnotherPRLoadedLast_IsThePRNamed(t *testing.T) {
@@ -89,7 +89,7 @@ func TestRunTarget_AnotherPRLoadedLast_IsThePRNamed(t *testing.T) {
 	loadPR(t, a, last)
 	openCheckout(t, a)
 
-	loaded, dir, err := a.runTarget(&first)
+	loaded, dir, err := a.runTarget(model.RunContext{PR: &first})
 
 	require.NoError(t, err)
 	assert.Equal(t, 1, loaded.PR.Number)
@@ -100,7 +100,7 @@ func TestRunTarget_AnotherPRLoadedLast_IsThePRNamed(t *testing.T) {
 
 func TestRunTarget_PRNotLoaded_LoadsIt(t *testing.T) {
 	a := runApp(t)
-	loaded, dir, err := a.runTarget(&model.PRID{Owner: "o", Repo: "r", Number: 3})
+	loaded, dir, err := a.runTarget(model.RunContext{PR: &model.PRID{Owner: "o", Repo: "r", Number: 3}})
 	require.NoError(t, err)
 	require.NotNil(t, loaded.PR)
 	assert.Equal(t, 3, loaded.PR.Number)
@@ -109,26 +109,27 @@ func TestRunTarget_PRNotLoaded_LoadsIt(t *testing.T) {
 
 func TestRunTarget_UnusablePR_ReturnsError(t *testing.T) {
 	a := runApp(t)
-	_, _, err := a.runTarget(&model.PRID{Owner: "o", Repo: "..", Number: 1})
+	_, _, err := a.runTarget(model.RunContext{PR: &model.PRID{Owner: "o", Repo: "..", Number: 1}})
 	assert.ErrorContains(t, err, "validation:")
 
 	a.clearToken()
-	_, _, err = a.runTarget(&model.PRID{Owner: "o", Repo: "r", Number: 1})
+	_, _, err = a.runTarget(model.RunContext{PR: &model.PRID{Owner: "o", Repo: "r", Number: 1}})
 	assert.ErrorContains(t, err, "auth:")
 }
 
-func TestRunTarget_NoPR_IsTheLocalCheckout(t *testing.T) {
+func TestRunTarget_NoPR_IsTheLocalCheckoutNamed(t *testing.T) {
 	a := runApp(t)
 	loadPR(t, a, model.PRID{Owner: "o", Repo: "r", Number: 1})
+	_, _, err := a.runTarget(model.RunContext{})
+	require.ErrorContains(t, err, "conflict:", "no checkout is open")
 
-	loaded, dir, err := a.runTarget(nil)
-	require.NoError(t, err)
-	assert.Nil(t, loaded.PR)
-	assert.Empty(t, dir, "no checkout is open")
-
-	want := openCheckout(t, a)
-	loaded, dir, err = a.runTarget(nil)
+	want, session := openCheckout(t, a)
+	loaded, dir, err := a.runTarget(model.RunContext{LocalSession: session})
 	require.NoError(t, err)
 	assert.Nil(t, loaded.PR)
 	assert.Equal(t, want, dir)
+
+	openCheckout(t, a)
+	_, _, err = a.runTarget(model.RunContext{LocalSession: session})
+	assert.ErrorContains(t, err, "conflict:", "a run never moves to another checkout")
 }

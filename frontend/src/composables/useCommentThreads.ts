@@ -88,7 +88,7 @@ export function useCommentThreads(pr: PRId, keep: (rootId: number) => boolean = 
 
     try {
       const summary = await (refreshing ? LoadPR(pr) : firstLoad(pr))
-      threads.value = await GetCommentThreads(pr, true)
+      threads.value = withSettling(await GetCommentThreads(pr, true))
       // Set last: the page shows its content once there is a summary, and the threads must already be there.
       prSummary.value = summary
       error.value = ''
@@ -111,6 +111,7 @@ export function useCommentThreads(pr: PRId, keep: (rootId: number) => boolean = 
 
   /** Resolve and unresolve calls on their way, by thread: what GitHub answers meanwhile doesn't have them yet. */
   const settling = new Map<number, boolean>()
+  const withSettling = (list: model.CommentThreadDTO[]) => list.map((t) => ({ ...t, resolved: settling.get(t.root_id) ?? t.resolved }))
   /** Comments added here that GitHub may take a moment to list, by ID, with when to stop waiting for each. */
   const added = new Map<number, number>()
   const ADDED_WAIT_MS = 15_000
@@ -154,16 +155,24 @@ export function useCommentThreads(pr: PRId, keep: (rootId: number) => boolean = 
     }
   }
 
+  /** Shows thread rootId resolved or not, by the user's own hand: a pin only keeps what others resolved. */
+  function showResolvedState(rootId: number, resolved: boolean): void {
+    const thread = threads.value.find((t) => t.root_id === rootId)
+    if (thread) thread.resolved = resolved
+    // After the thread, or one just unresolved would leave the list for a moment and lose its place.
+    if (pinned.value === rootId) pinned.value = null
+  }
+
   /** Sets thread rootId's resolved state through call, at once on screen and back again when it fails. */
   async function setResolved(rootId: number, resolved: boolean, call: () => Promise<void>, failure: string): Promise<void> {
-    const thread = threads.value.find((t) => t.root_id === rootId)
-    if (!thread) return
-    thread.resolved = resolved
+    if (!threads.value.some((t) => t.root_id === rootId)) return
+    showResolvedState(rootId, resolved)
     settling.set(rootId, resolved)
     try {
       await call()
     } catch (err) {
-      thread.resolved = !resolved
+      // Looked up again: a refresh meanwhile replaces the thread.
+      showResolvedState(rootId, !resolved)
       toast.error(`${failure}: ${errorMessage(err)}`)
     } finally {
       settling.delete(rootId)
@@ -180,8 +189,7 @@ export function useCommentThreads(pr: PRId, keep: (rootId: number) => boolean = 
 
   /** Shows thread rootId resolved, for one the backend has resolved already. */
   function markResolved(rootId: number): void {
-    const thread = threads.value.find((t) => t.root_id === rootId)
-    if (thread) thread.resolved = true
+    showResolvedState(rootId, true)
   }
 
   /**
@@ -199,7 +207,7 @@ export function useCommentThreads(pr: PRId, keep: (rootId: number) => boolean = 
     // Fallback: if the thread is not currently present in local state,
     // refresh from backend cache to avoid dropping the reply in UI.
     try {
-      threads.value = await GetCommentThreads(pr, true)
+      threads.value = withSettling(await GetCommentThreads(pr, true))
     } catch (err) {
       toast.error('Could not refresh comments: ' + errorMessage(err))
     }

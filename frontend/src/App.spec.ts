@@ -392,6 +392,29 @@ describe('App opening proposed replies', () => {
   })
 })
 
+describe('App pull request casing', () => {
+  it('takes a PR merged under another spelling of its name off the list', async () => {
+    build.server = true
+    vi.stubGlobal('EventSource', class { addEventListener() {} removeEventListener() {} })
+    listOpenPRs.mockResolvedValue({ items: [pr(1), pr(2)] })
+    history.replaceState(null, '', `/?pr=${encodeURIComponent('O/R#1')}`)
+    const wrapper = mount(App, { global: { stubs: { SideRail: true, TitleStrip: true, PRSearchDialog: true } } })
+    await flushPromises()
+    const page = wrapper.get('#close-review').element
+    wrapper.getComponent({ name: 'PRSearchDialog' }).vm.$emit('open-review', { owner: 'o', repo: 'r', number: 1, title: '' })
+    await flushPromises()
+    expect(wrapper.get('#close-review').element).toBe(page)
+
+    await wrapper.get('#close-review').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('[role="list"] > li').map((r) => r.text())).toEqual([expect.stringContaining('PR 2')])
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+    history.replaceState(null, '', '/')
+    build.server = false
+  })
+})
+
 describe('App opened on a pull request in the server build', () => {
   it('shows the pull request ?pr= names', async () => {
     build.server = true

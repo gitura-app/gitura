@@ -9,6 +9,8 @@
  */
 import { computed, ref } from 'vue'
 import { Play, ChevronDown, Loader2 } from '@lucide/vue'
+import { toast } from 'vue-sonner'
+import { errorMessage } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -77,6 +79,8 @@ async function runCommand(cmd: model.CommandDTO): Promise<void> {
     })
     // An unknown command name (deleted elsewhere) starts nothing.
     if (runs?.length) emit('ran', runs)
+  } catch (err) {
+    toast.error('Could not run the command: ' + errorMessage(err))
   } finally {
     running.value = false
   }

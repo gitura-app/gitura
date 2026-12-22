@@ -106,7 +106,7 @@ describe('useLivePR changes', () => {
   })
 
   it('only offers a refresh for new commits, leaving threads placed on the new head for it', async () => {
-    const { reload, outdated, loadStarted, loaded, ask } = live()
+    const { reload, outdated, loadWith, loaded } = live()
     await flushPromises()
     emit({ head_sha: 'b', thread_count: 2 })
     await flushPromises()
@@ -114,13 +114,26 @@ describe('useLivePR changes', () => {
     expect(reload).not.toHaveBeenCalled()
 
     PRStatuses.mockResolvedValue({ prs: [status({ head_sha: 'b', thread_count: 2 })] })
-    loadStarted()
-    expect(outdated.value).toBe('')
-    loaded.value = summary({ head_sha: 'b' })
-    await ask()
+    await loadWith(async () => {
+      expect(outdated.value).toBe('')
+      loaded.value = summary({ head_sha: 'b' })
+      return true
+    })
     await flushPromises()
     expect(outdated.value).toBe('')
     expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('still brings in a change that a failed refresh was to bring', async () => {
+    const reload = vi.fn(async () => true).mockResolvedValueOnce(false)
+    const { loadWith } = live(reload)
+    await flushPromises()
+    emit({ comment_count: 1 })
+    await flushPromises()
+    PRStatuses.mockResolvedValue({ prs: [status({ comment_count: 1 })] })
+    expect(await loadWith(async () => false)).toBe(false)
+    await flushPromises()
+    expect(reload).toHaveBeenCalledTimes(2)
   })
 
   it.each([[{ title: 'X' }], [{ base_branch: 'dev' }], [{ is_draft: true }], [{ state: 'closed' }]])('offers a refresh when %o changed', async (change) => {

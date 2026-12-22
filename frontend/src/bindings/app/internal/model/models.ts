@@ -749,9 +749,10 @@ export class PullRequestSummary {
  */
 export class RunContext {
     /**
-     * PR is the pull request the command is about; without it, the open local checkout.
+     * PR is the pull request the command is about; without it, the local checkout of review session LocalSession.
      */
     "pr"?: PRID | null;
+    "local_session"?: number;
     "thread_root_id"?: number;
     "comment_id"?: number;
     "path"?: string;

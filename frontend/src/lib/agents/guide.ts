@@ -109,8 +109,10 @@ export function draftsFor(guideId: string): GuideDrafts {
 
 /** The stop each draft on change was written at; kept per change, as two PRs can have the same comment on the same line. */
 export function writtenOn(kept: GuideDrafts, change: string): Map<string, string> {
-  let w = kept.inline.get(change)
-  if (!w) kept.inline.set(change, (w = new Map()))
+  // GitHub ignores the case of owner/repo, so stops spelling it differently share one pending review.
+  const key = change.startsWith('pr:') ? change.toLowerCase() : change
+  let w = kept.inline.get(key)
+  if (!w) kept.inline.set(key, (w = new Map()))
   return w
 }
 

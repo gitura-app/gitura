@@ -101,7 +101,8 @@ describe('PROverviewPanel checks', () => {
 
   it('lists the failed checks with links, and where to find the rest', () => {
     const section = panel(checks({ failed: 3, failures: [{ name: 'e2e', state: 'timed_out', url: 'https://ci/1' }, { name: 'legacy', state: 'error', url: '' }] })).get('[aria-label="Checks"]')
-    expect(section.get('h2').text()).toContain('3 of 5 checks failed')
+    expect(section.get('h2').text()).toBe('3 of 5 checks failed')
+    expect(section.get('h2 span').attributes('title')).toBeUndefined()
     expect(section.findAll('li').map((l) => l.text())).toEqual(['e2etimed out', 'legacyerror', '1 more on GitHub'])
     expect(section.get('a').attributes('href')).toBe('https://ci/1')
   })

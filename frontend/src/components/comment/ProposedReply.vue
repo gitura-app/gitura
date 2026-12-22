@@ -3,12 +3,13 @@ import { toast } from 'vue-sonner'
 import { proposalEdits } from '@/composables/useProposals'
 import { addToReplyDraft } from './ReplyComposer.vue'
 
-/** Moves the user's text for a proposal that went away without them into its thread's reply box. */
-export function rescueEdit(proposal: { id: string; thread_id: number }): void {
-  const text = proposalEdits[proposal.id]?.body?.trim()
-  delete proposalEdits[proposal.id]
+/** Moves the user's text for proposal id, which went away without them, into its thread's reply box. */
+export function rescueEdit(id: string): void {
+  const edit = proposalEdits[id]
+  delete proposalEdits[id]
+  const text = edit?.body?.trim()
   if (!text) return
-  addToReplyDraft(proposal.thread_id, text)
+  addToReplyDraft(edit.thread_id, text)
   toast("A reply you edited was posted or withdrawn somewhere else. Your text is in the thread's reply box.", { duration: 10_000 })
 }
 </script>
@@ -29,6 +30,7 @@ import { collapse, collapsible } from '@/components/motion/motion'
 import { PROPOSAL_POSTED, useProposals } from '@/composables/useProposals'
 import { useReviewPR } from '@/composables/useReviewTarget'
 import { errorMessage } from '@/lib/utils'
+import { prMapKey } from '@/lib/pr/prKey'
 import type * as model from '@/types/model'
 
 /** A reply an agent proposes to a review thread, for the user to edit, post or discard. */
@@ -37,7 +39,6 @@ const props = defineProps<{
   /** The thread it answers; without one, as when it was deleted, the reply can only be discarded. */
   thread?: model.CommentThreadDTO
 }>()
-const emit = defineEmits<{ (e: 'posted', posted: model.PostedProposal): void }>()
 
 const { post, discard, isSending, isWaiting } = useProposals(useReviewPR())
 const showPosted = inject(PROPOSAL_POSTED, () => {})
@@ -49,7 +50,14 @@ const edited = computed(() => edit.value?.body !== undefined && edit.value.body 
 
 function change(next: { body?: string; resolve?: boolean }): void {
   const at = edited.value && edit.value ? edit.value.at : props.proposal.created_at
-  proposalEdits[props.proposal.id] = { ...edit.value, ...next, at }
+  const merged = { ...edit.value, ...next, at, pr: prMapKey(props.proposal), thread_id: props.proposal.thread_id }
+  // Text typed back to the draft is no edit, and must not hold off a revision. After a failed post the draft is the
+  // user's own text, which stays theirs.
+  if (next.body === props.proposal.body && !props.proposal.error) {
+    delete merged.body
+    readAt.value = props.proposal.created_at
+  }
+  proposalEdits[props.proposal.id] = merged
 }
 
 // The draft this view opened with; one that replaces it is announced, as the text changes under the reader.
@@ -93,7 +101,7 @@ function failed(err: unknown): void {
     return
   }
   toast.error('This reply was already posted or discarded somewhere else.')
-  rescueEdit(props.proposal)
+  rescueEdit(props.proposal.id)
 }
 
 async function send(): Promise<void> {
@@ -102,7 +110,6 @@ async function send(): Promise<void> {
   try {
     const posted = await post(props.proposal.id, body.value, resolve.value && !props.thread.resolved)
     showPosted(posted)
-    emit('posted', posted)
   } catch (err) {
     failed(err)
   }

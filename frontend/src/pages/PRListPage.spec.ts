@@ -78,15 +78,15 @@ describe('PRListPage org filter', () => {
 
   it('applies review-view updates until search reflects them', async () => {
     const prUpdates = new Map([
-      ['FmTod/app#1', { owner: 'FmTod', repo: 'app', number: 1, title: 'x', state: 'merged' }],
-      ['FmTod2/config#2', { owner: 'FmTod2', repo: 'config', number: 2, title: 'Renamed', state: 'open' }],
+      ['fmtod/app#1', { owner: 'FmTod', repo: 'app', number: 1, title: 'x', state: 'merged' }],
+      ['fmtod2/config#2', { owner: 'FmTod2', repo: 'config', number: 2, title: 'Renamed', state: 'open' }],
       ['gone/repo#9', { owner: 'gone', repo: 'repo', number: 9, title: 'x', state: 'closed' }],
     ])
     const wrapper = mount(PRListPage, { props: { prUpdates }, attachTo: document.body })
     await flushPromises()
 
     expect(wrapper.findAll('[role="list"] > li').map((r) => r.text())).toEqual([expect.stringContaining('Renamed')])
-    expect([...prUpdates.keys()]).toEqual(['FmTod/app#1', 'FmTod2/config#2'])
+    expect([...prUpdates.keys()]).toEqual(['fmtod/app#1', 'fmtod2/config#2'])
   })
 
   it('shows the skeleton on first load only and keeps the list on screen during a refresh', async () => {

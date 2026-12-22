@@ -457,8 +457,9 @@ type AppearanceDTO struct {
 // the run was launched from the thread body or a non-comment context.
 // Path and Line place a run launched from a pending comment, which has no thread yet.
 type RunContext struct {
-	// PR is the pull request the command is about; without it, the open local checkout.
+	// PR is the pull request the command is about; without it, the local checkout of review session LocalSession.
 	PR           *PRID  `json:"pr,omitempty"`
+	LocalSession int64  `json:"local_session,omitempty"`
 	ThreadRootID int64  `json:"thread_root_id,omitempty"`
 	CommentID    int64  `json:"comment_id,omitempty"`
 	Path         string `json:"path,omitempty"`

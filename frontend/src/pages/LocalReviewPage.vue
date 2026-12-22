@@ -92,7 +92,7 @@ function start(): Promise<void> {
 async function handleClosed(closed: number): Promise<void> {
   // Starting again closes the session on screen before the new one's ID arrives.
   await startRun
-  if (closed === session.value) error.value = 'This checkout is no longer open. Retry to open it again.'
+  if (closed === session.value && !error.value) error.value = 'This checkout is no longer open. Retry to open it again.'
 }
 
 let reloadAgain = false

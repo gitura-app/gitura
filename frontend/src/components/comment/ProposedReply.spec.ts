@@ -131,4 +131,26 @@ describe('ProposedReply', () => {
     expect(gone.findAll('button').map((b) => b.text())).toEqual(['Discard'])
     expect(open({}, { ...thread, resolved: true }).find('[role="checkbox"]').exists()).toBe(false)
   })
+
+  it('takes text typed back to the draft for no edit when the agent revises it', async () => {
+    const w = open()
+    await write(w, 'My words')
+    await w.get('textarea').setValue(proposal.body)
+    await w.setProps({ proposal: { ...proposal, body: 'Second draft', created_at: '2026-01-01T01:00:00Z' } })
+    expect(w.get('textarea').element.value).toBe('Second draft')
+    expect(w.get('[role="status"]').text()).toBe('The agent revised this reply.')
+  })
+
+  it('shows a post whose answer was lost as posted, without copying its text to the reply box', async () => {
+    const w = open()
+    await write(w, 'My words')
+    api.PostProposal.mockRejectedValueOnce(new Error('Failed to fetch'))
+    const landed = { ...proposal, status: 'posted', body: 'My words' }
+    api.ListProposals.mockResolvedValue([landed])
+    await button(w, 'Post reply')?.trigger('click')
+    await flushPromises()
+    expect(posted).toHaveBeenCalledWith({ proposal: landed })
+    expect(toast.error).not.toHaveBeenCalled()
+    expect(toast).not.toHaveBeenCalled()
+  })
 })

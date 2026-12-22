@@ -4,17 +4,19 @@ import { Button } from '@/components/ui/button'
 import { SectionHeading } from '@/components/layout'
 import ProposedReply, { rescueEdit } from './ProposedReply.vue'
 import { proposalEdits, useProposals } from '@/composables/useProposals'
+import { prMapKey } from '@/lib/pr/prKey'
 import { useReviewPR } from '@/composables/useReviewTarget'
 import type * as model from '@/types/model'
 
 /** Over the thread list: the proposed replies whose thread is gone, or why the proposed replies couldn't be read. */
 const props = defineProps<{
   threads: model.CommentThreadDTO[]
-  /** Reads the threads again: a reply can be for one newer than those loaded. */
-  lookAgain: () => Promise<unknown>
+  /** Reads the threads again, as a reply can be for one newer than those loaded; false when that failed. */
+  lookAgain: () => Promise<boolean>
 }>()
 
-const { proposals, error, reload, isSending } = useProposals(useReviewPR())
+const pr = useReviewPR()
+const { proposals, loaded, error, reload, isSending } = useProposals(pr)
 
 const lookedFor = reactive(new Set<number>())
 const looking = new Set<number>()
@@ -24,13 +26,17 @@ watch(unplaced, async (list) => {
   const ids = list.map((p) => p.thread_id).filter((id) => !looking.has(id))
   if (!ids.length) return
   ids.forEach((id) => looking.add(id))
-  await props.lookAgain()
-  ids.forEach((id) => lookedFor.add(id))
+  if (await props.lookAgain()) ids.forEach((id) => lookedFor.add(id))
+  else ids.forEach((id) => looking.delete(id))
 }, { immediate: true })
 
-watch(proposals, (list, before) => {
-  for (const p of before) if (proposalEdits[p.id] && !isSending(p.id) && !list.some((q) => q.id === p.id)) rescueEdit(p)
-})
+// Also when it opens: a proposal can go away while its pull request is not on screen.
+watch([proposals, loaded], ([list]) => {
+  if (!loaded.value) return
+  for (const [id, edit] of Object.entries(proposalEdits)) {
+    if (edit.pr === prMapKey(pr) && !isSending(id) && !list.some((p) => p.id === id)) rescueEdit(id)
+  }
+}, { immediate: true })
 </script>
 
 <template>

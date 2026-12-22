@@ -6,9 +6,11 @@ const LoadPR = vi.fn().mockResolvedValue({ number: 1 })
 const GetPROverview = vi.fn()
 const ReloadReviewActivity = vi.fn()
 const ResolveThread = vi.fn()
+const UnresolveThread = vi.fn()
 vi.mock('@/api/pr', () => ({
   ReloadReviewActivity: (...a: unknown[]) => ReloadReviewActivity(...a),
   ResolveThread: (...a: unknown[]) => ResolveThread(...a),
+  UnresolveThread: (...a: unknown[]) => UnresolveThread(...a),
   GetPROverview: (...a: unknown[]) => GetPROverview(...a),
   LoadPR: (...a: unknown[]) => LoadPR(...a),
   GetCommentThreads: (...a: unknown[]) => GetCommentThreads(...a),
@@ -221,5 +223,33 @@ describe('useCommentThreads quiet reload', () => {
     expect(toastError).not.toHaveBeenCalled()
     expect(await review.reloadReviewActivity()).toBe(false)
     expect(toastError).toHaveBeenCalledOnce()
+  })
+
+  it('lets go of a thread resolved elsewhere once the user changes it', async () => {
+    const review = await open()
+    ReloadReviewActivity.mockResolvedValueOnce([full(1), full(2, { resolved: true }), full(3)])
+    await review.reloadReviewActivity(true)
+    await nextTick()
+    UnresolveThread.mockResolvedValueOnce(undefined)
+    await review.unresolveThread(2)
+    expect(review.currentThread.value?.root_id).toBe(2)
+    ResolveThread.mockResolvedValueOnce(undefined)
+    await review.resolveThread(2)
+    expect(review.queue.value.map((t) => t.root_id)).toEqual([1, 3])
+    expect(review.currentThread.value?.root_id).toBe(3)
+  })
+
+  it('keeps a resolve on its way through a refresh, and takes it back on the new thread when it fails', async () => {
+    const review = await open()
+    let fail!: (err: Error) => void
+    ResolveThread.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)))
+    const resolving = review.resolveThread(1)
+    GetCommentThreads.mockResolvedValue([full(1), full(2), full(3)])
+    await review.loadPR()
+    const first = () => review.threads.value.find((t) => t.root_id === 1)?.resolved
+    expect(first()).toBe(true)
+    fail(new Error('github: 502'))
+    await resolving
+    expect(first()).toBe(false)
   })
 })

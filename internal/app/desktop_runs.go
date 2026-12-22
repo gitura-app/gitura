@@ -34,7 +34,7 @@ func (a *App) RunCommands(commandNames []string, input string, runCtx model.RunC
 		return nil, fmt.Errorf("settings: load: %w", err)
 	}
 
-	loaded, localPath, err := a.runTarget(runCtx.PR)
+	loaded, localPath, err := a.runTarget(runCtx)
 	if err != nil {
 		return nil, err
 	}
@@ -109,12 +109,15 @@ func (a *App) RunCommands(commandNames []string, input string, runCtx model.RunC
 	return pendingResults, nil
 }
 
-// runTarget returns the pull request a run is about, loaded, or the open local checkout when pr is nil, and the
-// folder it runs in.
-func (a *App) runTarget(pr *model.PRID) (loaded review.Loaded, dir string, err error) {
+// runTarget returns the pull request or the local checkout a run is about, loaded, and the folder it runs in.
+//
+// Error prefixes: "conflict:" — the checkout is no longer open; else as review.Session.Ensure's.
+func (a *App) runTarget(runCtx model.RunContext) (loaded review.Loaded, dir string, err error) {
+	pr := runCtx.PR
 	if pr == nil {
-		loaded = a.Reviews().Local().Loaded()
-		return loaded, loaded.LocalDir, nil
+		local := a.Reviews().Local()
+		loaded = local.Loaded()
+		return loaded, loaded.LocalDir, local.CheckLocal(runCtx.LocalSession)
 	}
 	err = a.Reviews().With(*pr, func(s *review.Session) error {
 		loaded, err = s.Ensure()

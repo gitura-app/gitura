@@ -189,4 +189,11 @@ describe('writtenOn', () => {
     expect([...sentByStop([same], writtenOn(kept, 'pr:a/b#2'), '').keys()]).toEqual(['second'])
     forgetGuide('two-prs')
   })
+
+  it('shares one record between spellings of a PR, not between paths', () => {
+    const kept = draftsFor('casing')
+    expect(writtenOn(kept, 'pr:Acme/API#1')).toBe(writtenOn(kept, 'pr:acme/api#1'))
+    expect(writtenOn(kept, 'local:/Repo:HEAD')).not.toBe(writtenOn(kept, 'local:/repo:HEAD'))
+    forgetGuide('casing')
+  })
 })

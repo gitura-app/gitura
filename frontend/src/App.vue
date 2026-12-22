@@ -177,7 +177,7 @@ import { morphing } from '@/components/shell/morph'
 import '@/components/shell/viewTransitions.css'
 import PRSearchDialog from '@/components/pr/PRSearchDialog.vue'
 import { myOpenPRs } from '@/lib/pr/prQuery'
-import { prKey, samePR } from '@/lib/pr/prKey'
+import { prKey, prMapKey, samePR } from '@/lib/pr/prKey'
 import { prParam } from '@/lib/pr/prParam'
 import { clearIgnoredPRs } from '@/composables/useIgnoredPRs'
 import { chordOf, keyLabel, useKeybindings } from '@/composables/useKeybindings'
@@ -281,6 +281,7 @@ onMounted(async () => {
   await refreshAuthState()
   authChecked.value = true
   if (!serverBuild()) return
+  // Left in the address: a program embedding the page reloads it and expects the same pull request back.
   const pr = prParam(location.search)
   if (pr) handleOpenReview(pr)
   else openNoticeParam()
@@ -333,7 +334,7 @@ async function handleLogout() {
 }
 
 function openFromSearch(item: PRRef) {
-  if (currentPage.value === 'review' && reviewNavMeta.value && prKey(reviewNavMeta.value) === prKey(item)) return
+  if (currentPage.value === 'review' && reviewNavMeta.value && samePR(reviewNavMeta.value, item)) return
   handleOpenReview(item)
 }
 
@@ -441,7 +442,7 @@ function handleCloseReview() {
 
 function handleUpdatePRMeta(meta: PRRef) {
   reviewNavMeta.value = meta
-  prUpdates.set(prKey(meta), meta)
+  prUpdates.set(prMapKey(meta), meta)
 }
 
 function openPRInBrowser() {

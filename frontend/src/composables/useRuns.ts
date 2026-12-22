@@ -98,10 +98,10 @@ function subscribe(): void {
   })
 }
 
-/** Starts the named commands on input, for the PR target names or else the open local checkout, and returns their pending runs. */
+/** Starts the named commands on input, for the PR or local checkout target names, and returns their pending runs. */
 export async function runCommands(target: ReviewTarget, names: string[], input: string, context: model.RunContext = {}): Promise<model.RunResult[]> {
-  // A run without a PR is about the open local checkout.
-  const runContext: model.RunContext = 'local' in target ? context : { ...context, pr: target }
+  // With the session, a command never starts in a checkout that replaced the one on screen.
+  const runContext: model.RunContext = 'local' in target ? { ...context, local_session: target.local } : { ...context, pr: target }
   return (await desktop()).RunCommands(names, input, runContext)
 }
 

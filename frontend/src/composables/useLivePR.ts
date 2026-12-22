@@ -36,10 +36,16 @@ export function useLivePR(pr: PRId, shown: () => boolean, summary: Ref<model.Pul
   })
   watch(summary, () => void catchUp())
 
-  /** To call as a load of the PR starts. */
-  function loadStarted(): void {
+  /** Loads the PR through load, which resolves to false when it failed, then compares it with GitHub again. */
+  async function loadWith(load: () => Promise<boolean>): Promise<boolean> {
     current.value = false
+    const missing = due
     due = false
+    const loaded = await load()
+    // What a failed load was to bring in is still missing.
+    due ||= missing && !loaded
+    void ask()
+    return loaded
   }
 
   const outdated = computed<'' | 'commits' | 'details'>(() => {
@@ -57,5 +63,5 @@ export function useLivePR(pr: PRId, shown: () => boolean, summary: Ref<model.Pul
   })
   const checks = computed(() => status.value?.checks)
 
-  return { outdated, state, isDraft, conflicted, checks, loadStarted, ask }
+  return { outdated, state, isDraft, conflicted, checks, loadWith }
 }

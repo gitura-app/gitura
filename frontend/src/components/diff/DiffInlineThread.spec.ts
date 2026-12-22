@@ -5,9 +5,11 @@ import DiffInlineThread from './DiffInlineThread.vue'
 import CommentDiffHunk from '@/components/comment/CommentDiffHunk.vue'
 import { renderGitHubMarkdown } from '@/lib/markdown/markdown'
 import { REVIEW_TARGET } from '@/composables/useReviewTarget'
+import { PROPOSAL_POSTED } from '@/composables/useProposals'
 
 const ListProposals = vi.hoisted(() => vi.fn(async (): Promise<object[]> => []))
-vi.mock('@/api/proposals', () => ({ ListProposals }))
+const PostProposal = vi.hoisted(() => vi.fn())
+vi.mock('@/api/proposals', () => ({ ListProposals, PostProposal }))
 vi.mock('@/lib/markdown/markdown', async (importOriginal) => {
   const real = await importOriginal<typeof import('@/lib/markdown/markdown')>()
   return { ...real, renderGitHubMarkdown: vi.fn(real.renderGitHubMarkdown) }
@@ -122,5 +124,22 @@ describe('DiffInlineThread proposed reply', () => {
     const wrapper = mount(DiffInlineThread, { props: { thread: { ...thread, resolved: true }, language: 'typescript' }, global })
     expect(wrapper.get('button[aria-expanded]').attributes('aria-expanded')).toBe('true')
     expect(wrapper.get('[aria-label="Reply proposed by Claude Code"]').text()).toContain('proposed text')
+  })
+
+  it.each([
+    { warning: undefined, expanded: 'false' },
+    { warning: 'not resolved', expanded: 'true' },
+  ])('collapses once its reply is posted and the thread resolved (warning: $warning)', async ({ warning, expanded }) => {
+    const proposal = { id: 'p', owner: 'o', repo: 'r', number: 1, thread_id: 1, source: 'Claude Code', body: 'proposed text', resolve: true, status: 'open', created_at: '', updated_at: '' }
+    ListProposals.mockResolvedValue([proposal])
+    PostProposal.mockResolvedValue({ proposal: { ...proposal, status: 'posted' }, warning })
+    const posted = vi.fn()
+    const wrapper = mount(DiffInlineThread, { props: { thread, language: 'typescript' }, global: { provide: { ...global.provide, [PROPOSAL_POSTED]: posted } } })
+    await flushPromises()
+    await wrapper.findAll('button').find((b) => b.text() === 'Post reply')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[aria-label^="Reply proposed"]').exists()).toBe(false)
+    expect(posted).toHaveBeenCalledOnce()
+    expect(wrapper.get('button[aria-expanded]').attributes('aria-expanded')).toBe(expanded)
   })
 })

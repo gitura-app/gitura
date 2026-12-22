@@ -139,8 +139,8 @@
                   :arriving="arriving"
                   :changed="changedRows.has(pr.html_url)"
                   :menu-active="menuOpen && menuPR === pr"
-                  :status="statuses.get(prKey(pr).toLowerCase())"
-                  :proposals="proposalCounts.get(prKey(pr).toLowerCase())"
+                  :status="statuses.get(prMapKey(pr))"
+                  :proposals="proposalCounts.get(prMapKey(pr))"
                   @open="openPR(pr)"
                   @ignore="openIgnoreMenu(pr, $event)"
                   @ring-done="changedRows.delete(pr.html_url)"
@@ -197,11 +197,11 @@ import { ListOpenPRs } from '@/api/pr'
 import type * as model from '@/types/model'
 import type { PRRef } from '@/types/pr'
 import { myOpenPRs } from '@/lib/pr/prQuery'
-import { prKey } from '@/lib/pr/prKey'
+import { prKey, prMapKey } from '@/lib/pr/prKey'
 import { prTree, type PRTreeRow } from '@/lib/pr/prTree'
 
 const props = defineProps<{
-  /** Latest PR data seen in the review view, keyed `owner/repo#number`; overrides search results until search catches up. */
+  /** Latest PR data seen in the review view, by prMapKey; overrides search results until search catches up. */
   prUpdates?: Map<string, PRRef>
 }>()
 
@@ -287,7 +287,7 @@ const loadedItems = computed<model.PRListItem[]>(() => {
   const items = rawResult.value?.items?.filter((pr) => !isIgnoredPR(pr)) ?? []
   const updates = props.prUpdates
   return !updates?.size ? items : items.flatMap((pr) => {
-    const update = updates.get(prKey(pr))
+    const update = updates.get(prMapKey(pr))
     if (!update) return [pr]
     if (isClosed(update)) return []
     return [{ ...pr, title: update.title, is_draft: update.is_draft ?? pr.is_draft }]
@@ -347,7 +347,7 @@ async function fetchPRs(background = false, entrance = false): Promise<void> {
       rawResult.value = res
       myOpenPRs.value = res.items ?? []
       // GitHub's search index lags edits and merges; drop an update once search reflects it.
-      const returned = new Map(res.items?.map((pr) => [prKey(pr), pr]))
+      const returned = new Map(res.items?.map((pr) => [prMapKey(pr), pr]))
       props.prUpdates?.forEach((update, key) => {
         const pr = returned.get(key)
         if (!pr || (!isClosed(update) && pr.title === update.title && pr.is_draft === (update.is_draft ?? pr.is_draft))) {

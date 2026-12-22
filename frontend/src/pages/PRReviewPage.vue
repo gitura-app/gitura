@@ -132,7 +132,7 @@ const {
   reloadReviewActivity,
 } = useCommentThreads(pr, (rootId) => proposed.value.has(rootId))
 
-const { outdated, state: prState, isDraft, conflicted, checks, loadStarted, ask } = useLivePR(pr, () => shown.value, prSummary, syncConversation)
+const { outdated, state: prState, isDraft, conflicted, checks, loadWith } = useLivePR(pr, () => shown.value, prSummary, syncConversation)
 
 const { authState } = useAuth()
 provide('viewerLogin', computed(() => authState.value.login))
@@ -248,12 +248,7 @@ provide(PROPOSAL_POSTED, ({ proposal, warning }) => {
   void syncConversation()
 })
 
-async function load(): Promise<boolean> {
-  loadStarted()
-  const loaded = await loadPR()
-  void ask()
-  return loaded
-}
+const load = () => loadWith(loadPR)
 
 async function refreshPRView(): Promise<void> {
   refreshing.value = true
@@ -272,6 +267,8 @@ const prActionLabels: Record<PRAction, string> = { merge: 'Merge', squash: 'Squa
 const confirmingAction = ref<PRAction | null>(null)
 // Separate from confirmingAction so the dialog keeps its text while it animates out.
 const confirmOpen = ref(false)
+// The head on screen when the merge was asked for: a refresh behind the dialog can bring one the user hasn't seen.
+let askedHead = ''
 const actionRunning = ref(false)
 const actionError = ref('')
 const actionFailures = ref(0)
@@ -291,15 +288,16 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
 function askAction(action: PRAction): void {
   actionError.value = ''
   confirmingAction.value = action
+  askedHead = prSummary.value?.head_sha ?? ''
   confirmOpen.value = true
 }
 
 async function runAction(): Promise<void> {
   const action = confirmingAction.value
-  if (!action || !prSummary.value) return
+  if (!action) return
   actionRunning.value = true
   try {
-    await (action === 'close' ? ClosePR(pr) : MergePR(pr, action, prSummary.value.head_sha))
+    await (action === 'close' ? ClosePR(pr) : MergePR(pr, action, askedHead))
     confirmOpen.value = false
     if (action !== 'close') {
       confetti(mergeButton.value, 160)

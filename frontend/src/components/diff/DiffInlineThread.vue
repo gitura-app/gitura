@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, onMounted, ref, watch } from 'vue'
+import { computed, inject, onMounted, provide, ref, watch } from 'vue'
 import { ChevronRight, CheckCircle2, MessageSquare } from '@lucide/vue'
 import type * as model from '@/types/model'
 import { Badge } from '@/components/ui/badge'
@@ -20,7 +20,7 @@ import { commands } from '@/composables/useCommands'
 import { threadInput } from '@/lib/runInput'
 import { formatShortTimestamp } from '@/lib/time'
 import { useReviewPR } from '@/composables/useReviewTarget'
-import { useProposals } from '@/composables/useProposals'
+import { PROPOSAL_POSTED, useProposals } from '@/composables/useProposals'
 import { collapse, collapsible } from '@/components/motion/motion'
 
 const props = defineProps<{
@@ -45,6 +45,12 @@ const proposal = computed(() => proposalFor(props.thread.root_id))
 
 // A pending or proposed reply keeps the thread open, so the reply isn't hidden.
 const collapsed = ref((props.thread.resolved || props.thread.outdated) && !drafts.value.length && !proposal.value)
+// Through the injected callback, not an event of the card: the card is gone by the time its post answers.
+const showPosted = inject(PROPOSAL_POSTED, () => {})
+provide(PROPOSAL_POSTED, (posted) => {
+  showPosted(posted)
+  if (posted.proposal.resolve && !posted.warning) collapsed.value = true
+})
 watch(() => drafts.value.length, (n, was) => { if (n > was) collapsed.value = false })
 const root = computed(() => props.thread.comments[0])
 const preview = computed(() => markdownPreview(root.value?.body ?? ''))
@@ -146,7 +152,7 @@ function toggleResolved(): void {
         <div v-if="proposal" :key="proposal.id" :class="collapsible">
           <div class="min-h-0">
             <div class="border-t border-border p-3">
-              <ProposedReply :proposal="proposal" :thread="thread" @posted="(p) => (collapsed ||= p.proposal.resolve && !p.warning)" />
+              <ProposedReply :proposal="proposal" :thread="thread" />
             </div>
           </div>
         </div>

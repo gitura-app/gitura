@@ -213,7 +213,7 @@ async function copyBranch(name: string): Promise<void> {
           <!-- Checks answer after the overview does, and glide in; closed, the margin takes back the column's gap. -->
           <Reveal key="checks" axis="y" :open="hasChecks" :class="!hasChecks && '-mt-4'">
             <section v-if="checks" class="rounded-xl border border-border px-6 py-3 text-sm" aria-label="Checks">
-              <h2 class="flex items-center gap-2 font-medium"><PRChecks :checks="{ ...checks, failed: 0 }" />{{ checksLabel(checks) }}</h2>
+              <h2 class="flex items-center gap-2 font-medium"><PRChecks :checks="checks" icon-only />{{ checksLabel(checks) }}</h2>
               <ul v-if="checks.failures.length" class="mt-2 divide-y divide-border border-t border-border">
                 <li v-for="(failure, i) in checks.failures" :key="i" class="flex items-center gap-3 py-1.5">
                   <a v-if="failure.url" :href="failure.url" data-vim-item class="min-w-0 truncate underline-offset-4 hover:underline max-md:py-1.5" :title="failure.name">{{ failure.name }}</a>
