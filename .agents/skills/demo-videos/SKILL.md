@@ -106,7 +106,7 @@ Write `<work-dir>/cuts.json` (format in `video.py`'s docstring), one entry per v
 
 Add the demo's title to a top-level `"framed": ["<title>"]` in `cuts.json` (not the feature clips: creators frame those themselves). `build` then renders it through [`remotion/`](remotion/src/Framed.tsx): the app in a rounded, shadowed window on the card background, springing to full frame (with motion blur) for each card and chapter, from the `card`/`chapter` log rows to the `stage` row `hideStage()` logs. It needs Node; the first run installs the project and downloads Remotion's headless Chrome. A 90 s render takes about a minute and a half; a failed render (Chrome's `ERR_NETWORK_CHANGED`) just needs re-running.
 
-`python3 video.py build <dir>` writes `<title>.mp4` (1920×1200) and `<title>-small.mp4` (1440×900). For each feature clip, `python3 video.py gif <dir> <title>…` then writes `<title>.gif` (960 px wide, 15 fps); keep each under about 10 MB by trimming the clip, not by lowering the frame rate. **Done when** `color_range=tv` prints for both MP4s and you have looked at a frame on each side of every seam.
+`python3 video.py build <dir>` writes `<title>.mp4` (1920×1200) and `<title>-small.mp4` (1440×900); a portrait recording (the Phone clip, 780×1688) keeps its own shape, at its size and three-quarters of it. For each feature clip, `python3 video.py gif <dir> <title>…` then writes `<title>.gif` (960 px wide, or half the width of a portrait clip; 15 fps); keep each under about 10 MB by trimming the clip, not by lowering the frame rate. **Done when** `color_range=tv` prints for both MP4s and you have looked at a frame on each side of every seam.
 
 ### 7. Check the videos
 
