@@ -49,7 +49,8 @@ async function handleRan(runs: model.RunResult[]): Promise<void> {
       <div class="flex flex-1 items-center gap-2 text-xs">
         <Badge variant="warning" size="sm">Pending</Badge>
         <span class="text-muted-foreground">
-          <template v-if="draft.line">{{ draft.side === 'LEFT' ? 'Old' : 'New' }} line{{ draft.start_line ? `s ${draft.start_line}–${draft.line}` : ` ${draft.line}` }}</template>
+          <template v-if="draft.thread_id">Reply</template>
+          <template v-else-if="draft.line">{{ draft.side === 'LEFT' ? 'Old' : 'New' }} line{{ draft.start_line ? `s ${draft.start_line}–${draft.line}` : ` ${draft.line}` }}</template>
           <template v-else>Whole file</template> · submitted with your review
         </span>
       </div>
@@ -57,7 +58,7 @@ async function handleRan(runs: model.RunResult[]): Promise<void> {
     <EditableComment
       v-if="actions"
       kind="draft"
-      :id="actions.indexOf(draft)"
+      :id="draft.id ?? 0"
       :target="draft"
       :save="async (base, next) => { await actions!.update(props.draft, base, next); return next }"
       :remove="() => actions!.remove(props.draft)"

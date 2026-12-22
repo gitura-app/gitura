@@ -7,10 +7,14 @@ import { flushPromises } from '@vue/test-utils'
 const SetFileViewed = vi.fn()
 const AddDraftComment = vi.fn()
 const DeleteDraftComment = vi.fn()
+const UpdateDraftComment = vi.fn()
+const SyncPendingReview = vi.fn()
 vi.mock('@/api/pr', () => ({
   SetFileViewed: (...a: unknown[]) => SetFileViewed(...a),
   AddDraftComment: (...a: unknown[]) => AddDraftComment(...a),
   DeleteDraftComment: (...a: unknown[]) => DeleteDraftComment(...a),
+  UpdateDraftComment: (...a: unknown[]) => UpdateDraftComment(...a),
+  SyncPendingReview: (...a: unknown[]) => SyncPendingReview(...a),
   GetFileDiff: vi.fn().mockResolvedValue({}),
   GetPRFiles: vi.fn(),
   GetViewedFiles: vi.fn(),
@@ -334,8 +338,64 @@ describe('useDiffReview.draftsSettled', () => {
     expect(review.pendingReview.value?.comments).toHaveLength(2)
   })
 
+  it('edits the reply it was asked to among identical ones, after a queued delete of an earlier one', async () => {
+    const reply = (id: number) => ({ id, path: 'a.go', line: 0, side: 'RIGHT', body: 'same', thread_id: 'T1' })
+    const deleted: ((r: model.PendingReviewDTO) => void)[] = []
+    DeleteDraftComment.mockImplementation(() => new Promise((resolve) => deleted.push(resolve)))
+    UpdateDraftComment.mockResolvedValue(pending({ comments: [reply(2), reply(3)] }))
+    const review = useDiffReview()
+    review.pendingReview.value = pending({ comments: [reply(1), reply(2), reply(3)] })
+    const [first, second] = review.pendingReview.value.comments ?? []
+    const removing = review.deleteDraftComment(first)
+    const editing = review.updateDraftComment(second, 'same', 'changed')
+    await flushPromises()
+    expect(DeleteDraftComment).toHaveBeenLastCalledWith(0, 'same')
+    deleted[0](pending({ comments: [reply(2), reply(3)] }))
+    await removing
+    await editing
+    expect(UpdateDraftComment).toHaveBeenLastCalledWith(0, 'same', 'changed')
+  })
+
+  it('loads the pending review GitHub changed when deleting its last draft kept it', async () => {
+    const kept = 'conflict: your pending review changed on GitHub since gitura loaded it; the changes are loaded here, so it was kept'
+    DeleteDraftComment.mockRejectedValueOnce(new Error(kept))
+    SyncPendingReview.mockResolvedValueOnce(pending({ comments: [{ id: 2, path: 'a.go', line: 4, side: 'RIGHT', body: 'added by an agent' }] }))
+    const review = useDiffReview()
+    review.pendingReview.value = pending({ comments: [{ id: 1, path: 'a.go', line: 3, side: 'RIGHT', body: 'only' }] })
+    const [only] = review.pendingReview.value.comments ?? []
+    await expect(review.deleteDraftComment(only)).rejects.toThrow(kept)
+    expect(review.pendingReview.value?.comments?.map((c) => c.body)).toEqual(['added by an agent'])
+  })
+
+  it('stays unsettled and holds the next write until the changed pending review has loaded', async () => {
+    const kept = 'conflict: your pending review changed on GitHub since gitura loaded it; the changes are loaded here, so it was kept'
+    DeleteDraftComment.mockReset()
+    DeleteDraftComment.mockRejectedValueOnce(new Error(kept))
+    AddDraftComment.mockReset()
+    AddDraftComment.mockResolvedValue(pending({ comments: [] }))
+    let loaded!: (r: model.PendingReviewDTO) => void
+    SyncPendingReview.mockImplementationOnce(() => new Promise((resolve) => (loaded = resolve)))
+    const review = useDiffReview()
+    review.pendingReview.value = pending({ comments: [{ id: 1, path: 'a.go', line: 3, side: 'RIGHT', body: 'only' }] })
+    const [only] = review.pendingReview.value.comments ?? []
+    const removing = review.deleteDraftComment(only).catch((e: Error) => e.message)
+    const adding = review.addDraftComment(draft({ path: 'b.go', body: 'next' }))
+    let settled = false
+    void review.draftsSettled().then(() => (settled = true))
+    await flushPromises()
+    expect(SyncPendingReview).toHaveBeenCalled()
+    expect(settled).toBe(false)
+    expect(AddDraftComment).not.toHaveBeenCalled()
+    loaded(pending({ comments: [] }))
+    expect(await removing).toBe(kept)
+    await adding
+    await flushPromises()
+    expect(AddDraftComment).toHaveBeenCalledTimes(1)
+    expect(settled).toBe(true)
+  })
+
   it('finds a queued delete\'s draft when it runs, after earlier writes moved it', async () => {
-    const [a, b, c] = [{ path: 'a.go', line: 1, body: 'x' }, { path: 'b.go', line: 2, body: 'y' }, { path: 'c.go', line: 3, body: 'y' }]
+    const [a, b, c] = [{ id: 1, path: 'a.go', line: 1, body: 'x' }, { id: 2, path: 'b.go', line: 2, body: 'y' }, { id: 3, path: 'c.go', line: 3, body: 'y' }]
     const done: ((r: model.PendingReviewDTO) => void)[] = []
     DeleteDraftComment.mockImplementation(() => new Promise((resolve) => done.push(resolve)))
     const review = useDiffReview()

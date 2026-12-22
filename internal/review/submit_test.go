@@ -47,6 +47,57 @@ func TestSubmitReview_WithFileComment_CreatesPendingReviewWithLineCommentsOnly(t
 	assert.Len(t, app.pendingComments, 2, "a failed submit keeps the drafts")
 }
 
+func TestSubmitReview_WithReplyDraft_AddsReplyToPendingReviewBeforeSubmitting(t *testing.T) {
+	var created, submitted map[string]any
+	var reply map[string]any
+	fakeGraphQL(t, func(w http.ResponseWriter, r *http.Request) {
+		if !assert.NoError(t, json.NewDecoder(r.Body).Decode(&reply)) {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":{"addPullRequestReviewThreadReply":{"comment":{"id":"C_1","body":"fixed"}}}}`))
+	})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte(`[]`))
+			return
+		}
+		var body map[string]any
+		if !assert.NoError(t, json.NewDecoder(r.Body).Decode(&body)) {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		switch r.URL.Path {
+		case "/repos/o/r/pulls/1/reviews":
+			created = body
+			_, _ = w.Write([]byte(`{"id":10,"node_id":"PRR_10"}`))
+		case "/repos/o/r/pulls/1/reviews/10/events":
+			submitted = body
+			_, _ = w.Write([]byte(`{"id":10,"html_url":"https://review"}`))
+		default:
+			w.WriteHeader(http.StatusTeapot)
+		}
+	}))
+	defer srv.Close()
+	base := srv.URL + "/"
+	client, err := github.NewClient(github.WithURLs(&base, nil))
+	require.NoError(t, err)
+	app := signIn(&Session{ctx: context.Background(), prOwner: "o", prRepo: "r", prNumber: 1,
+		prCache: &model.PullRequestSummary{HeadSHA: "sha"}, prFilesCache: []*github.CommitFile{}}, client, "")
+	app.pendingComments = []model.DraftCommentDTO{{Path: "a.go", Side: "RIGHT", Body: "fixed", ThreadID: "PRRT_2"}}
+
+	res, err := app.SubmitReview(model.ReviewSubmitRequest{Verdict: "COMMENT"})
+	require.NoError(t, err)
+
+	assert.NotContains(t, created, "event")
+	assert.Empty(t, created["comments"])
+	assert.Contains(t, reply["query"], "addPullRequestReviewThreadReply")
+	assert.Equal(t, map[string]any{"reviewID": "PRR_10", "threadID": "PRRT_2", "body": "fixed"}, reply["variables"])
+	assert.Equal(t, map[string]any{"event": "COMMENT", "body": ""}, submitted)
+	assert.Equal(t, "https://review", res.HTMLURL)
+	assert.Empty(t, app.pendingComments)
+}
+
 func TestSubmitReview_PendingCreateAnswers5xx_RetryDeletesOnlyTheReviewItLeft(t *testing.T) {
 	for name, tc := range map[string]struct {
 		before                 bool

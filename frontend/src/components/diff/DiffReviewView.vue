@@ -125,7 +125,13 @@ const renderedHead = computed(() => {
   return files.value.length && !currentDiff.value ? '' : diffPin.value.headSha
 })
 // Review threads are on the loaded PR's own files by path; a submodule file sharing their path has none.
-const threadsForFile = computed(() => props.threads.filter((t) => shownFile.value && !shownRepo.value && t.path === shownFile.value.filename))
+// The synced pending review's comments show as its drafts instead.
+const threadsForFile = computed(() => {
+  const pendingId = pendingReview.value?.review_id
+  const shown = props.threads.filter((t) => shownFile.value && !shownRepo.value && t.path === shownFile.value.filename)
+  if (!pendingId) return shown
+  return shown.map((t) => ({ ...t, comments: t.comments.filter((c) => c.review_id !== pendingId) })).filter((t) => t.comments.length)
+})
 const draftsForFile = computed(() => {
   const key = shownFile.value && fileKey(shownFile.value)
   return (pendingReview.value?.comments ?? []).filter((c) => draftFileKey(c) === key)

@@ -17,8 +17,8 @@ import (
 )
 
 // SubmitReview submits all pending draft comments as a single review.
-// If an existing GitHub pending review was synced, it is deleted first so
-// there is no conflict when creating the new submitted review.
+// A pending review synced from GitHub is edited in place to hold the drafts, then submitted; one gitura left
+// half-built is deleted first, as GitHub allows one pending review per user.
 // Drafts on submodule files go first, as one review per submodule PR that has their lines in its
 // diff, or as single comments there, unless req.Submodules folds them; the rest are quoted in the
 // review body. A retry after a failure does not repost the submodule reviews or comments that went through.
@@ -26,16 +26,11 @@ import (
 // Side effect: clears pendingReviewID and pendingComments on success.
 // Error prefix: "auth:" — no client; "notfound:" — no PR loaded; "validation:" — bad verdict or
 // submodule choice, or an empty review; "conflict:" — a submodule PR closed or moved on since it was
-// loaded, or a choice differs from that of an earlier attempt that may have reached GitHub; "github:" — API error.
+// loaded, a choice differs from that of an earlier attempt that may have reached GitHub, or the synced
+// review changed on GitHub (its changes are then merged into the drafts); "github:" — API error.
 func (s *Session) SubmitReview(req model.ReviewSubmitRequest) (model.ReviewSubmitResult, error) {
 	s.prMu.Lock()
 	defer s.prMu.Unlock()
-	if s.ghClient() == nil {
-		return model.ReviewSubmitResult{}, fmt.Errorf("auth: not authenticated")
-	}
-	if s.prCache == nil {
-		return model.ReviewSubmitResult{}, fmt.Errorf("notfound: no PR loaded; call LoadPR first")
-	}
 	parentURL, quoted, err := s.prepareSubmit(req)
 	if err != nil {
 		return model.ReviewSubmitResult{}, err
@@ -44,8 +39,8 @@ func (s *Session) SubmitReview(req model.ReviewSubmitRequest) (model.ReviewSubmi
 		return s.reconciledParent(parentURL, quoted)
 	}
 
-	// A synced, half-built or still-pending review is recreated below from the local comments;
-	// GitHub allows one pending review per user, so it has to go first.
+	// A half-built or still-pending review is recreated below from the local comments; GitHub allows one
+	// pending review per user, so it has to go first. A synced review is edited in place instead.
 	if err := s.dropPendingReview(); err != nil {
 		return model.ReviewSubmitResult{}, err
 	}
@@ -57,6 +52,9 @@ func (s *Session) SubmitReview(req model.ReviewSubmitRequest) (model.ReviewSubmi
 	result := model.ReviewSubmitResult{SubmoduleReviewURLs: s.subReviewURLs, SubmoduleCommentURLs: s.subCommentURLs, FoldedComments: len(folded)}
 	body := withFolded(req.Body, folded)
 	if s.onlySubmoduleReviews(comments, body, req.Verdict) {
+		if err := s.dropSyncedReview(); err != nil {
+			return model.ReviewSubmitResult{}, err
+		}
 		s.resetDrafts()
 		return result, nil
 	}
@@ -76,10 +74,25 @@ func (s *Session) SubmitReview(req model.ReviewSubmitRequest) (model.ReviewSubmi
 	return result, nil
 }
 
+// dropSyncedReview deletes the synced review, if any, once every comment of it was deleted here and nothing is
+// left in it to submit. Callers hold prMu.
+func (s *Session) dropSyncedReview() error {
+	if s.synced == nil {
+		return nil
+	}
+	return s.deletePendingReview(s.prOwner, s.prRepo, s.prNumber, s.synced.id)
+}
+
 // prepareSubmit checks req, settles earlier uncertain sends, then checks what is left to send, all without
 // writing; parentURL is set when an earlier attempt at the loaded PR's review turned out to have gone through,
 // folded to the submodule drafts its text quoted.
 func (s *Session) prepareSubmit(req model.ReviewSubmitRequest) (parentURL string, folded int, err error) {
+	if s.ghClient() == nil {
+		return "", 0, fmt.Errorf("auth: not authenticated")
+	}
+	if s.prCache == nil {
+		return "", 0, fmt.Errorf("notfound: no PR loaded; call LoadPR first")
+	}
 	if err := s.loadPRFiles(); err != nil {
 		return "", 0, err
 	}
@@ -88,6 +101,9 @@ func (s *Session) prepareSubmit(req model.ReviewSubmitRequest) (parentURL string
 	}
 	if parentURL, folded, err = s.reconcileUncertain(); err != nil || parentURL != "" {
 		return parentURL, folded, err
+	}
+	if err := s.refreshSynced(); err != nil {
+		return "", 0, err
 	}
 	if err := s.revalidateTargets(req.Submodules); err != nil {
 		return "", 0, err
@@ -99,6 +115,10 @@ func (s *Session) prepareSubmit(req model.ReviewSubmitRequest) (parentURL string
 // gone through, quoting folded submodule drafts; drafts added since stay pending for another submit.
 func (s *Session) reconciledParent(url string, folded int) (model.ReviewSubmitResult, error) {
 	if n := len(s.pendingComments); n > 0 {
+		if s.synced != nil {
+			// The synced review went with that submit, so what is left goes as a new review.
+			s.unlinkSynced(nil)
+		}
 		return model.ReviewSubmitResult{}, fmt.Errorf("conflict: your earlier review did go through (%s); the %d comments added since are still pending, submit again to post them", url, n)
 	}
 	result := model.ReviewSubmitResult{HTMLURL: url, SubmoduleReviewURLs: s.subReviewURLs, SubmoduleCommentURLs: s.subCommentURLs, FoldedComments: folded}
@@ -226,6 +246,7 @@ func (s *Session) onlySubmoduleReviews(comments []model.DraftCommentDTO, body, v
 // resetDrafts drops the pending review state.
 func (s *Session) resetDrafts() {
 	s.pendingReviewID = 0
+	s.synced = nil
 	s.pendingComments = nil
 	s.pendingHeadSHA = ""
 	s.subReviewURLs, s.subCommentURLs, s.orphans = nil, nil, nil
@@ -235,15 +256,18 @@ func (s *Session) resetDrafts() {
 // submitParentReview submits req with comments on the loaded PR.
 func (s *Session) submitParentReview(req model.ReviewSubmitRequest, comments []model.DraftCommentDTO) (*github.PullRequestReview, error) {
 	var lineComments []*github.DraftReviewComment
-	var fileComments []model.DraftCommentDTO
+	var graphQLComments []model.DraftCommentDTO
 	for _, c := range comments {
-		if c.Line == 0 {
-			fileComments = append(fileComments, c)
+		if c.Line == 0 || c.ThreadID != "" {
+			graphQLComments = append(graphQLComments, c)
 		} else {
 			lineComments = append(lineComments, draftCommentToGitHub(c))
 		}
 	}
 
+	if s.synced != nil {
+		return s.submitSynced(req, comments)
+	}
 	commitSHA := s.reviewCommitSHA()
 	request := &github.PullRequestReviewRequest{
 		CommitID: &commitSHA,
@@ -251,8 +275,8 @@ func (s *Session) submitParentReview(req model.ReviewSubmitRequest, comments []m
 		Event:    &req.Verdict,
 		Comments: lineComments,
 	}
-	if len(fileComments) > 0 {
-		return s.submitReviewWithFileComments(request, fileComments)
+	if len(graphQLComments) > 0 {
+		return s.submitReviewOverGraphQL(request, graphQLComments)
 	}
 	return s.createReview(s.prOwner, s.prRepo, s.prNumber, request)
 }
@@ -414,7 +438,7 @@ type orphanReview struct {
 
 // dropPendingReview deletes the pending review on the loaded PR and those failed submits left, if any.
 func (s *Session) dropPendingReview() error {
-	if s.pendingReviewID != 0 {
+	if s.pendingReviewID != 0 && s.synced == nil {
 		if err := s.deletePendingReview(s.prOwner, s.prRepo, s.prNumber, s.pendingReviewID); err != nil {
 			return err
 		}
@@ -439,9 +463,9 @@ func (s *Session) deletePendingReview(owner, repo string, number int, id int64) 
 	return nil
 }
 
-// submitReviewWithFileComments submits req plus file-level comments, which the REST review
+// submitReviewOverGraphQL submits req plus file-level comments and replies, which the REST review
 // endpoint cannot take: they join the review over GraphQL while it is still pending.
-func (s *Session) submitReviewWithFileComments(req *github.PullRequestReviewRequest, files []model.DraftCommentDTO) (*github.PullRequestReview, error) {
+func (s *Session) submitReviewOverGraphQL(req *github.PullRequestReviewRequest, comments []model.DraftCommentDTO) (*github.PullRequestReview, error) {
 	event, body := *req.Event, req.Body
 	req.Event, req.Body = nil, nil
 	pending, err := s.createReview(s.prOwner, s.prRepo, s.prNumber, req)
@@ -452,8 +476,14 @@ func (s *Session) submitReviewWithFileComments(req *github.PullRequestReviewRequ
 	s.pendingReviewID = pending.GetID()
 
 	httpClient := s.gitHubHTTP()
-	for _, c := range files {
-		if err := ghapi.AddFileReviewThread(s.ctx, httpClient, pending.GetNodeID(), c.Path, c.Body); err != nil {
+	for _, c := range comments {
+		var err error
+		if c.ThreadID != "" {
+			_, err = ghapi.AddReviewThreadReply(s.ctx, httpClient, pending.GetNodeID(), c.ThreadID, c.Body)
+		} else {
+			err = ghapi.AddFileReviewThread(s.ctx, httpClient, pending.GetNodeID(), c.Path, c.Body)
+		}
+		if err != nil {
 			return nil, err
 		}
 	}

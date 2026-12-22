@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, inject, onMounted, ref, watch } from 'vue'
 import { ChevronRight, CheckCircle2, MessageSquare } from '@lucide/vue'
 import type * as model from '@/types/model'
 import { Badge } from '@/components/ui/badge'
@@ -14,6 +14,7 @@ import { markdownPreview } from '@/lib/markdown/markdown'
 import GlideList from '@/components/motion/GlideList.vue'
 import Reveal from '@/components/motion/Reveal.vue'
 import SplitRunButton from '@/components/run/SplitRunButton.vue'
+import DiffDraftComment from './DiffDraftComment.vue'
 import { commands } from '@/composables/useCommands'
 import { threadInput } from '@/lib/runInput'
 import { formatShortTimestamp } from '@/lib/time'
@@ -32,7 +33,11 @@ const emit = defineEmits<{
 
 const cmds = computed(() => commands.value ?? [])
 
-const collapsed = ref(props.thread.resolved || props.thread.outdated)
+const replyDrafts = inject<(threadId: string) => model.DraftCommentDTO[]>('replyDrafts', () => [])
+const drafts = computed(() => replyDrafts(props.thread.node_id))
+// A pending reply keeps the thread open, so the reply isn't hidden.
+const collapsed = ref((props.thread.resolved || props.thread.outdated) && !drafts.value.length)
+watch(() => drafts.value.length, (n, was) => { if (n > was) collapsed.value = false })
 const root = computed(() => props.thread.comments[0])
 const preview = computed(() => markdownPreview(root.value?.body ?? ''))
 const { avatarSrc, handleAvatarError, avatarInitial } = useAvatarFallback()
@@ -123,6 +128,8 @@ function toggleResolved(): void {
           </div>
         </div>
       </GlideList>
+
+      <DiffDraftComment v-for="d in drafts" :key="`reply:${d.id}`" :draft="d" />
 
       <div class="border-t border-border bg-muted/30 px-3 py-2">
         <ReplyComposer :thread-root-id="thread.root_id" @reply-sent="emit('reply-sent', $event)">

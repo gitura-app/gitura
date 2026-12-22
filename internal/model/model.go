@@ -313,7 +313,7 @@ type ParsedDiffDTO struct {
 // DraftCommentDTO is the request payload for creating an inline review comment.
 // Uses comfort-fade positioning (line + side), not legacy diff position integers.
 // StartLine and StartSide are only required for multi-line comments.
-// Line 0 marks a comment on the whole file rather than on its lines.
+// Line 0 marks a comment on the whole file rather than on its lines, unless ThreadID makes it a reply.
 type DraftCommentDTO struct {
 	Path      string `json:"path"`
 	Body      string `json:"body"`
@@ -332,12 +332,17 @@ type DraftCommentDTO struct {
 	Session int64 `json:"session,omitempty"`
 	// Range is the submodule's "old..new" (SubmoduleRange) the comment was written against; a mismatch means the bump changed meanwhile.
 	Range string `json:"range,omitempty"`
+	// ThreadID is the CommentThreadDTO.NodeID of the thread a reply draft answers; "" on a draft that starts one.
+	ThreadID string `json:"thread_id,omitempty"`
 	// ID identifies the pending draft through edits; the backend assigns it.
-	ID int64 `json:"-"`
+	ID int64 `json:"id,omitempty"`
 	// Bump is the submodule's "old..new" commits when the draft was added; the backend fills it.
 	Bump string `json:"-"`
 	// DiffHunk is the hunk GitHub shows a restored draft under, ending at its line.
 	DiffHunk string `json:"-"`
+	// RemoteID is the node ID of the GitHub comment a draft is, in a pending review gitura loaded from GitHub;
+	// "" for a draft not yet there.
+	RemoteID string `json:"-"`
 }
 
 // PendingReviewDTO describes the current pending review state.

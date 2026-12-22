@@ -102,6 +102,8 @@ type Session struct {
 
 	// Pending review state. pendingReviewID is 0 when no pending review exists.
 	pendingReviewID int64
+	// synced is the pending review loaded from GitHub, which submits edit in place; nil when none was.
+	synced          *syncedReview
 	pendingComments []model.DraftCommentDTO
 	// pendingHeadSHA is the commit the drafts' line numbers refer to; the PR head can move before submit.
 	pendingHeadSHA string

@@ -88,10 +88,15 @@ const placedThreads = computed(() =>
 const unplacedThreads = computed(() => visibleThreads.value.filter((t) => t.line && !placedThreads.value.includes(t)))
 const unplacedOpen = ref(true)
 
+// A reply shows in its thread; one whose thread isn't rendered shows on the file instead.
+// Without hunks, only the file's own threads render.
+const renderedThreads = computed(() => (!binary.value && hunks.value.length ? visibleThreads.value : fileThreads.value))
+const shownThreadIds = computed(() => new Set(renderedThreads.value.map((t) => t.node_id)))
+provide('replyDrafts', (threadId: string) => props.drafts.filter((d) => d.thread_id === threadId))
 // Keyed by line, not by position in the review: removing one draft must not re-key the others.
 const indexedDrafts = computed(() => {
   const perLine = new Map<string, number>()
-  return props.drafts.map((draft) => {
+  return props.drafts.filter((d) => !d.thread_id || !shownThreadIds.value.has(d.thread_id)).map((draft) => {
     const at = draftKey(draft)
     const n = perLine.get(at) ?? 0
     perLine.set(at, n + 1)
@@ -109,8 +114,14 @@ const placedDrafts = computed(() =>
 const unplacedDrafts = computed(() =>
   indexedDrafts.value.filter((d) => !placedDrafts.value.includes(d) && !fileDrafts.value.includes(d)),
 )
-const unplacedSettled = computed(() => !unplacedDrafts.value.length && unplacedThreads.value.every((t) => t.resolved))
+// Replies to these show inside their thread in the strip, so they aren't in unplacedDrafts.
+const unplacedReplies = computed(() => {
+  const ids = new Set(unplacedThreads.value.map((t) => t.node_id))
+  return props.drafts.filter((d) => d.thread_id && ids.has(d.thread_id)).length
+})
+const unplacedSettled = computed(() => !unplacedDrafts.value.length && !unplacedReplies.value && unplacedThreads.value.every((t) => t.resolved))
 watch([() => fileKey(props.file), unplacedSettled], () => (unplacedOpen.value = !unplacedSettled.value), { immediate: true })
+watch(unplacedReplies, (n, was) => { if (n > was) unplacedOpen.value = true })
 
 const { form, fileForm, formDraft, sending, selection, onPress, onHover, onActivate, submitComment, commentOnFile, stash } =
   useCommentForm(props, hunks, (at) => visibleThreads.value.filter((t) => threadKey(t) === at).length)
@@ -281,6 +292,7 @@ const Connectors = () => h('svg', { class: 'absolute inset-0 overflow-visible', 
           v-model:open="unplacedOpen"
           :threads="unplacedThreads"
           :drafts="unplacedDrafts"
+          :pending-replies="unplacedReplies"
           :drafts-stale="draftsStale"
           :other-range="unplacedDrafts.some((d) => otherRange(d.draft))"
           :language="language"

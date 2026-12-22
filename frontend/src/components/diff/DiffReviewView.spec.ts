@@ -125,6 +125,32 @@ describe('DiffReviewView submit dialog', () => {
     wrapper.unmount()
   })
 
+  it('reloads the drafts merged from GitHub after a submit found the pending review changed there, counting none it lost as posted', async () => {
+    const { wrapper, submit } = await openDialog()
+    const changed = 'conflict: your pending review changed on GitHub since gitura loaded it; the changes are loaded here, check them and submit again'
+    api.SubmitReview.mockRejectedValueOnce(new Error(changed))
+    // GitHub deleted the comment on main.go; the submodule draft was not posted.
+    api.SyncPendingReview.mockResolvedValueOnce(pending(subDraft('lib/a.c')))
+
+    submit()?.click()
+    await flushPromises()
+    expect(toastError).toHaveBeenCalledWith('Could not submit the review: ' + changed, {})
+    expect(document.body.textContent).toContain('1 pending comment')
+    wrapper.unmount()
+  })
+
+  it('still says a submodule draft was posted when the submit then found the pending review changed on GitHub', async () => {
+    const { wrapper, submit } = await openDialog()
+    const changed = 'conflict: your pending review changed on GitHub since gitura loaded it; the changes are loaded here, check them and submit again'
+    api.SubmitReview.mockRejectedValueOnce(new Error(changed))
+    api.SyncPendingReview.mockResolvedValueOnce(pending(draft('main.go')))
+
+    submit()?.click()
+    await flushPromises()
+    expect(toastError).toHaveBeenCalledWith('Could not submit the review: ' + changed, { description: expect.stringContaining('already posted') })
+    wrapper.unmount()
+  })
+
   it('reloads the drafts after a failed submit and says when some were already posted', async () => {
     const { wrapper, submit } = await openDialog()
     api.SubmitReview.mockRejectedValueOnce(new Error('github: 422'))
@@ -427,6 +453,20 @@ describe('DiffReviewView nested submodule pointer', () => {
     wrapper.findComponent(DiffFileSidebar).vm.$emit('select', fileKey(lib))
     await flushPromises()
     expect(shownThreads()).toEqual(['lib'])
+    wrapper.unmount()
+  })
+
+  it('hides the synced pending review\'s comments from threads, which show as its drafts', async () => {
+    api.SyncPendingReview.mockResolvedValue({ ...pending(draft('lib')), review_id: 9 })
+    const comment = (id: number, review_id: number) => ({ id, review_id }) as model.ReviewCommentDTO
+    const thread = (root_id: number, comments: model.ReviewCommentDTO[]): model.CommentThreadDTO =>
+      ({ root_id, review_id: 1, node_id: '', comments, resolved: false, path: 'lib', line: 1, side: 'RIGHT', outdated: false })
+    const wrapper = mountView('', { threads: [thread(1, [comment(1, 9)]), thread(2, [comment(2, 1), comment(3, 9)])] })
+    await flushPromises()
+    wrapper.findComponent(DiffFileSidebar).vm.$emit('select', fileKey(lib))
+    await flushPromises()
+    const shown = wrapper.findComponent(FileViewStub).vm.$attrs.threads as model.CommentThreadDTO[]
+    expect(shown.map((t) => [t.root_id, t.comments.map((c) => c.id)])).toEqual([[2, [2]]])
     wrapper.unmount()
   })
 
