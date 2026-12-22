@@ -224,21 +224,26 @@ export function useDiffReview(local = false) {
 
   const draftIndex = (draft: model.DraftCommentDTO) => pendingReview.value?.comments?.indexOf(draft) ?? -1
 
+  // Equal drafts (two identical replies in one thread) are told apart by their order among themselves.
+  const sameAs = (identity: string) => (pendingReview.value?.comments ?? []).flatMap((c, i) => (draftIdentity(c) === identity ? [i] : []))
+
   // Looked up when the write runs: an earlier queued write may have removed a draft before it, shifting the rest.
-  function draftAt(identity: string): number {
-    const i = pendingReview.value?.comments?.findIndex((c) => draftIdentity(c) === identity) ?? -1
-    if (i < 0) throw new Error('conflict: pending comment changed; reload and try again')
+  function draftAt(identity: string, nth: number): number {
+    const i = sameAs(identity)[nth]
+    if (i === undefined) throw new Error('conflict: pending comment changed; reload and try again')
     return i
   }
 
   async function updateDraftComment(draft: model.DraftCommentDTO, base: string, next: string): Promise<void> {
     const id = draftIdentity(draft)
-    await draftWrite(() => UpdateDraftComment(draftAt(id), base, next))
+    const nth = Math.max(0, sameAs(id).indexOf(draftIndex(draft)))
+    await draftWrite(() => UpdateDraftComment(draftAt(id, nth), base, next))
   }
 
   async function deleteDraftComment(draft: model.DraftCommentDTO): Promise<void> {
     const id = draftIdentity(draft)
-    await draftWrite(() => DeleteDraftComment(draftAt(id), draft.body))
+    const nth = Math.max(0, sameAs(id).indexOf(draftIndex(draft)))
+    await draftWrite(() => DeleteDraftComment(draftAt(id, nth), draft.body))
   }
 
   async function discardPendingReview(): Promise<void> {

@@ -107,9 +107,6 @@ func (s *Session) restoredOnPointer(d model.DraftCommentDTO) bool {
 			rows = append(rows, f)
 		}
 	}
-	if d.ThreadID != "" {
-		return false
-	}
 	if len(rows) == 1 {
 		return s.pointerOf(rows[0]) != nil
 	}

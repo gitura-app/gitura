@@ -43,7 +43,7 @@ describe('DiffFileView', () => {
     wrapper.unmount()
   })
 
-  it('shows a reply draft in its thread, and one whose thread is not shown with the unplaced comments', () => {
+  it('shows a reply draft in its thread, and one whose thread is not shown on the file', () => {
     const thread = {
       root_id: 1, node_id: 'T1', line: 2, side: 'RIGHT', resolved: true, outdated: false,
       comments: [{ id: 1, body: 'root', author_login: 'dev' }],
@@ -54,12 +54,27 @@ describe('DiffFileView', () => {
       props: { file, diff, threads: [thread], drafts: [reply, orphan], showThreads: true, wrapLines: true,
         postComment: vi.fn(), unsentComments: reactive(new Map()) as UnsentComments },
     })
-    expect(wrapper.text()).not.toContain('Whole file')
-    const toggle = wrapper.findAll('button[aria-expanded]').find((b) => b.text().includes('outside the visible diff'))
-    expect(toggle?.text()).toBe('1 comment outside the visible diff · 1 pending')
+    expect(wrapper.text()).not.toContain('outside the visible diff')
+    const cards = wrapper.findAll('.border-dashed')
+    expect(cards.map((c) => c.text().includes('lost reply'))).toContain(true)
+    expect(cards.find((c) => c.text().includes('lost reply'))?.text()).toContain('Reply · submitted with your review')
     const inThread = wrapper.findAll('.font-sans').find((el) => el.text().includes('root'))
     expect(inThread?.text()).toContain('Reply · submitted with your review')
     expect(inThread?.text()).toContain('my reply')
+    wrapper.unmount()
+  })
+
+  it('shows a reply on the file when the diff has no hunks to hold its thread', () => {
+    const thread = {
+      root_id: 1, node_id: 'T1', line: 2, side: 'RIGHT', resolved: false, outdated: true,
+      comments: [{ id: 1, body: 'root', author_login: 'dev' }],
+    } as model.CommentThreadDTO
+    const reply = { path: 'a.ts', line: 0, side: 'RIGHT', body: 'my reply', thread_id: 'T1' } as model.DraftCommentDTO
+    const wrapper = mount(DiffFileView, {
+      props: { file: { ...file, is_binary: true }, diff: null, threads: [thread], drafts: [reply], showThreads: true, wrapLines: true,
+        postComment: vi.fn(), unsentComments: reactive(new Map()) as UnsentComments },
+    })
+    expect(wrapper.text()).toContain('my reply')
     wrapper.unmount()
   })
 

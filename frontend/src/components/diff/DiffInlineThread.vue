@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, onMounted, ref } from 'vue'
+import { computed, inject, onMounted, ref, watch } from 'vue'
 import { ChevronRight, CheckCircle2, MessageSquare } from '@lucide/vue'
 import type * as model from '@/types/model'
 import { Badge } from '@/components/ui/badge'
@@ -37,6 +37,7 @@ const replyDrafts = inject<(threadId: string) => model.DraftCommentDTO[]>('reply
 const drafts = computed(() => replyDrafts(props.thread.node_id))
 // A pending reply keeps the thread open, so the reply isn't hidden.
 const collapsed = ref((props.thread.resolved || props.thread.outdated) && !drafts.value.length)
+watch(() => drafts.value.length, (n, was) => { if (n > was) collapsed.value = false })
 const root = computed(() => props.thread.comments[0])
 const preview = computed(() => markdownPreview(root.value?.body ?? ''))
 const { avatarSrc, handleAvatarError, avatarInitial } = useAvatarFallback()

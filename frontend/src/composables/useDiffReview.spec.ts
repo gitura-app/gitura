@@ -7,10 +7,12 @@ import { flushPromises } from '@vue/test-utils'
 const SetFileViewed = vi.fn()
 const AddDraftComment = vi.fn()
 const DeleteDraftComment = vi.fn()
+const UpdateDraftComment = vi.fn()
 vi.mock('@/api/pr', () => ({
   SetFileViewed: (...a: unknown[]) => SetFileViewed(...a),
   AddDraftComment: (...a: unknown[]) => AddDraftComment(...a),
   DeleteDraftComment: (...a: unknown[]) => DeleteDraftComment(...a),
+  UpdateDraftComment: (...a: unknown[]) => UpdateDraftComment(...a),
   GetFileDiff: vi.fn().mockResolvedValue({}),
   GetPRFiles: vi.fn(),
   GetViewedFiles: vi.fn(),
@@ -332,6 +334,16 @@ describe('useDiffReview.draftsSettled', () => {
     done[1](pending({ comments: [{ path: 'a.go', body: 'one' }, { path: 'b.go', body: 'two' }] }))
     await second
     expect(review.pendingReview.value?.comments).toHaveLength(2)
+  })
+
+  it('edits the second of two identical replies, not the first', async () => {
+    const reply = { path: 'a.go', line: 0, side: 'RIGHT', body: 'same', thread_id: 'T1' }
+    UpdateDraftComment.mockResolvedValue(pending({ comments: [reply, reply] }))
+    const review = useDiffReview()
+    review.pendingReview.value = pending({ comments: [{ ...reply }, { ...reply }] })
+    const [, second] = review.pendingReview.value.comments ?? []
+    await review.updateDraftComment(second, 'same', 'changed')
+    expect(UpdateDraftComment).toHaveBeenLastCalledWith(1, 'same', 'changed')
   })
 
   it('finds a queued delete\'s draft when it runs, after earlier writes moved it', async () => {

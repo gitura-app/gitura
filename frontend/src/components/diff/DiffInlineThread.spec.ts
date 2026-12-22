@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vite-plus/test'
 import { mount } from '@vue/test-utils'
+import { nextTick, ref } from 'vue'
 import DiffInlineThread from './DiffInlineThread.vue'
 import CommentDiffHunk from '@/components/comment/CommentDiffHunk.vue'
 import { renderGitHubMarkdown } from '@/lib/markdown/markdown'
@@ -33,6 +34,19 @@ describe('DiffInlineThread', () => {
       props: { thread: { ...thread, resolved, outdated } as model.CommentThreadDTO, language: 'typescript' },
     })
     expect(wrapper.get('button[aria-expanded]').attributes('aria-expanded')).toBe(expanded)
+  })
+
+  it('opens a collapsed thread when a reply draft arrives after it mounted', async () => {
+    const drafts = ref<model.DraftCommentDTO[]>([])
+    const wrapper = mount(DiffInlineThread, {
+      props: { thread: { ...thread, resolved: true } as model.CommentThreadDTO, language: 'typescript' },
+      global: { provide: { replyDrafts: (id: string) => drafts.value.filter((d) => d.thread_id === id) } },
+    })
+    expect(wrapper.get('button[aria-expanded]').attributes('aria-expanded')).toBe('false')
+    drafts.value = [{ path: 'a.ts', line: 0, side: 'RIGHT', body: 'my reply', thread_id: 'T1' }]
+    await nextTick()
+    expect(wrapper.get('button[aria-expanded]').attributes('aria-expanded')).toBe('true')
+    expect(wrapper.text()).toContain('my reply')
   })
 
   it('limits the outdated hunk to four content lines when expanded', async () => {

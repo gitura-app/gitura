@@ -88,8 +88,10 @@ const placedThreads = computed(() =>
 const unplacedThreads = computed(() => visibleThreads.value.filter((t) => t.line && !placedThreads.value.includes(t)))
 const unplacedOpen = ref(true)
 
-// A reply shows in its thread; one whose thread isn't shown falls through to the unplaced strip.
-const shownThreadIds = computed(() => new Set(visibleThreads.value.map((t) => t.node_id)))
+// A reply shows in its thread; one whose thread isn't rendered shows on the file instead.
+// Without hunks, only the file's own threads render.
+const renderedThreads = computed(() => (!binary.value && hunks.value.length ? visibleThreads.value : fileThreads.value))
+const shownThreadIds = computed(() => new Set(renderedThreads.value.map((t) => t.node_id)))
 provide('replyDrafts', (threadId: string) => props.drafts.filter((d) => d.thread_id === threadId))
 // Keyed by line, not by position in the review: removing one draft must not re-key the others.
 const indexedDrafts = computed(() => {
@@ -102,7 +104,7 @@ const indexedDrafts = computed(() => {
   })
 })
 // No line numbers to go stale, so these show even when the drafts were written on an older commit.
-const fileDrafts = computed(() => indexedDrafts.value.filter((d) => !d.draft.line && !d.draft.thread_id))
+const fileDrafts = computed(() => indexedDrafts.value.filter((d) => !d.draft.line))
 provide('draftsStale', computed(() => !!props.draftsStale))
 // A draft pinned to another submodule range has line numbers from that range's diff, not this one.
 const otherRange = (d: model.DraftCommentDTO) => !!d.range && d.range !== props.submoduleRange
