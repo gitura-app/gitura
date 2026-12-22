@@ -5,8 +5,6 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
-	"slices"
-	"strings"
 
 	"go.laravel.com/db"
 	"go.laravel.com/web"
@@ -140,13 +138,13 @@ func Approve(r *web.Request) *web.Response {
 	return c.back(url.Values{"code": {issued}, "iss": {Issuer(r)}})
 }
 
-// grantedScope is the scope a sign-in asking for scope gets: the desktop app's when it asks for "app", else an
-// agent's, whatever else an MCP client asks for.
+// grantedScope is what a sign-in asking for scope gets: the desktop app's when it asks for "app", else an agent's,
+// whatever else an MCP client asks for. Either comes with the pull requests the consent page names.
 func grantedScope(scope string) string {
-	if slices.Contains(strings.Fields(scope), models.ScopeApp) {
-		return models.ScopeApp
+	if models.HasScope(scope, models.ScopeApp) {
+		return models.ScopeApp + " " + models.ScopePRs
 	}
-	return models.ScopeMCP
+	return models.ScopeMCP + " " + models.ScopePRs
 }
 
 var consentPage = template.Must(template.New("consent").Parse(`<!doctype html>
@@ -164,10 +162,11 @@ button[value=allow]{background:#059669;border-color:#059669;color:#fff}
 </style></head>
 <body><main>
 {{if .App}}<h1>Allow {{.Client}} to answer for you as {{.Login}}?</h1>
-<p>{{.Client}} can then read your inbox, guided reviews and design grills, answer them as you do here, and post your guided reviews to GitHub. Agents on that computer can also use gitura through <code>gitura mcp</code>, without signing in again. Only allow the gitura app on your own computer, never an agent.</p>
+<p>{{.Client}} can then read your inbox, guided reviews and design grills, answer them as you do here, and post your guided reviews and the replies you approve to GitHub. Agents on that computer can also use gitura through <code>gitura mcp</code>, without signing in again, and read your pull requests and their comments, private repositories included. Only allow the gitura app on your own computer, never an agent.</p>
 <p>After you choose, gitura sends you back to <strong>{{.Host}}</strong>. You can sign the app out in Settings.</p>
 {{else}}<h1>Allow {{.Client}} to use gitura as {{.Login}}?</h1>
 <p>{{.Client}} can then post to your inbox and start guided reviews and design grills, and read what you answer in them.</p>
+<p>It can also read your pull requests and their comments, private repositories included, and propose replies. It can't post to GitHub: you post its replies, or discard them.</p>
 <p>After you choose, gitura sends you back to <strong>{{.Host}}</strong>. You can sign the agent out in Settings.</p>
 {{end}}
 <form method="post" action="{{.Action}}">
@@ -202,7 +201,7 @@ func consent(r *web.Request, c checked, user *models.User) *web.Response {
 	var b bytes.Buffer
 	err := consentPage.Execute(&b, map[string]any{
 		"Client": c.client.Name, "Login": "@" + user.Login, "Host": host, "Action": AuthorizePath, "Token": r.Session().Token(),
-		"App": grantedScope(in.Scope) == models.ScopeApp,
+		"App": models.HasScope(in.Scope, models.ScopeApp),
 		"Fields": map[string]string{
 			"response_type": in.ResponseType, "client_id": in.ClientID, "redirect_uri": in.RedirectURI,
 			"code_challenge": in.CodeChallenge, "code_challenge_method": in.CodeChallengeMethod,

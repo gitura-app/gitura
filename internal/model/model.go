@@ -47,6 +47,8 @@ type ReviewCommentDTO struct {
 	CreatedAt    string `json:"created_at"` // RFC3339
 	IsSuggestion bool   `json:"is_suggestion"`
 	HTMLURL      string `json:"html_url,omitempty"`
+	// Pending is set on a comment of the user's own unsubmitted review, which only they see.
+	Pending bool `json:"pending,omitempty"`
 }
 
 // CommentThreadDTO groups a root ReviewComment with all its replies.
@@ -367,6 +369,8 @@ type InFlightReviewDTO struct {
 type ReviewSubmitRequest struct {
 	Body    string `json:"body,omitempty"` // optional top-level review message
 	Verdict string `json:"verdict"`        // "APPROVE" | "REQUEST_CHANGES" | "COMMENT"
+	// HeadSHA is the head commit the user looked at; a review without comments is refused once another was loaded.
+	HeadSHA string `json:"head_sha,omitempty"`
 	// Submodules says what to do with the drafts that can go to each submodule's PR, one per submodule
 	// with drafts; a "fold" choice has them added to Body.
 	Submodules []SubmoduleReviewChoice `json:"submodules,omitempty"`
@@ -453,6 +457,9 @@ type AppearanceDTO struct {
 // the run was launched from the thread body or a non-comment context.
 // Path and Line place a run launched from a pending comment, which has no thread yet.
 type RunContext struct {
+	// PR is the pull request the command is about; without it, the local checkout of review session LocalSession.
+	PR           *PRID  `json:"pr,omitempty"`
+	LocalSession int64  `json:"local_session,omitempty"`
 	ThreadRootID int64  `json:"thread_root_id,omitempty"`
 	CommentID    int64  `json:"comment_id,omitempty"`
 	Path         string `json:"path,omitempty"`
@@ -466,10 +473,14 @@ type RunOutput struct {
 	Chunk  string `json:"chunk"`
 }
 
-// LoadProgress reports how many review threads of Total have loaded; Total is -1 while unknown.
+// LoadProgress reports how many review threads of Total have loaded for pull request Owner/Repo#Number; Total is -1
+// while unknown.
 type LoadProgress struct {
-	Loaded int `json:"loaded"`
-	Total  int `json:"total"`
+	Owner  string `json:"owner"`
+	Repo   string `json:"repo"`
+	Number int    `json:"number"`
+	Loaded int    `json:"loaded"`
+	Total  int    `json:"total"`
 }
 
 // RunResult holds the outcome of a single command execution.

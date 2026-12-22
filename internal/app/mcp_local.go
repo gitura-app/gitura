@@ -3,16 +3,11 @@ package app
 import (
 	"context"
 	"io"
-	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	laravel "go.laravel.com"
 
-	"app/internal/grill"
-	"app/internal/guide"
-	"app/internal/inbox"
 	"app/internal/logger"
-	"app/models"
 )
 
 // ServeLocalMCP serves the agents' MCP server on in and out straight over the state database, for when no app
@@ -20,10 +15,14 @@ import (
 // or design grill launches it showing that one (launch gets the app's flags). The app follows what this writes
 // like another window's changes.
 func ServeLocalMCP(ctx context.Context, web *laravel.App, in io.ReadCloser, out io.WriteCloser, launch func(args ...string) error) error {
-	ctx = web.Context(ctx)
-	u, err := models.LocalUser(ctx)
-	if err != nil {
+	a := New("")
+	a.web, a.ctx = web, web.Context(ctx)
+	// Following other processes' changes wakes a wait on what the user does in the app.
+	if err := a.startLocal(); err != nil {
 		return err
+	}
+	if _, err := a.restore(); err != nil {
+		logger.L.Warn("mcp: no GitHub sign-in; the pull request tools are unavailable", "err", err)
 	}
 	open := func(flag string) func(string) {
 		return func(id string) {
@@ -32,11 +31,8 @@ func ServeLocalMCP(ctx context.Context, web *laravel.App, in io.ReadCloser, out 
 			}
 		}
 	}
-	// Following other processes' changes wakes a wait on what the user does in the app.
-	guides, grills, box := guide.NewStore(u.ID), grill.NewStore(u.ID), inbox.NewStore(u.ID)
-	guides.Follow(ctx, time.Second)
-	grills.Follow(ctx, time.Second)
-	box.Follow(ctx, time.Second)
-	server := guide.NewMCPServer(guides, open("--open-guide"), grill.MCPTools(grills, open("--open-grill")), inbox.MCPTools(box))
-	return server.Run(ctx, &mcp.IOTransport{Reader: in, Writer: out})
+	server := a.newMCPServer(open("--open-guide"), open("--open-grill"))
+	// The user signs in and out in the app, while this process lives as long as the agent's session.
+	server.AddReceivingMiddleware(beforePRTools(a.followStored))
+	return server.Run(a.ctx, &mcp.IOTransport{Reader: in, Writer: out})
 }

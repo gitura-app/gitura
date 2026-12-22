@@ -116,6 +116,39 @@ func TestMCPTools_ListFilters_ReturnsMatchingItems(t *testing.T) {
 	toolError(t, cs, "list_inbox_items", map[string]any{"status": "bogus"})
 }
 
+func TestMCPTools_RepoAndSession_PostedListedAndDescribed(t *testing.T) {
+	s := newTestStore(t)
+	cs := connect(t, s)
+	call[postOut](t, cs, "post_inbox_item", post("a", "A"))
+	origin := map[string]any{"app": "t3", "id": "thr_1", "url": "https://t3.example/thr_1"}
+	call[postOut](t, cs, "post_inbox_item", map[string]any{"source": "S", "title": "B", "repo": "Acme/API", "session": origin})
+
+	byRepo := call[map[string][]map[string]any](t, cs, "list_inbox_items", map[string]any{"repo": "acme/api"})
+	require.Len(t, byRepo["items"], 1)
+	assert.Equal(t, "Acme/API", byRepo["items"][0]["repo"])
+	assert.Equal(t, origin, byRepo["items"][0]["session"])
+	all := call[map[string][]map[string]any](t, cs, "list_inbox_items", map[string]any{})
+	require.Len(t, all["items"], 2)
+	assert.NotContains(t, all["items"][1], "repo")
+	assert.NotContains(t, all["items"][1], "session")
+
+	toolError(t, cs, "list_inbox_items", map[string]any{"repo": "api"})
+	toolError(t, cs, "post_inbox_item", map[string]any{"source": "S", "title": "T", "repo": "api"})
+	toolError(t, cs, "post_inbox_item", map[string]any{"source": "S", "title": "T", "session": map[string]any{"app": "t3"}})
+
+	tools, err := cs.ListTools(testCtx(t), nil)
+	require.NoError(t, err)
+	for _, tool := range tools.Tools {
+		if tool.Name != "post_inbox_item" {
+			continue
+		}
+		schema, err := json.Marshal(tool.InputSchema)
+		require.NoError(t, err)
+		assert.Contains(t, string(schema), "GitHub repository the decision is about")
+		assert.Contains(t, string(schema), "program the session runs in")
+	}
+}
+
 func TestMCPTools_CloseByID_MarksDone(t *testing.T) {
 	s := newTestStore(t)
 	cs := connect(t, s)
@@ -139,7 +172,7 @@ func TestMCPTools_BadPost_ReturnsToolError(t *testing.T) {
 	toolError(t, cs, "post_inbox_item", model.InboxPost{Source: "S", Title: "T", Links: []model.InboxLink{{Label: "x", URL: "javascript:alert(1)"}}})
 	toolError(t, cs, "post_inbox_item", model.InboxPost{Source: "S", Title: "T", ReplyCommand: &model.InboxReplyCommand{Argv: []string{"cat"}, Cwd: "rel"}})
 	toolError(t, cs, "post_inbox_item", map[string]any{"source": "", "title": "T"})
-	items, err := s.List(testCtx(t), "", "")
+	items, err := s.List(testCtx(t), ListFilter{})
 	require.NoError(t, err)
 	assert.Empty(t, items)
 }

@@ -4,10 +4,11 @@ import "strings"
 
 // Notice kinds, one per notification toggle ("notify_" + kind).
 const (
-	NoticeInbox  = "inbox"
-	NoticeReview = "review"
-	NoticeGrill  = "grill"
-	NoticeRun    = "run"
+	NoticeInbox    = "inbox"
+	NoticeReview   = "review"
+	NoticeGrill    = "grill"
+	NoticeProposal = "proposal"
+	NoticeRun      = "run"
 )
 
 // Notice is something an agent or a command did that the user may want a notification about: a desktop
@@ -17,7 +18,7 @@ type Notice struct {
 	Kind  string `json:"kind"`
 	Title string `json:"title"`
 	Body  string `json:"body,omitempty"`
-	// ID is the inbox item, guided review or design grill a click opens; "" opens nothing in particular.
+	// ID is the inbox item, guided review or design grill a click opens, or the pull request ("owner/repo#12") of reply proposals; "" opens nothing in particular.
 	ID string `json:"id,omitempty"`
 }
 

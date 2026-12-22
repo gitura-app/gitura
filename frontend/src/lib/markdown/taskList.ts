@@ -3,6 +3,7 @@ import { toast } from 'vue-sonner'
 import { UpdateBodyIfUnchanged } from '@/api/pr'
 import { setTaskListItem } from '@/lib/markdown/markdown'
 import { errorMessage } from '@/lib/utils'
+import type { PRId } from '@/types/pr'
 
 export type TaskToggle = (index: number, checked: boolean) => Promise<void>
 export type TaskSource = 'pr_body' | 'issue_comment' | 'review_comment' | 'review'
@@ -12,19 +13,19 @@ const queues = new WeakMap<object, Promise<unknown>>()
 // Callers build togglers in templates; a stable function keeps the markdown from re-rendering.
 const togglers = new WeakMap<object, TaskToggle>()
 
-/** Toggles a checkbox in `target`'s body on GitHub and writes the new body back onto it. */
-export function taskToggler(kind: TaskSource, id: number, target: { body: string }): TaskToggle {
+/** Toggles a checkbox in `target`'s body, on `pr`, on GitHub and writes the new body back onto it. */
+export function taskToggler(pr: PRId, kind: TaskSource, id: number, target: { body: string }): TaskToggle {
   let toggle = togglers.get(target)
-  if (!toggle) togglers.set(target, (toggle = makeToggler(kind, id, target)))
+  if (!toggle) togglers.set(target, (toggle = makeToggler(pr, kind, id, target)))
   return toggle
 }
 
-function makeToggler(kind: TaskSource, id: number, target: { body: string }): TaskToggle {
+function makeToggler(pr: PRId, kind: TaskSource, id: number, target: { body: string }): TaskToggle {
   return (index, checked) => {
     const run = (queues.get(target) ?? Promise.resolve()).catch(() => {}).then(async () => {
       const next = setTaskListItem(target.body, index, checked)
       if (next === null) throw new Error('this checkbox changed; refresh to see the latest')
-      target.body = await UpdateBodyIfUnchanged(kind, id, target.body, next)
+      target.body = await UpdateBodyIfUnchanged(pr, kind, id, target.body, next)
     })
     queues.set(target, run)
     return run

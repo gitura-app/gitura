@@ -17,17 +17,23 @@ import CountUp from '@/components/motion/CountUp.vue'
 import { EmptyNote, SegmentedSwitch } from '@/components/layout'
 import DrawnCheck from '@/components/comment/DrawnCheck.vue'
 import PRTimelinePanel from '@/components/pr/PRTimelinePanel.vue'
+import PRChecks from '@/components/pr/PRChecks.vue'
+import Reveal from '@/components/motion/Reveal.vue'
 import SplitRunButton from '@/components/run/SplitRunButton.vue'
 import { commands } from '@/composables/useCommands'
 import { prInput, reviewInput } from '@/lib/runInput'
 import { formatTimestamp } from '@/lib/time'
+import { checksLabel } from '@/lib/pr/checks'
+import { useReviewPR } from '@/composables/useReviewTarget'
 
 const props = defineProps<{
   overview: model.PROverviewDTO | null
   timeline: model.PRTimelineDTO | null
   threads: model.CommentThreadDTO[]
+  checks?: model.PRChecks
 }>()
 const emit = defineEmits<{ (e: 'ran'): void }>()
+const pr = useReviewPR()
 const cmds = computed(() => commands.value ?? [])
 // Stays visible while its own menu is open, when the pointer has left the card.
 const hoverRunClass = 'opacity-0 transition-opacity duration-faster group-hover/edit:opacity-100 max-md:opacity-100 group-hover/edit:duration-0 focus-within:opacity-100 focus-within:duration-0 has-[[data-state=open]]:opacity-100'
@@ -102,6 +108,8 @@ function reviewStateLabel(review: model.ReviewDTO): string {
 function avatarKey(prefix: string, id: number): string {
   return `${prefix}:${id}`
 }
+
+const hasChecks = computed(() => !!props.checks && props.checks.state !== 'none')
 
 const hasBranches = computed(() => !!(props.overview?.summary.base_branch && props.overview.summary.head_branch))
 
@@ -195,12 +203,29 @@ async function copyBranch(name: string): Promise<void> {
                   :repo-owner="overview.summary.head_owner || overview.summary.owner"
                   :repo-name="overview.summary.head_repo || overview.summary.repo"
                   :repo-ref="overview.summary.head_sha"
-                  :toggle-task="taskToggler('pr_body', 0, overview.summary)"
+                  :toggle-task="taskToggler(pr, 'pr_body', 0, overview.summary)"
                 />
               </div>
               <p v-else class="text-sm text-muted-foreground">No pull request description.</p>
             </CardContent>
           </Card>
+
+          <!-- Checks answer after the overview does, and glide in; closed, the margin takes back the column's gap. -->
+          <Reveal key="checks" axis="y" :open="hasChecks" :class="!hasChecks && '-mt-4'">
+            <section v-if="checks" class="rounded-xl border border-border px-6 py-3 text-sm" aria-label="Checks">
+              <h2 class="flex items-center gap-2 font-medium"><PRChecks :checks="checks" icon-only />{{ checksLabel(checks) }}</h2>
+              <ul v-if="checks.failures.length" class="mt-2 divide-y divide-border border-t border-border">
+                <li v-for="(failure, i) in checks.failures" :key="i" class="flex items-center gap-3 py-1.5">
+                  <a v-if="failure.url" :href="failure.url" data-vim-item class="min-w-0 truncate underline-offset-4 hover:underline max-md:py-1.5" :title="failure.name">{{ failure.name }}</a>
+                  <span v-else class="min-w-0 truncate" :title="failure.name">{{ failure.name }}</span>
+                  <span class="ml-auto shrink-0 text-xs text-danger">{{ failure.state.replaceAll('_', ' ') }}</span>
+                </li>
+                <li v-if="checks.failed > checks.failures.length" class="py-1.5 text-xs text-muted-foreground">
+                  <a :href="`${overview.summary.html_url}/checks`" class="underline underline-offset-4">{{ checks.failed - checks.failures.length }} more on GitHub</a>
+                </li>
+              </ul>
+            </section>
+          </Reveal>
 
           <div key="mode" class="flex items-center gap-2" :class="cascade && 'wow-rise'" :style="{ '--i': 1 }">
             <h2 class="text-sm font-semibold">Activity</h2>
@@ -251,7 +276,7 @@ async function copyBranch(name: string): Promise<void> {
                           </div>
                         </template>
                         <div :class="surfaceClass">
-                          <PlainMarkdownBody :content="comment.body" :baseURL="comment.html_url" :toggle-task="taskToggler('issue_comment', comment.id, comment)" />
+                          <PlainMarkdownBody :content="comment.body" :baseURL="comment.html_url" :toggle-task="taskToggler(pr, 'issue_comment', comment.id, comment)" />
                         </div>
                       </EditableComment>
                     </Card>
@@ -343,7 +368,7 @@ async function copyBranch(name: string): Promise<void> {
                         </template>
                         <div class="space-y-3">
                           <div v-if="review.body" :class="surfaceClass">
-                            <PlainMarkdownBody :content="review.body" :baseURL="review.html_url" :toggle-task="taskToggler('review', review.review_id, review)" />
+                            <PlainMarkdownBody :content="review.body" :baseURL="review.html_url" :toggle-task="taskToggler(pr, 'review', review.review_id, review)" />
                           </div>
                           <div v-else class="text-sm text-muted-foreground">No review body.</div>
 

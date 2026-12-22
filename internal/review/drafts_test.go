@@ -13,20 +13,20 @@ import (
 func TestUpdateAndDeleteDraftComment_StaleOrBlankThenValid_RejectsThenApplies(t *testing.T) {
 	app := signIn(&Session{pendingComments: []model.DraftCommentDTO{{Body: "a"}, {Body: "b"}}, pendingHeadSHA: "sha"}, nil, "")
 
-	_, err := app.UpdateDraftComment(1, "stale", "x")
+	_, err := app.UpdateDraftComment(0, 1, "stale", "x")
 	assert.ErrorContains(t, err, "conflict:")
-	_, err = app.UpdateDraftComment(1, "b", "  ")
+	_, err = app.UpdateDraftComment(0, 1, "b", "  ")
 	assert.ErrorContains(t, err, "validation:")
 
-	got, err := app.UpdateDraftComment(1, "b", "b2")
+	got, err := app.UpdateDraftComment(0, 1, "b", "b2")
 	require.NoError(t, err)
 	assert.Equal(t, "b2", got.Comments[1].Body)
 
-	got, err = app.DeleteDraftComment(0, "a")
+	got, err = app.DeleteDraftComment(0, 0, "a")
 	require.NoError(t, err)
 	assert.Equal(t, []model.DraftCommentDTO{{Body: "b2"}}, got.Comments)
 
-	got, err = app.DeleteDraftComment(0, "b2")
+	got, err = app.DeleteDraftComment(0, 0, "b2")
 	require.NoError(t, err)
 	assert.False(t, got.HasPending)
 	assert.Empty(t, app.pendingHeadSHA)

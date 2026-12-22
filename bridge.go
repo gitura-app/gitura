@@ -58,6 +58,6 @@ func (noLocal) PostItem(context.Context, model.InboxPost) (string, error) { retu
 func (noLocal) CloseItem(context.Context, string, string) (string, error) { return "", errNoLocalInbox }
 
 // ListItems refuses: this build has no local inbox.
-func (noLocal) ListItems(context.Context, string, string) ([]model.InboxItem, error) {
+func (noLocal) ListItems(context.Context, inbox.ListFilter) ([]model.InboxItem, error) {
 	return nil, errNoLocalInbox
 }

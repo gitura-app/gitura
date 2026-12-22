@@ -13,6 +13,7 @@ import (
 	"app/internal/fsutil"
 	"app/internal/gitlocal"
 	"app/internal/logger"
+	"app/internal/model"
 	"app/internal/settings"
 )
 
@@ -56,7 +57,7 @@ func (a *App) prLocalPath(owner, repo string, number int) string {
 		return ""
 	}
 	head := ""
-	if l := a.Review().Loaded(); l.IsPR(owner, repo, number) {
+	if l, ok := a.Reviews().Peek(model.PRID{Owner: owner, Repo: repo, Number: number}); ok {
 		head = l.PR.HeadBranch
 	}
 	path := gitlocal.WorktreeFor(a.ctx, clone, head)

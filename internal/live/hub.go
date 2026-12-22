@@ -36,6 +36,13 @@ func (h *Hub) Publish(user int64, e Event) {
 	}
 }
 
+// Listening reports whether user has a subscriber.
+func (h *Hub) Listening(user int64) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.subs[user]) > 0
+}
+
 // Subscribe returns a channel of user's events, and the function that ends the subscription.
 func (h *Hub) Subscribe(user int64) (<-chan Event, func()) {
 	ch := make(chan Event, buffer)

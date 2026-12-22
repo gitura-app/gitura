@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"app/internal/gitlocal"
 	"app/internal/model"
 )
 
@@ -40,7 +41,7 @@ func TestLocalReview_TrackedDirBecomesSubmodule_DiffsViewedAndDraftsPerFile(t *t
 	app := signIn(&Session{ctx: context.Background()}, nil, "")
 	_, err := app.StartLocalReview(dir, "HEAD")
 	require.NoError(t, err)
-	t.Cleanup(app.stopLocal)
+	t.Cleanup(func() { stopLocal(app) })
 
 	files, err := app.GetPRFiles()
 	require.NoError(t, err)
@@ -90,7 +91,7 @@ func TestLocalReview_ParentFileAndNestedPointerSharePath_SeparateRows(t *testing
 	app := signIn(&Session{ctx: context.Background()}, nil, "")
 	_, err := app.StartLocalReview(dir, "HEAD")
 	require.NoError(t, err)
-	t.Cleanup(app.stopLocal)
+	t.Cleanup(func() { stopLocal(app) })
 
 	files, err := app.GetPRFiles()
 	require.NoError(t, err)
@@ -159,7 +160,7 @@ func TestLocalReview_SubmoduleAndFileSwapAtOnePath_EachRowHasOwnDiffViewedAndDra
 			app := signIn(&Session{ctx: context.Background()}, nil, "")
 			_, err := app.StartLocalReview(typeChangeRepo(t, fileFirst), "HEAD")
 			require.NoError(t, err)
-			t.Cleanup(app.stopLocal)
+			t.Cleanup(func() { stopLocal(app) })
 
 			files, err := app.GetPRFiles()
 			require.NoError(t, err)
@@ -213,7 +214,7 @@ func TestLocalReview_RefreshDuringDraftsViewedAndRestarts_NoRace(t *testing.T) {
 	app := signIn(&Session{ctx: context.Background()}, nil, "")
 	_, err := app.StartLocalReview(dir, "HEAD")
 	require.NoError(t, err)
-	t.Cleanup(app.stopLocal)
+	t.Cleanup(func() { stopLocal(app) })
 	_, err = app.GetPRFiles()
 	require.NoError(t, err)
 
@@ -231,7 +232,7 @@ func TestLocalReview_RefreshDuringDraftsViewedAndRestarts_NoRace(t *testing.T) {
 		_, _ = app.SetFileViewed("", "a.txt", false, true)
 		_, _ = app.GetViewedFiles()
 		if i%2 == 0 {
-			app.stopLocal()
+			stopLocal(app)
 		}
 		_, err = app.StartLocalReview(dir, "HEAD")
 		require.NoError(t, err)
@@ -246,7 +247,7 @@ func TestStopLocalReview_LateStopOfAReplacedSession_KeepsTheNewOne(t *testing.T)
 	require.NoError(t, err)
 	current, err := app.StartLocalReview(dir, "HEAD")
 	require.NoError(t, err)
-	t.Cleanup(app.stopLocal)
+	t.Cleanup(func() { stopLocal(app) })
 
 	app.StopLocalReview(old)
 	require.NotNil(t, app.local.Load(), "a stop for the replaced session must leave the new one running")
@@ -262,7 +263,7 @@ func TestAddDraftComment_WrittenOnAReplacedSessionOrAPR_IsRefused(t *testing.T) 
 	require.NoError(t, err)
 	current, err := app.StartLocalReview(dir, "HEAD")
 	require.NoError(t, err)
-	t.Cleanup(app.stopLocal)
+	t.Cleanup(func() { stopLocal(app) })
 
 	_, err = app.AddDraftComment(model.DraftCommentDTO{Path: "lib", Line: 1, Side: "RIGHT", Body: "late", Session: old})
 	assert.ErrorContains(t, err, "conflict:")
@@ -275,4 +276,52 @@ func TestAddDraftComment_WrittenOnAReplacedSessionOrAPR_IsRefused(t *testing.T) 
 	app.StopLocalReview(current)
 	_, err = app.AddDraftComment(model.DraftCommentDTO{Path: "lib", Line: 1, Side: "RIGHT", Body: "after", Session: current})
 	assert.ErrorContains(t, err, "conflict:")
+}
+
+// stopLocal closes the checkout s has open, whichever session opened it.
+func stopLocal(s *Session) {
+	if l := s.local.Load(); l != nil {
+		s.StopLocalReview(l.session)
+	}
+}
+
+func TestStartLocalReview_SameCheckoutAfterClosing_KeepsDrafts(t *testing.T) {
+	dir, other := t.TempDir(), t.TempDir()
+	for _, d := range []string{dir, other} {
+		gitRun(t, d, "init", "-q", "-b", "main")
+		gitRun(t, d, "commit", "-q", "--allow-empty", "-m", "a")
+	}
+	s := NewSessions(Deps{Ctx: t.Context(), Emit: func(string, ...any) {}}).Local()
+	open := func(d string) {
+		session, err := s.StartLocalReview(d, gitlocal.BaseHEAD)
+		require.NoError(t, err)
+		s.StopLocalReview(session)
+	}
+	open(dir)
+	s.pendingComments = []model.DraftCommentDTO{{Body: "mine"}}
+	open(dir)
+	assert.Len(t, s.pendingComments, 1)
+	open(other)
+	assert.Empty(t, s.pendingComments)
+}
+
+func TestDraftChanges_FromAReplacedCheckout_AreRefused(t *testing.T) {
+	dir := typeChangeRepo(t, true)
+	s := signIn(&Session{ctx: context.Background()}, nil, "")
+	old, err := s.StartLocalReview(dir, "HEAD")
+	require.NoError(t, err)
+	current, err := s.StartLocalReview(dir, "HEAD")
+	require.NoError(t, err)
+	t.Cleanup(func() { stopLocal(s) })
+	s.pendingComments = []model.DraftCommentDTO{{Body: "mine"}}
+
+	_, err = s.UpdateDraftComment(old, 0, "mine", "x")
+	require.ErrorIs(t, err, errLocalGone)
+	_, err = s.DeleteDraftComment(old, 0, "mine")
+	require.ErrorIs(t, err, errLocalGone)
+	require.ErrorIs(t, s.DiscardPendingReview(old), errLocalGone)
+	assert.Len(t, s.pendingComments, 1)
+
+	require.NoError(t, s.DiscardPendingReview(current))
+	assert.Empty(t, s.pendingComments)
 }

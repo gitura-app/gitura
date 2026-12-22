@@ -3,7 +3,7 @@ import { mount } from '@vue/test-utils'
 import SideRail from './SideRail.vue'
 import { useReviewTabs } from '@/composables/useReviewTabs'
 
-const { tabBadges } = useReviewTabs()
+const { tabBadges, proposalCount } = useReviewTabs()
 
 const meta = { owner: 'acme', repo: 'web', number: 1, title: 'Fix it' }
 
@@ -23,6 +23,18 @@ describe('SideRail view badges', () => {
     expect(conversation.get('span').text()).toBe('3')
 
     expect(wrapper.get('[aria-label^="Files changed"]').get('span').text()).toBe('99+')
+  })
+})
+
+describe('SideRail proposed replies', () => {
+  it('counts them on Conversation apart from the unresolved threads', () => {
+    Object.assign(tabBadges, { conversation: 3 })
+    proposalCount.value = 1
+    const button = mount(SideRail, { props: { meta, login: 'me' }, global: { stubs: { UserMenu: true } } }).get('[aria-label^="Conversation"]')
+    expect(button.attributes('aria-label')).toBe('Conversation (3 unresolved threads, 1 proposed reply)')
+    expect(button.findAll('span').map((s) => s.text())).toEqual(['3', '1'])
+    proposalCount.value = 0
+    Object.assign(tabBadges, { conversation: 0 })
   })
 })
 

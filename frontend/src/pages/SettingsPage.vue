@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils'
 import { rowTone } from '@/lib/listRow'
 import { computed, reactive, ref, onMounted, watch } from 'vue'
 import { serverBuild } from '@/lib/platform/serverBuild'
+import { embedded } from '@/lib/platform/embedded'
 import { Button } from '@/components/ui/button'
 import { PageToolbar, SidePane } from '@/components/layout'
 import { DialogTitle } from '@/components/ui/dialog'
@@ -46,7 +47,9 @@ const DESKTOP_ONLY = ['commands', 'projects', 'server']
 const onDesktop = !serverBuild()
 const sections = onDesktop
   ? ALL_SECTIONS.filter((s) => s.value !== 'agents')
-  : [...ALL_SECTIONS.filter((s) => !DESKTOP_ONLY.includes(s.value)), { value: 'account', label: 'Account', icon: CircleUser } as const]
+  : embedded()
+    ? ALL_SECTIONS.filter((s) => s.value !== 'agents' && !DESKTOP_ONLY.includes(s.value))
+    : [...ALL_SECTIONS.filter((s) => !DESKTOP_ONLY.includes(s.value)), { value: 'account', label: 'Account', icon: CircleUser } as const]
 const section = ref<string>('appearance')
 // On a phone the section list and a section's content take turns filling the dialog.
 const sectionOpen = ref(false)
@@ -70,7 +73,7 @@ function burst(key: string): void {
 // Commands and Keybindings have their own tab content, with their toggles in it.
 const toggleSections = (Object.keys(TOGGLE_SECTIONS) as (keyof typeof TOGGLE_SECTIONS)[]).filter((s) => s !== 'commands' && s !== 'keybindings')
 
-const push = onDesktop ? null : usePush()
+const push = onDesktop || embedded() ? null : usePush()
 
 // Tab content remounts on every switch, so each tab's state lives here for as long as the dialog is open.
 const commenters = useSettingsCommenters()
@@ -84,6 +87,7 @@ onMounted(async () => {
   void loadSystemFonts()
   void loadIgnoredPRs()
   await commenters.load()
+  if (embedded()) return
   if (!onDesktop) return agents.loadSignIns()
   await commands.load()
   await projects.load()

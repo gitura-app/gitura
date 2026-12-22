@@ -14,17 +14,21 @@ import (
 // draft review comment). The comment is immediately visible on GitHub. A comment on a submodule
 // file goes to the submodule's open PR when its lines are in that PR's diff, and otherwise to the
 // loaded PR's conversation, quoting the file and lines.
-// Error prefix: "auth:" — no client; "notfound:" — no PR loaded; "conflict:" — written against another head,
+// Error prefix: "auth:" — no client; "notfound:" — PR absent; "conflict:" — written against another head,
 // or the submodule PR changed since it was loaded; "validation:" — Submodule is not a submodule the loaded PR has that file in; "github:" — API error.
 func (s *Session) PostImmediateComment(comment model.DraftCommentDTO) (model.ReviewCommentDTO, error) {
-	s.prMu.Lock()
+	c, err := s.postImmediate(comment)
+	if err == nil {
+		s.changed()
+	}
+	return c, err
+}
+
+func (s *Session) postImmediate(comment model.DraftCommentDTO) (model.ReviewCommentDTO, error) {
+	if err := s.lockLoaded(); err != nil {
+		return model.ReviewCommentDTO{}, err
+	}
 	defer s.prMu.Unlock()
-	if s.ghClient() == nil {
-		return model.ReviewCommentDTO{}, fmt.Errorf("auth: not authenticated")
-	}
-	if s.prCache == nil {
-		return model.ReviewCommentDTO{}, fmt.Errorf("notfound: no PR loaded; call LoadPR first")
-	}
 	sub, err := s.immediateSubmodule(comment)
 	if err != nil {
 		return model.ReviewCommentDTO{}, err
@@ -108,7 +112,7 @@ func (s *Session) postReviewComment(owner, repo string, number int, commit strin
 		created = c
 		return c.GetHTMLURL(), c != nil, err
 	}, func() (*github.Response, error) {
-		c, resp, err := s.ghClient().PullRequests.CreateComment(s.ctx, owner, repo, number, prComment)
+		c, resp, err := s.api().PullRequests.CreateComment(s.ctx, owner, repo, number, prComment)
 		if err == nil {
 			created = c
 			s.markClaimed(false, c.GetID())
@@ -128,7 +132,7 @@ func (s *Session) postFoldedComment(comment model.DraftCommentDTO) (model.Review
 		created = c
 		return c.GetHTMLURL(), c != nil, err
 	}, func() (*github.Response, error) {
-		c, resp, err := s.ghClient().Issues.CreateComment(s.ctx, s.prOwner, s.prRepo, s.prNumber, github.IssueCommentRequest{Body: body})
+		c, resp, err := s.api().Issues.CreateComment(s.ctx, s.prOwner, s.prRepo, s.prNumber, github.IssueCommentRequest{Body: body})
 		if err == nil {
 			created = c
 		}

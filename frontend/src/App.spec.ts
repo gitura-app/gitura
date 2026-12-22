@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { defineComponent, h } from 'vue'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import App from './App.vue'
+import { useAuth } from '@/composables/useAuth'
+import { proposalEdits } from '@/composables/useProposals'
 import swSource from '../public/sw.js?raw'
 
 const listOpenPRs = vi.fn()
@@ -11,6 +13,7 @@ const takeLaunch = vi.fn((): Promise<unknown> => Promise.resolve(null))
 const onEvent = vi.hoisted(() => vi.fn())
 const build = vi.hoisted(() => ({ server: false }))
 
+const signedIn = vi.hoisted(() => ({ login: 'me' }))
 vi.mock('@/bindings/app/internal/app/desktop', () => ({
   IsFocused: () => isFocused(),
   TakeLaunch: () => takeLaunch(),
@@ -18,12 +21,13 @@ vi.mock('@/bindings/app/internal/app/desktop', () => ({
 vi.mock('@/lib/platform/serverBuild', () => ({ serverBuild: () => build.server }))
 const logout = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('@/api/auth', () => ({
-  GetAuthState: () => Promise.resolve({ is_authenticated: true, login: 'me', avatar_url: '' }),
+  GetAuthState: () => Promise.resolve({ is_authenticated: true, login: signedIn.login, avatar_url: '' }),
   Logout: logout,
 }))
 vi.mock('@/api/preferences', () => ({ GetKeybindings: () => Promise.resolve({}), GetIgnoredPRs: () => Promise.resolve([]) }))
 
-vi.mock('@/api/pr', () => ({ ListOpenPRs: (...args: unknown[]) => listOpenPRs(...args) }))
+vi.mock('@/api/pr', () => ({ ListOpenPRs: (...args: unknown[]) => listOpenPRs(...args), PRStatuses: async () => ({ prs: [] }) }))
+vi.mock('@/api/proposals', () => ({ ListProposals: async () => [] }))
 
 const push = vi.hoisted(() => ({
   GetPushKey: vi.fn(async (_endpoint?: string) => ({ public_key: 'key', subscribed: false })),
@@ -45,11 +49,11 @@ vi.mock('@wailsio/runtime', () => ({
 // Stands in for the review view reporting the PR's state after a merge.
 vi.mock('@/pages/PRReviewPage.vue', () => ({
   default: defineComponent({
-    props: { prItem: { type: Object, required: true } },
+    props: { prItem: { type: Object, required: true }, tab: String },
     emits: ['update-pr-meta', 'close-review'],
     setup(props, { emit }) {
       emit('update-pr-meta', { ...props.prItem, state: 'merged' })
-      return () => h('button', { id: 'close-review', onClick: () => emit('close-review') }, 'review')
+      return () => h('button', { id: 'close-review', 'data-tab': props.tab, onClick: () => emit('close-review') }, 'review')
     },
   }),
 }))
@@ -358,6 +362,95 @@ describe('App opening a notification in the server build', () => {
     expect(location.search).toBe('')
     wrapper.unmount()
     vi.unstubAllGlobals()
+    build.server = false
+  })
+})
+
+describe('App signing in as someone else', () => {
+  it('drops the replies the last account was writing, and keeps them for the same one', async () => {
+    listOpenPRs.mockResolvedValue({ items: [] })
+    mount(App, { global: { stubs: { SideRail: true, TitleStrip: true } } })
+    await flushPromises()
+    const edit = { at: 'a', pr: 'o/r#1', thread_id: 1, body: 'mine' }
+    proposalEdits.p1 = edit
+    await useAuth().refreshAuthState()
+    await flushPromises()
+    expect(proposalEdits.p1).toEqual(edit)
+
+    signedIn.login = 'other'
+    await useAuth().refreshAuthState()
+    await flushPromises()
+    expect(proposalEdits).toEqual({})
+    signedIn.login = 'me'
+    await useAuth().refreshAuthState()
+  })
+})
+
+describe('App opening proposed replies', () => {
+  it('opens the pull request a clicked desktop notification names on its conversation', async () => {
+    listOpenPRs.mockResolvedValue({ items: [] })
+    takeLaunch.mockResolvedValue({ pr: pr(3), proposals: true })
+    const wrapper = mount(App, { global: { stubs: { SideRail: true, TitleStrip: true } } })
+    await flushPromises()
+    onEvent.mock.calls.findLast(([name]) => name === 'launch')?.[1]({ data: null })
+    await flushPromises()
+
+    expect(wrapper.get('#close-review').attributes('data-tab')).toBe('conversation')
+    takeLaunch.mockResolvedValue(null)
+  })
+
+  it('opens the pull request ?notice=proposal: names on its conversation', async () => {
+    build.server = true
+    vi.stubGlobal('EventSource', class { addEventListener() {} removeEventListener() {} })
+    listOpenPRs.mockResolvedValue({ items: [] })
+    history.replaceState(null, '', `/?notice=${encodeURIComponent('proposal:acme/web#7')}`)
+    const wrapper = mount(App, { global: { stubs: { SideRail: true, TitleStrip: true, GuideListPage: true, GrillListPage: true } } })
+    await flushPromises()
+
+    expect(wrapper.get('#close-review').attributes('data-tab')).toBe('conversation')
+    expect(location.search).toBe('')
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+    build.server = false
+  })
+})
+
+describe('App pull request casing', () => {
+  it('takes a PR merged under another spelling of its name off the list', async () => {
+    build.server = true
+    vi.stubGlobal('EventSource', class { addEventListener() {} removeEventListener() {} })
+    listOpenPRs.mockResolvedValue({ items: [pr(1), pr(2)] })
+    history.replaceState(null, '', `/?pr=${encodeURIComponent('O/R#1')}`)
+    const wrapper = mount(App, { global: { stubs: { SideRail: true, TitleStrip: true, PRSearchDialog: true } } })
+    await flushPromises()
+    const page = wrapper.get('#close-review').element
+    wrapper.getComponent({ name: 'PRSearchDialog' }).vm.$emit('open-review', { owner: 'o', repo: 'r', number: 1, title: '' })
+    await flushPromises()
+    expect(wrapper.get('#close-review').element).toBe(page)
+
+    await wrapper.get('#close-review').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('[role="list"] > li').map((r) => r.text())).toEqual([expect.stringContaining('PR 2')])
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+    history.replaceState(null, '', '/')
+    build.server = false
+  })
+})
+
+describe('App opened on a pull request in the server build', () => {
+  it('shows the pull request ?pr= names', async () => {
+    build.server = true
+    vi.stubGlobal('EventSource', class { addEventListener() {} removeEventListener() {} })
+    listOpenPRs.mockResolvedValue({ items: [] })
+    history.replaceState(null, '', `/?pr=${encodeURIComponent('acme/web#7')}`)
+    const wrapper = mount(App, { global: { stubs: { SideRail: true, TitleStrip: true, GuideListPage: true, GrillListPage: true } } })
+    await flushPromises()
+
+    expect(wrapper.find('#close-review').exists()).toBe(true)
+    wrapper.unmount()
+    vi.unstubAllGlobals()
+    history.replaceState(null, '', '/')
     build.server = false
   })
 })

@@ -210,14 +210,27 @@ export class LabelDTO {
 }
 
 /**
- * LoadProgress reports how many review threads of Total have loaded; Total is -1 while unknown.
+ * LoadProgress reports how many review threads of Total have loaded for pull request Owner/Repo#Number; Total is -1
+ * while unknown.
  */
 export class LoadProgress {
+    "owner": string;
+    "repo": string;
+    "number": number;
     "loaded": number;
     "total": number;
 
     /** Creates a new LoadProgress instance. */
     constructor($$source: Partial<LoadProgress> = {}) {
+        if (!("owner" in $$source)) {
+            this["owner"] = "";
+        }
+        if (!("repo" in $$source)) {
+            this["repo"] = "";
+        }
+        if (!("number" in $$source)) {
+            this["number"] = 0;
+        }
         if (!("loaded" in $$source)) {
             this["loaded"] = 0;
         }
@@ -234,6 +247,321 @@ export class LoadProgress {
     static createFrom($$source: any = {}): LoadProgress {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new LoadProgress($$parsedSource as Partial<LoadProgress>);
+    }
+}
+
+/**
+ * PRCheck is one check run or commit status.
+ */
+export class PRCheck {
+    "name": string;
+
+    /**
+     * GitHub's conclusion in lower case, such as "failure" or "timed_out"
+     */
+    "state": string;
+    "url": string;
+
+    /** Creates a new PRCheck instance. */
+    constructor($$source: Partial<PRCheck> = {}) {
+        if (!("name" in $$source)) {
+            this["name"] = "";
+        }
+        if (!("state" in $$source)) {
+            this["state"] = "";
+        }
+        if (!("url" in $$source)) {
+            this["url"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PRCheck instance from a string or object.
+     */
+    static createFrom($$source: any = {}): PRCheck {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new PRCheck($$parsedSource as Partial<PRCheck>);
+    }
+}
+
+/**
+ * PRChecks sums up the check runs and commit statuses of a pull request's head commit.
+ */
+export class PRChecks {
+    /**
+     * "success", "failure", "pending" or "none"
+     */
+    "state": string;
+    "total": number;
+    "passed": number;
+    "failed": number;
+    "pending": number;
+
+    /**
+     * skipped or neutral
+     */
+    "skipped": number;
+
+    /**
+     * at most 20 of the failed ones
+     */
+    "failures": PRCheck[];
+
+    /** Creates a new PRChecks instance. */
+    constructor($$source: Partial<PRChecks> = {}) {
+        if (!("state" in $$source)) {
+            this["state"] = "";
+        }
+        if (!("total" in $$source)) {
+            this["total"] = 0;
+        }
+        if (!("passed" in $$source)) {
+            this["passed"] = 0;
+        }
+        if (!("failed" in $$source)) {
+            this["failed"] = 0;
+        }
+        if (!("pending" in $$source)) {
+            this["pending"] = 0;
+        }
+        if (!("skipped" in $$source)) {
+            this["skipped"] = 0;
+        }
+        if (!("failures" in $$source)) {
+            this["failures"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PRChecks instance from a string or object.
+     */
+    static createFrom($$source: any = {}): PRChecks {
+        const $$createField6_0 = $$createType1;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("failures" in $$parsedSource) {
+            $$parsedSource["failures"] = $$createField6_0($$parsedSource["failures"]);
+        }
+        return new PRChecks($$parsedSource as Partial<PRChecks>);
+    }
+}
+
+/**
+ * PRID names one pull request.
+ */
+export class PRID {
+    "owner": string;
+    "repo": string;
+    "number": number;
+
+    /** Creates a new PRID instance. */
+    constructor($$source: Partial<PRID> = {}) {
+        if (!("owner" in $$source)) {
+            this["owner"] = "";
+        }
+        if (!("repo" in $$source)) {
+            this["repo"] = "";
+        }
+        if (!("number" in $$source)) {
+            this["number"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PRID instance from a string or object.
+     */
+    static createFrom($$source: any = {}): PRID {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new PRID($$parsedSource as Partial<PRID>);
+    }
+}
+
+/**
+ * PRStatus is the compact state of a pull request, for lists and for noticing changes.
+ */
+export class PRStatus {
+    "owner": string;
+    "repo": string;
+    "number": number;
+    "title": string;
+
+    /**
+     * "open", "closed" or "merged"
+     */
+    "state": string;
+    "is_draft": boolean;
+    "html_url": string;
+
+    /**
+     * empty when the account was deleted
+     */
+    "author_login": string;
+    "head_branch": string;
+    "head_sha": string;
+    "base_branch": string;
+
+    /**
+     * false while GitHub is still computing mergeability
+     */
+    "has_conflicts": boolean;
+
+    /**
+     * "mergeable", "conflicting" or "unknown"
+     */
+    "mergeable": string;
+
+    /**
+     * "approved", "changes_requested", "review_required" or "" when no review is required
+     */
+    "review_decision": string;
+    "thread_count": number;
+    "unresolved_count": number;
+
+    /**
+     * more threads than were read, so UnresolvedCount may be low
+     */
+    "unresolved_capped": boolean;
+
+    /**
+     * comments on the conversation, not in review threads
+     */
+    "comment_count": number;
+
+    /**
+     * submitted reviews; a reply in a thread counts as one
+     */
+    "review_count": number;
+    "checks": PRChecks;
+
+    /**
+     * RFC3339
+     */
+    "updated_at": string;
+
+    /** Creates a new PRStatus instance. */
+    constructor($$source: Partial<PRStatus> = {}) {
+        if (!("owner" in $$source)) {
+            this["owner"] = "";
+        }
+        if (!("repo" in $$source)) {
+            this["repo"] = "";
+        }
+        if (!("number" in $$source)) {
+            this["number"] = 0;
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("state" in $$source)) {
+            this["state"] = "";
+        }
+        if (!("is_draft" in $$source)) {
+            this["is_draft"] = false;
+        }
+        if (!("html_url" in $$source)) {
+            this["html_url"] = "";
+        }
+        if (!("author_login" in $$source)) {
+            this["author_login"] = "";
+        }
+        if (!("head_branch" in $$source)) {
+            this["head_branch"] = "";
+        }
+        if (!("head_sha" in $$source)) {
+            this["head_sha"] = "";
+        }
+        if (!("base_branch" in $$source)) {
+            this["base_branch"] = "";
+        }
+        if (!("has_conflicts" in $$source)) {
+            this["has_conflicts"] = false;
+        }
+        if (!("mergeable" in $$source)) {
+            this["mergeable"] = "";
+        }
+        if (!("review_decision" in $$source)) {
+            this["review_decision"] = "";
+        }
+        if (!("thread_count" in $$source)) {
+            this["thread_count"] = 0;
+        }
+        if (!("unresolved_count" in $$source)) {
+            this["unresolved_count"] = 0;
+        }
+        if (!("unresolved_capped" in $$source)) {
+            this["unresolved_capped"] = false;
+        }
+        if (!("comment_count" in $$source)) {
+            this["comment_count"] = 0;
+        }
+        if (!("review_count" in $$source)) {
+            this["review_count"] = 0;
+        }
+        if (!("checks" in $$source)) {
+            this["checks"] = (new PRChecks());
+        }
+        if (!("updated_at" in $$source)) {
+            this["updated_at"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PRStatus instance from a string or object.
+     */
+    static createFrom($$source: any = {}): PRStatus {
+        const $$createField19_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("checks" in $$parsedSource) {
+            $$parsedSource["checks"] = $$createField19_0($$parsedSource["checks"]);
+        }
+        return new PRStatus($$parsedSource as Partial<PRStatus>);
+    }
+}
+
+/**
+ * PRUpdate is the "pr:updated" event's payload: a watched pull request changed to Status.
+ */
+export class PRUpdate {
+    "owner": string;
+    "repo": string;
+    "number": number;
+    "status": PRStatus;
+
+    /** Creates a new PRUpdate instance. */
+    constructor($$source: Partial<PRUpdate> = {}) {
+        if (!("owner" in $$source)) {
+            this["owner"] = "";
+        }
+        if (!("repo" in $$source)) {
+            this["repo"] = "";
+        }
+        if (!("number" in $$source)) {
+            this["number"] = 0;
+        }
+        if (!("status" in $$source)) {
+            this["status"] = (new PRStatus());
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PRUpdate instance from a string or object.
+     */
+    static createFrom($$source: any = {}): PRUpdate {
+        const $$createField3_0 = $$createType3;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("status" in $$parsedSource) {
+            $$parsedSource["status"] = $$createField3_0($$parsedSource["status"]);
+        }
+        return new PRUpdate($$parsedSource as Partial<PRUpdate>);
     }
 }
 
@@ -267,6 +595,39 @@ export class PollResult {
     static createFrom($$source: any = {}): PollResult {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new PollResult($$parsedSource as Partial<PollResult>);
+    }
+}
+
+/**
+ * ProposalUpdate is the "proposal:updated" event's payload: the pull request whose proposals changed, empty
+ * when unknown, as when rows were added or removed by another process.
+ */
+export class ProposalUpdate {
+    "owner": string;
+    "repo": string;
+    "number": number;
+
+    /** Creates a new ProposalUpdate instance. */
+    constructor($$source: Partial<ProposalUpdate> = {}) {
+        if (!("owner" in $$source)) {
+            this["owner"] = "";
+        }
+        if (!("repo" in $$source)) {
+            this["repo"] = "";
+        }
+        if (!("number" in $$source)) {
+            this["number"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ProposalUpdate instance from a string or object.
+     */
+    static createFrom($$source: any = {}): ProposalUpdate {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ProposalUpdate($$parsedSource as Partial<ProposalUpdate>);
     }
 }
 
@@ -369,7 +730,7 @@ export class PullRequestSummary {
      * Creates a new PullRequestSummary instance from a string or object.
      */
     static createFrom($$source: any = {}): PullRequestSummary {
-        const $$createField19_0 = $$createType1;
+        const $$createField19_0 = $$createType5;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("labels" in $$parsedSource) {
             $$parsedSource["labels"] = $$createField19_0($$parsedSource["labels"]);
@@ -387,6 +748,11 @@ export class PullRequestSummary {
  * Path and Line place a run launched from a pending comment, which has no thread yet.
  */
 export class RunContext {
+    /**
+     * PR is the pull request the command is about; without it, the local checkout of review session LocalSession.
+     */
+    "pr"?: PRID | null;
+    "local_session"?: number;
     "thread_root_id"?: number;
     "comment_id"?: number;
     "path"?: string;
@@ -402,7 +768,11 @@ export class RunContext {
      * Creates a new RunContext instance from a string or object.
      */
     static createFrom($$source: any = {}): RunContext {
+        const $$createField0_0 = $$createType7;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("pr" in $$parsedSource) {
+            $$parsedSource["pr"] = $$createField0_0($$parsedSource["pr"]);
+        }
         return new RunContext($$parsedSource as Partial<RunContext>);
     }
 }
@@ -549,5 +919,11 @@ export class ServerLink {
 }
 
 // Private type creation functions
-const $$createType0 = LabelDTO.createFrom;
+const $$createType0 = PRCheck.createFrom;
 const $$createType1 = $Create.Array($$createType0);
+const $$createType2 = PRChecks.createFrom;
+const $$createType3 = PRStatus.createFrom;
+const $$createType4 = LabelDTO.createFrom;
+const $$createType5 = $Create.Array($$createType4);
+const $$createType6 = PRID.createFrom;
+const $$createType7 = $Create.Nullable($$createType6);

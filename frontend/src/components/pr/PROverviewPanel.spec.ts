@@ -2,6 +2,9 @@ import { describe, it, expect, vi } from 'vite-plus/test'
 import { mount } from '@vue/test-utils'
 import PROverviewPanel from './PROverviewPanel.vue'
 import type * as model from '@/types/model'
+import { REVIEW_TARGET } from '@/composables/useReviewTarget'
+
+const global = { provide: { [REVIEW_TARGET]: () => ({ owner: 'o', repo: 'r', number: 1 }) } }
 
 const setText = vi.hoisted(() => vi.fn(() => Promise.resolve()))
 vi.mock('@wailsio/runtime', async (importOriginal) => ({ ...(await importOriginal<object>()), Clipboard: { SetText: setText } }))
@@ -19,7 +22,7 @@ function overview(review: Partial<model.ReviewDTO>): model.PROverviewDTO {
 }
 
 function sectionHeadings(o: model.PROverviewDTO): string[] {
-  return mount(PROverviewPanel, { props: { overview: o, timeline: null, threads: [] } }).findAll('section h2').map((h) => h.text().split('·')[0].trim())
+  return mount(PROverviewPanel, { props: { overview: o, timeline: null, threads: [] }, global }).findAll('section h2').map((h) => h.text().split('·')[0].trim())
 }
 
 describe('PROverviewPanel labels', () => {
@@ -30,7 +33,7 @@ describe('PROverviewPanel labels', () => {
       { name: 'docs', color: 'fef2c0', description: '' },
       { name: 'green', color: '00ff00', description: '' },
     ]
-    const chips = mount(PROverviewPanel, { props: { overview: o, timeline: null, threads: [] } }).findAll('[aria-label="Labels"] li')
+    const chips = mount(PROverviewPanel, { props: { overview: o, timeline: null, threads: [] }, global }).findAll('[aria-label="Labels"] li')
     expect(chips.map((c) => [c.text(), c.attributes('style')])).toEqual([
       ['bug', 'background-color: rgb(215, 58, 74); color: rgb(255, 255, 255);'],
       ['docs', 'background-color: rgb(254, 242, 192); color: rgb(31, 35, 40);'],
@@ -44,7 +47,7 @@ describe('PROverviewPanel branches', () => {
   it('shows base and head, marks a fork head with its owner, and copies the bare branch name', async () => {
     const o = overview({})
     Object.assign(o.summary, { owner: 'acme', base_branch: 'main', head_branch: 'fix/x', head_owner: 'someone' })
-    const buttons = mount(PROverviewPanel, { props: { overview: o, timeline: null, threads: [] } }).findAll('[aria-label="Branches"] button')
+    const buttons = mount(PROverviewPanel, { props: { overview: o, timeline: null, threads: [] }, global }).findAll('[aria-label="Branches"] button')
     expect(buttons.map((b) => b.text())).toEqual(['main', 'someone:fix/x'])
     expect(buttons[1].attributes('aria-label')).toBe('Copy head branch someone:fix/x')
 
@@ -57,7 +60,7 @@ describe('PROverviewPanel branches', () => {
   it('omits the owner when the head is in the same repository, whatever casing the PR was opened with', () => {
     const o = overview({})
     Object.assign(o.summary, { owner: 'ACME', base_branch: 'main', head_branch: 'fix/x', head_owner: 'acme' })
-    expect(mount(PROverviewPanel, { props: { overview: o, timeline: null, threads: [] } }).findAll('[aria-label="Branches"] button')[1].text()).toBe('fix/x')
+    expect(mount(PROverviewPanel, { props: { overview: o, timeline: null, threads: [] }, global }).findAll('[aria-label="Branches"] button')[1].text()).toBe('fix/x')
   })
 })
 
@@ -74,7 +77,7 @@ describe('PROverviewPanel review placement', () => {
 
 describe('PROverviewPanel activity layout', () => {
   it('swaps the detail sections for the timeline and reports the choice', async () => {
-    const wrapper = mount(PROverviewPanel, { props: { overview: overview({}), timeline: null, threads: [] } })
+    const wrapper = mount(PROverviewPanel, { props: { overview: overview({}), timeline: null, threads: [] }, global })
     await wrapper.get('button[aria-pressed="false"]').trigger('click')
     expect(wrapper.emitted('update:mode')).toEqual([['timeline']])
 
@@ -88,6 +91,24 @@ describe('PROverviewPanel review numbers', () => {
   it('labels reviews with the PR-wide number, not their position in the filtered list', () => {
     const o = overview({ review_id: 22 })
     o.review_numbers = { 11: 1, 22: 2 }
-    expect(mount(PROverviewPanel, { props: { overview: o, timeline: null, threads: [] } }).text()).toContain('Review 2')
+    expect(mount(PROverviewPanel, { props: { overview: o, timeline: null, threads: [] }, global }).text()).toContain('Review 2')
+  })
+})
+
+describe('PROverviewPanel checks', () => {
+  const checks = (c: Partial<model.PRChecks>): model.PRChecks => ({ state: 'failure', total: 5, passed: 3, failed: 2, pending: 0, skipped: 0, failures: [], ...c })
+  const panel = (c?: model.PRChecks) => mount(PROverviewPanel, { props: { overview: overview({}), timeline: null, threads: [], checks: c }, global })
+
+  it('lists the failed checks with links, and where to find the rest', () => {
+    const section = panel(checks({ failed: 3, failures: [{ name: 'e2e', state: 'timed_out', url: 'https://ci/1' }, { name: 'legacy', state: 'error', url: '' }] })).get('[aria-label="Checks"]')
+    expect(section.get('h2').text()).toBe('3 of 5 checks failed')
+    expect(section.get('h2 span').attributes('title')).toBeUndefined()
+    expect(section.findAll('li').map((l) => l.text())).toEqual(['e2etimed out', 'legacyerror', '1 more on GitHub'])
+    expect(section.get('a').attributes('href')).toBe('https://ci/1')
+  })
+
+  it('stays closed for a pull request without checks', () => {
+    expect(panel(checks({ state: 'none', total: 0 })).get('[aria-label="Checks"]').element.closest('[inert]')).not.toBeNull()
+    expect(panel().find('[aria-label="Checks"]').exists()).toBe(false)
   })
 })

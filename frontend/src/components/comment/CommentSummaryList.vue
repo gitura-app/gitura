@@ -7,6 +7,7 @@ import CommentSummaryRow from './CommentSummaryRow.vue'
 import DrawnCheck from './DrawnCheck.vue'
 
 const props = defineProps<{
+  /** The threads the filter lists. */
   threads: model.CommentThreadDTO[]
   /** Threads on the PR under any filter; tells "all resolved" from "none at all". */
   total: number
@@ -17,6 +18,8 @@ const props = defineProps<{
   reviewNumbers?: model.PROverviewDTO['review_numbers']
   /** The thread being resolved right now: its row leaves with a celebration instead of a fade. */
   resolvingId?: number | null
+  /** Threads an agent proposes a reply to, by root ID. */
+  proposed?: Set<number>
 }>()
 
 const emit = defineEmits<{
@@ -24,12 +27,6 @@ const emit = defineEmits<{
   (e: 'show-all'): void
   (e: 'ran'): void
 }>()
-
-const visibleThreads = computed(() =>
-  props.showResolved
-    ? props.threads
-    : props.threads.filter((t) => !t.resolved)
-)
 
 // Rows glide (fade in and out, slide to their new place) only up to this many threads on the PR: every moved row is
 // animated on its own, and a filter change dropped frames from about 36 threads up. A longer list cuts, and fades in as
@@ -70,8 +67,8 @@ function select(index: number): void {
 
 /** Selects and focuses the thread at `target`; Infinity is the last one. */
 function move(target: number): void {
-  if (target === Infinity) target = visibleThreads.value.length - 1
-  if (target < 0 || target >= visibleThreads.value.length) return
+  if (target === Infinity) target = props.threads.length - 1
+  if (target < 0 || target >= props.threads.length) return
   emit('select', target)
   document.getElementById(`thread-item-${target}`)?.focus()
 }
@@ -86,14 +83,14 @@ function reviewLabel(thread: model.CommentThreadDTO): string {
   <TransitionGroup
     tag="div"
     role="listbox"
-    :aria-activedescendant="visibleThreads.length > 0 ? `thread-item-${currentIndex}` : undefined"
+    :aria-activedescendant="threads.length > 0 ? `thread-item-${currentIndex}` : undefined"
     aria-label="Comment threads"
     class="relative h-full overflow-x-hidden overflow-y-auto"
     v-bind="rowMotion"
     @animationstart.once="cascadeStarted"
     @before-leave="beforeLeave"
   >
-    <PageState v-if="visibleThreads.length === 0" key="empty" class="h-full w-full">
+    <PageState v-if="threads.length === 0" key="empty" class="h-full w-full">
       <template v-if="!showResolved && total > 0">
         <span class="relative grid size-12 place-items-center rounded-full text-wow-2 wow-pop wow-ring"><DrawnCheck ring class="size-10" /></span>
         All {{ total }} threads are resolved.
@@ -104,13 +101,14 @@ function reviewLabel(thread: model.CommentThreadDTO): string {
 
     <!-- Handlers are passed by reference: an inline arrow would be new on every render and re-render every row. -->
     <CommentSummaryRow
-      v-for="(thread, index) in visibleThreads"
+      v-for="(thread, index) in threads"
       :key="thread.root_id"
       :thread="thread"
       :index="index"
       :selected="index === currentIndex"
       :cascade="cascade && index < CASCADE_ROWS"
       :review-label="reviewLabel(thread)"
+      :proposed="proposed?.has(thread.root_id)"
       @select="select"
       @move="move"
     />

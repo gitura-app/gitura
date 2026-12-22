@@ -4,6 +4,8 @@
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { ArrowLeft, ExternalLink } from '@lucide/vue'
 import PRStateBadge from '@/components/pr/PRStateBadge.vue'
+import PRChecks from '@/components/pr/PRChecks.vue'
+import { useReviewTabs } from '@/composables/useReviewTabs'
 import WindowControls from './WindowControls.vue'
 import { paneBack } from '@/composables/useMobile'
 import type { PRRef } from '@/types/pr'
@@ -16,6 +18,7 @@ const back = computed(() =>
   paneBack.value ?? (!props.focused && (props.meta || props.localLabel || props.backLabel) ? { label: props.backLabel ?? 'Back to pull requests', go: () => emit('back') } : null),
 )
 
+const { reviewTab } = useReviewTabs()
 const content = useTemplateRef('content')
 const shown = computed(() => (props.meta ? `${props.meta.owner}/${props.meta.repo}#${props.meta.number}` : props.localLabel ?? props.fallback))
 // The badge PRStateBadge will pick, so it only crossfades when what it shows changes.
@@ -96,6 +99,14 @@ watch(
                 aria-hidden="true"
               />
             </span>
+            <!-- Overview lists what failed. -->
+            <button
+              v-if="meta.checks && meta.checks.state !== 'none'"
+              key="checks"
+              class="-mx-1 flex h-7 min-w-6 shrink-0 animate-in items-center justify-center rounded-md px-1 fade-in-0 hover:bg-accent max-md:h-9 max-md:min-w-9"
+              style="--wails-draggable: no-drag"
+              @click="reviewTab = 'overview'"
+            ><PRChecks :checks="meta.checks" /></button>
             <div key="actions" class="flex shrink-0 items-center gap-2">
               <button
                 class="h-7 w-7 max-md:size-9 shrink-0 grid place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"

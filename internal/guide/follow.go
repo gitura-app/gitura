@@ -2,7 +2,6 @@ package guide
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	"app/internal/agentstore"
@@ -13,15 +12,7 @@ import (
 func guideTables(s *Store) agentstore.Tables {
 	return agentstore.Tables{
 		Fingerprint: func(ctx context.Context) (string, string, error) {
-			ids, err := s.reviews().OrderBy("id").Pluck[string](ctx, "id")
-			if err != nil {
-				return "", "", err
-			}
-			latest, err := s.reviews().Max[*time.Time](ctx, "updated_at")
-			if err != nil || latest == nil {
-				return strings.Join(ids, ","), "", err
-			}
-			return strings.Join(ids, ","), agentstore.FormatStamp(*latest), nil
+			return agentstore.Fingerprint(ctx, s.reviews(), "updated_at")
 		},
 		UpdatedAfter: func(ctx context.Context, after string) ([]string, error) {
 			t, err := agentstore.ParseStamp(after)

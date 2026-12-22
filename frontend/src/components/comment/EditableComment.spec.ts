@@ -10,6 +10,10 @@ vi.mock('@/api/pr', () => ({
 }))
 
 import EditableComment from './EditableComment.vue'
+import { REVIEW_TARGET } from '@/composables/useReviewTarget'
+import type { ReviewTarget } from '@/types/pr'
+
+const pr = { owner: 'o', repo: 'r', number: 1 }
 
 const mountAs = (
   viewer: string,
@@ -21,7 +25,7 @@ const mountAs = (
   mount(EditableComment, {
     props: { kind, id, target },
     slots: { default: '<p>view</p>' },
-    global: { provide: { viewerLogin: ref(viewer), commentDeleted } },
+    global: { provide: { [REVIEW_TARGET]: () => pr, viewerLogin: ref(viewer), commentDeleted } },
     attachTo: document.body,
   })
 
@@ -32,7 +36,7 @@ describe('EditableComment', () => {
   })
 
   it('saves against the body the edit started from and writes the result back', async () => {
-    update.mockImplementation(async (_k, _id, _expected, next: string) => next)
+    update.mockImplementation(async (_pr, _k, _id, _expected, next: string) => next)
     const target = reactive({ body: 'old', author_login: 'dev' })
     const w = mountAs('dev', target, 2)
 
@@ -41,7 +45,7 @@ describe('EditableComment', () => {
     await w.findAll('button').find((b) => b.text() === 'Save')?.trigger('click')
     await flushPromises()
 
-    expect(update).toHaveBeenCalledWith('review_comment', 2, 'old', 'new')
+    expect(update).toHaveBeenCalledWith(pr, 'review_comment', 2, 'old', 'new')
     expect(target.body).toBe('new')
     expect(w.find('textarea').exists()).toBe(false)
   })
@@ -70,7 +74,7 @@ describe('EditableComment', () => {
     confirm?.click()
     await flushPromises()
 
-    expect(del).toHaveBeenCalledWith('issue_comment', 4)
+    expect(del).toHaveBeenCalledWith(pr, 'issue_comment', 4)
     expect(onDeleted).toHaveBeenCalledOnce()
     w.unmount()
   })
@@ -83,6 +87,7 @@ describe('EditableComment', () => {
     const w = mount(EditableComment, {
       props: { kind: 'draft', id: 0, target: { body: 'old' }, save, remove },
       slots: { default: '<p>view</p>' },
+      global: { provide: { [REVIEW_TARGET]: () => pr } },
       attachTo: document.body,
     })
 
@@ -100,6 +105,33 @@ describe('EditableComment', () => {
     expect(update).not.toHaveBeenCalled()
     expect(del).not.toHaveBeenCalled()
     w.unmount()
+  })
+
+  it('keeps an unsaved draft edit to the review it was made in', async () => {
+    const open = (target: ReviewTarget) => mount(EditableComment, {
+      props: { kind: 'draft', id: 7, target: { body: 'old' }, save: vi.fn() },
+      global: { provide: { [REVIEW_TARGET]: () => target } },
+    })
+    const first = open(pr)
+    await first.find('button[aria-label="Edit comment"]').trigger('click')
+    await first.find('textarea').setValue('half-written')
+    first.unmount()
+
+    expect(open({ ...pr, number: 2 }).find('textarea').exists()).toBe(false)
+    expect(open({ local: 1, path: '/a' }).find('textarea').exists()).toBe(false)
+    expect((open(pr).find('textarea').element as HTMLTextAreaElement).value).toBe('half-written')
+  })
+
+  it('keeps an unsaved draft edit when its checkout starts again, and to that checkout', async () => {
+    const open = (local: number, path: string) => mount(EditableComment, {
+      props: { kind: 'draft', id: 8, target: { body: 'old' }, save: vi.fn() },
+      global: { provide: { [REVIEW_TARGET]: () => ({ local, path }) } },
+    })
+    const first = open(1, '/a')
+    await first.find('button[aria-label="Edit comment"]').trigger('click')
+    first.unmount()
+    expect(open(2, '/a').find('textarea').exists()).toBe(true)
+    expect(open(3, '/b').find('textarea').exists()).toBe(false)
   })
 
   it('offers no delete on a submitted review', () => {

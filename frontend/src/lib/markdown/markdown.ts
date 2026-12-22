@@ -1,6 +1,7 @@
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import hljs from 'highlight.js/lib/common'
+import { BASE } from '@/lib/platform/http'
 
 const escapeHTML = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -26,7 +27,7 @@ export interface MarkdownRenderOptions {
   tasks?: boolean
 }
 
-const MARKDOWN_IMAGE_PROXY_PATH = '/__markdown-image'
+const MARKDOWN_IMAGE_PROXY_PATH = BASE + '/__markdown-image'
 
 function buildMarkdownImageProxyURL(params: {
   absoluteURL?: string

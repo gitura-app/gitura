@@ -25,8 +25,12 @@ import CountUp from '@/components/motion/CountUp.vue'
 import { confetti } from '@/components/motion/wow'
 import { collapse, collapseX, collapsible, collapsibleX } from '@/components/motion/motion'
 import { useCommentThreads } from '@/composables/useCommentThreads'
+import { provideReviewTarget } from '@/composables/useReviewTarget'
+import { useLivePR } from '@/composables/useLivePR'
+import { PROPOSAL_POSTED, useProposals } from '@/composables/useProposals'
+import StrayReplies from '@/components/comment/StrayReplies.vue'
 import { useAuth } from '@/composables/useAuth'
-import type { PRRef } from '@/types/pr'
+import type { PRId, PRRef } from '@/types/pr'
 import type * as model from '@/types/model'
 import { useToggles } from '@/composables/useToggles'
 import { commands as sharedCommands, loadCommands } from '@/composables/useCommands'
@@ -41,7 +45,7 @@ import { useEventListener } from '@vueuse/core'
 import { usePaneBack } from '@/composables/useMobile'
 import type { UnsentComments } from '@/lib/diff/diffLayout'
 
-const { reviewTab, tabBadges, overviewMode } = useReviewTabs()
+const { reviewTab, tabBadges, proposalCount, overviewMode } = useReviewTabs()
 // A tab slides in from the side its button sits on, and the one it replaces drops back. The Files tab can hold a diff
 // of thousands of lines, so going to or from it only the arriving panel moves and the other is gone at once.
 const TAB_ORDER: ReviewTab[] = ['overview', 'conversation', 'files']
@@ -53,6 +57,8 @@ watch(reviewTab, (to, from) => {
 
 const props = withDefaults(defineProps<{
   prItem: PRRef
+  /** The view it opens on; Overview unless set. */
+  tab?: ReviewTab
   /** Set by a guided review: the review opens on Files at these files and lines. */
   focus?: model.GuideFocus[]
   /**
@@ -67,15 +73,7 @@ const shown = computed(() => props.shown !== false)
 
 const emit = defineEmits<{
   (e: 'close-review'): void
-  (e: 'update-pr-meta', meta: {
-    owner: string
-    repo: string
-    number: number
-    title: string
-    state?: string
-    is_draft?: boolean
-    html_url?: string
-  }): void
+  (e: 'update-pr-meta', meta: PRRef): void
   (e: 'sent', token: symbol, drafts: model.DraftCommentDTO[]): void
   (e: 'submitting', token: symbol): void
   (e: 'draft-adding', token: symbol): void
@@ -83,7 +81,11 @@ const emit = defineEmits<{
   (e: 'draft-edited', from: model.DraftCommentDTO, to: model.DraftCommentDTO): void
 }>()
 
-reviewTab.value = props.focus?.length ? 'files' : 'overview'
+// Read once: the page is keyed by its PR, and a call in flight when it closes must stay on that PR.
+const pr: PRId = { owner: props.prItem.owner, repo: props.prItem.repo, number: props.prItem.number }
+provideReviewTarget(pr)
+
+reviewTab.value = props.focus?.length ? 'files' : props.tab ?? 'overview'
 
 // ── Commands ────────────────────────────────────────────────────────────────
 const commands = computed(() => sharedCommands.value ?? [])
@@ -97,9 +99,14 @@ const { toggles } = useToggles()
 const showDiffThreads = ref(toggles.value.show_comments)
 
 const refreshing = ref(false)
+const OUTDATED = { commits: 'New commits.', details: 'This pull request changed.' }
 const overview = ref<model.PROverviewDTO | null>(null)
 const showResolvedReviews = ref(toggles.value.show_resolved_reviews)
 const THREAD_FILTERS = [{ value: false, label: 'Unresolved' }, { value: true, label: 'All' }]
+
+// ── Proposed replies ───────────────────────────────────────────────────────
+const { proposals } = useProposals(pr)
+const proposed = computed(() => new Set(proposals.value.map((p) => p.thread_id)))
 
 const {
   threads,
@@ -110,6 +117,7 @@ const {
   loadProgress,
   currentIndex,
   queue,
+  openThreads,
   currentThread,
   canGoForward,
   canGoBack,
@@ -119,9 +127,12 @@ const {
   goPrev,
   resolveThread,
   unresolveThread,
+  markResolved,
   addReplyToThread,
   reloadReviewActivity,
-} = useCommentThreads(props.prItem)
+} = useCommentThreads(pr, (rootId) => proposed.value.has(rootId))
+
+const { outdated, state: prState, isDraft, conflicted, checks, loadWith } = useLivePR(pr, () => shown.value, prSummary, syncConversation)
 
 const { authState } = useAuth()
 provide('viewerLogin', computed(() => authState.value.login))
@@ -151,6 +162,7 @@ useViewShortcuts(() => shown.value && reviewTab.value === 'conversation', () => 
 watchEffect(() => {
   tabBadges.overview = overview.value?.reviews.filter((r) => r.has_threads && !r.all_threads_resolved).length ?? 0
   tabBadges.conversation = threads.value.filter((t) => !t.resolved).length
+  proposalCount.value = proposals.value.length
 })
 
 const unsentComments: UnsentComments = reactive(new Map())
@@ -172,9 +184,15 @@ async function handleRan(): Promise<void> {
   runIn.value?.querySelector('button')?.focus()
 }
 
+/** Reads the reviews and comments again. The description stays as the user reads it: only loading the PR changes it. */
+async function readOverview(): Promise<void> {
+  const next = await GetPROverview(pr, showResolvedReviews.value)
+  overview.value = { ...next, summary: overview.value?.summary ?? next.summary }
+}
+
 async function refreshOverview(): Promise<void> {
   try {
-    overview.value = await GetPROverview(showResolvedReviews.value)
+    await readOverview()
   } catch (err) {
     toast.error('Could not load overview: ' + errorMessage(err))
   }
@@ -205,10 +223,43 @@ async function handleReviewActivity(): Promise<void> {
 
 provide('commentDeleted', handleReviewActivity)
 
+/** Brings in what others wrote, without a word when it fails: the next change on GitHub tries again. */
+async function syncConversation(): Promise<boolean> {
+  if (!(await reloadReviewActivity(true))) return false
+  try {
+    await readOverview()
+    return true
+  } catch {
+    return false
+  }
+}
+
+provide(PROPOSAL_POSTED, ({ proposal, warning }) => {
+  const id = Number(/#discussion_r(\d+)$/.exec(proposal.url ?? '')?.[1])
+  if (id) {
+    void addReplyToThread({
+      id, in_reply_to_id: proposal.thread_id, review_id: 0, body: proposal.body, diff_hunk: '', is_suggestion: false,
+      author_login: authState.value.login, author_avatar: authState.value.avatar_url, created_at: proposal.updated_at, html_url: proposal.url,
+    })
+  }
+  if (warning) {
+    toast.warning(warning)
+  } else if (proposal.resolve) {
+    resolvingId.value = proposal.thread_id
+    markResolved(proposal.thread_id)
+    void nextTick(() => { resolvingId.value = null })
+    if (unresolvedCount.value === 0) confetti(reviewTab.value === 'conversation' ? conversationPane.value : null)
+  }
+  // The server a desktop follows may have posted it, so the PR's own route is asked rather than trusted to know.
+  void syncConversation()
+})
+
+const load = () => loadWith(loadPR)
+
 async function refreshPRView(): Promise<void> {
   refreshing.value = true
   try {
-    if (await loadPR()) await diffReviewRef.value?.reload()
+    if (await load()) await diffReviewRef.value?.reload()
   } catch (err) {
     toast.error('Could not refresh PR data: ' + errorMessage(err))
   } finally {
@@ -222,6 +273,8 @@ const prActionLabels: Record<PRAction, string> = { merge: 'Merge', squash: 'Squa
 const confirmingAction = ref<PRAction | null>(null)
 // Separate from confirmingAction so the dialog keeps its text while it animates out.
 const confirmOpen = ref(false)
+// The head on screen when the merge was asked for: a refresh behind the dialog can bring one the user hasn't seen.
+let askedHead = ''
 const actionRunning = ref(false)
 const actionError = ref('')
 const actionFailures = ref(0)
@@ -230,9 +283,8 @@ const mergedStamp = ref(false)
 // Longer than the merged-stamp animation below, which ends invisible: a busy reload can start it late.
 const STAMP_MS = 2600
 
-const prOpen = computed(() => (prSummary.value?.state ?? props.prItem.state ?? 'open') === 'open')
+const prOpen = computed(() => (prState.value ?? props.prItem.state ?? 'open') === 'open')
 const mergeMenuOpen = ref(false)
-const conflicted = computed(() => !!prSummary.value?.has_conflicts)
 useEventListener(window, 'keydown', (event: KeyboardEvent) => {
   if (event.defaultPrevented || !shown.value || !prOpen.value || chordOf(event) !== bindings.value.merge || document.activeElement?.closest('[role="dialog"]')) return
   event.preventDefault()
@@ -242,6 +294,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
 function askAction(action: PRAction): void {
   actionError.value = ''
   confirmingAction.value = action
+  askedHead = prSummary.value?.head_sha ?? ''
   confirmOpen.value = true
 }
 
@@ -250,7 +303,7 @@ async function runAction(): Promise<void> {
   if (!action) return
   actionRunning.value = true
   try {
-    await (action === 'close' ? ClosePR() : MergePR(action))
+    await (action === 'close' ? ClosePR(pr) : MergePR(pr, action, askedHead))
     confirmOpen.value = false
     if (action !== 'close') {
       confetti(mergeButton.value, 160)
@@ -311,10 +364,10 @@ onMounted(() => {
   void loadCommands()
 })
 
-watch(showResolvedReviews, async (value) => {
+watch(showResolvedReviews, async () => {
   if (loading.value || !prSummary.value) return
   try {
-    overview.value = await GetPROverview(value)
+    await readOverview()
   } catch (err) {
     toast.error('Could not update overview: ' + errorMessage(err))
   }
@@ -323,7 +376,7 @@ watch(showResolvedReviews, async (value) => {
 watch(prSummary, async (summary) => {
   if (!summary) return
   try {
-    overview.value = await GetPROverview(showResolvedReviews.value)
+    overview.value = await GetPROverview(pr, showResolvedReviews.value)
   } catch (err) {
     toast.error('Could not load overview: ' + errorMessage(err))
   }
@@ -340,7 +393,6 @@ defineExpose({
   },
   unsentCount: () => diffReviewRef.value?.unsentCount() ?? [...unsentComments.values()].filter((c) => !c.sending).length,
   draftsSettled: () => diffReviewRef.value?.draftsSettled() ?? Promise.resolve(),
-  discardPendingReview: () => diffReviewRef.value?.discardPendingReview(),
   /** The PR head of the diff on screen; '' while unknown. */
   renderedHead: computed(() => diffReviewRef.value?.renderedHead ?? ''),
   /** The PR or its diff failed to load, so the head stays unknown until a refresh. */
@@ -352,7 +404,7 @@ const timeline = ref<model.PRTimelineDTO | null>(null)
 watch([() => reviewTab.value === 'overview' && overviewMode.value === 'timeline', overview], async ([open], [, before]) => {
   if (!open || !overview.value || (timeline.value && overview.value === before)) return
   try {
-    timeline.value = await GetPRTimeline()
+    timeline.value = await GetPRTimeline(pr)
   } catch (err) {
     toast.error('Could not load timeline: ' + errorMessage(err))
   }
@@ -361,16 +413,17 @@ watch([() => reviewTab.value === 'overview' && overviewMode.value === 'timeline'
 watch(prSummary, () => { timeline.value = null })
 
 watch(
-  prSummary,
-  (summary) => {
+  [prSummary, prState, isDraft, checks],
+  ([summary, state, draft, prChecks]) => {
     emit('update-pr-meta', {
       owner: props.prItem.owner,
       repo: props.prItem.repo,
       number: props.prItem.number,
       title: summary?.title ?? props.prItem.title,
-      state: summary?.state ?? props.prItem.state,
-      is_draft: summary?.is_draft ?? props.prItem.is_draft,
+      state: state ?? props.prItem.state,
+      is_draft: draft ?? props.prItem.is_draft,
       html_url: summary?.html_url ?? props.prItem.html_url,
+      checks: prChecks,
     })
   },
   { immediate: true },
@@ -379,18 +432,28 @@ watch(
 
 <template>
   <div class="relative flex flex-col h-full">
+    <p role="status" class="sr-only">{{ shown && outdated ? OUTDATED[outdated] : '' }}</p>
     <!-- Refresh affects the whole PR, so it lives in the title strip. -->
     <TitleActions v-if="shown" pr>
+      <!-- With news on GitHub it says so; the diff under the reader changes only when they press it. -->
       <Button
         variant="ghost"
-        size="icon-xs"
-        class="text-muted-foreground hover:text-foreground"
+        size="xs"
+        class="min-w-7 gap-0 border px-1.5! max-md:min-w-9"
+        :class="outdated
+          ? 'border-info/40 bg-info-bg/15 text-info hover:bg-info-bg/25 hover:text-info'
+          : 'border-transparent text-muted-foreground hover:text-foreground'"
         :disabled="loading || refreshing"
-        :aria-label="refreshing ? 'Refreshing pull request' : 'Refresh pull request'"
+        :aria-label="refreshing ? 'Refreshing pull request' : outdated ? undefined : 'Refresh pull request'"
         :title="refreshing ? 'Refreshing…' : 'Refresh pull request'"
         @click="refreshPRView()"
       >
         <RefreshCw :class="['h-3.5 w-3.5', (loading || refreshing) && 'animate-spin']" />
+        <Transition v-bind="collapseX('ml-0!')">
+          <span v-if="outdated" class="ml-1.5" :class="collapsibleX">
+            <span class="min-w-0"><span class="mr-1 max-md:sr-only">{{ OUTDATED[outdated] }}</span>Refresh</span>
+          </span>
+        </Transition>
       </Button>
     </TitleActions>
     <TitleActions v-if="shown">
@@ -419,9 +482,9 @@ watch(
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
-                <DropdownMenuItem :disabled="!prSummary || prSummary.is_draft || conflicted" @select="askAction('merge')">{{ prActionLabels.merge }}</DropdownMenuItem>
-                <DropdownMenuItem :disabled="!prSummary || prSummary.is_draft || conflicted" @select="askAction('squash')">{{ prActionLabels.squash }}</DropdownMenuItem>
-                <DropdownMenuItem :disabled="!prSummary || prSummary.is_draft || conflicted" @select="askAction('rebase')">{{ prActionLabels.rebase }}</DropdownMenuItem>
+                <DropdownMenuItem :disabled="!prSummary || isDraft || conflicted" @select="askAction('merge')">{{ prActionLabels.merge }}</DropdownMenuItem>
+                <DropdownMenuItem :disabled="!prSummary || isDraft || conflicted" @select="askAction('squash')">{{ prActionLabels.squash }}</DropdownMenuItem>
+                <DropdownMenuItem :disabled="!prSummary || isDraft || conflicted" @select="askAction('rebase')">{{ prActionLabels.rebase }}</DropdownMenuItem>
                 <DropdownMenuItem v-if="conflicted" @select="openExternal(`${prSummary!.html_url}/conflicts`)">Resolve on GitHub</DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem variant="destructive" :disabled="!prSummary" @select="askAction('close')">{{ prActionLabels.close }}</DropdownMenuItem>
@@ -476,8 +539,9 @@ watch(
                     class="ml-auto"
                     aria-label="Thread filter"
                     @update:model-value="toggleShowResolved()"
-                  >{{ option.label }} <CountUp :value="option.value ? threads.length : unresolvedCount" class="opacity-60" /></SegmentedSwitch>
+                  >{{ option.label }} <CountUp :value="option.value ? threads.length : openThreads.length" class="opacity-60" /></SegmentedSwitch>
                 </template>
+                <StrayReplies :threads="threads" :look-again="() => reloadReviewActivity(true)" />
                 <div class="flex-1 min-h-0 overflow-y-auto">
                   <CommentSummaryList
                     :threads="queue"
@@ -487,6 +551,7 @@ watch(
                     :show-resolved="showResolved"
                     :commands="commands"
                     :resolving-id="resolvingId"
+                    :proposed="proposed"
                     @select="handleSelect"
                     @show-all="toggleShowResolved()"
                     @ran="handleRan"
@@ -538,6 +603,7 @@ watch(
               :overview="overview"
               :timeline="timeline"
               :threads="threads"
+              :checks="checks"
               class="min-h-0 min-w-0 [grid-area:1/1]"
               @ran="handleRan"
             />
@@ -570,7 +636,7 @@ watch(
           </Transition>
         </div>
 
-        <PageState v-else-if="error" class="[grid-area:1/1]" :error="error" :busy="loading" @retry="loadPR()" />
+        <PageState v-else-if="error" class="[grid-area:1/1]" :error="error" :busy="loading" @retry="load()" />
 
         <PageState v-else class="[grid-area:1/1]" loading="Loading review…">
           <div class="text-xs tabular-nums" :class="{ invisible: loadProgress.loaded === 0 }">

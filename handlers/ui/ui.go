@@ -3,12 +3,15 @@
 package ui
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 
 	"go.laravel.com/web"
 
 	"app/internal/app"
+	"app/internal/ghapi"
+	"app/internal/review"
 	"app/models"
 	"app/services"
 )
@@ -35,13 +38,17 @@ var statuses = map[string]int{
 
 // Fail answers err as an Error with the status its prefix names.
 func Fail(err error) *web.Response {
+	if errors.Is(err, review.ErrSignedOut) {
+		// Whatever the call was doing prefixed it as its own failure.
+		err = review.ErrSignedOut
+	}
 	status := http.StatusInternalServerError
 	if prefix, _, ok := strings.Cut(err.Error(), ":"); ok {
 		if s, known := statuses[prefix]; known {
 			status = s
 		}
 	}
-	return web.JSON(Error{Message: err.Error()}).WithStatus(status)
+	return web.JSON(Error{Message: ghapi.Explain(err)}).WithStatus(status)
 }
 
 // Reply answers v as JSON, or err as Fail does.

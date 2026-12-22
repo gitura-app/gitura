@@ -37,19 +37,17 @@ func (s *Session) pendingReviewState() model.PendingReviewDTO {
 // already exists it is returned immediately without a network call.
 // GitHub only returns PENDING reviews to their own author, so any PENDING entry
 // in the list is guaranteed to belong to us.
-// Error prefix: "auth:" — no client; "notfound:" — no PR loaded; "github:" — API error.
+// Error prefix: "auth:" — no client; "notfound:" — PR absent; "github:" — API error.
 func (s *Session) SyncPendingReview() (model.PendingReviewDTO, error) {
-	s.prMu.Lock()
-	defer s.prMu.Unlock()
 	if s.local.Load() != nil {
+		s.prMu.Lock()
+		defer s.prMu.Unlock()
 		return s.pendingReviewState(), nil
 	}
-	if s.ghClient() == nil {
-		return model.PendingReviewDTO{}, fmt.Errorf("auth: not authenticated")
+	if err := s.lockLoaded(); err != nil {
+		return model.PendingReviewDTO{}, err
 	}
-	if s.prCache == nil {
-		return model.PendingReviewDTO{}, fmt.Errorf("notfound: no PR loaded; call LoadPR first")
-	}
+	defer s.prMu.Unlock()
 
 	// If we already have local state, return it directly.
 	if len(s.pendingComments) > 0 || s.parentAttempt != nil || s.synced != nil {
@@ -133,8 +131,12 @@ func endsOnPointerLine(hunk string) bool {
 // DiscardPendingReview clears the local pending review state and deletes from GitHub the synced
 // pending review and those failed submits left, if any are still pending.
 // Error prefix: "auth:" — no client; "github:" — API error, the drafts are kept.
-func (s *Session) DiscardPendingReview() error {
-	s.prMu.Lock()
+//
+// session is the local review it is, 0 for a pull request's.
+func (s *Session) DiscardPendingReview(session int64) error {
+	if err := s.lockDrafts(session); err != nil {
+		return err
+	}
 	defer s.prMu.Unlock()
 	return s.discardPendingReview()
 }

@@ -23,14 +23,14 @@ type localReview struct {
 	session int64
 }
 
-// StartLocalReview switches the Files view to the changes in a local checkout. base is
-// gitlocal.BaseMergeBase or gitlocal.BaseHEAD. Restarting on the same repository keeps
-// draft comments and viewed marks. Emits "local:changed" when the working tree changes.
+// StartLocalReview opens the changes in a local checkout for review. base is
+// gitlocal.BaseMergeBase or gitlocal.BaseHEAD. Starting again on the same repository keeps
+// draft comments and viewed marks, also after it was closed. Emits "local:changed" when the working tree changes.
 // Returns the session's ID, for StopLocalReview.
 //
 // Error prefixes: "validation:" — unknown base; "git:" — not a repository or git failed.
 func (s *Session) StartLocalReview(path, base string) (int64, error) {
-	// Numbered with LoadPR's, so of overlapping PR and checkout loads only the last one started lands.
+	// Of overlapping starts only the last one lands.
 	gen := s.loadGen.Add(1)
 	dir, err := gitlocal.TopLevel(s.ctx, path)
 	if err != nil {
@@ -39,46 +39,44 @@ func (s *Session) StartLocalReview(path, base string) (int64, error) {
 	if _, err := gitlocal.ResolveBase(s.ctx, dir, base); err != nil {
 		return 0, err
 	}
-	viewed := map[fileID]string{}
-	old := s.local.Load()
-	sameDir := old != nil && old.dir == dir
-	if sameDir {
-		old.mu.Lock()
-		viewed = maps.Clone(old.viewed)
-		old.mu.Unlock()
-	}
 	s.prMu.Lock()
 	defer s.prMu.Unlock()
 	if s.loadGen.Load() != gen {
-		return 0, fmt.Errorf("conflict: a later load of a pull request or checkout superseded this one")
+		return 0, errSuperseded
 	}
-	if !sameDir {
+	viewed := map[fileID]string{}
+	if old := s.lastLocal; old != nil && old.dir == dir {
+		old.mu.Lock()
+		viewed = maps.Clone(old.viewed)
+		old.mu.Unlock()
+	} else {
 		s.resetDrafts()
 	}
-	s.prCache = nil
-	s.prFilesCache, s.prSubmodules, s.prSubmoduleOf = nil, nil, nil
-	s.viewedFiles = nil
 
 	ctx, cancel := context.WithCancel(s.ctx)
+	s.lastLocal = &localReview{dir: dir, base: base, viewed: viewed, stop: cancel, session: gen}
 	// One swap, not a stop then a store, so two overlapping starts can't leave a watcher running.
-	if prev := s.local.Swap(&localReview{dir: dir, base: base, viewed: viewed, stop: cancel, session: gen}); prev != nil {
+	if prev := s.local.Swap(s.lastLocal); prev != nil {
 		prev.stop()
 	}
 	go s.watchLocal(ctx, dir)
 	return gen, nil
 }
 
-// StopLocalReview leaves the local review session StartLocalReview returned, unless another session has
-// replaced it: a page closing late must not stop the one that followed it. Its drafts are dropped on the next load.
-func (s *Session) StopLocalReview(session int64) {
-	if l := s.local.Load(); l != nil && l.session == session && s.local.CompareAndSwap(l, nil) {
-		l.stop()
+// CheckLocal refuses a call on local review session once another replaced or closed it: the page that made it shows
+// another checkout's changes.
+func (s *Session) CheckLocal(session int64) error {
+	if l := s.local.Load(); l == nil || l.session != session {
+		return errLocalGone
 	}
+	return nil
 }
 
-// stopLocal leaves local review mode, whichever session is running.
-func (s *Session) stopLocal() {
-	if l := s.local.Swap(nil); l != nil {
+// StopLocalReview leaves the local review session StartLocalReview returned, unless another session has
+// replaced it: a page closing late must not stop the one that followed it. Its drafts are dropped once
+// another checkout opens.
+func (s *Session) StopLocalReview(session int64) {
+	if l := s.local.Load(); l != nil && l.session == session && s.local.CompareAndSwap(l, nil) {
 		l.stop()
 	}
 }

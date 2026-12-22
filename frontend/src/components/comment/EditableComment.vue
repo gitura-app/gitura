@@ -19,6 +19,8 @@ import BusyLabel from '@/components/motion/BusyLabel.vue'
 import SwapBox from '@/components/motion/SwapBox.vue'
 import { collapse, collapsible, crossfade } from '@/components/motion/motion'
 import { ShortcutHint } from '@/components/layout'
+import { requirePR, useReviewTarget } from '@/composables/useReviewTarget'
+import { prKey } from '@/lib/pr/prKey'
 
 const props = defineProps<{
   kind: Exclude<TaskSource, 'pr_body'> | 'draft'
@@ -29,10 +31,15 @@ const props = defineProps<{
   remove?: () => Promise<void>
 }>()
 
+const target = useReviewTarget()
 const viewerLogin = inject<Ref<string>>('viewerLogin', ref(''))
 // A review submitted without a body has nothing to edit.
 const canEdit = computed(() => !!props.target.body && (props.kind === 'draft' || (!!viewerLogin.value && viewerLogin.value === props.target.author_login)))
-const key = computed(() => `${props.kind}:${props.id}`)
+// A draft's ID is its place in one review's list, so another review has the same IDs.
+const key = computed(() => {
+  const review = target()
+  return `${'local' in review ? review.path : prKey(review)}:${props.kind}:${props.id}`
+})
 const edit = computed(() => edits[key.value])
 const error = ref('')
 const onDeleted = inject<() => Promise<void> | void>('commentDeleted', () => {})
@@ -47,7 +54,7 @@ async function remove(): Promise<void> {
     if (props.remove) {
       await props.remove()
     } else {
-      await DeleteComment(props.kind, props.id)
+      await DeleteComment(requirePR(target()), props.kind, props.id)
       confirmingDelete.value = false
       await onDeleted()
     }
@@ -72,7 +79,9 @@ async function save(): Promise<void> {
   if (!e || e.saving || !e.text.trim() || e.text === e.base) return
   e.saving = true
   try {
-    props.target.body = await (props.save ?? ((base, next) => UpdateBodyIfUnchanged(props.kind, props.id, base, next)))(e.base, e.text)
+    const saved = await (props.save ?? ((base, next) => UpdateBodyIfUnchanged(requirePR(target()), props.kind, props.id, base, next)))(e.base, e.text)
+    // Read after the save: a reload meanwhile may have replaced the comment.
+    props.target.body = saved
     delete edits[key.value]
     error.value = ''
   } catch (err) {

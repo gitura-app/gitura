@@ -10,6 +10,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"app/internal/inbox"
 	"app/internal/keyring"
 	"app/internal/model"
 )
@@ -70,16 +71,9 @@ func (i *Inbox) CloseItem(ctx context.Context, ref, note string) (string, error)
 	return resultID(res)
 }
 
-// ListItems lists the items, newest first, only those with status and from source when they are set.
-func (i *Inbox) ListItems(ctx context.Context, status, source string) ([]model.InboxItem, error) {
-	args := map[string]string{}
-	if status != "" {
-		args["status"] = status
-	}
-	if source != "" {
-		args["source"] = source
-	}
-	res, err := i.call(ctx, "list_inbox_items", args)
+// ListItems lists the items f matches, newest first.
+func (i *Inbox) ListItems(ctx context.Context, f inbox.ListFilter) ([]model.InboxItem, error) {
+	res, err := i.call(ctx, "list_inbox_items", f)
 	if err != nil {
 		return nil, err
 	}

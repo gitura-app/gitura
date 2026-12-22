@@ -9,6 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/oauth2"
+
+	"app/internal/inbox"
 )
 
 func signInKey(f *fakeServer) string { return "com.gitura.app/mcp-sign-in:" + f.URL + "/mcp" }
@@ -27,7 +29,7 @@ func TestInbox_NoSignIn_PointsAtLoginWithoutCallingTheServer(t *testing.T) {
 	f := newFakeServer(t)
 	f.Close()
 
-	_, err := NewInbox(f.URL+"/mcp", &memKeys{m: map[string]string{}}).ListItems(context.Background(), "", "")
+	_, err := NewInbox(f.URL+"/mcp", &memKeys{m: map[string]string{}}).ListItems(context.Background(), inbox.ListFilter{})
 
 	require.ErrorContains(t, err, "not signed in to "+f.URL+"/mcp: sign in once with `gitura mcp login --server "+f.URL+"/mcp`")
 }
@@ -37,7 +39,7 @@ func TestInbox_RevokedSignIn_PointsAtLoginWithoutABrowser(t *testing.T) {
 	f := newFakeServer(t)
 	keys := &memKeys{m: map[string]string{signInKey(f): savedSignIn(t, f, "old", "revoked", "2000-01-01T00:00:00Z")}}
 
-	_, err := NewInbox(f.URL+"/mcp", keys).ListItems(context.Background(), "", "")
+	_, err := NewInbox(f.URL+"/mcp", keys).ListItems(context.Background(), inbox.ListFilter{})
 
 	require.ErrorContains(t, err, "sign in once with `gitura mcp login --server")
 	assert.Zero(t, f.approvals)
@@ -52,7 +54,7 @@ func TestInbox_StoredSignIn_ConnectsAsTheBridgesClient(t *testing.T) {
 	t.Cleanup(func() { _ = ib.Close() })
 
 	// The fake server has no inbox tools: reaching the tool call proves the sign-in worked.
-	_, err := ib.ListItems(context.Background(), "", "")
+	_, err := ib.ListItems(context.Background(), inbox.ListFilter{})
 
 	require.ErrorContains(t, err, "list_inbox_items")
 	assert.NotContains(t, err.Error(), "not signed in")

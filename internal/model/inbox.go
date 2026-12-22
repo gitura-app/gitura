@@ -21,6 +21,13 @@ type InboxReplyCommand struct {
 	Cwd  string   `json:"cwd,omitempty" jsonschema:"absolute working directory; default the app's"`
 }
 
+// InboxSession is the agent session that asks, so a program can link back to it.
+type InboxSession struct {
+	App string `json:"app" jsonschema:"program the session runs in: 1-64 letters, digits, dot, underscore or dash, e.g. t3, pi or claude"`
+	ID  string `json:"id" jsonschema:"the session's id in that program, one line, at most 300 bytes"`
+	URL string `json:"url,omitempty" jsonschema:"http or https URL that opens the session; the item links to it"`
+}
+
 // InboxPost is an item as an agent or script posts it.
 type InboxPost struct {
 	Key    string `json:"key,omitempty" jsonschema:"stable name across runs; posting a key whose item is not done updates that item instead of adding one"`
@@ -30,6 +37,9 @@ type InboxPost struct {
 	Summary string      `json:"summary,omitempty" jsonschema:"one line shown under the title in the list, e.g. what a draft says; default the start of body_md"`
 	BodyMD  string      `json:"body_md,omitempty" jsonschema:"markdown: the full context and any draft, readable end to end"`
 	Links   []InboxLink `json:"links,omitempty"`
+	// Repo and Session say where the item came from; posting its key again without them clears them.
+	Repo    string        `json:"repo,omitempty" jsonschema:"GitHub repository the decision is about, as owner/repo, e.g. acme/api"`
+	Session *InboxSession `json:"session,omitempty" jsonschema:"the agent session that asks, usually yours, so the user can get back to it"`
 	// Actions are the buttons; none leaves only the reply box and Dismiss.
 	Actions []InboxAction `json:"actions,omitempty" jsonschema:"buttons that answer the item, in order"`
 	// AllowReply defaults to true.
@@ -69,6 +79,8 @@ type InboxItem struct {
 	Summary        string             `json:"summary,omitempty"`
 	BodyMD         string             `json:"body_md"`
 	Links          []InboxLink        `json:"links"`
+	Repo           string             `json:"repo,omitempty" jsonschema:"GitHub repository the decision is about, as owner/repo"`
+	Session        *InboxSession      `json:"session,omitempty" jsonschema:"the agent session that asks"`
 	Actions        []InboxAction      `json:"actions"`
 	AllowReply     bool               `json:"allow_reply"`
 	ReplyCommand   *InboxReplyCommand `json:"reply_command,omitempty"`

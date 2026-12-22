@@ -21,7 +21,6 @@ import (
 	"app/internal/fsutil"
 	"app/internal/ghapi"
 	"app/internal/gitlocal"
-	"app/internal/grill"
 	"app/internal/guide"
 	"app/internal/inbox"
 	"app/internal/logger"
@@ -46,10 +45,10 @@ func (a *App) serveAgents(ctx context.Context) {
 		return
 	}
 	logger.L.Info("guide: serving MCP", "path", path)
-	go agentsock.Serve(ctx, ln, guide.NewMCPServer(a.guides, a.openGuide, grill.MCPTools(a.grills, a.openGrill), inbox.MCPTools(a.inbox)))
+	go agentsock.Serve(ctx, ln, a.newMCPServer(a.openGuide, a.openGrill))
 }
 
-// startLocal opens the local user's inbox, guided reviews and design grills, following what `gitura inbox`,
+// startLocal opens the local user's inbox, guided reviews, design grills and reply proposals, following what `gitura inbox`,
 // agents served while the window was closed and other windows write. a.ctx must carry the Laravel application.
 func (a *App) startLocal() error {
 	u, err := models.LocalUser(a.ctx)
@@ -62,6 +61,10 @@ func (a *App) startLocal() error {
 	a.guides.Follow(a.ctx, time.Second)
 	a.openGrills(u.ID)
 	a.grills.Follow(a.ctx, time.Second)
+	a.openProposals(u.ID)
+	// The local user can sign in to one GitHub account after another; a server user has just the one.
+	a.proposals.Account = func() string { return strings.ToLower(a.knownLogin()) }
+	a.proposals.Follow(a.ctx, time.Second)
 	return nil
 }
 
@@ -394,7 +397,7 @@ func (a *App) PublishGuideReview(id string, choice model.GuidePublishChoice) (st
 	if err != nil {
 		return "", err
 	}
-	if a.ghClient == nil {
+	if a.github() == nil {
 		return "", fmt.Errorf("auth: not authenticated")
 	}
 	req, err := a.reviewRequest(s, id, t, choice)
@@ -454,7 +457,7 @@ func checkPublish(ctx context.Context, s *guide.Store, id string, choice model.G
 // reviewRequest builds the GitHub review for choice at the PR's current head, refusing when a verdict on
 // the PR was recorded at another head, so an approval never covers code the reviewer didn't see.
 func (a *App) reviewRequest(s *guide.Store, id string, t publishTarget, choice model.GuidePublishChoice) (*github.PullRequestReviewRequest, error) {
-	pr, err := ghapi.FetchPR(a.ctx, a.ghClient, t.owner, t.repo, t.number)
+	pr, err := ghapi.FetchPR(a.ctx, a.github(), t.owner, t.repo, t.number)
 	if err != nil {
 		return nil, err
 	}
@@ -526,39 +529,60 @@ func (a *App) postOnce(s *guide.Store, id string, t publishTarget, req *github.P
 	if err != nil {
 		return nil, err
 	}
-	return a.Review().WithPoster(func(p review.Poster) (*github.PullRequestReview, error) {
-		r, err := a.findAttempt(p, t, prior)
-		sent := false
-		switch {
-		case err != nil || r != nil:
-		case unknown && !force:
-			err = errUnconfirmed
-		default:
-			r, sent, err = a.sendAttempt(p, s, id, key, token, t, req)
-		}
-		if err == nil {
-			// GitHub has the review either way: keep it, so the next press records it rather than posting again.
-			if cerr := s.CompletePost(a.ctx, id, key, token, r.GetHTMLURL()); cerr != nil {
-				logger.L.Warn("guide: posted review not recorded", "url", r.GetHTMLURL(), "err", cerr)
-				if a.postReceipts == nil {
-					a.postReceipts = map[string]string{}
-				}
-				a.postReceipts[receiptKey(id, key)] = r.GetHTMLURL()
-				return r, fmt.Errorf("%w: %w", errUnrecorded, cerr)
-			}
-			return r, nil
-		}
-		if eerr := s.EndPost(a.ctx, id, key, token, unconfirmed(err, sent)); eerr != nil {
+	var posted *github.PullRequestReview
+	began := false
+	err = a.Reviews().With(model.PRID{Owner: t.owner, Repo: t.repo, Number: t.number}, func(engine *review.Session) error {
+		began = true
+		posted, err = engine.WithPoster(func(p review.Poster) (*github.PullRequestReview, error) {
+			return a.postClaimed(p, s, id, key, token, t, req, prior, unknown && !force)
+		})
+		return err
+	})
+	if err == nil || errors.Is(err, errUnrecorded) {
+		a.watch().Poke(model.PRID{Owner: t.owner, Repo: t.repo, Number: t.number})
+	}
+	if !began {
+		if eerr := s.EndPost(a.ctx, id, key, token, false); eerr != nil {
 			logger.L.Warn("guide: post claim not released", "pr", key, "err", eerr)
 		}
-		return r, err
-	})
+	}
+	return posted, err
+}
+
+// postClaimed is postOnce's post under claim token, through p; prior are the earlier attempts to look for first, and
+// unsettled refuses to send when one of them can't be ruled out.
+func (a *App) postClaimed(p review.Poster, s *guide.Store, id, key, token string, t publishTarget, req *github.PullRequestReviewRequest, prior []guide.PostAttempt, unsettled bool) (*github.PullRequestReview, error) {
+	r, err := a.findAttempt(p, t, prior)
+	sent := false
+	switch {
+	case err != nil || r != nil:
+	case unsettled:
+		err = errUnconfirmed
+	default:
+		r, sent, err = a.sendAttempt(p, s, id, key, token, t, req)
+	}
+	if err == nil {
+		// GitHub has the review either way: keep it, so the next press records it rather than posting again.
+		if cerr := s.CompletePost(a.ctx, id, key, token, r.GetHTMLURL()); cerr != nil {
+			logger.L.Warn("guide: posted review not recorded", "url", r.GetHTMLURL(), "err", cerr)
+			if a.postReceipts == nil {
+				a.postReceipts = map[string]string{}
+			}
+			a.postReceipts[receiptKey(id, key)] = r.GetHTMLURL()
+			return r, fmt.Errorf("%w: %w", errUnrecorded, cerr)
+		}
+		return r, nil
+	}
+	if eerr := s.EndPost(a.ctx, id, key, token, unconfirmed(err, sent)); eerr != nil {
+		logger.L.Warn("guide: post claim not released", "pr", key, "err", eerr)
+	}
+	return r, err
 }
 
 // unconfirmed reports whether a send that ended with err may still have reached GitHub: one that got no
 // definite refusal.
 func unconfirmed(err error, sent bool) bool {
-	if err == nil || !sent {
+	if err == nil || !sent || errors.Is(err, review.ErrSignedOut) {
 		return false
 	}
 	var er *github.ErrorResponse
@@ -628,10 +652,10 @@ func (a *App) GuideEffectiveVerdict(pr, verdict string) (string, error) {
 	if verdict == "COMMENT" {
 		return verdict, nil
 	}
-	if a.ghClient == nil {
+	if a.github() == nil {
 		return "", fmt.Errorf("auth: not authenticated")
 	}
-	p, err := ghapi.FetchPR(a.ctx, a.ghClient, owner, repo, number)
+	p, err := ghapi.FetchPR(a.ctx, a.github(), owner, repo, number)
 	if err != nil {
 		return "", err
 	}

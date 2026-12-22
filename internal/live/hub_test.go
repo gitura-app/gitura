@@ -24,7 +24,10 @@ func TestHubPublish_TwoUsers_DeliversOnlyToTheOwner(t *testing.T) {
 func TestHubPublish_AfterUnsubscribe_DeliversNothing(t *testing.T) {
 	h := live.NewHub()
 	ch, stop := h.Subscribe(1)
+	assert.True(t, h.Listening(1))
+	assert.False(t, h.Listening(2))
 	stop()
+	assert.False(t, h.Listening(1))
 
 	h.Publish(1, live.Event{Name: "inbox:updated"})
 

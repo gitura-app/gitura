@@ -41,7 +41,7 @@ The **CLI** posts, closes and lists without MCP, from any script. It has no `wai
 | --- | --- |
 | `gitura inbox post < item.json` | Posts the item on stdin; prints its id. |
 | `gitura inbox close <id\|key> [--note text]` | Marks the item done. |
-| `gitura inbox list [--json] [--status open\|actioned\|done] [--source name]` | Lists items, newest first. |
+| `gitura inbox list [--json] [--status open\|actioned\|done] [--source name] [--repo owner/repo]` | Lists items, newest first. |
 
 A `validation:` error names the field to fix; exit code 2 is bad usage.
 
@@ -64,6 +64,8 @@ The body is all the user sees, so make it **self-contained**: everything needed 
   "summary": "Draft: apologise, refund the second charge, 5 to 10 business days",
   "body_md": "**Customer:** Dana Ruiz, annual plan since 2024\n\n> I was charged twice on March 3 ...\n\nStripe shows two charges 40 seconds apart; the second is refundable.\n\n### Draft reply\n\nHi Dana, sorry about that. ...",
   "links": [{ "label": "Ticket #48213", "url": "https://support.example.com/t/48213" }],
+  "repo": "acme/billing",
+  "session": { "app": "codex", "id": "<session-id>" },
   "actions": [
     { "id": "send", "label": "Send", "style": "primary", "message": "Send the draft as written and refund the second charge." },
     { "id": "shorter", "label": "Make it shorter", "message": "Rewrite the draft in three sentences or fewer and post it again." },
@@ -81,6 +83,8 @@ The body is all the user sees, so make it **self-contained**: everything needed 
 | `summary` | The one line under the title in the list: what the draft says, what is at stake. Default: the start of `body_md`. |
 | `body_md` | Markdown: the context and any draft, readable end to end. |
 | `links` | Up to 20 `{ "label", "url" }`, `http` or `https` only. |
+| `repo` | The GitHub repository the decision is about, as `owner/repo`. Programs use it to start a session in the right project, and `list_inbox_items` and `gitura inbox list --repo` filter by it, in any case. |
+| `session` | Your own session, `{ "app", "id", "url" }`, so the user can get back to it. `app` (`t3`, `pi`, `claude`: 1 to 64 letters, digits, `.`, `_`, `-`) and `id` (one line, up to 300 bytes) are required; with `url` (`http` or `https`) the item shows an **Open session** link. |
 | `actions` | Up to 8 buttons, in order: `id` (1 to 64 letters, digits, `.`, `_`, `-`, unique in the item), `label`, `message` (what clicking it tells you, so the answer reads on its own), `style` (`default`, `primary` or `danger`). |
 | `allow_reply` | Shows a free-text reply box; default `true`. The user can reply alone or with an action. |
 | `reply_command` | The command gitura runs with the response. See [step 3](#3-get-the-answer). |
@@ -90,7 +94,7 @@ Lines (`key`, `source`, `title`, `summary`, labels) take up to 300 bytes; `body_
 
 #### Re-runs
 
-A scheduled run posts the same decisions again. Posting a `key` whose item is not done **updates** that item in place: new content, back to `open`, moved to the top. A key whose item is done gets a new item. So give every item a key derived from what it is about (the ticket, the PR, the date), and post on every run without checking first.
+A scheduled run posts the same decisions again. Posting a `key` whose item is not done **updates** that item in place: new content, back to `open`, moved to the top. Fields you leave out are cleared, `repo` and `session` too, so send them every time. A key whose item is done gets a new item. So give every item a key derived from what it is about (the ticket, the PR, the date), and post on every run without checking first.
 
 ### 3. Get the answer
 

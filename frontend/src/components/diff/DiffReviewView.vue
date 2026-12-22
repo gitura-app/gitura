@@ -9,6 +9,7 @@ import DiffReviewToolbar from './DiffReviewToolbar.vue'
 import ReviewSubmitDialogs, { useReviewSubmit } from './ReviewSubmitDialogs.vue'
 import type { DraftActions } from './DiffDraftComment.vue'
 import { useDiffReview } from '@/composables/useDiffReview'
+import { useReviewTarget } from '@/composables/useReviewTarget'
 import { useViewedMarks } from '@/composables/useViewedMarks'
 import { useViewShortcuts } from '@/composables/useViewShortcuts'
 import { useReviewTabs } from '@/composables/useReviewTabs'
@@ -36,12 +37,8 @@ const props = defineProps<{
   active: boolean
   /** Half-written inline comments; owned by the page so a refresh doesn't drop them. */
   unsentComments: UnsentComments
-  /** Reviewing a local working tree: comments go to a command or the clipboard instead of GitHub. */
-  local?: boolean
   /** Files and lines a guided review points at: the first opens on load, and its lines are highlighted. */
   focus?: model.GuideFocus[]
-  /** The local review session drafts are written in, so a draft landing after a checkout switch is refused. */
-  session?: number
   /** Where the toolbar goes while the Files view is on screen, so a guided review's bar holds it instead of a second row. */
   toolbarTarget?: string
 }>()
@@ -62,9 +59,14 @@ const emit = defineEmits<{
   (e: 'draft-adding', token: symbol): void
   (e: 'draft-added', token: symbol, draft: model.DraftCommentDTO): void
   (e: 'draft-edited', from: model.DraftCommentDTO, to: model.DraftCommentDTO): void
+  /** The backend answered that this local review session is closed. */
+  (e: 'closed', session: number): void
 }>()
 
-const review = useDiffReview(props.local)
+const target = useReviewTarget()
+/** Reviewing a local working tree: comments go to a command or the clipboard instead of GitHub. */
+const local = 'local' in target()
+const review = useDiffReview(target, (session) => emit('closed', session))
 const {
   files,
   visibleFiles,
@@ -97,6 +99,7 @@ const {
   updateDraftComment,
   deleteDraftComment,
   draftsSettled,
+  leftBehind,
 } = review
 const viewed = useViewedMarks(review)
 const { justViewed, markViewed, toggleShownViewed } = viewed
@@ -121,10 +124,10 @@ watch([currentDiff, () => shownFile.value && fileKey(shownFile.value)], () => {
 const settled = ref(false)
 const reloading = ref(false)
 const renderedHead = computed(() => {
-  if (props.local || !settled.value || reloading.value || filesLoading.value || filesError.value || diffError.value) return ''
+  if (local || !settled.value || reloading.value || filesLoading.value || filesError.value || diffError.value) return ''
   return files.value.length && !currentDiff.value ? '' : diffPin.value.headSha
 })
-// Review threads are on the loaded PR's own files by path; a submodule file sharing their path has none.
+// Review threads are on the PR's own files by path; a submodule file sharing their path has none.
 // The synced pending review's comments show as its drafts instead.
 const threadsForFile = computed(() => {
   const pendingId = pendingReview.value?.review_id
@@ -166,7 +169,9 @@ const draftsStale = computed(() => {
 const shownDraftsStale = computed(() => draftsStale.value && !shownRepo.value)
 
 const submit = useReviewSubmit(review, {
-  local: !!props.local,
+  target,
+  // The diff on screen may still be an earlier head's, when loading the new one failed.
+  headSha: () => (files.value.length ? diffPin.value.headSha : props.headSha),
   draftsStale,
   firstSync: () => firstSync,
   events: {
@@ -180,7 +185,7 @@ const { pendingCount, canDiscard } = submit
 
 // Provide pending-review state to deep descendants (e.g. InlineCommentForm)
 provide('hasPendingReview', computed(() => pendingReview.value?.has_pending ?? false))
-provide('localReview', props.local)
+provide('localReview', local)
 async function editDraft(draft: model.DraftCommentDTO, base: string, next: string): Promise<void> {
   await updateDraftComment(draft, base, next)
   emit('draft-edited', { ...draft, body: base }, { ...draft, body: next })
@@ -232,7 +237,7 @@ async function postComment(comment: model.DraftCommentDTO, mode: 'draft' | 'imme
     if (mode === 'draft') {
       const token = Symbol('draft')
       emit('draft-adding', token)
-      await addDraftComment(props.session ? { ...comment, session: props.session } : comment)
+      await addDraftComment(comment)
       emit('draft-added', token, comment)
       toast('Comment added to review')
     } else {
@@ -247,6 +252,7 @@ async function postComment(comment: model.DraftCommentDTO, mode: 'draft' | 'imme
     }
     return true
   } catch (err) {
+    if (leftBehind(err)) return false
     const message = errorMessage(err)
     const moved = message.includes('conflict:') && !!comment.head_sha && comment.head_sha !== props.headSha
     toast.error(moved ? 'The code changed since this comment was placed. Your text is kept: place the comment again on the current diff.' : 'Could not post the comment: ' + message)
@@ -318,23 +324,26 @@ useViewShortcuts(() => props.active, () => ({
 }))
 
 // ── Exposed interface for parent ──────────────────────────────────────────
-const commentSending = computed(() => [...props.unsentComments.values()].some((c) => c.sending))
+const sending = computed(() => submit.sending.value || [...props.unsentComments.values()].some((c) => c.sending))
 /**
- * Settles once no draft write and no comment box is on its way. A box posting now keeps its sending mark until
+ * Settles once no draft write, no comment box and no review is on its way. A box posting now keeps its sending mark until
  * GitHub answers, then reports it sent or keeps it unsent, so a switch counted after this loses neither.
  */
 async function commentsSettled(): Promise<void> {
   for (;;) {
     await draftsSettled()
-    if (!commentSending.value) return
-    await until(commentSending).toBe(false)
+    if (!sending.value) return
+    await until(sending).toBe(false)
   }
 }
 
-/** Pending drafts plus comment forms holding text that isn't in the review yet. */
+/**
+ * What closing the page loses: comment forms holding text that isn't in the review yet, and a local review's pending
+ * drafts, which end with its session. The backend keeps a PR's.
+ */
 function unsentCount(): number {
   fileView.value?.stash()
-  return pendingCount.value + [...props.unsentComments.values()].filter((c) => !c.sending).length
+  return (local ? pendingCount.value : 0) + [...props.unsentComments.values()].filter((c) => !c.sending).length
 }
 
 /** Drops the highlighted focus, for a stop on the same change that has none. */

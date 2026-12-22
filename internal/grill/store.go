@@ -399,15 +399,7 @@ func (s *Store) changed(id string) {
 func (s *Store) Follow(ctx context.Context, every time.Duration) {
 	agentstore.FollowTables(ctx, every, "grill", agentstore.Tables{
 		Fingerprint: func(ctx context.Context) (string, string, error) {
-			ids, err := s.sessions().OrderBy("id").Pluck[string](ctx, "id")
-			if err != nil {
-				return "", "", err
-			}
-			latest, err := s.sessions().Max[*time.Time](ctx, "touched_at")
-			if err != nil || latest == nil {
-				return strings.Join(ids, ","), "", err
-			}
-			return strings.Join(ids, ","), agentstore.FormatStamp(*latest), nil
+			return agentstore.Fingerprint(ctx, s.sessions(), "touched_at")
 		},
 		UpdatedAfter: func(ctx context.Context, after string) ([]string, error) {
 			t, err := agentstore.ParseStamp(after)

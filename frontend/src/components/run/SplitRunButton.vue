@@ -9,6 +9,8 @@
  */
 import { computed, ref } from 'vue'
 import { Play, ChevronDown, Loader2 } from '@lucide/vue'
+import { toast } from 'vue-sonner'
+import { errorMessage } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -18,9 +20,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuLabel,
 } from '@/components/ui/dropdown-menu'
-import { desktop } from '@/lib/platform/desktop'
 import type * as model from '@/types/model'
 import { defaultCommandFor, type RunKind } from '@/composables/useCommands'
+import { useReviewTarget } from '@/composables/useReviewTarget'
+import { runCommands } from '@/composables/useRuns'
 
 const props = defineProps<{
   /** All configured commands */
@@ -49,6 +52,8 @@ const emit = defineEmits<{
   (e: 'ran', runs: model.RunResult[]): void
 }>()
 
+const target = useReviewTarget()
+
 const running = ref(false)
 /** Counts the runs started here; each one bursts a ring out of the button. */
 const burst = ref(0)
@@ -66,7 +71,7 @@ async function runCommand(cmd: model.CommandDTO): Promise<void> {
   emit('start')
   burst.value++
   try {
-    const runs = await (await desktop()).RunCommands([cmd.name], props.input, {
+    const runs = await runCommands(target(), [cmd.name], props.input, {
       thread_root_id: props.threadRootId ?? 0,
       comment_id: props.commentId ?? 0,
       path: props.path ?? '',
@@ -74,6 +79,8 @@ async function runCommand(cmd: model.CommandDTO): Promise<void> {
     })
     // An unknown command name (deleted elsewhere) starts nothing.
     if (runs?.length) emit('ran', runs)
+  } catch (err) {
+    toast.error('Could not run the command: ' + errorMessage(err))
   } finally {
     running.value = false
   }
@@ -102,7 +109,7 @@ const btnSize = computed(() => props.size ?? 'sm')
       class="rounded-r-none border-r-0 gap-1.5 bg-muted/60 hover:bg-muted active:scale-100"
       @click="handlePrimary"
     >
-      <!-- RunCommands answers as soon as the run starts: the spinner replaces the icon, and nothing is disabled, only when that wait is real -->
+      <!-- runCommands answers as soon as the run starts: the spinner replaces the icon, and nothing is disabled, only when that wait is real -->
       <span class="grid *:col-start-1 *:row-start-1">
         <Play class="h-3 w-3 text-success transition-opacity" :class="running && 'opacity-0 delay-200'" />
         <Transition

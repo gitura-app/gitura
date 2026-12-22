@@ -66,7 +66,8 @@ func TestTakeLaunch_Local_OpensPROnlyWhenPushedAndOpen(t *testing.T) {
 			require.NoError(t, err)
 
 			a := New("")
-			a.ctx, a.ghClient = context.Background(), client
+			a.ctx = context.Background()
+			signInAs(a, client, "")
 			a.launch.Store(&launchTarget{dir: dir, local: true})
 			launch, err := a.TakeLaunch()
 			require.NoError(t, err)

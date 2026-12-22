@@ -52,6 +52,7 @@ type graphQLCommentConnection struct {
 type graphQLComment struct {
 	ID           string          `json:"id"`
 	DatabaseID   int64           `json:"databaseId"`
+	State        string          `json:"state"`
 	Body         string          `json:"body"`
 	Author       graphQLActor    `json:"author"`
 	Review       *graphQLReview  `json:"pullRequestReview"`
@@ -99,6 +100,7 @@ query($owner: String!, $repo: String!, $number: Int!, $after: String) {
             nodes {
               id
               databaseId
+              state
               body
               author { login avatarUrl }
               pullRequestReview { databaseId }
@@ -342,6 +344,8 @@ func mapGraphQLThread(node graphQLThread) model.CommentThreadDTO {
 			DiffHunk:     c.DiffHunk,
 			CreatedAt:    c.CreatedAt,
 			IsSuggestion: strings.Contains(c.Body, "```suggestion"),
+			HTMLURL:      c.URL,
+			Pending:      c.State == "PENDING",
 		})
 	}
 

@@ -12,6 +12,7 @@ import (
 
 	"app/internal/guide"
 	"app/internal/inbox"
+	"app/internal/model"
 	"app/internal/testdb"
 )
 
@@ -54,6 +55,29 @@ func TestImportLegacyInbox_StateDBBeside_MovesItemsToTheLocalUser(t *testing.T) 
 	assert.Equal(t, "2026-01-02T03:04:05.000Z", it.CreatedAt)
 	require.Len(t, it.Events, 1)
 	assert.Equal(t, seq, it.Events[0].Seq)
+}
+
+func TestAddOriginToInboxItems_ItemFromBefore_HasNoneUntilReposted(t *testing.T) {
+	cache := t.TempDir()
+	sqlDB := legacyStateDB(t, cache)
+	_, err := sqlDB.Exec(`INSERT INTO inbox_item (id, key, source, title, links, actions, allow_reply, created_at, updated_at)
+		VALUES ('it-1', 'k', 'S', 'T', '[]', '[]', 1, '2026-01-02T03:04:05.000Z', '2026-01-02T03:04:05.000Z')`)
+	require.NoError(t, err)
+	require.NoError(t, sqlDB.Close())
+
+	ctx, user := testdb.ContextIn(t, filepath.Join(cache, "gitura"))
+	s := inbox.NewStore(user)
+	it, err := s.Get(ctx, "it-1")
+	require.NoError(t, err)
+	assert.Empty(t, it.Repo)
+	assert.Nil(t, it.Session)
+
+	session := &model.InboxSession{App: "t3", ID: "thr_1"}
+	it, _, err = s.Post(ctx, model.InboxPost{Key: "k", Source: "S", Title: "T", Repo: "acme/api", Session: session})
+	require.NoError(t, err)
+	assert.Equal(t, "it-1", it.ID)
+	assert.Equal(t, "acme/api", it.Repo)
+	assert.Equal(t, session, it.Session)
 }
 
 func TestImportLegacyGuides_StateDBBeside_MovesReviewsToTheLocalUser(t *testing.T) {

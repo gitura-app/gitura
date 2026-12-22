@@ -33,11 +33,12 @@ func ServerForward(a *App) http.Handler {
 
 // relayed maps each server event the app passes on to its frontend to the payload it decodes.
 var relayed = map[string]func([]byte) (any, error){
-	"inbox:updated": decodeAs[model.InboxUpdate],
-	"guide:updated": decodeAs[model.GuideUpdate],
-	"grill:updated": decodeAs[model.GrillUpdate],
-	"guide:open":    nil,
-	"grill:open":    nil,
+	"inbox:updated":    decodeAs[model.InboxUpdate],
+	"guide:updated":    decodeAs[model.GuideUpdate],
+	"grill:updated":    decodeAs[model.GrillUpdate],
+	"proposal:updated": decodeAs[model.ProposalUpdate],
+	"guide:open":       nil,
+	"grill:open":       nil,
 }
 
 func decodeAs[T any](data []byte) (any, error) {
@@ -125,6 +126,7 @@ func (a *App) reloadFollowed() {
 	a.emit("inbox:updated", model.InboxUpdate{})
 	a.emit("guide:updated", model.GuideUpdate{})
 	a.emit("grill:updated", model.GrillUpdate{})
+	a.emit("proposal:updated", model.ProposalUpdate{})
 	a.emit("guide:open")
 	a.emit("grill:open")
 }

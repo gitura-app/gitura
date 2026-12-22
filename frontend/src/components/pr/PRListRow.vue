@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { GitPullRequest, GitPullRequestDraft, CornerDownRight, EyeOff } from '@lucide/vue'
+import { computed } from 'vue'
+import { GitPullRequest, GitPullRequestDraft, CornerDownRight, EyeOff, MessageSquare, Sparkles } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import PRChecks from '@/components/pr/PRChecks.vue'
 import { formatAge } from '@/lib/time'
 import { prKey } from '@/lib/pr/prKey'
 import type * as model from '@/types/model'
 
-defineProps<{
+const props = defineProps<{
   pr: model.PRListItem
   /** Nesting depth in the tree layout; 0 at the top level. */
   depth: number
@@ -18,6 +20,10 @@ defineProps<{
   changed: boolean
   /** The ignore menu is open on this row. */
   menuActive: boolean
+  /** Its checks and threads on GitHub, which arrive after the list. */
+  status?: model.PRStatus
+  /** Replies agents proposed on it that wait on the user. */
+  proposals?: number
 }>()
 
 const emit = defineEmits<{
@@ -25,6 +31,10 @@ const emit = defineEmits<{
   (e: 'ignore', anchor: HTMLElement): void
   (e: 'ring-done'): void
 }>()
+
+const unresolved = computed(() => `${props.status?.unresolved_count ?? 0}${props.status?.unresolved_capped ? '+' : ''}`)
+const unresolvedLabel = computed(() => `${unresolved.value} unresolved ${unresolved.value === '1' ? 'thread' : 'threads'}`)
+const proposalsLabel = computed(() => `${props.proposals} proposed ${props.proposals === 1 ? 'reply' : 'replies'}`)
 </script>
 
 <template>
@@ -59,6 +69,16 @@ const emit = defineEmits<{
           <Badge v-if="pr.is_draft" variant="secondary" class="shrink-0">
             Draft
           </Badge>
+          <!-- On the title's line, so what arrives late takes room from the title and moves no row. -->
+          <span class="ml-auto flex shrink-0 items-center gap-2.5 text-xs text-muted-foreground tabular-nums">
+            <span v-if="proposals" class="flex animate-in items-center gap-1 text-info fade-in-0" :title="proposalsLabel">
+              <Sparkles class="size-3.5" aria-hidden="true" /><span aria-hidden="true">{{ proposals }}</span><span class="sr-only">{{ proposalsLabel }}</span>
+            </span>
+            <span v-if="status?.unresolved_count" class="flex animate-in items-center gap-1 fade-in-0" :title="unresolvedLabel">
+              <MessageSquare class="size-3.5" aria-hidden="true" /><span aria-hidden="true">{{ unresolved }}</span><span class="sr-only">{{ unresolvedLabel }}</span>
+            </span>
+            <PRChecks :checks="status?.checks" class="animate-in fade-in-0" />
+          </span>
         </div>
         <div class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground min-w-0">
           <span class="truncate max-w-full" :title="`${pr.owner}/${pr.repo} #${pr.number}`">{{ pr.owner }}/{{ pr.repo }} #{{ pr.number }}</span>

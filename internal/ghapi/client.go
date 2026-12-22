@@ -3,7 +3,6 @@
 package ghapi
 
 import (
-	"context"
 	"net/http"
 
 	"github.com/google/go-github/v93/github"
@@ -20,7 +19,7 @@ func NewClientFrom(ts oauth2.TokenSource, scope string) (*github.Client, error) 
 // refreshes, for raw calls such as GraphQL requests. GET responses are cached process-wide and revalidated with
 // their ETag, kept per scope, the same for every token of one sign-in, such as its first access token.
 func NewHTTPClientFrom(ts oauth2.TokenSource, scope string) *http.Client {
-	client := oauth2.NewClient(context.Background(), ts)
-	client.Transport = newETagTransport(client.Transport, scope, sharedETagCache)
-	return client
+	// Not oauth2.NewClient: it wraps ts in a cache that writes to the token it returns, which clients sharing ts race
+	// on, and which undoes the early refresh ts was given.
+	return &http.Client{Transport: newETagTransport(&oauth2.Transport{Source: ts}, scope, sharedETagCache)}
 }

@@ -16,7 +16,7 @@ func AppUser(r *web.Request) (*models.User, error) {
 		return nil, nil
 	}
 	t, ok, err := models.OAuthAccess(r, token)
-	if err != nil || !ok || t.Scope != models.ScopeApp {
+	if err != nil || !ok || !models.HasScope(t.Scope, models.ScopeApp) {
 		return nil, err
 	}
 	user, err := model.Find[models.User](r, t.UserID)

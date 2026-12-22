@@ -131,6 +131,9 @@ func runSubcommand(args []string) bool {
 		exitOnError(runConnect(args[1:]))
 	case "disconnect":
 		exitOnError(runDisconnect(args[1:]))
+	// `gitura embed` serves the UI on a loopback port, for one page in another program on this machine.
+	case "embed":
+		exitOnError(runEmbed(args[1:]))
 	// `gitura inbox` lets scripts post to and read the inbox without the app, or a gitura server's.
 	case "inbox":
 		os.Exit(runInbox(args[1:], localInbox))

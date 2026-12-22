@@ -7,6 +7,14 @@ Vue 3 + TypeScript (strict mode), Vite+ (Vite, Vitest, Oxlint), shadcn-vue and T
 - Components are grouped by feature folder under `src/components/`.
 - shadcn-vue components are the single source of UI primitives, with no ad-hoc inline styles.
 
+## Review target
+
+Every call in `api/pr.ts` names the review it acts on, a PR or a local review session, as its first argument. A page showing a review calls `provideReviewTarget` once in its setup and is keyed by that review. Components under it take the getter `useReviewTarget()` returns and read it once when an action starts, so a call in flight keeps its target, or use `useReviewPR()` where only a PR makes sense. Start commands with `runCommands(target, …)` (`composables/useRuns.ts`), never `RunCommands`. Key state shared between pages by its target, and drop an event that names another PR (`samePR`).
+
+## Live pull requests
+
+`useLivePR` keeps the PR on screen in step with GitHub: a changed conversation is merged into the threads shown (known threads and comments keep their objects, so an open edit or reply survives), while a new head, base, title or state only offers Refresh. Never swap a diff or description the user is reading. Proposed replies come from `useProposals(pr)`, one store per PR; a component that shows one works on `proposalEdits`, so a revision never replaces what the user typed.
+
 ## Server build
 
 `serverBuild()` (`lib/platform/serverBuild.ts`) is true in a server build's tab, which has no Wails runtime: nothing reachable there may call a Wails binding or `@wailsio/runtime`, at mount or on a click. Hide what only the desktop can do (local reviews and checkouts, commands and the run panel, project folders, window buttons, the launch and `--focus` paths), or use the browser's equivalent: open links with `openExternal(url)` and copy with `copyText(text)` (`lib/platform/openExternal.ts`), import a tour through a file input and `ImportGuide(content)`, save one as a download from `ExportGuide(id, withResults)`. Specs cover the branches (`App.spec.ts`, `SettingsPage.account.spec.ts`, `GuidePage.spec.ts`).

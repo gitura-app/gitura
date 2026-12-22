@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { reactive, ref } from 'vue'
 import type { UnsentComments } from '@/lib/diff/diffLayout'
 import type * as model from '@/types/model'
+import { REVIEW_TARGET } from '@/composables/useReviewTarget'
 
 vi.mock('@vueuse/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@vueuse/core')>()),
@@ -26,7 +27,7 @@ describe('DiffReviewView on a phone', () => {
   it('starts on the file list, opens a tapped file full width, and the back arrow returns to the list', async () => {
     const wrapper = mount(DiffReviewView, {
       props: { threads: [], showThreads: true, isOwnPr: false, headSha: '', active: true, unsentComments: reactive(new Map()) as UnsentComments },
-      global: { stubs: { DiffFileSidebar: true, DiffFileView: true } },
+      global: { provide: { [REVIEW_TARGET]: () => ({ owner: 'o', repo: 'r', number: 1 }) }, stubs: { DiffFileSidebar: true, DiffFileView: true } },
     })
     await flushPromises()
     const sidebar = wrapper.findComponent(DiffFileSidebar)

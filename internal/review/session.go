@@ -1,9 +1,11 @@
-// Package review is the PR review engine behind one user's workspace: the pull request or local checkout
-// loaded, its files, threads and viewed marks, and the pending review with its submodule routing.
+// Package review is the review engine behind one user's workspace: a Session per pull request, and one for the
+// local checkout, each with its files, threads and viewed marks, and the pending review with its submodule routing.
 package review
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -31,9 +33,12 @@ type Deps struct {
 	Ignored func() map[string]struct{}
 	// Emit sends a named event to the frontend.
 	Emit func(name string, data ...any)
+	// Changed, when set, is told of each change a Session makes to a pull request on GitHub.
+	Changed func(pr model.PRID)
 }
 
-// Session is one user's review engine: the loaded PR or local checkout and the pending review on it.
+// Session is the review engine of one pull request, or of the local checkout, and the pending review on it. A pull
+// request's Session never moves to another one, and loads it from GitHub on the first call that needs it.
 type Session struct {
 	ctx  context.Context
 	user int64
@@ -43,23 +48,41 @@ type Session struct {
 	viewerLogin   func() (string, error)
 	ignoredLogins func() map[string]struct{}
 	emit          func(name string, data ...any)
+	onChange      func(model.PRID)
 
-	// Cached PR data populated by LoadPR.
-	prOwner       string
-	prRepo        string
-	prNumber      int
+	// retired is set once the account the Session was opened for signed out: a submit still running must not go on as
+	// the next one.
+	retired atomic.Bool
+
+	// prOwner, prRepo and prNumber name the pull request, for good; prNumber is 0 for the local checkout's Session.
+	prOwner  string
+	prRepo   string
+	prNumber int
+
+	// dataMu guards the fields down to commits, and is never held during a request, so reading the conversation
+	// doesn't wait for a submit. Writing prCache takes prMu as well, so either lock is enough to read it.
+	dataMu sync.Mutex
+	// prCache is nil until LoadPR; it is replaced, never changed in place.
 	prCache       *model.PullRequestSummary
 	threads       []model.CommentThreadDTO
 	issueComments []model.IssueCommentDTO
 	reviews       []model.ReviewDTO
 	// commits is filled lazily by GetPRTimeline; cleared on LoadPR.
 	commits []model.CommitDTO
+	// dataSeq numbers fetches of the conversation and changes made to it, and dataAt is the latest one stored, so a
+	// fetch that started before a change or a later fetch doesn't undo it.
+	dataSeq, dataAt int64
+	// bodyAt is dataSeq at the last edit made here to the description.
+	bodyAt int64
 
-	// prMu guards the loaded PR's identity above, its file state below from prFilesCache to subViewed and
-	// the files it holds, and the pending review state; Wails runs bound calls concurrently, so each one
-	// using that state holds prMu throughout.
+	// loadingMu guards loading, the load ensureLoaded waits for instead of starting its own.
+	loadingMu sync.Mutex
+	loading   *flight
+
+	// prMu guards the file state below from prFilesCache to subViewed and the files it holds, and the pending
+	// review state; calls run concurrently, so each one using that state holds prMu throughout.
 	prMu sync.Mutex
-	// loadGen numbers LoadPR calls, so a load that a later one overtook leaves the loaded PR alone.
+	// loadGen numbers loads, so one that a later one overtook changes nothing.
 	loadGen atomic.Int64
 	// prFilesCache holds the raw CommitFile list from the GitHub ListFiles API.
 	// Populated lazily by GetPRFiles; cleared on LoadPR.
@@ -70,15 +93,13 @@ type Session struct {
 	// inside one belongs to; both are rebuilt with prFilesCache.
 	prSubmodules  map[string]*prSubmodule
 	prSubmoduleOf map[*github.CommitFile]*prSubmodule
-	// subChanges caches fetched submodule bumps across LoadPR.
-	subChanges subChangesCache
+	// caches holds what no load changes, shared by the workspace's Sessions.
+	caches *caches
 	// prFilesTruncated is set when the parent PR's file list hit prFileListCap, so bumps may be missing from it.
 	prFilesTruncated bool
 	// subViewed caches the loaded PR's viewed marks kept in the database (submodule files no
 	// submodule PR can hold): file to the fingerprint of the change marked.
 	subViewed map[fileID]string
-	// headFiles caches GetFileAtHead across loads; it has its own lock, so reads don't hold prMu.
-	headFiles fileCache
 	// subReviewURLs are reviews SubmitReview already posted on submodule PRs while the parent
 	// review has yet to go through.
 	subReviewURLs []string
@@ -110,41 +131,133 @@ type Session struct {
 
 	// local is set while reviewing a local checkout instead of a PR; see StartLocalReview.
 	local atomic.Pointer[localReview]
+	// lastLocal is the checkout the drafts and viewed marks belong to, also once it is closed; guarded by prMu.
+	lastLocal *localReview
 }
 
-// New returns a Session with nothing loaded.
-func New(d Deps) *Session {
-	return &Session{
-		ctx: d.Ctx, user: d.User,
-		ghClient: d.Client, gitHubHTTP: d.HTTP, viewerLogin: d.Login, ignoredLogins: d.Ignored, emit: d.Emit,
+// lockLoaded loads the pull request unless it is loaded, and takes prMu, which the caller releases when err is nil.
+//
+// Error prefixes: "auth:" — no client; else as LoadPR's.
+func (s *Session) lockLoaded() error {
+	if s.ghClient() == nil {
+		return fmt.Errorf("auth: not authenticated")
+	}
+	if err := s.ensureLoaded(); err != nil {
+		return err
+	}
+	s.prMu.Lock()
+	return nil
+}
+
+// api returns the GitHub client for a request. Signing out may drop the client after a call checked for one, so
+// without any it returns one that refuses every request.
+func (s *Session) api() *github.Client {
+	if c := s.ghClient(); c != nil {
+		return c
+	}
+	return signedOut
+}
+
+var signedOut = must(github.NewClient(github.WithHTTPClient(&http.Client{Transport: refusal{}})))
+
+func must(c *github.Client, err error) *github.Client {
+	if err != nil {
+		panic(err)
+	}
+	return c
+}
+
+// ErrSignedOut is why a request failed that the user's sign-out overtook.
+var ErrSignedOut = errors.New("auth: not authenticated")
+
+// refusal refuses every request: the user signed out.
+type refusal struct{}
+
+// RoundTrip fails with ErrSignedOut, by which callers tell a sign-out from a failure of GitHub's.
+func (refusal) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, ErrSignedOut
+}
+
+// caches holds content addressed by commit, which never changes. Each cache has its own lock.
+type caches struct {
+	// subChanges holds fetched submodule bumps.
+	subChanges subChangesCache
+	// headFiles holds GetFileAtHead's files.
+	headFiles fileCache
+}
+
+// newSession returns the Session of pull request id, or of the local checkout when id is zero.
+func newSession(d Deps, id model.PRID, c *caches) *Session {
+	s := &Session{
+		ctx: d.Ctx, user: d.User, prOwner: id.Owner, prRepo: id.Repo, prNumber: id.Number, caches: c, onChange: d.Changed,
+		viewerLogin: d.Login, ignoredLogins: d.Ignored, emit: d.Emit,
+	}
+	// Each reads the client first: the next account's is there only once retired is set.
+	s.ghClient = func() *github.Client {
+		c := d.Client()
+		if s.retired.Load() {
+			return nil
+		}
+		return c
+	}
+	s.gitHubHTTP = func() *http.Client {
+		c := d.HTTP()
+		if s.retired.Load() {
+			return &http.Client{Transport: refusal{}}
+		}
+		return c
+	}
+	return s
+}
+
+// ID names the Session's pull request; it is zero for the local checkout's.
+func (s *Session) ID() model.PRID {
+	return model.PRID{Owner: s.prOwner, Repo: s.prRepo, Number: s.prNumber}
+}
+
+// changed tells the workspace that this Session changed its pull request on GitHub.
+func (s *Session) changed() {
+	if s.onChange != nil && s.prNumber != 0 {
+		s.onChange(s.ID())
 	}
 }
 
-// Loaded is what a Session has loaded, read without its lock.
+// Loaded is what a Session has loaded.
 type Loaded struct {
 	// LocalDir is the checkout under local review, "" when none is.
 	LocalDir string
-	// Owner, Repo and Number name the PR loaded last; Number is 0 before any is.
-	Owner, Repo string
-	Number      int
-	// PR is the loaded PR, nil before LoadPR or once a local review replaced it.
+	// PR is the pull request, nil before it is loaded and for a local review.
 	PR *model.PullRequestSummary
-	// Threads are the loaded PR's review threads.
+	// Threads are the pull request's review threads.
 	Threads []model.CommentThreadDTO
 }
 
-// Loaded returns what a has loaded.
+// Loaded returns what s has loaded, without loading anything.
 func (s *Session) Loaded() Loaded {
-	out := Loaded{Owner: s.prOwner, Repo: s.prRepo, Number: s.prNumber, PR: s.prCache, Threads: s.threads}
+	s.dataMu.Lock()
+	defer s.dataMu.Unlock()
+	out := Loaded{PR: s.prCache, Threads: cloneThreads(s.threads)}
 	if l := s.local.Load(); l != nil {
 		out.LocalDir = l.dir
 	}
 	return out
 }
 
-// IsPR reports whether l is PR owner/repo#number, loaded and not replaced by a local review.
-func (l Loaded) IsPR(owner, repo string, number int) bool {
-	return l.PR != nil && l.Owner == owner && l.Repo == repo && l.Number == number
+// Ensure loads the pull request unless it is loaded, and returns what s holds.
+//
+// Error prefixes: as LoadPR's.
+func (s *Session) Ensure() (Loaded, error) {
+	if err := s.ensureLoaded(); err != nil {
+		return Loaded{}, err
+	}
+	return s.Loaded(), nil
+}
+
+// summary is the loaded pull request, nil before it is loaded.
+func (s *Session) summary() *model.PullRequestSummary {
+	s.dataMu.Lock()
+	defer s.dataMu.Unlock()
+	return s.prCache
 }
 
 // Poster finds and creates reviews on any pull request as SubmitReview does, so neither adopts what the

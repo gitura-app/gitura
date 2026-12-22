@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vite-plus/test'
 import { flushPromises, mount } from '@vue/test-utils'
 import SettingsPage from './SettingsPage.vue'
 import { DeleteAccount } from '@/api/account'
+import { setEmbedded } from '@/lib/platform/embedded'
 import * as bindings from '@/bindings/app/internal/app/desktop'
 
 vi.mock('@/bindings/app/internal/app/desktop', async (importOriginal) => {
@@ -48,5 +49,17 @@ describe('SettingsPage account', () => {
     expect(tabs.some((id) => id.endsWith('commands') || id.endsWith('projects'))).toBe(false)
     for (const fn of Object.values(bindings)) expect(fn).not.toHaveBeenCalled()
     wrapper.unmount()
+  })
+
+  it('leaves out the account and agents where another program shows the page', async () => {
+    setEmbedded(true)
+    const wrapper = mount(SettingsPage, { attachTo: document.body, global: { stubs: { DialogTitle: true } } })
+    await flushPromises()
+
+    const tabs = wrapper.findAll('[role="tab"]').map((t) => t.attributes('id') ?? '')
+    expect(tabs.some((id) => id.endsWith('account') || id.endsWith('agents'))).toBe(false)
+    for (const fn of Object.values(bindings)) expect(fn).not.toHaveBeenCalled()
+    wrapper.unmount()
+    setEmbedded(false)
   })
 })

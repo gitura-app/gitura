@@ -8,6 +8,8 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"go.laravel.com/date"
@@ -22,12 +24,20 @@ const (
 	OAuthRefreshTTL = 30 * 24 * time.Hour
 )
 
-// Scopes a sign-in is granted. An agent's sign-in (ScopeMCP) reaches only /mcp; the desktop app's (ScopeApp)
-// reaches only /api, where the user answers what agents post, so an agent can't answer its own questions.
+// Scopes a sign-in is granted, stored separated by spaces. An agent's sign-in (ScopeMCP) reaches only /mcp; the
+// desktop app's (ScopeApp) reaches only /api, where the user answers what agents post, so an agent can't answer its
+// own questions. ScopePRs adds reading the user's pull requests to an agent's, and lets the app hand that on to the
+// agents on its computer; sign-ins from before the consent page mentioned it don't have it.
 const (
 	ScopeMCP = "mcp"
 	ScopeApp = "app"
+	ScopePRs = "pull_requests"
 )
+
+// HasScope reports whether granted, a sign-in's stored scopes, includes scope.
+func HasScope(granted, scope string) bool {
+	return slices.Contains(strings.Fields(granted), scope)
+}
 
 // ErrInvalidGrant is a code or refresh token that is unknown, expired, used, revoked or not the client's, or
 // a code whose redirect URI or PKCE verifier doesn't match.
@@ -119,8 +129,8 @@ func FindOAuthClient(ctx context.Context, id string) (OAuthClient, error) {
 	return model.Find[OAuthClient](ctx, id)
 }
 
-// IssueOAuthCode stores a code user granted client for redirectURI and PKCE challenge (S256), with scope
-// (ScopeMCP or ScopeApp), and returns it.
+// IssueOAuthCode stores a code user granted client for redirectURI and PKCE challenge (S256), with scope, the
+// scopes granted separated by spaces, and returns it.
 func IssueOAuthCode(ctx context.Context, user int64, client, redirectURI, challenge, scope string) (string, error) {
 	code := newSecret("gitura_ac_")
 	err := model.Create(ctx, &OAuthCode{
@@ -220,7 +230,7 @@ func ExchangeAppToken(ctx context.Context, appAccess, client string) (IssuedToke
 	if err != nil {
 		return IssuedTokens{}, err
 	}
-	if !ok || app.Scope != ScopeApp {
+	if !ok || !HasScope(app.Scope, ScopeApp) {
 		return IssuedTokens{}, ErrInvalidGrant
 	}
 	if _, err := FindOAuthClient(ctx, client); db.IsNotFound(err) {
@@ -230,6 +240,9 @@ func ExchangeAppToken(ctx context.Context, appAccess, client string) (IssuedToke
 	}
 	issued, t := newTokens(ctx)
 	t.UserID, t.ClientID, t.Scope = app.UserID, client, ScopeMCP
+	if HasScope(app.Scope, ScopePRs) {
+		t.Scope += " " + ScopePRs
+	}
 	return issued, model.Create(ctx, &t)
 }
 

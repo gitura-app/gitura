@@ -73,6 +73,7 @@ func signIn(s *Session, client *github.Client, login string) *Session {
 	s.viewerLogin = viewerOf(s, client, login)
 	s.ignoredLogins = func() map[string]struct{} { return map[string]struct{}{} }
 	s.emit = func(string, ...any) {}
+	s.caches = &caches{}
 	return s
 }
 
@@ -789,7 +790,7 @@ func TestLoadPRFiles_SameBumpAfterLoadPR_FetchesItsChangesOnce(t *testing.T) {
 	assert.Equal(t, first, again)
 	other, err := github.NewClient()
 	require.NoError(t, err)
-	_, ok := app.subChanges.get(other, subChangesKey{"o", "r", app.prCache.HeadSHA, "lib", "old", "new"})
+	_, ok := app.caches.subChanges.get(other, subChangesKey{"o", "r", app.prCache.HeadSHA, "lib", "old", "new"})
 	assert.False(t, ok, "another account fetches for itself")
 }
 

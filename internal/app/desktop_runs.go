@@ -25,7 +25,7 @@ import (
 // Returns the pending RunResult stubs (one per command) so the frontend can
 // seed its run list synchronously before events arrive.
 //
-// Error prefix: "validation:" — empty command names; "settings:" — load failure.
+// Error prefixes: "validation:" — empty command names; "settings:" — load failure; else as the review's LoadPR.
 func (a *App) RunCommands(commandNames []string, input string, runCtx model.RunContext) ([]model.RunResult, error) {
 	if len(commandNames) == 0 {
 		return nil, fmt.Errorf("validation: at least one command name required")
@@ -34,10 +34,9 @@ func (a *App) RunCommands(commandNames []string, input string, runCtx model.RunC
 		return nil, fmt.Errorf("settings: load: %w", err)
 	}
 
-	loaded := a.Review().Loaded()
-	localPath := loaded.LocalDir
-	if localPath == "" && loaded.Number > 0 {
-		localPath = a.prLocalPath(loaded.Owner, loaded.Repo, loaded.Number)
+	loaded, localPath, err := a.runTarget(runCtx)
+	if err != nil {
+		return nil, err
 	}
 
 	vars := a.runVars(loaded, runCtx)
@@ -110,6 +109,26 @@ func (a *App) RunCommands(commandNames []string, input string, runCtx model.RunC
 	return pendingResults, nil
 }
 
+// runTarget returns the pull request or the local checkout a run is about, loaded, and the folder it runs in.
+//
+// Error prefixes: "conflict:" — the checkout is no longer open; else as review.Session.Ensure's.
+func (a *App) runTarget(runCtx model.RunContext) (loaded review.Loaded, dir string, err error) {
+	pr := runCtx.PR
+	if pr == nil {
+		local := a.Reviews().Local()
+		loaded = local.Loaded()
+		return loaded, loaded.LocalDir, local.CheckLocal(runCtx.LocalSession)
+	}
+	err = a.Reviews().With(*pr, func(s *review.Session) error {
+		loaded, err = s.Ensure()
+		return err
+	})
+	if err != nil {
+		return review.Loaded{}, "", err
+	}
+	return loaded, a.prLocalPath(pr.Owner, pr.Repo, pr.Number), nil
+}
+
 // runVars fills every placeholder from loaded and runCtx, unknown ones with "", so none reaches the command as a
 // literal "{{...}}".
 func (a *App) runVars(loaded review.Loaded, runCtx model.RunContext) map[string]string {
@@ -139,7 +158,7 @@ func (a *App) commentVars(vars map[string]string, threads []model.CommentThreadD
 		if runCtx.Line > 0 {
 			vars["line"] = strconv.Itoa(runCtx.Line)
 		}
-		vars["comment_author"] = a.login
+		vars["comment_author"] = a.knownLogin()
 	}
 	for _, t := range threads {
 		if t.RootID != runCtx.ThreadRootID || runCtx.ThreadRootID == 0 {

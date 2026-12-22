@@ -1,5 +1,5 @@
-// Package pr answers the frontend's pull request review calls: the PR list, the loaded PR, its files, threads
-// and pending review, and the avatar and markdown image proxies.
+// Package pr answers the frontend's pull request review calls: the PR list and statuses, each PR's files, threads
+// and pending review, the local checkout's, and the avatar and markdown image proxies.
 package pr
 
 import (
@@ -8,6 +8,7 @@ import (
 	"app/handlers/ui"
 	"app/internal/app"
 	"app/internal/model"
+	"app/internal/review"
 )
 
 // Index lists the open pull requests involving the user; a failed search is reported in the result's error.
@@ -33,13 +34,56 @@ func Search(r *web.Request) *web.Response {
 	return web.JSON(ui.Workspace(r).SearchPRs(in.Q))
 }
 
-// Load fetches a pull request and makes it the one the other PR routes serve.
-func Load(r *web.Request) *web.Response {
-	number, err := r.PathInt("number")
+// Handler answers a request about one pull request, or the local checkout, with its review engine.
+type Handler func(r *web.Request, s *review.Session) *web.Response
+
+// Of serves h for the pull request the path names.
+func Of(h Handler) func(*web.Request) *web.Response {
+	return func(r *web.Request) *web.Response {
+		number, err := r.PathInt("number")
+		if err != nil {
+			return web.Fail(err)
+		}
+		id := model.PRID{Owner: r.PathValue("owner"), Repo: r.PathValue("repo"), Number: int(number)}
+		var res *web.Response
+		err = ui.Workspace(r).Reviews().With(id, func(s *review.Session) error {
+			res = h(r, s)
+			return nil
+		})
+		if err != nil {
+			return ui.Fail(err)
+		}
+		return res
+	}
+}
+
+// Local serves h for the local checkout of the review session the path names, while it is open.
+func Local(h Handler) func(*web.Request) *web.Response {
+	return func(r *web.Request) *web.Response {
+		session, err := r.PathInt("session")
+		if err != nil {
+			return web.Fail(err)
+		}
+		local := ui.Workspace(r).Reviews().Local()
+		if err := local.CheckLocal(session); err != nil {
+			return ui.Fail(err)
+		}
+		return h(r, local)
+	}
+}
+
+// Statuses answers the status of the pull requests a query names, and watches them when it asks to.
+func Statuses(r *web.Request) *web.Response {
+	in, err := r.JSON[model.PRStatusQuery]()
 	if err != nil {
 		return web.Fail(err)
 	}
-	return ui.Reply(ui.Workspace(r).Review().LoadPR(r.PathValue("owner"), r.PathValue("repo"), int(number)))
+	return ui.Reply(ui.Workspace(r).PRStatuses(in))
+}
+
+// Load fetches the PR again.
+func Load(_ *web.Request, s *review.Session) *web.Response {
+	return ui.Reply(s.LoadPR())
 }
 
 // OverviewQuery says which reviews the overview lists.
@@ -47,27 +91,28 @@ type OverviewQuery struct {
 	IncludeResolvedReviews bool `json:"include_resolved_reviews"`
 }
 
-// Overview returns the loaded PR's overview.
-func Overview(r *web.Request) *web.Response {
+// Overview returns the PR's overview.
+func Overview(r *web.Request, s *review.Session) *web.Response {
 	in, err := r.Query[OverviewQuery]()
 	if err != nil {
 		return web.Fail(err)
 	}
-	return ui.Reply(ui.Workspace(r).Review().GetPROverview(in.IncludeResolvedReviews))
+	return ui.Reply(s.GetPROverview(in.IncludeResolvedReviews))
 }
 
-// Timeline returns the loaded PR's commits, reviews and general comments.
-func Timeline(r *web.Request) *web.Response {
-	return ui.Reply(ui.Workspace(r).Review().GetPRTimeline())
+// Timeline returns the PR's commits, reviews and general comments.
+func Timeline(_ *web.Request, s *review.Session) *web.Response {
+	return ui.Reply(s.GetPRTimeline())
 }
 
-// Suggestion is the commit message of an applied suggestion.
+// Suggestion is the commit message of an applied suggestion, and the comment holding it as the user saw it.
 type Suggestion struct {
+	Body          string `json:"body"`
 	CommitMessage string `json:"commit_message"`
 }
 
 // CommitSuggestion commits the suggestion in a review comment to the PR branch.
-func CommitSuggestion(r *web.Request) *web.Response {
+func CommitSuggestion(r *web.Request, s *review.Session) *web.Response {
 	id, err := r.PathInt("comment")
 	if err != nil {
 		return web.Fail(err)
@@ -76,26 +121,28 @@ func CommitSuggestion(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return ui.Reply(ui.Workspace(r).Review().CommitSuggestion(id, in.CommitMessage))
+	return ui.Reply(s.CommitSuggestion(id, in.Body, in.CommitMessage))
 }
 
-// Merge is how to merge the loaded PR.
+// Merge is how to merge the PR.
 type Merge struct {
 	Method string `json:"method"`
+	// HeadSHA is the head commit the user looked at, the only one merged.
+	HeadSHA string `json:"head_sha"`
 }
 
-// MergePR merges the loaded PR.
-func MergePR(r *web.Request) *web.Response {
+// MergePR merges the PR.
+func MergePR(r *web.Request, s *review.Session) *web.Response {
 	in, err := r.JSON[Merge]()
 	if err != nil {
 		return web.Fail(err)
 	}
-	return ui.Done(ui.Workspace(r).Review().MergePR(in.Method))
+	return ui.Done(s.MergePR(in.Method, in.HeadSHA))
 }
 
-// ClosePR closes the loaded PR without merging.
-func ClosePR(r *web.Request) *web.Response {
-	return ui.Done(ui.Workspace(r).Review().ClosePR())
+// ClosePR closes the PR without merging.
+func ClosePR(_ *web.Request, s *review.Session) *web.Response {
+	return ui.Done(s.ClosePR())
 }
 
 // Asset serves the /__avatar and /__markdown-image proxies with the user's GitHub client.

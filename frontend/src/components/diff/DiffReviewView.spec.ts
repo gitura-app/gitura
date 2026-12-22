@@ -3,12 +3,18 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { defineComponent, h, reactive } from 'vue'
 import type * as model from '@/types/model'
 import type { UnsentComments } from '@/lib/diff/diffLayout'
+import type { ReviewTarget } from '@/types/pr'
+import { REVIEW_TARGET } from '@/composables/useReviewTarget'
 
+const bindings = vi.hoisted(() => ({ GetCommands: vi.fn(async () => [{ name: 'fix', command: 'echo' }]), GetDefaultCommands: vi.fn(async () => ({})), RunCommands: vi.fn() }))
+vi.mock('@/bindings/app/internal/app/desktop', () => bindings)
 const api = vi.hoisted(() => ({
+  DiscardPendingReview: vi.fn(),
   SubmoduleDrafts: vi.fn(),
   SyncPendingReview: vi.fn(),
   SubmitReview: vi.fn(),
   PostImmediateComment: vi.fn(),
+  AddDraftComment: vi.fn(),
   GetPRFiles: vi.fn(),
   GetFileDiff: vi.fn(),
   GetViewedFiles: vi.fn(),
@@ -26,6 +32,7 @@ const { default: DiffReviewView } = await import('./DiffReviewView.vue')
 const { default: DiffFileSidebar } = await import('./DiffFileSidebar.vue')
 const { fileKey } = await import('@/lib/diff/fileTree')
 
+const pr = { owner: 'o', repo: 'r', number: 1 }
 const draft = (path: string): model.DraftCommentDTO => ({ path, body: 'x', line: 1, side: 'RIGHT' })
 const subDraft = (path: string): model.DraftCommentDTO => ({ ...draft(path), submodule: 'lib' })
 const pending = (...comments: model.DraftCommentDTO[]): model.PendingReviewDTO => ({ review_id: 0, comments, has_pending: true, head_sha: '' })
@@ -34,10 +41,10 @@ const subDrafts: model.SubmoduleDraftsDTO[] = [{ path: 'lib', pr: 'o/lib#3', pr_
 // Renders the notices DiffReviewView fills in, so they can be read.
 const FileViewStub = defineComponent({ setup: (_, { slots }) => () => h('div', slots.notices?.()) })
 
-function mountView(headSha = '', extra: { threads?: model.CommentThreadDTO[]; local?: boolean } = {}) {
+function mountView(headSha = '', extra: { threads?: model.CommentThreadDTO[] } = {}, target: ReviewTarget = pr) {
   return mount(DiffReviewView, {
     props: { threads: [], showThreads: true, isOwnPr: false, headSha, active: true, unsentComments: reactive(new Map()) as UnsentComments, ...extra },
-    global: { stubs: { DiffFileSidebar: true, DiffFileView: FileViewStub } },
+    global: { provide: { [REVIEW_TARGET]: () => target }, stubs: { DiffFileSidebar: true, DiffFileView: FileViewStub } },
     attachTo: document.body,
   })
 }
@@ -77,7 +84,7 @@ describe('DiffReviewView submit dialog', () => {
     await flushPromises()
     expect(document.body.querySelector('[role="alert"]')).toBeNull()
     expect(submit()?.disabled).toBe(false)
-    expect(api.SubmoduleDrafts.mock.calls).toEqual([[false], [true]])
+    expect(api.SubmoduleDrafts.mock.calls).toEqual([[pr, false], [pr, true]])
     wrapper.unmount()
   })
 
@@ -102,7 +109,7 @@ describe('DiffReviewView submit dialog', () => {
     const { wrapper } = await openDialog()
     document.body.querySelector<HTMLButtonElement>('[data-submodule="lib"] button')?.click()
     await flushPromises()
-    expect(api.SubmoduleDrafts.mock.calls).toEqual([[false], [true]])
+    expect(api.SubmoduleDrafts.mock.calls).toEqual([[pr, false], [pr, true]])
     wrapper.unmount()
   })
 
@@ -158,7 +165,7 @@ describe('DiffReviewView submit dialog', () => {
 
     submit()?.click()
     await flushPromises()
-    expect(api.SubmitReview).toHaveBeenCalledWith(expect.objectContaining({
+    expect(api.SubmitReview).toHaveBeenCalledWith(pr, expect.objectContaining({
       submodules: [{ path: 'lib', pr: 'o/lib#3', to_pr: 1, folded: 0, mode: 'review', verdict: 'COMMENT', body: '' }],
     }))
     // Read after the reload: the submodule drafts all went, so there is nothing left to look up.
@@ -330,7 +337,7 @@ describe('DiffReviewView files sharing a path', () => {
 
     wrapper.findComponent(DiffFileSidebar).vm.$emit('select', fileKey(inner))
     await flushPromises()
-    expect(api.GetFileDiff).toHaveBeenLastCalledWith('lib', 'lib/a.txt', false)
+    expect(api.GetFileDiff).toHaveBeenLastCalledWith(pr, 'lib', 'lib/a.txt', false)
     expect(shownDrafts()).toEqual(['inner'])
     wrapper.unmount()
   })
@@ -415,7 +422,7 @@ describe('DiffReviewView nested submodule pointer', () => {
     api.GetFileDiff.mockClear()
     expect(await wrapper.vm.showFocus({ path: 'lib', side: 'RIGHT' })).toBe(true)
     await flushPromises()
-    expect(api.GetFileDiff).toHaveBeenLastCalledWith('', 'lib', true)
+    expect(api.GetFileDiff).toHaveBeenLastCalledWith(pr, '', 'lib', true)
     expect(await wrapper.vm.showFocus({ path: 'missing', side: 'RIGHT' })).toBe(false)
     wrapper.unmount()
   })
@@ -544,7 +551,7 @@ describe('DiffReviewView file bar', () => {
   it('holds the shown file in the one bar: status, path with its position, changes, comment and Viewed', async () => {
     const wrapper = mount(DiffReviewView, {
       props: { threads: [], showThreads: true, isOwnPr: false, headSha: '', active: true, unsentComments: reactive(new Map()) as UnsentComments },
-      global: { stubs: { DiffFileSidebar: true, DiffFileView: Stub } },
+      global: { provide: { [REVIEW_TARGET]: () => pr }, stubs: { DiffFileSidebar: true, DiffFileView: Stub } },
       attachTo: document.body,
     })
     await flushPromises()
@@ -574,7 +581,7 @@ describe('DiffReviewView settling before a switch', () => {
     const unsent = reactive(new Map()) as UnsentComments
     const wrapper = mount(DiffReviewView, {
       props: { threads: [], showThreads: true, isOwnPr: false, headSha: '', active: true, unsentComments: unsent },
-      global: { stubs: { DiffFileSidebar: true, DiffFileView: FileViewStub } },
+      global: { provide: { [REVIEW_TARGET]: () => pr }, stubs: { DiffFileSidebar: true, DiffFileView: FileViewStub } },
     })
     await flushPromises()
     const entry = { target: {} as never, body: 'x', sending: true }
@@ -592,6 +599,156 @@ describe('DiffReviewView settling before a switch', () => {
   })
 })
 
+describe('DiffReviewView submitted head', () => {
+  it('sends the head of the diff on screen, also when loading a later one failed', async () => {
+    vi.clearAllMocks()
+    api.SyncPendingReview.mockResolvedValue(pending(draft('main.go')))
+    api.GetPRFiles.mockResolvedValue([{ filename: 'main.go', status: 'modified', additions: 1, deletions: 0, viewed: false }])
+    api.GetViewedFiles.mockResolvedValue({ files: [] })
+    api.GetFileDiff.mockResolvedValue({ hunks: [] })
+    api.SubmitReview.mockResolvedValue({})
+    const wrapper = mountView('old')
+    await flushPromises()
+    api.GetPRFiles.mockRejectedValueOnce(new Error('github: 502'))
+    api.GetFileDiff.mockRejectedValueOnce(new Error('github: 502'))
+    await wrapper.setProps({ headSha: 'new' })
+    await wrapper.vm.reload().catch(() => {})
+    await wrapper.findAll('button').find((b) => b.text().includes('Finish review'))?.trigger('click')
+    await flushPromises()
+    ;[...document.body.querySelectorAll('button')].find((b) => b.textContent?.includes('Submit'))?.click()
+    await flushPromises()
+    expect(api.SubmitReview).toHaveBeenCalledWith(pr, expect.objectContaining({ head_sha: 'old' }))
+    wrapper.unmount()
+  })
+})
+
+describe('DiffReviewView leaving', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    api.GetPRFiles.mockResolvedValue([])
+    api.GetViewedFiles.mockResolvedValue({ files: [] })
+    api.SubmoduleDrafts.mockResolvedValue([])
+    api.SyncPendingReview.mockResolvedValue(pending(draft('main.go')))
+  })
+
+  it("counts a local review's pending drafts as lost, and not a PR's, which the backend keeps", async () => {
+    const onPR = mountView()
+    const onLocal = mountView('', {}, { local: 1, path: '/repo' })
+    await flushPromises()
+    expect([onPR.vm.unsentCount(), onLocal.vm.unsentCount()]).toEqual([0, 1])
+    onPR.unmount()
+    onLocal.unmount()
+  })
+
+  it('waits for a review being submitted, so its comments are still reported as sent', async () => {
+    let finish!: (r: object) => void
+    api.SubmitReview.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+    const { wrapper, submit } = await openDialog()
+    submit()?.click()
+    let settled = false
+    void wrapper.vm.draftsSettled().then(() => (settled = true))
+    await flushPromises()
+    expect(settled).toBe(false)
+    finish({})
+    await flushPromises()
+    expect(wrapper.emitted('sent')).toHaveLength(1)
+    expect(settled).toBe(true)
+    wrapper.unmount()
+  })
+})
+
+describe('DiffReviewView sending local comments', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    api.GetPRFiles.mockResolvedValue([])
+    api.GetViewedFiles.mockResolvedValue({ files: [] })
+    api.SyncPendingReview.mockResolvedValue(pending(draft('main.go')))
+    api.DiscardPendingReview.mockResolvedValue(undefined)
+    bindings.RunCommands.mockResolvedValue([{ input: 'x' }])
+  })
+
+  async function send() {
+    const wrapper = mountView('', {}, { local: 4, path: '/repo' })
+    await flushPromises()
+    await wrapper.findAll('button').find((b) => b.text().includes('Send comments'))?.trigger('click')
+    await flushPromises()
+    ;[...document.body.querySelectorAll<HTMLElement>('[role="dialog"] button')].find((b) => b.textContent?.includes('Send to fix'))?.click()
+    await flushPromises()
+    return wrapper
+  }
+
+  it('names its session, and reports comments it could not clear apart from the run, which started', async () => {
+    api.DiscardPendingReview.mockRejectedValueOnce(new Error('db: locked'))
+    const wrapper = await send()
+    expect(bindings.RunCommands).toHaveBeenCalledWith(['fix'], expect.any(String), { local_session: 4 })
+    expect(wrapper.emitted('sent')).toHaveLength(1)
+    expect(wrapper.emitted('ran')).toHaveLength(1)
+    expect(toastError).toHaveBeenCalledOnce()
+    expect(toastError.mock.calls[0][0]).toContain('The command has your comments')
+    wrapper.unmount()
+  })
+
+  it.each([
+    ['is refused', () => bindings.RunCommands.mockRejectedValueOnce(new Error('conflict: this checkout is no longer open')), 'no longer open'],
+    ['is gone', () => bindings.RunCommands.mockResolvedValueOnce([]), 'fix is no longer in Settings'],
+  ])('keeps the comments when the command %s', async (_, arrange, reason) => {
+    arrange()
+    const wrapper = await send()
+    expect(toastError).toHaveBeenCalledWith(expect.stringContaining(reason))
+    expect(api.DiscardPendingReview).not.toHaveBeenCalled()
+    expect(wrapper.emitted('sent')).toBeUndefined()
+    wrapper.unmount()
+  })
+})
+
+describe('DiffReviewView on a checkout that closed', () => {
+  const checkout = { local: 4, path: '/repo' }
+  const gone = new Error('conflict: this checkout is no longer open')
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    api.GetPRFiles.mockResolvedValue([])
+    api.GetViewedFiles.mockResolvedValue({ files: [] })
+    api.SyncPendingReview.mockResolvedValue(pending())
+  })
+
+  async function addDraft(wrapper: ReturnType<typeof mountView>): Promise<{ saved: Promise<boolean>; fail: () => void }> {
+    let fail!: () => void
+    api.AddDraftComment.mockImplementationOnce(() => new Promise((_, reject) => (fail = () => reject(gone))))
+    const post = wrapper.findComponent(FileViewStub).vm.$attrs['post-comment'] as (c: model.DraftCommentDTO, m: 'draft') => Promise<boolean>
+    const saved = post(draft('a.go'), 'draft')
+    await flushPromises()
+    return { saved, fail }
+  }
+
+  it('names the closed session to the page, without an error of its own', async () => {
+    api.GetPRFiles.mockRejectedValue(gone)
+    const wrapper = mountView('', {}, checkout)
+    await flushPromises()
+    expect(wrapper.emitted('closed')).toContainEqual([4])
+    expect(wrapper.text()).not.toContain('no longer open')
+    expect(toastError).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('reports a comment that did not save while the page is open, and stays quiet once it is left', async () => {
+    api.GetPRFiles.mockResolvedValue([{ filename: 'a.go', status: 'modified', additions: 1, deletions: 0, viewed: false }])
+    api.GetFileDiff.mockResolvedValue({ hunks: [] })
+    const wrapper = mountView('', {}, checkout)
+    await flushPromises()
+    const first = await addDraft(wrapper)
+    first.fail()
+    expect(await first.saved).toBe(false)
+    expect(toastError).toHaveBeenCalledOnce()
+
+    const second = await addDraft(wrapper)
+    wrapper.unmount()
+    second.fail()
+    expect(await second.saved).toBe(false)
+    expect(toastError).toHaveBeenCalledOnce()
+  })
+})
+
 describe('DiffReviewView file list', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -604,7 +761,7 @@ describe('DiffReviewView file list', () => {
   function mountWith(toolbarTarget?: string) {
     return mount(DiffReviewView, {
       props: { threads: [], showThreads: true, isOwnPr: false, headSha: '', active: true, unsentComments: reactive(new Map()) as UnsentComments, toolbarTarget },
-      global: { stubs: { DiffFileSidebar: true, DiffFileView: FileViewStub } },
+      global: { provide: { [REVIEW_TARGET]: () => pr }, stubs: { DiffFileSidebar: true, DiffFileView: FileViewStub } },
       attachTo: document.body,
     })
   }

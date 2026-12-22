@@ -5,7 +5,9 @@ import type { UnsentComments } from '@/lib/diff/diffLayout'
 import DiffFileView from './DiffFileView.vue'
 import { fileKey } from '@/lib/diff/fileTree'
 import type * as model from '@/types/model'
+import { REVIEW_TARGET } from '@/composables/useReviewTarget'
 
+const global = { provide: { [REVIEW_TARGET]: () => ({ owner: 'o', repo: 'r', number: 1 }) } }
 const ctx = (n: number) => ({ type: 'context', old_no: n, new_no: n, content: `line ${n}` })
 const file = { filename: 'a.ts', status: 'modified', additions: 0, deletions: 0, changes: 0, is_binary: false } as model.PRFileDTO
 const diff = {
@@ -27,6 +29,7 @@ describe('DiffFileView', () => {
     const wrapper = mount(DiffFileView, {
       props: { file, diff, threads: [thread], drafts: [draft], showThreads: true, wrapLines: true,
         postComment: vi.fn(), unsentComments: reactive(new Map()) as UnsentComments },
+      global,
     })
     const toggle = wrapper.findAll('button[aria-expanded]').find((b) => b.text().includes('outside the visible diff'))
     expect(toggle).toBeDefined()
@@ -53,6 +56,7 @@ describe('DiffFileView', () => {
     const wrapper = mount(DiffFileView, {
       props: { file, diff, threads: [thread], drafts: [reply, orphan], showThreads: true, wrapLines: true,
         postComment: vi.fn(), unsentComments: reactive(new Map()) as UnsentComments },
+      global,
     })
     expect(wrapper.text()).not.toContain('outside the visible diff')
     const cards = wrapper.findAll('.border-dashed')
@@ -73,6 +77,7 @@ describe('DiffFileView', () => {
     const wrapper = mount(DiffFileView, {
       props: { file: { ...file, is_binary: true }, diff: null, threads: [thread], drafts: [reply], showThreads: true, wrapLines: true,
         postComment: vi.fn(), unsentComments: reactive(new Map()) as UnsentComments },
+      global,
     })
     expect(wrapper.text()).toContain('my reply')
     wrapper.unmount()
@@ -86,6 +91,7 @@ describe('DiffFileView', () => {
     const wrapper = mount(DiffFileView, {
       props: { file, diff, threads: [thread], drafts: [], showThreads: true, wrapLines: true,
         postComment: vi.fn(), unsentComments: reactive(new Map()) as UnsentComments },
+      global,
     })
     expect(wrapper.find('button[aria-expanded]').attributes('aria-expanded')).toBe('false')
     await wrapper.setProps({ threads: [{ ...thread, resolved: false }] })
@@ -102,6 +108,7 @@ describe('DiffFileView', () => {
     const wrapper = mount(DiffFileView, {
       props: { file, diff, threads: [thread], drafts: [], showThreads: true, wrapLines: true,
         postComment: vi.fn(), unsentComments: reactive(new Map()) as UnsentComments },
+      global,
     })
     const toggle = () => wrapper.find('button[aria-expanded]')
     expect(toggle().attributes('aria-expanded')).toBe('false')

@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useTheme } from '@/composables/useTheme'
+import { embedded } from '@/lib/platform/embedded'
 
 withDefaults(defineProps<{ login: string; avatarSrc?: string; side?: 'right' | 'top' }>(), { avatarSrc: undefined, side: 'right' })
 const emit = defineEmits<{ (e: 'settings'): void; (e: 'logout'): void }>()
@@ -64,7 +65,8 @@ function setMode(value: unknown): void {
       <DropdownMenuSeparator />
       <DropdownMenuLabel class="font-normal text-muted-foreground wow-rise" :style="{ '--i': 1 }">{{ login }}</DropdownMenuLabel>
       <DropdownMenuItem class="wow-rise" :style="{ '--i': 2 }" @click="emit('settings')">Settings</DropdownMenuItem>
-      <DropdownMenuItem class="wow-rise" :style="{ '--i': 3 }" @click="emit('logout')">Sign out</DropdownMenuItem>
+      <!-- Signing out here would sign the desktop app out too. -->
+      <DropdownMenuItem v-if="!embedded()" class="wow-rise" :style="{ '--i': 3 }" @click="emit('logout')">Sign out</DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>
 </template>

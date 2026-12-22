@@ -126,3 +126,46 @@ describe('GuidePage', () => {
     expect(shown()).toBe('a')
   })
 })
+
+describe('GuidePage leaving a change with unsent comments', () => {
+  const discard = vi.fn(async () => {})
+  const page = (exposed: object) => defineComponent({ setup: (_, { expose }) => { expose({ draftsSettled: async () => {}, unsentCount: () => 1, ...exposed }); return () => null } })
+
+  async function leave(first: Partial<model.GuideStop>) {
+    localStorage.setItem('gitura.guideSteps', JSON.stringify({ g: 0 }))
+    const tour = await GetGuide('g')
+    vi.mocked(GetGuide).mockResolvedValueOnce({ ...tour, stops: [{ id: 'a', title: 'A', ...first }, { id: 'b', title: 'B', pr: 'o/r#2' }] } as model.GuideReview)
+    vi.mocked(ResolveGuideLocal).mockResolvedValueOnce('/repo')
+    const PRReviewPage = page({})
+    const w = mount(GuidePage, {
+      props: { guideId: 'g' },
+      global: { stubs: { GuideStopPanel, PRReviewPage, LocalReviewPage: page({ discardPendingReview: discard }), GuideSummary: true, GuideStopTable: true } },
+      attachTo: document.body,
+    })
+    await flushPromises()
+    await w.get('[aria-label="Next stop"]').trigger('click')
+    await flushPromises()
+    const asked = document.body.querySelector('[role="dialog"]')?.textContent ?? ''
+    ;[...document.body.querySelectorAll<HTMLElement>('[role="dialog"] button')].find((b) => b.textContent?.includes('Discard'))?.click()
+    await flushPromises()
+    const shown = (w.getComponent(GuideStopPanel).props('stop') as model.GuideStop).id
+    w.unmount()
+    return { asked, shown }
+  }
+
+  beforeEach(() => discard.mockClear())
+
+  it("leaves a PR's pending review alone and drops only what is not in it yet", async () => {
+    const { asked, shown } = await leave({ pr: 'o/r#1' })
+    expect(asked).toContain("1 comment isn't in your review yet")
+    expect(discard).not.toHaveBeenCalled()
+    expect(shown).toBe('b')
+  })
+
+  it("discards a local checkout's pending review, which ends with its page", async () => {
+    const { asked, shown } = await leave({ local: { repo: 'o/r', path: '', base: 'HEAD' } })
+    expect(asked).toContain('1 comment is still pending here')
+    expect(discard).toHaveBeenCalledOnce()
+    expect(shown).toBe('b')
+  })
+})

@@ -579,7 +579,7 @@ func TestDiscardPendingReview_RememberedPendingReviews_DeletesOnlyThoseStillPend
 			app.uncertain = map[int64]*uncertainError{1: {pending: &orphanReview{"so", "sr", 5, 10}}}
 			app.subReviewURLs, app.subCommentURLs = []string{"r"}, []string{"c"}
 
-			err := app.DiscardPendingReview()
+			err := app.DiscardPendingReview(0)
 
 			assert.Len(t, deleted, tc.deleted)
 			if tc.wantErr {

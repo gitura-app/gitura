@@ -43,7 +43,7 @@ func (Throttle) Handle(r *web.Request, next web.Next) *web.Response {
 
 // strict reports whether r writes or reads pull requests from GitHub.
 func strict(r *web.Request) bool {
-	return r.Method != http.MethodGet || strings.HasPrefix(r.URL.Path, "/ui/pr")
+	return r.Method != http.MethodGet || r.URL.Path == "/ui/prs" || strings.HasPrefix(r.URL.Path, "/ui/prs/")
 }
 
 // ThrottleSignIn limits each IP address's requests to the GitHub and MCP sign-in routes to Guards.SignInPerMinute.

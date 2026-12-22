@@ -16,6 +16,7 @@ import { desktop } from '@/lib/platform/desktop'
 import { onEvent } from '@/lib/platform/events'
 import type * as model from '@/types/model'
 import { loadCommands } from '@/composables/useCommands'
+import { provideReviewTarget } from '@/composables/useReviewTarget'
 
 const props = withDefaults(defineProps<{
   path: string
@@ -55,6 +56,7 @@ const unsentComments: UnsentComments = reactive(new Map())
 
 // The session this page started: stopping only it leaves alone one a page that replaced this one started.
 const session = ref(0)
+provideReviewTarget(() => ({ local: session.value, path: props.path }))
 let unmounted = false
 
 // A failed start keeps its message on screen until the retry answers. A call while one runs joins it, and it starts
@@ -85,6 +87,12 @@ function start(): Promise<void> {
     }
   })()
   return startRun
+}
+
+async function handleClosed(closed: number): Promise<void> {
+  // Starting again closes the session on screen before the new one's ID arrives.
+  await startRun
+  if (closed === session.value && !error.value) error.value = 'This checkout is no longer open. Retry to open it again.'
 }
 
 let reloadAgain = false
@@ -200,7 +208,6 @@ onUnmounted(() => {
         <div v-else class="flex min-h-0 flex-1 flex-col overflow-hidden">
           <DiffReviewView
             ref="diffReviewRef"
-            local
             :threads="[]"
             :show-threads="false"
             :is-own-pr="false"
@@ -209,9 +216,9 @@ onUnmounted(() => {
             :unsent-comments="unsentComments"
             class="flex-1 min-h-0 overflow-hidden"
             :focus="focus"
-            :session="session"
             :toolbar-target="toolbarTarget"
             @ran="runPanelOpen = true"
+            @closed="handleClosed"
             @sent="(token, drafts) => emit('sent', token, drafts)"
             @submitting="(token) => emit('submitting', token)"
             @draft-adding="(token) => emit('draft-adding', token)"

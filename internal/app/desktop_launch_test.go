@@ -136,7 +136,8 @@ func TestTakeLaunch_StoredTarget_ReturnsIDOnce(t *testing.T) {
 		{launchTarget{grillID: "q1"}, Launch{GrillID: "q1"}},
 	} {
 		a := New("")
-		a.ctx, a.ghClient = context.Background(), client
+		a.ctx = context.Background()
+		signInAs(a, client, "")
 		a.launch.Store(&tc.target)
 		got, err := a.TakeLaunch()
 		require.NoError(t, err)

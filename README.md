@@ -86,10 +86,12 @@ in gitura, obviously.
 - **Open a PR from the command line** — `gitura 123` or `gitura my-branch` opens that PR straight away; the repository comes from the current directory's `origin` remote, or pass `--repo owner/repo`. A running window is reused unless you pass `--new-window`. `--focus` opens it in its own window with only that review: no PR list, nothing to navigate away to, and the main window is left alone. `gitura --local [path]` reviews the local changes of a checkout instead (default: the current directory), and `gitura --tour file.json` opens a shared guided review
 - **Guided reviews** — an AI agent (or a `tour.json` someone shared) walks you through several PRs and local changes, across repositories, in the order it sets: at each stop you see its notes and questions and the diff at the lines that matter, record a verdict and comment, and can ask the agent why. The summary can post each PR's verdict to GitHub, and the agent gets your verdicts back. See [Agent-guided reviews](#agent-guided-reviews)
 - **Design grills**: an AI agent interviews you about a design before anyone builds it. Its questions come in rounds, each with lettered options rated on a few axes and the agent's recommendation; you answer in any order, ask the agent about any question, compare the options' pros and cons, and send your answers in batches. The agent can draw a prototype or diagram of the design as it stands, and writes the settled design to a doc at the end. Based on Jason Ku's [grill-with-ui](https://github.com/jasonku09/grill-with-ui). See [Design grills](#design-grills)
+- **Reply proposals** — an agent that worked through a pull request's review comments proposes a reply to each. You see it under its thread and post it, edited or not, or discard it; nothing reaches GitHub until you do. See [Pull requests for agents](#pull-requests-for-agents)
+- **Live pull requests** — an open pull request picks up new comments, checks, pushes and merges within a minute, and says so instead of changing the diff while you read it
 - **Inbox** — agents and scripts that run without you, like a scheduled support sweep, post the decisions they need: the context, a draft, and buttons such as Send or Make it shorter. Answer with a click or a reply, and gitura runs the command the item names to hand your answer back. Posting never opens a window; items wait until you open gitura. See [Inbox](#inbox)
 - **Server build** — host gitura for many GitHub users in browser tabs, with agents reaching it at `/mcp`. On a phone the tab gets a bottom tab bar and shows one pane at a time, and the browser can install it as an app. See [Server build](#server-build)
 - **Dark, light, and system themes**
-- **Notifications** — native desktop notifications when an agent posts to your inbox, starts a guided review, adds stops, asks grill questions or replies, and when a command run finishes; the server build sends web push to each browser you turn it on in for your account (Settings → Notifications, where each kind can be switched off), and signing out turns it off on that browser
+- **Notifications** — native desktop notifications when an agent posts to your inbox, starts a guided review, adds stops, asks grill questions, replies or proposes review replies, and when a command run finishes; the server build sends web push to each browser you turn it on in for your account (Settings → Notifications, where each kind can be switched off), and signing out turns it off on that browser
 - **Readable type** — Inter and JetBrains Mono by default; switch to Atkinson Hyperlegible or system fonts and scale the text size in Settings
 
 ## Agent-guided reviews
@@ -111,6 +113,22 @@ To teach an agent in any project how to build a good review (merge order, hotspo
 ### Design grills
 
 A design grill runs over the same `gitura mcp` server. Install the [`gitura-design-grill`](skills/gitura-design-grill/SKILL.md) skill the same way (copy `skills/gitura-design-grill/` into `~/.claude/skills/` or a project's `.claude/skills/`), then ask the agent to grill you about a design. It calls `start_grill` with the first round of questions, which opens it in gitura's **Design grills** page, and `wait_for_grill_events` for your sends; `update_grill` brings replies and the next round, `set_visual` the prototype or diagram, and `finish_grill` the design doc. `get_grill` and `list_grills` let it pick a grill back up, including what you sent while no agent was listening. The skill adapts Jason Ku's [grill-with-ui](https://github.com/jasonku09/grill-with-ui) (MIT).
+
+### Pull requests for agents
+
+Over the same `gitura mcp` server an agent can read the pull requests you can, and propose replies to their review threads:
+
+| Tool | Does |
+| --- | --- |
+| `get_pull_request` | State, description, checks, reviews and general comments, by `owner/repo#123`, URL, or repository and branch |
+| `list_review_threads` | The unresolved conversations with their comments, file, line and diff hunk |
+| `propose_replies` | A reply per thread, with a note for you and whether to resolve it |
+| `list_reply_proposals`, `withdraw_reply_proposal` | What it proposed, and taking one back |
+| `wait_for_reply_events` | What became of them: posted (with the text you sent), discarded, or failed |
+
+The agent can't post, resolve, merge or push through gitura. Each proposal shows under its thread, where you post it, edit it first, or discard it. If GitHub's answer to a post is lost, the next try looks for the reply before sending it again. Install the [`gitura-review-replies`](skills/gitura-review-replies/SKILL.md) skill to have an agent work through a pull request's comments this way.
+
+A gitura server must be as new as the app or bridge that uses it, so upgrade it first. An agent on it needs a sign-in made since this feature: its consent page says it can read your pull requests, private ones included. Sign older ones out under Settings → **Agents** (or disconnect and connect the desktop app) and sign in again.
 
 ### Sharing a tour
 
@@ -152,12 +170,12 @@ The inbox is for agents you aren't watching. Install the [`gitura-inbox`](skills
 ```sh
 gitura inbox post < item.json                 # prints the item's id
 gitura inbox close <id|key> [--note text]
-gitura inbox list [--json] [--status open|actioned|done] [--source name]
+gitura inbox list [--json] [--status open|actioned|done] [--source name] [--repo owner/repo]
 ```
 
 The CLI works on the desktop app's database, or on the server the app [follows](#desktop-app-on-a-server). To post to a [gitura server](#server-build) instead, add `--server <url>` before the command, or set `GITURA_SERVER=<url>` once for every script on the host; `--server` wins over `GITURA_SERVER`, which wins over the followed server, and `--local` keeps the desktop database even when either is set. In server mode the CLI uses the remote bridge's sign-in on that host, and a post's `reply_command` runs on that host, as for an agent's post through the bridge.
 
-An item has a title, a markdown body, links, up to eight action buttons and a reply box. A stable `key` makes the next run update its item instead of adding one. When you answer, gitura runs the item's `reply_command` (an argv, no shell) with your answer on stdin and shows its output in the run panel, so the answer can reach a T3 Code thread, a resumed Claude Code or Codex session, a webhook or a script; an agent still running can wait for it with `wait_for_inbox_events` instead. Items go from open to actioned once your answer reaches the agent, and to done when it closes them or you dismiss them.
+An item has a title, a markdown body, links, up to eight action buttons and a reply box. A stable `key` makes the next run update its item instead of adding one. An item can also say where it came from: `repo` (`owner/repo`) names the GitHub repository it is about, and `session` (`app`, `id` and an optional `url`) the agent session that asks, which the item links to with **Open session**. When you answer, gitura runs the item's `reply_command` (an argv, no shell) with your answer on stdin and shows its output in the run panel, so the answer can reach a T3 Code thread, a resumed Claude Code or Codex session, a webhook or a script; an agent still running can wait for it with `wait_for_inbox_events` instead. Items go from open to actioned once your answer reaches the agent, and to done when it closes them or you dismiss them.
 
 ## Server build
 
@@ -270,6 +288,9 @@ Open sign-up has limits, each set by an environment variable (0 turns a limit of
 | `GITURA_MAX_VISUAL_BYTES` | 1048576 | Size of a grill's visual HTML |
 | `GITURA_MAX_USERS` | 0 | Users who can sign in; new GitHub users past it join a waitlist |
 | `GITURA_IDLE_DAYS` | 180 | Days unused before an account and all its data are deleted |
+| `GITURA_MAX_OPEN_REPLY_PROPOSALS` | 500 | Proposed replies per user not yet posted or discarded |
+| `GITURA_MAX_REPLY_PROPOSAL_BYTES` | 65536 | Size of a proposed reply, and of the text you post in its place |
+| `GITURA_PR_POLL_SECONDS` | 60 | Seconds between checks for changes to the pull requests a user has on screen; 0 turns live updates off |
 | `GITURA_MCP_MAX_WAIT_SECONDS` | 50 | Longest an agent's `wait_for_*` call on `/mcp` blocks; keep it under your proxy's request timeout |
 
 Web push sends a tab's notifications to the browser while gitura isn't open. It is off until both keys are set; `gitura vapid:keys` prints a fresh pair as env lines:
@@ -309,6 +330,25 @@ If you move between computers, have the desktop app follow your gitura server: o
 
 The app's sign-in can only read and answer what agents post, through the server's `/api` routes, and an agent's token can't reach them, so an agent can't answer its own questions. A local review stop opens a checkout on the computer you're on: the path the tour names when it holds that repository, else a clone gitura knows, else the folder you pick. A reply command still runs on the computer whose bridge posted the item, once that bridge collects your response. Disconnect in the same place (or run `gitura disconnect`) to go back to this computer's own items, which stay where they were. That signs out both the app and `gitura mcp` on this computer; you can also sign either out under the server's Settings → **Agents**.
 
+
+### Embedding gitura in another program
+
+A program on your computer, such as an editor, can show gitura in a web view or an iframe. It runs `gitura embed --ancestors http://127.0.0.1:8799` (the origins of the pages that frame it, comma-separated) and opens the address printed on stdout, adding `&pr=owner/repo%23123` for a pull request or `&notice=inbox` for the inbox. The page uses the desktop app's GitHub sign-in and settings, without what needs a desktop window: local reviews, commands and project folders.
+
+One `gitura embed` serves several pages, each on its own pull request; keep it to five in one browser, which opens at most six connections to an address and needs one for each page's live updates. It exits 30 seconds after its last page closes (`--idle 8h` changes that) unless you have review comments you haven't submitted. Those live in that process, so reopen the same address to get them back; they are gone once its stdin ends, as it does when the program quits. The address holds a key that lets a browser act as you in gitura, so don't log or share it. The page keeps the key in its path rather than in a cookie, which the browser would send to every other port of your computer.
+
+The program can also call gitura's JSON routes itself and draw its own interface, sending the address's key as `Authorization: Bearer <key>`. It follows the desktop app when you sign out or in there; a 401 means nobody is signed in:
+
+| Route | Does |
+| --- | --- |
+| `POST /ui/prs/status` | Status, checks and unresolved count of up to 100 `prs` (`{owner, repo, number}`) and 100 `heads` (`{owner, repo, branch}`); with `"watch": true`, reports their changes for 10 minutes |
+| `GET /ui/events` | Server-sent events: `pr:updated`, `proposal:updated`, `inbox:updated` and others. An open stream also keeps `gitura embed` running |
+| `/ui/prs/{owner}/{repo}/{number}/…` | One pull request: `overview`, `threads`, `threads/{id}/replies`, `threads/{id}/resolve`, `files`, `review/…`, `merge` |
+| `GET /ui/proposals`, `POST /ui/proposals/{id}/post`, `DELETE /ui/proposals/{id}` | Replies agents proposed |
+| `GET /ui/inbox/items`, `POST /ui/inbox/items/{id}/respond` | The inbox; an item's `repo` and `session` say where it came from |
+
+These are the routes gitura's own frontend uses (`routes/`, types in `frontend/src/types/model.ts`), and they can change between releases.
+
 ## Development
 
 ### Prerequisites
@@ -346,6 +386,7 @@ just check         # the checks CI runs: Go tests, lint and vets, then the front
 ├── main.go                 # Entry point: Laravel commands (serve, migrate, users:*), `gitura mcp|inbox|connect|disconnect`, else the desktop window
 ├── bridge.go               # Entry point of the headless bridge build (-tags bridge): only `gitura mcp|inbox --server`
 ├── mcp.go, inbox.go        # `gitura mcp` and `gitura inbox`, shared by every build
+├── embed.go                # `gitura embed`: the desktop's UI on a loopback port, for a page in another program
 ├── assets.go, assets_dev.go # Embedded frontend/dist (production) or none (dev, build tag)
 ├── landing_server.go, landing_other.go # The landing page guests see on the server build, embedded from landing/; empty elsewhere
 ├── Taskfile.yml            # Wails build/package tasks (includes build/**/Taskfile.yml)
@@ -353,14 +394,15 @@ just check         # the checks CI runs: Go tests, lint and vets, then the front
 ├── bootstrap/              # The Laravel application: the server build's options, and the desktop's database, APP_KEY and local-user guard
 ├── routes/                 # JSON routes under /ui, /api and /mcp, one file per feature
 ├── handlers/               # Route handlers, one package per feature
-├── models/                 # Laravel models: users, inbox, guides, grills, PRs, OAuth sign-ins, push subscriptions
+├── models/                 # Laravel models: users, inbox, guides, grills, reply proposals, PRs, OAuth sign-ins, push subscriptions
 ├── database/migrations/    # Forward-only migrations, portable across SQLite, Postgres and MySQL
 ├── services/               # What handlers share across requests: each user's App, the live event hub, sign-up guards, web push keys
 ├── commands/               # Console commands (users:admit, users:prune-idle, vapid:keys) and their schedule
 ├── tests/                  # Feature tests of the server build
 ├── internal/
+│   ├── embed/              # The key, host and origin checks in front of `gitura embed`, and its idle exit
 │   ├── agentsock/          # The app's MCP socket and the `gitura mcp` stdio bridge that reaches it
-│   ├── agentstore/         # What the guide, grill and inbox stores share: quotas, timestamps, waiters, the cross-process poller
+│   ├── agentstore/         # What the guide, grill, inbox and reply proposal stores share: quotas, timestamps, waiters, the cross-process poller
 │   ├── app/                # App, one file per domain (pr_* for the PR list and local checkouts, desktop_* for desktop-only calls, …), and Desktop, the Wails service binding them
 │   ├── auth/               # GitHub OAuth 2.0 Device Flow
 │   ├── conventions/        # Repo-wide convention checks run by go test (test names)
@@ -376,14 +418,18 @@ just check         # the checks CI runs: Go tests, lint and vets, then the front
 │   ├── live/               # Server build: each user's live event streams
 │   ├── logger/             # Structured slog logger (GITURA_LOG_LEVEL)
 │   ├── model/              # Shared DTO types (Go ↔ Vue boundary)
+│   ├── proposal/           # Reply proposals: replies to review threads an agent drafts and the user posts, their store and post claims
+│   ├── prtools/            # The MCP tools that let agents read pull requests and propose replies
+│   ├── prwatch/            # Polls the pull requests on screen and reports what changed
 │   ├── push/               # Server build: web push to subscribed browsers (VAPID)
 │   ├── remote/             # Talking to a gitura server: the `gitura mcp --server` bridge, `gitura inbox --server`, the followed server's sign-in
-│   ├── review/             # The PR review engine: the loaded PR or local checkout, its files, threads and viewed marks, the pending review and its submodule routing
+│   ├── review/             # The PR review engine: a Session per PR and one for the local checkout, with files, threads and viewed marks, the pending review and its submodule routing
 │   ├── runner/             # CLI command execution for review comments
 │   ├── settings/           # User preferences (settings.toml)
 │   ├── testdb/             # Migrated databases for package tests (SQLite, or MySQL with TEST_DATABASE_URL)
+│   ├── testgithub/         # Fake api.github.com for tests
 │   └── unidiff/            # Unified-diff hunk parser
-├── skills/                 # Agent skills published for other projects (gitura-guided-review, gitura-design-grill, gitura-inbox)
+├── skills/                 # Agent skills published for other projects (gitura-guided-review, gitura-design-grill, gitura-inbox, gitura-review-replies)
 ├── landing/                # Submodule of the website (gitura-app.github.io), whose landing page the server build shows guests
 ├── press/                  # Media kit: brand assets, screenshots, demo-video sources and the sample-repo seed
 ├── docs/                   # architecture.md: how the builds, the bridge and a followed server fit together

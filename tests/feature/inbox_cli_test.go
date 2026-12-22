@@ -67,6 +67,9 @@ func session(ctx context.Context, b inbox.Backend) []cliRun {
 		{"", []string{"close", "nope"}},
 		{"", []string{"list", "--status", "bogus"}},
 		{"", []string{"list", "extra"}},
+		{`{"source":"Triage","title":"Merge it?","repo":"Acme/API","session":{"app":"t3","id":"thr_1","url":"https://t3.example/thr_1"}}`, []string{"post"}},
+		{"", []string{"list", "--json", "--repo", "acme/api"}},
+		{"", []string{"list", "--repo", "api"}},
 	}
 	out := make([]cliRun, len(steps))
 	for i, s := range steps {
@@ -96,9 +99,12 @@ func TestInboxCLI_Server_SameOutputAndExitCodesAsLocal(t *testing.T) {
 	assert.Equal(t, 0, want[0].code)
 	assert.Equal(t, 1, want[7].code)
 	assert.Equal(t, 2, want[11].code)
+	assert.Contains(t, want[13].stdout, `"repo": "Acme/API"`)
+	assert.Contains(t, want[13].stdout, `"id": "thr_1"`)
+	assert.Equal(t, 1, want[14].code)
 	n, err := model.Query[models.InboxItem]().WhereEq("user_id", onServer.ID).Count(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, 2, n, "the server build's commands reached the server")
+	assert.Equal(t, 3, n, "the server build's commands reached the server")
 }
 
 func TestInboxCLI_ServerReplyCommand_RunByThisHostsBridge(t *testing.T) {

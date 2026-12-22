@@ -19,6 +19,8 @@ type InboxItem struct {
 	Summary        string                            `json:"summary"`
 	BodyMD         string                            `json:"body_md" db:"body_md"`
 	Links          db.JSON[[]model.InboxLink]        `json:"links"`
+	Repo           string                            `json:"repo"`
+	Session        *db.JSON[model.InboxSession]      `json:"session"`
 	Actions        db.JSON[[]model.InboxAction]      `json:"actions"`
 	AllowReply     bool                              `json:"allow_reply"`
 	ReplyCommand   *db.JSON[model.InboxReplyCommand] `json:"reply_command"`

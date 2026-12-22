@@ -214,8 +214,8 @@ export function StartDeviceFlow(): $CancellablePromise<model$0.DeviceFlowInfo> {
 }
 
 /**
- * StartLocalReview switches the Files view to the changes in the local checkout at path against base, and
- * returns the session's ID, for StopLocalReview.
+ * StartLocalReview opens the changes in the local checkout at path against base for review, and returns the
+ * session's ID, for StopLocalReview.
  */
 export function StartLocalReview(path: string, base: string): $CancellablePromise<number> {
     return $Call.ByID(3600485611, path, base);

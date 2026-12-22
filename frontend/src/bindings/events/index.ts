@@ -73,3 +73,13 @@ export const LocalChanged = "local:changed";
  */
 export const PrLoadProgress = "pr:load-progress";
 
+/**
+ * Name of the custom event "pr:updated".
+ */
+export const PrUpdated = "pr:updated";
+
+/**
+ * Name of the custom event "proposal:updated".
+ */
+export const ProposalUpdated = "proposal:updated";
+
