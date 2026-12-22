@@ -335,7 +335,7 @@ type DraftCommentDTO struct {
 	// ThreadID is the CommentThreadDTO.NodeID of the thread a reply draft answers; "" on a draft that starts one.
 	ThreadID string `json:"thread_id,omitempty"`
 	// ID identifies the pending draft through edits; the backend assigns it.
-	ID int64 `json:"-"`
+	ID int64 `json:"id,omitempty"`
 	// Bump is the submodule's "old..new" commits when the draft was added; the backend fills it.
 	Bump string `json:"-"`
 	// DiffHunk is the hunk GitHub shows a restored draft under, ending at its line.

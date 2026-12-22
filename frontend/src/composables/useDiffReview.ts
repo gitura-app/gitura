@@ -7,7 +7,6 @@ import { toast } from 'vue-sonner'
 import { toggleRef } from '@/composables/useToggles'
 import { submodulesLast } from '@/lib/diff/submodules'
 import { fileKey, isPointer, keyOf, repoOf } from '@/lib/diff/fileTree'
-import { draftIdentity } from '@/lib/agents/guide'
 
 /**
  * useDiffReview provides reactive state and actions for the diff review view.
@@ -224,26 +223,19 @@ export function useDiffReview(local = false) {
 
   const draftIndex = (draft: model.DraftCommentDTO) => pendingReview.value?.comments?.indexOf(draft) ?? -1
 
-  // Equal drafts (two identical replies in one thread) are told apart by their order among themselves.
-  const sameAs = (identity: string) => (pendingReview.value?.comments ?? []).flatMap((c, i) => (draftIdentity(c) === identity ? [i] : []))
-
   // Looked up when the write runs: an earlier queued write may have removed a draft before it, shifting the rest.
-  function draftAt(identity: string, nth: number): number {
-    const i = sameAs(identity)[nth]
-    if (i === undefined) throw new Error('conflict: pending comment changed; reload and try again')
+  function draftAt(id: number | undefined): number {
+    const i = id ? (pendingReview.value?.comments?.findIndex((c) => c.id === id) ?? -1) : -1
+    if (i < 0) throw new Error('conflict: pending comment changed; reload and try again')
     return i
   }
 
   async function updateDraftComment(draft: model.DraftCommentDTO, base: string, next: string): Promise<void> {
-    const id = draftIdentity(draft)
-    const nth = Math.max(0, sameAs(id).indexOf(draftIndex(draft)))
-    await draftWrite(() => UpdateDraftComment(draftAt(id, nth), base, next))
+    await draftWrite(() => UpdateDraftComment(draftAt(draft.id), base, next))
   }
 
   async function deleteDraftComment(draft: model.DraftCommentDTO): Promise<void> {
-    const id = draftIdentity(draft)
-    const nth = Math.max(0, sameAs(id).indexOf(draftIndex(draft)))
-    await draftWrite(() => DeleteDraftComment(draftAt(id, nth), draft.body))
+    await draftWrite(() => DeleteDraftComment(draftAt(draft.id), draft.body))
   }
 
   async function discardPendingReview(): Promise<void> {

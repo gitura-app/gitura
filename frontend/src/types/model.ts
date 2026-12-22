@@ -945,6 +945,10 @@ export interface DraftCommentDTO {
    * ThreadID is the CommentThreadDTO.NodeID of the thread a reply draft answers; "" on a draft that starts one.
    */
   thread_id?: string;
+  /**
+   * ID identifies the pending draft through edits; the backend assigns it.
+   */
+  id?: number /* int64 */;
 }
 /**
  * PendingReviewDTO describes the current pending review state.

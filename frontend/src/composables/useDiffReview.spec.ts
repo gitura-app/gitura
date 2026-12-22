@@ -336,18 +336,26 @@ describe('useDiffReview.draftsSettled', () => {
     expect(review.pendingReview.value?.comments).toHaveLength(2)
   })
 
-  it('edits the second of two identical replies, not the first', async () => {
-    const reply = { path: 'a.go', line: 0, side: 'RIGHT', body: 'same', thread_id: 'T1' }
-    UpdateDraftComment.mockResolvedValue(pending({ comments: [reply, reply] }))
+  it('edits the reply it was asked to among identical ones, after a queued delete of an earlier one', async () => {
+    const reply = (id: number) => ({ id, path: 'a.go', line: 0, side: 'RIGHT', body: 'same', thread_id: 'T1' })
+    const deleted: ((r: model.PendingReviewDTO) => void)[] = []
+    DeleteDraftComment.mockImplementation(() => new Promise((resolve) => deleted.push(resolve)))
+    UpdateDraftComment.mockResolvedValue(pending({ comments: [reply(2), reply(3)] }))
     const review = useDiffReview()
-    review.pendingReview.value = pending({ comments: [{ ...reply }, { ...reply }] })
-    const [, second] = review.pendingReview.value.comments ?? []
-    await review.updateDraftComment(second, 'same', 'changed')
-    expect(UpdateDraftComment).toHaveBeenLastCalledWith(1, 'same', 'changed')
+    review.pendingReview.value = pending({ comments: [reply(1), reply(2), reply(3)] })
+    const [first, second] = review.pendingReview.value.comments ?? []
+    const removing = review.deleteDraftComment(first)
+    const editing = review.updateDraftComment(second, 'same', 'changed')
+    await flushPromises()
+    expect(DeleteDraftComment).toHaveBeenLastCalledWith(0, 'same')
+    deleted[0](pending({ comments: [reply(2), reply(3)] }))
+    await removing
+    await editing
+    expect(UpdateDraftComment).toHaveBeenLastCalledWith(0, 'same', 'changed')
   })
 
   it('finds a queued delete\'s draft when it runs, after earlier writes moved it', async () => {
-    const [a, b, c] = [{ path: 'a.go', line: 1, body: 'x' }, { path: 'b.go', line: 2, body: 'y' }, { path: 'c.go', line: 3, body: 'y' }]
+    const [a, b, c] = [{ id: 1, path: 'a.go', line: 1, body: 'x' }, { id: 2, path: 'b.go', line: 2, body: 'y' }, { id: 3, path: 'c.go', line: 3, body: 'y' }]
     const done: ((r: model.PendingReviewDTO) => void)[] = []
     DeleteDraftComment.mockImplementation(() => new Promise((resolve) => done.push(resolve)))
     const review = useDiffReview()
