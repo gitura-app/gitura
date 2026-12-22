@@ -1,7 +1,8 @@
 /** Half-open `[start, end)` character range of a line. */
 export type Range = [number, number]
 
-const TOKEN = /\w+|\s+|[^\w\s]/g
+// A sigil stays on its name, so `$payment` vs `$billable` marks whole variables.
+const TOKEN = /[$@]?\w+|\s+|[^\w\s]/g
 // Past this many differing tokens per side the whole middle is marked instead of running the quadratic LCS.
 const MAX_TOKENS = 100
 // Larger blocks pair lines by position instead of trying every pair.
@@ -9,12 +10,12 @@ const MAX_PAIRS = 400
 // Share of non-whitespace characters two lines must have in common to be compared word by word.
 const MIN_SIMILARITY = 0.4
 
-function changedRanges(line: string, tokens: string[], kept: boolean[]): Range[] {
+function changedRanges(line: string, tokens: string[], kept: boolean[], spaces: boolean): Range[] {
   const out: Range[] = []
   let pos = 0
   tokens.forEach((t, i) => {
     const end = pos + t.length
-    if (!kept[i]) {
+    if (!kept[i] && (spaces || solid(t))) {
       const last = out[out.length - 1]
       // Changes split only by whitespace read as one change.
       if (last && !line.slice(last[1], pos).trim()) last[1] = end
@@ -27,10 +28,7 @@ function changedRanges(line: string, tokens: string[], kept: boolean[]): Range[]
 
 const solid = (t: string) => (/\s/.test(t[0]) ? 0 : t.length)
 
-/** Word-level diff of two lines: the changed ranges on each side and how similar the lines are (0–1). */
-export function inlineDiff(a: string, b: string): { a: Range[]; b: Range[]; similarity: number } {
-  const ta = a.match(TOKEN) ?? []
-  const tb = b.match(TOKEN) ?? []
+function keep(ta: string[], tb: string[]): [boolean[], boolean[]] {
   const keptA = ta.map(() => false)
   const keptB = tb.map(() => false)
 
@@ -55,40 +53,65 @@ export function inlineDiff(a: string, b: string): { a: Range[]; b: Range[]; simi
       else j++
     }
   }
+  return [keptA, keptB]
+}
 
+const space = (t: string) => (solid(t) ? t : ' ')
+
+/**
+ * Word-level diff of two lines: the changed ranges on each side and how similar the lines are (0–1).
+ * Whitespace is marked only when it is all that changed; next to a real change, re-indentation is noise.
+ */
+export function inlineDiff(a: string, b: string): { a: Range[]; b: Range[]; similarity: number } {
+  const ta = a.match(TOKEN) ?? []
+  const tb = b.match(TOKEN) ?? []
+  const [keptA, keptB] = keep(ta.map(space), tb.map(space))
   const total = ta.reduce((t, x) => t + solid(x), 0) + tb.reduce((t, x) => t + solid(x), 0)
   const common = ta.reduce((t, x, i) => t + (keptA[i] ? solid(x) : 0), 0)
-  return {
-    a: changedRanges(a, ta, keptA),
-    b: changedRanges(b, tb, keptB),
-    similarity: total ? (2 * common) / total : 1,
+  const similarity = total ? (2 * common) / total : 1
+
+  let ra = changedRanges(a, ta, keptA, false)
+  let rb = changedRanges(b, tb, keptB, false)
+  if (!ra.length && !rb.length && a !== b) {
+    const [wa, wb] = keep(ta, tb)
+    ra = changedRanges(a, ta, wa, true)
+    rb = changedRanges(b, tb, wb, true)
   }
+  return { a: ra, b: rb, similarity }
 }
 
 /**
- * Pairs each removed line with the most similar added line after the previous pair and returns
- * the changed ranges of every paired line; lines too unlike any other stay unpaired (undefined).
+ * Pairs removed with added lines in order for the highest total similarity, not greedily, so a short
+ * line can't claim the match of a closer one. Lines too unlike any other stay unpaired (undefined).
  */
 export function pairChanges(dels: string[], adds: string[]): [(Range[] | undefined)[], (Range[] | undefined)[]] {
   const left: (Range[] | undefined)[] = dels.map(() => undefined)
   const right: (Range[] | undefined)[] = adds.map(() => undefined)
-  const everyPair = dels.length * adds.length <= MAX_PAIRS
-  let next = 0
-  dels.forEach((d, i) => {
-    let best: ReturnType<typeof inlineDiff> | null = null
-    let at = -1
-    for (let j = everyPair ? next : Math.max(next, i); j < (everyPair ? adds.length : Math.min(adds.length, i + 1)); j++) {
-      const r = inlineDiff(d, adds[j])
-      if (r.similarity >= MIN_SIMILARITY && (!best || r.similarity > best.similarity)) {
-        best = r
-        at = j
-      }
+  if (dels.length * adds.length > MAX_PAIRS) {
+    dels.forEach((d, i) => {
+      if (i >= adds.length) return
+      const r = inlineDiff(d, adds[i])
+      if (r.similarity < MIN_SIMILARITY) return
+      left[i] = r.a
+      right[i] = r.b
+    })
+    return [left, right]
+  }
+  const diffs = dels.map((d) => adds.map((a) => inlineDiff(d, a)))
+  const best = Array.from({ length: dels.length + 1 }, () => Array.from<number>({ length: adds.length + 1 }).fill(0))
+  for (let i = dels.length - 1; i >= 0; i--)
+    for (let j = adds.length - 1; j >= 0; j--) {
+      const sim = diffs[i][j].similarity
+      best[i][j] = Math.max(best[i + 1][j], best[i][j + 1], sim >= MIN_SIMILARITY ? sim + best[i + 1][j + 1] : 0)
     }
-    if (!best) return
-    left[i] = best.a
-    right[at] = best.b
-    next = at + 1
-  })
+  for (let i = 0, j = 0; i < dels.length && j < adds.length; ) {
+    const d = diffs[i][j]
+    if (d.similarity >= MIN_SIMILARITY && best[i][j] === d.similarity + best[i + 1][j + 1]) {
+      left[i++] = d.a
+      right[j++] = d.b
+    } else if (best[i][j] === best[i + 1][j]) i++
+    else j++
+  }
   return [left, right]
 }
 
