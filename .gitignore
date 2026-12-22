@@ -46,6 +46,7 @@ press/videos/**/*.mp3
 press/videos/**/*.png
 press/videos/**/*_caps.json
 press/videos/**/*_segs.json
+press/videos/**/_*-props.json
 press/videos/**/*.key
 press/videos/**/voice/
 press/videos/**/_v1/

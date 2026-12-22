@@ -21,7 +21,7 @@ W, H, FPS = 1920, 1200, 30
 MAX_HOLD, KEEP, XF = 6.0, 5.0, 0.4
 # The recorder writes full-range yuvj420p; players treat untagged video as limited range and wash it out.
 TV = 'setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709'
-COLOR = 'scale={w}:{h}:flags=lanczos:in_range=full:out_range=limited,format=yuv420p,' + TV
+COLOR = 'scale={}:{}:flags=lanczos:in_range=full:out_range=limited,format=yuv420p,' + TV
 # Chatterbox settings the team picked by ear; voiced lines are cached under voice/ by text + these.
 WPS = 2.8  # the voice's pace in words, for `script`'s line-length estimate
 # sps: target syllables a second; tts.py re-rolls only takes clearly off it (PACE there), keeping natural take-to-take variation.
@@ -39,6 +39,12 @@ ENC = ['-c:v', 'libx264', '-preset', 'slow', '-tune', 'stillimage', '-pix_fmt', 
 
 def dur(p):
     return float(subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', str(p)]))
+
+
+def size(p):
+    """W×H for desktop recordings; any other shape (a phone-sized tab) keeps its own size."""
+    w, h = map(int, subprocess.check_output(['ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', str(p)]).split(b','))
+    return (W, H) if w * H == h * W else (w, h)
 
 
 def started_ms(iso):
@@ -103,7 +109,7 @@ def render(d, name, clip, a, b):
     (d / f'_{name}_segs.json').write_text(json.dumps(segs))
     print(name, [(round(x, 1), round(y, 1)) for x, y in segs], file=sys.stderr)
     fc = ''.join(f'[0:v]trim={x}:{y},setpts=PTS-STARTPTS,fps={FPS}[s{i}];' for i, (x, y) in enumerate(segs))
-    fc += ''.join(f'[s{i}]' for i in range(len(segs))) + f'concat=n={len(segs)}:v=1:a=0,' + COLOR.format(w=W, h=H) + '[v]'
+    fc += ''.join(f'[s{i}]' for i in range(len(segs))) + f'concat=n={len(segs)}:v=1:a=0,' + COLOR.format(*size(src)) + '[v]'
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', str(src), '-filter_complex', fc, '-map', '[v]', *ENC, '-crf', '12', str(out)], check=True)
     stamp.write_text(key)
     return out
@@ -153,7 +159,7 @@ def build(d, title, parts, framed=False):
     subprocess.run(['ffmpeg', '-v', 'error', '-y', *inputs, '-filter_complex', fc, '-map', '[v]', *ENC, '-crf', '18', '-movflags', '+faststart', str(raw)], check=True)
     if framed:
         frame(d, title, parts, raw, out)
-    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', str(out), '-vf', f'scale=1440:900:flags=lanczos,{TV}', *ENC, '-crf', '24', '-movflags', '+faststart', str(small)], check=True)
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', str(out), '-vf', f'scale=trunc(iw*3/8)*2:-2:flags=lanczos,{TV}', *ENC, '-crf', '24', '-movflags', '+faststart', str(small)], check=True)
     for f in (out, small):
         print(f, subprocess.check_output(['ffprobe', '-v', 'error', '-show_entries', 'stream=color_range:format=duration,size', '-of', 'compact=p=0', str(f)]).decode().strip())
 
@@ -384,7 +390,7 @@ def voice(d, title, parts=None):
 
 def gif(video, out):
     # One palette for the whole clip: a UI recording has few colours, and per-frame palettes flicker on gradients.
-    fc = 'fps=15,scale=960:-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a'
+    fc = 'fps=15,scale=min(960\\,iw/2):-1:flags=lanczos,split[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a'
     # Skip build's fade in and out, so the loop goes app frame to app frame instead of through black.
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', '0.4', '-t', f'{dur(video) - 1.0:.3f}', '-i', str(video), '-filter_complex', fc, '-loop', '0', str(out)], check=True)
     print(out, f'{out.stat().st_size / 1e6:.1f} MB')
