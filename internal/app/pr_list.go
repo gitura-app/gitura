@@ -33,7 +33,12 @@ func (a *App) ListOpenPRs(filters model.PRListFilters) (model.PRListResult, erro
 		return model.PRListResult{Error: "not authenticated"}, nil
 	}
 
-	result, err := ghapi.SearchOpenPRs(a.ctx, a.github(), authState.Login, filters)
+	// Signing out may have dropped the client since.
+	client := a.github()
+	if client == nil {
+		return model.PRListResult{Error: "not authenticated"}, nil
+	}
+	result, err := ghapi.SearchOpenPRs(a.ctx, client, authState.Login, filters)
 	if err != nil {
 		logger.L.Error("SearchOpenPRs error", "err", err)
 		return model.PRListResult{Error: fmt.Sprintf("search failed: %v", err)}, nil
@@ -65,5 +70,9 @@ func (a *App) SearchPRs(text string) model.PRListResult {
 	if err != nil || !authState.IsAuthenticated {
 		return model.PRListResult{Error: "not authenticated"}
 	}
-	return ghapi.SearchPRs(a.ctx, a.github(), authState.Login, text)
+	client := a.github()
+	if client == nil {
+		return model.PRListResult{Error: "not authenticated"}
+	}
+	return ghapi.SearchPRs(a.ctx, client, authState.Login, text)
 }

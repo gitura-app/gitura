@@ -41,6 +41,10 @@ func (a *App) signIn(tok social.Token) (*account, error) {
 		return nil, fmt.Errorf("github: %w", err)
 	}
 	acc := &account{client: client, tokens: ts, scope: tok.Access}
+	if a.last != nil && a.last.scope == tok.Access {
+		// adopt compares it once the token is refused, when GitHub no longer says whose it was.
+		acc.login.Store(a.last.login.Load())
+	}
 	a.account.Store(acc)
 	a.last = acc
 	return acc, nil
@@ -53,6 +57,9 @@ func (a *App) restore() (*account, error) {
 	}
 	a.storedMu.Lock()
 	defer a.storedMu.Unlock()
+	if acc := a.account.Load(); acc != nil {
+		return acc, nil
+	}
 	tok, err := models.GitHubToken(a.ctx, a.user)
 	if err != nil {
 		return nil, fmt.Errorf("auth: read the GitHub token: %w", err)
@@ -61,6 +68,28 @@ func (a *App) restore() (*account, error) {
 		return nil, nil
 	}
 	return a.adopt(*tok)
+}
+
+// followStored moves to the sign-in stored now, which another process may have changed: a sign-out there clears it
+// here, and another account's drops the unsent reviews.
+func (a *App) followStored() error {
+	a.storedMu.Lock()
+	defer a.storedMu.Unlock()
+	tok, err := models.GitHubToken(a.ctx, a.user)
+	if err != nil {
+		return fmt.Errorf("auth: read the GitHub token: %w", err)
+	}
+	acc := a.account.Load()
+	switch {
+	case tok == nil && acc != nil:
+		a.clearToken()
+		a.forgetReviews()
+		return nil
+	case tok == nil || (acc != nil && acc.scope == tok.Access):
+		return nil
+	}
+	_, err = a.adopt(*tok)
+	return err
 }
 
 // adopt signs in with tok, the user's stored token. When it replaces another, it first drops the unsent reviews and

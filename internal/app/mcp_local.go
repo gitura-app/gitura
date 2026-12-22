@@ -3,11 +3,13 @@ package app
 import (
 	"context"
 	"io"
+	"slices"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	laravel "go.laravel.com"
 
 	"app/internal/logger"
+	"app/internal/prtools"
 )
 
 // ServeLocalMCP serves the agents' MCP server on in and out straight over the state database, for when no app
@@ -32,5 +34,19 @@ func ServeLocalMCP(ctx context.Context, web *laravel.App, in io.ReadCloser, out 
 		}
 	}
 	server := a.newMCPServer(open("--open-guide"), open("--open-grill"))
+	server.AddReceivingMiddleware(a.followSignIn)
 	return server.Run(a.ctx, &mcp.IOTransport{Reader: in, Writer: out})
+}
+
+// followSignIn reads the stored GitHub sign-in before each pull request tool: the user signs in and out in the app,
+// while this process lives as long as the agent's session.
+func (a *App) followSignIn(next mcp.MethodHandler) mcp.MethodHandler {
+	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		if call, ok := req.(*mcp.CallToolRequest); ok && call.Params != nil && slices.Contains(prtools.Tools, call.Params.Name) {
+			if err := a.followStored(); err != nil {
+				return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil
+			}
+		}
+		return next(ctx, method, req)
+	}
 }

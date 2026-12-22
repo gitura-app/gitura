@@ -73,10 +73,15 @@ func (a *App) PollDeviceFlow() (model.PollResult, error) {
 func (a *App) finishDeviceFlow(tok social.Token) error {
 	a.storedMu.Lock()
 	defer a.storedMu.Unlock()
-	if err := models.SaveGitHubToken(a.ctx, a.user, &tok); err != nil {
-		logger.L.Warn("token save failed — token held in memory only", "err", err)
+	saveErr := models.SaveGitHubToken(a.ctx, a.user, &tok)
+	if saveErr != nil {
+		logger.L.Warn("token save failed — token held in memory only", "err", saveErr)
 	}
 	_, err := a.adopt(tok)
+	if err != nil && saveErr == nil {
+		// The next restore then tries the stored token again, rather than going on as the previous account.
+		a.clearToken()
+	}
 	return err
 }
 

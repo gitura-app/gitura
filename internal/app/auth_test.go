@@ -180,3 +180,58 @@ func TestFinishDeviceFlow_SameAccountAgain_KeepsTheUnsentReview(t *testing.T) {
 		return err
 	}))
 }
+
+func TestRestore_SameTokenAgain_KeepsTheKnownLogin(t *testing.T) {
+	a := runApp(t)
+	testgithub.Serve(t, &testgithub.Talk{})
+	require.NoError(t, a.finishDeviceFlow(social.Token{Access: "me"}))
+	_, err := a.GetAuthState()
+	require.NoError(t, err)
+
+	a.clearToken()
+	_, err = a.restore()
+
+	require.NoError(t, err)
+	assert.Equal(t, "me", a.knownLogin())
+}
+
+func TestFollowStored_SignInChangedByAnotherProcess_IsFollowed(t *testing.T) {
+	a := runApp(t)
+	testgithub.Serve(t, &testgithub.Talk{})
+	store := func(token string) {
+		var tok *social.Token
+		if token != "" {
+			tok = &social.Token{Access: token}
+		}
+		require.NoError(t, models.SaveGitHubToken(a.ctx, a.user, tok))
+		require.NoError(t, a.followStored())
+	}
+	a.clearToken()
+	store("ann")
+	login, err := a.viewerLogin()
+	require.NoError(t, err)
+	assert.Equal(t, "ann", login)
+
+	store("bob")
+	login, err = a.viewerLogin()
+	require.NoError(t, err)
+	assert.Equal(t, "bob", login)
+
+	store("")
+	assert.Nil(t, a.github())
+}
+
+func TestFinishDeviceFlow_GitHubUnreachable_LeavesThePreviousAccount(t *testing.T) {
+	a := runApp(t)
+	talk := &testgithub.Talk{}
+	testgithub.Serve(t, talk)
+	require.NoError(t, a.finishDeviceFlow(social.Token{Access: "ann"}))
+	talk.Break = func(*http.Request) (int, bool) { return http.StatusBadGateway, false }
+	require.Error(t, a.finishDeviceFlow(social.Token{Access: "bob"}))
+	assert.Nil(t, a.github(), "it must not go on as ann")
+
+	talk.Break = nil
+	state, err := a.GetAuthState()
+	require.NoError(t, err)
+	assert.Equal(t, "bob", state.Login)
+}
