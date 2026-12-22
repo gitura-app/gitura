@@ -279,6 +279,16 @@ describe('formatKm', () => {
   })
 })
 """,
+    # The org's CodeRabbit install would otherwise review every seeded PR and add threads the scenes count.
+    ".coderabbit.yaml": """reviews:
+  auto_review:
+    enabled: false
+  review_status: false
+  high_level_summary: false
+  poem: false
+chat:
+  auto_reply: false
+""",
     ".github/workflows/coverage.yml": """name: coverage
 on:
   pull_request:
@@ -646,5 +656,22 @@ PRS = [
         "title": "Bump trailhead-ui for the new card styles",
         "body": "Picks up trailhead-ui's `Card` component, the ghost button and the new accent colour.",
         "files": {"vendor/ui": Gitlink(1)},
+    },
+    {
+        # Built from feat/distance-units before its follow-up lands; both rewrite the toFixed line, so it conflicts.
+        "branch": "feat/round-distances",
+        "base": "feat/distance-units",
+        "author": "owner",
+        "title": "Round distances to whole kilometres on trip cards",
+        "body": "Totals like `34.6 km` read as false precision on a multi-day trip. `formatDistance` now rounds to the nearest whole unit.",
+        "files": {
+            "src/lib/geo.ts": GEO_UNITS.replace("${value.toFixed(1)} ${unit}", "${Math.round(value)} ${unit}"),
+            "tests/geo.test.ts": BASE["tests/geo.test.ts"].replace(
+                """  it('keeps one decimal', () => {
+    expect(formatKm(16.24)).toBe('16.2 km')""",
+                """  it('rounds to whole kilometres', () => {
+    expect(formatKm(16.24)).toBe('16 km')""",
+            ),
+        },
     },
 ]

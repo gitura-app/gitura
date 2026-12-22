@@ -3,11 +3,11 @@
     python3 press/seed/seed.py [--repo trailhead] [--bot-comments] [--local [/tmp/trailhead]]
 
 Your `gh` login opens the PRs and plays the teammate; the demo account (signed in to `just demo-server`) is the
-reviewer. Its token is read from the demo server's private keyring, so the server must be running and signed in.
+reviewer. Its token is decrypted from the demo server's database, so sign in to the demo server first.
 A re-run closes the open PRs, force-pushes every branch back to its starting state and opens them again.
 It also creates and pushes `<repo>-ui`, the UI kit trailhead vendors as a submodule at vendor/ui.
 """
-import argparse, json, os, shutil, subprocess, sys, tempfile
+import argparse, json, os, shutil, sqlite3, subprocess, sys, tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -17,15 +17,16 @@ DEMO_LOGIN = 'gitura-dev'
 
 
 def demo_token():
-    pid = subprocess.run(['pgrep', '-x', 'gitura-server'], capture_output=True, text=True).stdout.split()
-    if not pid:
-        sys.exit('start `just demo-server` and sign in as the demo account first')
-    env = dict(l.split('=', 1) for l in Path(f'/proc/{pid[0]}/environ').read_text().split('\0') if '=' in l)
-    tok = subprocess.run(['secret-tool', 'lookup', 'service', 'com.gitura.app', 'username', 'github-token'], capture_output=True,
-                         text=True, env={**os.environ, 'DBUS_SESSION_BUS_ADDRESS': env['DBUS_SESSION_BUS_ADDRESS']}).stdout.strip()
-    if not tok:
-        sys.exit('no token in the demo keyring: sign in to the demo server first')
-    return tok
+    home = Path(os.environ.get('GITURA_DEMO_HOME', Path.home() / '.local/share/gitura-demo'))
+    db = home / 'demo.sqlite'
+    row = sqlite3.connect(db).execute('SELECT github_token FROM users WHERE login = ?', (DEMO_LOGIN,)).fetchone() if db.exists() else None
+    if not row or not row[0]:
+        sys.exit(f'start `just demo-server` and sign in as {DEMO_LOGIN} first')
+    out = subprocess.run(['go', 'run', './press/seed/demotoken'], input=row[0], capture_output=True, text=True,
+                         cwd=Path(__file__).resolve().parents[2], env={**os.environ, 'APP_KEY': (home / 'app.key').read_text().strip()})
+    if out.returncode:
+        sys.exit(out.stderr.strip())
+    return out.stdout
 
 
 def api(token, method, path, body=None, ok404=False):

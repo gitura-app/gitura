@@ -32,7 +32,9 @@ Read the feature's pages and components (`frontend/src/pages`, `frontend/src/com
 
 ### 2. Demo data
 
-Record only the demo account `gitura-dev` against the public sandbox repo `gitura-app/trailhead`: its PRs are opened by your `gh` login with `gitura-dev` requested as reviewer, plus one PR by `gitura-dev` itself. `python3 press/seed/seed.py` (needs `just demo-server` running and signed in) closes the open PRs, force-pushes every branch back to its start and reopens them with their seeded reviews; the PRs and their content live in `press/seed/project.py`. Each run opens new PR numbers, so read them from its output. Run it before each clip that depends on the starting state. **Done when** the app's PR list shows only the six sandbox PRs.
+Record only the demo account `gitura-dev` against the public sandbox repo `gitura-app/trailhead`: its PRs are opened by your `gh` login with `gitura-dev` requested as reviewer, plus one PR by `gitura-dev` itself. `python3 press/seed/seed.py` (needs `just demo-server` running and signed in) closes the open PRs, force-pushes every branch back to its start and reopens them with their seeded reviews; the PRs and their content live in `press/seed/project.py`. Each run opens new PR numbers, so read them from its output. Run it before each clip that depends on the starting state. It reads the `gitura-dev` token from the demo server's database, so sign in there first. **Done when** the app's PR list shows only the eight sandbox PRs.
+
+Beats that need an agent use stand-ins pointed at the demo server: `press/videos/demo/agent/run.sh <PR numbers>` runs `claude -p` for a guided review, and `python3 press/videos/agent.py grill|inbox|reset` opens a design grill, posts an inbox decision, or clears both, deterministically. Sign the MCP bridge in once with `~/.local/share/gitura-demo/gitura-server mcp login --server http://localhost:9311`, and always pass `--server http://localhost:9311`: a `GITURA_SERVER` in your shell points at your real server. The server build has no **Run comment** or **Review local changes** (desktop only), so it can't record them.
 
 ### 2b. Write and voice the narration (demo only)
 
