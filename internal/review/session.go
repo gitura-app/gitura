@@ -173,7 +173,7 @@ var ErrSignedOut = errors.New("auth: not authenticated")
 // refusal refuses every request: the user signed out.
 type refusal struct{}
 
-// RoundTrip fails.
+// RoundTrip fails with ErrSignedOut, by which callers tell a sign-out from a failure of GitHub's.
 func (refusal) RoundTrip(*http.Request) (*http.Response, error) {
 	return nil, ErrSignedOut
 }

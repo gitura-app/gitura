@@ -117,14 +117,31 @@ func (s *Session) commentSubmodule(comment model.DraftCommentDTO) (*prSubmodule,
 	return sub, nil
 }
 
-// UpdateDraftComment replaces the body of the pending draft at index, provided it still reads expected.
+// lockDrafts takes prMu for a change to the drafts of local review session, 0 for a pull request's. It refuses one
+// that another checkout replaced while the call was on its way; else the caller releases the lock.
+func (s *Session) lockDrafts(session int64) error {
+	s.prMu.Lock()
+	if session == 0 {
+		return nil
+	}
+	if err := s.CheckLocal(session); err != nil {
+		s.prMu.Unlock()
+		return err
+	}
+	return nil
+}
+
+// UpdateDraftComment replaces the body of the pending draft at index, provided it still reads expected; session is
+// the local review it is in, 0 for a pull request's.
 // Error prefixes: "validation:" — empty body; "conflict:" — draft moved or changed, or its last submit may
 // have reached GitHub.
-func (s *Session) UpdateDraftComment(index int, expected, body string) (model.PendingReviewDTO, error) {
+func (s *Session) UpdateDraftComment(session int64, index int, expected, body string) (model.PendingReviewDTO, error) {
 	if strings.TrimSpace(body) == "" {
 		return model.PendingReviewDTO{}, fmt.Errorf("validation: comment body is empty")
 	}
-	s.prMu.Lock()
+	if err := s.lockDrafts(session); err != nil {
+		return model.PendingReviewDTO{}, err
+	}
 	defer s.prMu.Unlock()
 	if err := s.checkDraft(index, expected); err != nil {
 		return model.PendingReviewDTO{}, err
@@ -133,13 +150,16 @@ func (s *Session) UpdateDraftComment(index int, expected, body string) (model.Pe
 	return s.pendingReviewState(), nil
 }
 
-// DeleteDraftComment removes the pending draft at index, provided it still reads expected.
+// DeleteDraftComment removes the pending draft at index, provided it still reads expected; session is as
+// UpdateDraftComment's.
 // Removing the last draft discards the whole pending review, unless a synced one changed on GitHub since it
 // was loaded: its changes are then merged into the drafts and it is kept.
 // Error prefixes: "conflict:" — draft moved or changed, its last submit may have reached GitHub, or the
 // synced review changed on GitHub; "github:" — API error.
-func (s *Session) DeleteDraftComment(index int, expected string) (model.PendingReviewDTO, error) {
-	s.prMu.Lock()
+func (s *Session) DeleteDraftComment(session int64, index int, expected string) (model.PendingReviewDTO, error) {
+	if err := s.lockDrafts(session); err != nil {
+		return model.PendingReviewDTO{}, err
+	}
 	defer s.prMu.Unlock()
 	if err := s.checkDraft(index, expected); err != nil {
 		return model.PendingReviewDTO{}, err

@@ -256,3 +256,26 @@ func TestPostProposal_LostAnswerListedLate_IsFoundByTheRetry(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, talk.Comments(), 2, "GitHub created the first one after the lookup")
 }
+
+func TestListProposals_AnotherGitHubAccount_DoesNotSeeThem(t *testing.T) {
+	a, talk, thread := talkApp(t)
+	a.proposals.Account = a.knownLogin
+	_, err := a.ListProposals(nil, "")
+	require.NoError(t, err)
+	id := propose(t, a, thread)
+
+	signInWithToken(t, a, "other")
+	list, err := a.ListProposals(nil, "")
+	require.NoError(t, err)
+	assert.Empty(t, list)
+	_, err = a.PostProposal(id, "not mine", false)
+	require.ErrorContains(t, err, "notfound:")
+	assert.Len(t, talk.Comments(), 1)
+	assert.NotEqual(t, id, propose(t, a, thread), "each account has its own on a thread")
+
+	signInWithToken(t, a, "me")
+	list, err = a.ListProposals(nil, "")
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	assert.Equal(t, id, list[0].ID)
+}

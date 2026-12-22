@@ -81,7 +81,7 @@ func runEmbed(args []string) error {
 	if err != nil {
 		return err
 	}
-	guard := &embed.Guard{Next: embeddedUI(web, spa()), Key: rand.Text(), Public: staticAsset, Port: port, Ancestors: origins, Idle: *idle, Busy: a.Reviews().Holding}
+	guard := &embed.Guard{Next: embeddedUI(web, spa(), func() error { return app.FollowStoredSignIn(a) }), Key: rand.Text(), Public: staticAsset, Port: port, Ancestors: origins, Idle: *idle, Busy: a.Reviews().Holding}
 	return serveEmbedded(ctx, ln, guard)
 }
 
@@ -121,7 +121,8 @@ func staticAsset(p string) bool {
 
 // embeddedUI serves the desktop's routes and the frontend, which it tells it runs in a browser without the Wails
 // runtime, as the server build's does.
-func embeddedUI(web http.Handler, files fs.FS) http.Handler {
+// Before each route it runs follow, as the user signs in and out in the desktop app.
+func embeddedUI(web http.Handler, files fs.FS, follow func() error) http.Handler {
 	static := http.FileServerFS(files)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch p := r.URL.Path; {
@@ -129,6 +130,9 @@ func embeddedUI(web http.Handler, files fs.FS) http.Handler {
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, `{"server":true,"embedded":true}`)
 		case app.Routed(p):
+			if err := follow(); err != nil {
+				log.Printf("gitura embed: could not follow the GitHub sign-in: %v", err)
+			}
 			web.ServeHTTP(w, r)
 		default:
 			static.ServeHTTP(w, r)

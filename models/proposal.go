@@ -7,10 +7,12 @@ import "time"
 type ReplyProposal struct {
 	ID     string `json:"id" db:",uuid"`
 	UserID int64  `json:"user_id"`
-	Source string `json:"source"`
-	Owner  string `json:"owner"`
-	Repo   string `json:"repo"`
-	Number int    `json:"number"`
+	// Account is the GitHub login it was proposed to, in lower case; "" on a server, whose users have just one.
+	Account string `json:"account"`
+	Source  string `json:"source"`
+	Owner   string `json:"owner"`
+	Repo    string `json:"repo"`
+	Number  int    `json:"number"`
 	// PR is the lowercased owner/repo#number rows are looked up by, as GitHub ignores the case of names.
 	PR       string `json:"pr" db:"pr"`
 	ThreadID int64  `json:"thread_id"`
@@ -33,7 +35,8 @@ type ReplyProposal struct {
 type ReplyAttempt struct {
 	ID     int64 `json:"id"`
 	UserID int64 `json:"user_id"`
-	// PR is as ReplyProposal's.
+	// Account and PR are as ReplyProposal's.
+	Account  string `json:"account"`
 	PR       string `json:"pr" db:"pr"`
 	ThreadID int64  `json:"thread_id"`
 	// ProposalID is the proposal it was sent for, which may be gone.
@@ -47,6 +50,7 @@ type ReplyAttempt struct {
 type ReplyProposalEvent struct {
 	ID         int64     `json:"seq"`
 	UserID     int64     `json:"user_id"`
+	Account    string    `json:"account"`
 	ProposalID string    `json:"proposal_id"`
 	Kind       string    `json:"kind"`
 	Source     string    `json:"source"`

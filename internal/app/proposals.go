@@ -30,12 +30,22 @@ func (a *App) proposalStore() (*proposal.Store, error) {
 	return a.proposals, nil
 }
 
+// accountProposals is proposalStore once the store knows whose proposals to show.
+func (a *App) accountProposals() (*proposal.Store, error) {
+	s, err := a.proposalStore()
+	if err != nil || s.Account == nil {
+		return s, err
+	}
+	_, err = a.viewerLogin()
+	return s, err
+}
+
 // ListProposals returns the reply proposals, newest first: only those on pr when it isn't nil, and only those with
 // status when it isn't "".
 //
-// Error prefixes: "db:", "validation:".
+// Error prefixes: "auth:", "db:", "github:", "validation:".
 func (a *App) ListProposals(pr *model.PRID, status string) ([]model.ReplyProposal, error) {
-	s, err := a.proposalStore()
+	s, err := a.accountProposals()
 	if err != nil {
 		return nil, err
 	}
@@ -44,9 +54,9 @@ func (a *App) ListProposals(pr *model.PRID, status string) ([]model.ReplyProposa
 
 // DiscardProposal drops a proposed reply without posting it; its agent sees a discarded event.
 //
-// Error prefixes: "db:", "notfound:", "conflict:" — it is being posted.
+// Error prefixes: "auth:", "db:", "github:", "notfound:", "conflict:" — it is being posted.
 func (a *App) DiscardProposal(id string) error {
-	s, err := a.proposalStore()
+	s, err := a.accountProposals()
 	if err != nil {
 		return err
 	}
@@ -59,7 +69,7 @@ func (a *App) DiscardProposal(id string) error {
 //
 // Error prefixes: "auth:", "db:", "notfound:", "validation:", "conflict:", "github:".
 func (a *App) PostProposal(id, body string, resolve bool) (model.PostedProposal, error) {
-	store, err := a.proposalStore()
+	store, err := a.accountProposals()
 	if err != nil {
 		return model.PostedProposal{}, err
 	}
@@ -79,7 +89,7 @@ func (a *App) PostProposal(id, body string, resolve bool) (model.PostedProposal,
 		if resolve {
 			if err := s.ResolveThread(p.ThreadID); err != nil {
 				logger.L.Warn("proposals: reply posted but its thread not resolved", "proposal", id, "err", err)
-				out.Warning = "The reply was posted, but the conversation couldn't be resolved."
+				out.Warning = "The reply was posted, but the conversation couldn’t be resolved."
 			}
 		}
 		return nil
@@ -109,7 +119,7 @@ func (a *App) postProposal(store *proposal.Store, s *review.Session, id, body st
 	if err := store.Complete(a.ctx, id, claim.Token, reply.HTMLURL); err != nil {
 		// Its claim runs out, and the next post finds the reply on GitHub rather than sending it again.
 		logger.L.Warn("proposals: posted reply not recorded", "proposal", id, "url", reply.HTMLURL, "err", err)
-		return fmt.Errorf("db: the reply was posted, but gitura couldn't record it: %w", err)
+		return fmt.Errorf("db: the reply was posted, but gitura couldn’t record it: %w", err)
 	}
 	return nil
 }

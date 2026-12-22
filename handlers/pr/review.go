@@ -15,6 +15,14 @@ func SyncReview(_ *web.Request, s *review.Session) *web.Response {
 	return ui.Reply(s.SyncPendingReview())
 }
 
+// localSession is the local review session r's path names, 0 on a pull request's route.
+func localSession(r *web.Request) (int64, error) {
+	if r.PathValue("session") == "" {
+		return 0, nil
+	}
+	return r.PathInt("session")
+}
+
 // AddDraft adds a comment to the pending review.
 func AddDraft(r *web.Request, s *review.Session) *web.Response {
 	in, err := r.JSON[model.DraftCommentDTO]()
@@ -22,11 +30,8 @@ func AddDraft(r *web.Request, s *review.Session) *web.Response {
 		return web.Fail(err)
 	}
 	// Checked again under the engine's lock, so a checkout opened meanwhile doesn't get the draft.
-	in.Session = 0
-	if r.PathValue("session") != "" {
-		if in.Session, err = r.PathInt("session"); err != nil {
-			return web.Fail(err)
-		}
+	if in.Session, err = localSession(r); err != nil {
+		return web.Fail(err)
 	}
 	return ui.Reply(s.AddDraftComment(in))
 }
@@ -47,7 +52,11 @@ func UpdateDraft(r *web.Request, s *review.Session) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return ui.Reply(s.UpdateDraftComment(int(index), in.Expected, in.Body))
+	session, err := localSession(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	return ui.Reply(s.UpdateDraftComment(session, int(index), in.Expected, in.Body))
 }
 
 // DraftRemoval removes a draft while it still reads Expected.
@@ -65,7 +74,11 @@ func DeleteDraft(r *web.Request, s *review.Session) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return ui.Reply(s.DeleteDraftComment(int(index), in.Expected))
+	session, err := localSession(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	return ui.Reply(s.DeleteDraftComment(session, int(index), in.Expected))
 }
 
 // PostComment posts an inline comment at once, outside the pending review.
@@ -90,8 +103,12 @@ func Submit(r *web.Request, s *review.Session) *web.Response {
 }
 
 // DiscardReview drops the pending review, here and on GitHub.
-func DiscardReview(_ *web.Request, s *review.Session) *web.Response {
-	return ui.Done(s.DiscardPendingReview())
+func DiscardReview(r *web.Request, s *review.Session) *web.Response {
+	session, err := localSession(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	return ui.Done(s.DiscardPendingReview(session))
 }
 
 // SubmoduleDraftsQuery says whether a failed submodule PR lookup is retried now.

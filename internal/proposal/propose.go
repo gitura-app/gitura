@@ -140,7 +140,7 @@ func (s *Store) propose(ctx context.Context, source string, pr imodel.PRID, draf
 		row, ok := live[d.ThreadID]
 		if !ok {
 			kind = KindProposed
-			row = models.ReplyProposal{UserID: s.user, Owner: pr.Owner, Repo: pr.Repo, Number: pr.Number, PR: pr.Key(), ThreadID: d.ThreadID}
+			row = models.ReplyProposal{UserID: s.user, Account: s.account(), Owner: pr.Owner, Repo: pr.Repo, Number: pr.Number, PR: pr.Key(), ThreadID: d.ThreadID}
 		}
 		if !slices.Contains(unsure, d.ThreadID) {
 			row.Error = ""

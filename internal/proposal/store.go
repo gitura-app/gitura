@@ -63,6 +63,9 @@ type Store struct {
 	now      func() time.Time
 	watchers agentstore.Watchers
 
+	// Account, when set, says which GitHub account is signed in, "" while unknown: the user sees and posts only what
+	// was proposed to that one.
+	Account func() string
 	// OnChange, when set, is called after every change, outside any lock, with the pull request whose
 	// proposals changed; it is empty when unknown.
 	OnChange func(imodel.ProposalUpdate)
@@ -79,8 +82,15 @@ func NewStore(user int64) *Store {
 	return &Store{user: user, now: time.Now}
 }
 
+func (s *Store) account() string {
+	if s.Account == nil {
+		return ""
+	}
+	return s.Account()
+}
+
 func (s *Store) proposals() *model.Builder[models.ReplyProposal] {
-	return model.Query[models.ReplyProposal]().WhereEq("user_id", s.user)
+	return model.Query[models.ReplyProposal]().WhereEq("user_id", s.user).WhereEq("account", s.account())
 }
 
 // attempts are the posts on thread of the pull request with key pr that may have reached GitHub.
@@ -89,11 +99,11 @@ func (s *Store) attempts(pr string, thread int64) *model.Builder[models.ReplyAtt
 }
 
 func (s *Store) allAttempts() *model.Builder[models.ReplyAttempt] {
-	return model.Query[models.ReplyAttempt]().WhereEq("user_id", s.user)
+	return model.Query[models.ReplyAttempt]().WhereEq("user_id", s.user).WhereEq("account", s.account())
 }
 
 func (s *Store) events() *model.Builder[models.ReplyProposalEvent] {
-	return model.Query[models.ReplyProposalEvent]().WhereEq("user_id", s.user)
+	return model.Query[models.ReplyProposalEvent]().WhereEq("user_id", s.user).WhereEq("account", s.account())
 }
 
 // Get returns a proposal.
@@ -201,7 +211,7 @@ func (s *Store) changed(pr imodel.PRID) {
 // appendEvent logs e, whose kind and outcome are set, on proposal r in place of the entries it supersedes, and
 // returns its seq.
 func (s *Store) appendEvent(ctx context.Context, r models.ReplyProposal, e models.ReplyProposalEvent, now time.Time) (int64, error) {
-	e.UserID, e.ProposalID, e.Source, e.CreatedAt = s.user, r.ID, r.Source, now
+	e.UserID, e.Account, e.ProposalID, e.Source, e.CreatedAt = s.user, r.Account, r.ID, r.Source, now
 	e.Owner, e.Repo, e.Number, e.ThreadID = r.Owner, r.Repo, r.Number, r.ThreadID
 	if err := model.Create(ctx, &e); err != nil {
 		return 0, err
@@ -224,13 +234,17 @@ func (s *Store) pruneFinished(ctx context.Context) error {
 	return err
 }
 
-// pruneAttempts deletes the user's attempts beyond the newest maxAttempts.
+// pruneAttempts deletes the user's attempts beyond the newest maxAttempts, but none for a proposal still to be posted.
 func (s *Store) pruneAttempts(ctx context.Context) error {
 	ids, err := s.allAttempts().OrderByDesc("id").Pluck[int64](ctx, "id")
 	if err != nil || len(ids) <= maxAttempts {
 		return err
 	}
-	_, err = s.allAttempts().WhereIn("id", ids[maxAttempts:]).Delete(ctx)
+	live, err := s.proposals().WhereIn("status", liveStatuses).Pluck[string](ctx, "id")
+	if err != nil {
+		return err
+	}
+	_, err = s.allAttempts().WhereIn("id", ids[maxAttempts:]).WhereNotIn("proposal_id", live).Delete(ctx)
 	return err
 }
 

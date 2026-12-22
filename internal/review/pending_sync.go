@@ -131,8 +131,12 @@ func endsOnPointerLine(hunk string) bool {
 // DiscardPendingReview clears the local pending review state and deletes from GitHub the synced
 // pending review and those failed submits left, if any are still pending.
 // Error prefix: "auth:" — no client; "github:" — API error, the drafts are kept.
-func (s *Session) DiscardPendingReview() error {
-	s.prMu.Lock()
+//
+// session is the local review it is, 0 for a pull request's.
+func (s *Session) DiscardPendingReview(session int64) error {
+	if err := s.lockDrafts(session); err != nil {
+		return err
+	}
 	defer s.prMu.Unlock()
 	return s.discardPendingReview()
 }

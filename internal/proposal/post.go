@@ -80,7 +80,7 @@ func (s *Store) startAttempt(ctx context.Context, r models.ReplyProposal, body s
 	if err != nil || slices.ContainsFunc(earlier, func(a models.ReplyAttempt) bool { return a.ProposalID == r.ID && a.Body == body }) {
 		return earlier, err
 	}
-	a := models.ReplyAttempt{UserID: s.user, PR: r.PR, ThreadID: r.ThreadID, ProposalID: r.ID, Body: body, StartedAt: now}
+	a := models.ReplyAttempt{UserID: s.user, Account: s.account(), PR: r.PR, ThreadID: r.ThreadID, ProposalID: r.ID, Body: body, StartedAt: now}
 	if err := model.Create(ctx, &a); err != nil {
 		return nil, err
 	}
@@ -98,7 +98,7 @@ func (s *Store) Complete(ctx context.Context, id, token, url string) error {
 // error. uncertain says this post, or an earlier one Begin reported, may still have reached GitHub: the next
 // Begin on the thread, for this proposal or another, then reports them. It refuses a token that no longer holds the claim.
 func (s *Store) Fail(ctx context.Context, id, token, message string, uncertain bool) error {
-	message = cmp.Or(clip(message), "The reply couldn't be posted.")
+	message = cmp.Or(clip(message), "The reply couldn’t be posted.")
 	return s.endClaim(ctx, id, token, !uncertain, db.Values{"status": StatusOpen, "error": message},
 		models.ReplyProposalEvent{Kind: KindFailed, Error: message})
 }

@@ -40,7 +40,26 @@ func AgentServer(a *App, limits AgentLimits) *mcp.Server {
 // newMCPServer returns the MCP server with every agent feature of a; openGuide and openGrill show one to the user.
 func (a *App) newMCPServer(openGuide, openGrill func(id string)) *mcp.Server {
 	prs := prtools.MCPTools(prtools.Workspace{Reviews: a.Reviews(), Proposals: a.proposals, Statuses: a.PRStatuses})
-	return guide.NewMCPServer(a.guides, openGuide, grill.MCPTools(a.grills, openGrill), inbox.MCPTools(a.inbox), prs)
+	server := guide.NewMCPServer(a.guides, openGuide, grill.MCPTools(a.grills, openGrill), inbox.MCPTools(a.inbox), prs)
+	server.AddReceivingMiddleware(beforePRTools(func() error {
+		_, err := a.accountProposals()
+		return err
+	}))
+	return server
+}
+
+// beforePRTools runs check before each pull request tool, whose error answers the call instead.
+func beforePRTools(check func() error) mcp.Middleware {
+	return func(next mcp.MethodHandler) mcp.MethodHandler {
+		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+			if call, ok := req.(*mcp.CallToolRequest); ok && call.Params != nil && slices.Contains(prtools.Tools, call.Params.Name) {
+				if err := check(); err != nil {
+					return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: err.Error()}}}, nil
+				}
+			}
+			return next(ctx, method, req)
+		}
+	}
 }
 
 // errNoPRScope refuses the pull request tools to a sign-in the user made before the consent page mentioned them.

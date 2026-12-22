@@ -337,7 +337,7 @@ A program on your computer, such as an editor, can show gitura in a web view or 
 
 One `gitura embed` serves several pages, each on its own pull request; keep it to five in one browser, which opens at most six connections to an address and needs one for each page's live updates. It exits 30 seconds after its last page closes (`--idle 8h` changes that) unless you have review comments you haven't submitted. Those live in that process, so reopen the same address to get them back; they are gone once its stdin ends, as it does when the program quits. The address holds a key that lets a browser act as you in gitura, so don't log or share it. The page keeps the key in its path rather than in a cookie, which the browser would send to every other port of your computer.
 
-The program can also call gitura's JSON routes itself and draw its own interface, sending the address's key as `Authorization: Bearer <key>`. A 401 means GitHub no longer accepts the sign-in; `GET /ui/auth/state` reads it again after you sign in to the desktop app:
+The program can also call gitura's JSON routes itself and draw its own interface, sending the address's key as `Authorization: Bearer <key>`. It follows the desktop app when you sign out or in there; a 401 means nobody is signed in:
 
 | Route | Does |
 | --- | --- |

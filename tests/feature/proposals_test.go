@@ -3,6 +3,7 @@ package feature_test
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -17,11 +18,11 @@ import (
 	"app/tests"
 )
 
-// proposeAs has the agent holding token propose body on thread, and returns the proposal's ID.
-func proposeAs(t *testing.T, c *laraveltest.Client, token string, thread int64, body string) string {
+// proposeAs has the agent holding token propose "Because" on thread, and returns the proposal's ID.
+func proposeAs(t *testing.T, c *laraveltest.Client, token string, thread int64) string {
 	t.Helper()
 	status, res := callTool(t, c, token, "propose_replies", map[string]any{
-		"pr": "o/r#1", "source": "Agent", "replies": []any{map[string]any{"thread_id": thread, "body": body}},
+		"pr": "o/r#1", "source": "Agent", "replies": []any{map[string]any{"thread_id": thread, "body": "Because"}},
 	})
 	require.Equal(t, http.StatusOK, status)
 	require.False(t, res.IsError, res.text())
@@ -42,7 +43,7 @@ func TestProposals_AgentProposes_OnlyItsUserSeesAndPosts(t *testing.T) {
 	talk := &testgithub.Talk{}
 	thread := talk.Say("ann", "Why?", 0)
 	testgithub.Serve(t, talk)
-	id := proposeAs(t, c, tok.AccessToken, thread, "Because")
+	id := proposeAs(t, c, tok.AccessToken, thread)
 
 	c.ActingAs(bob).GetJSON("/ui/proposals").AssertOK().AssertJSONCount("", 0)
 	c.ActingAs(bob).PostJSON("/ui/proposals/"+id+"/post", map[string]any{"body": "mine now"}).AssertNotFound()
@@ -81,7 +82,7 @@ func TestProposals_AgentToken_CannotPostItsOwn(t *testing.T) {
 	talk := &testgithub.Talk{}
 	thread := talk.Say("ann", "Why?", 0)
 	testgithub.Serve(t, talk)
-	id := proposeAs(t, c, tok.AccessToken, thread, "Because")
+	id := proposeAs(t, c, tok.AccessToken, thread)
 
 	agent := c.WithHeader("Authorization", "Bearer "+tok.AccessToken)
 	agent.PostJSON("/api/proposals/"+id+"/post", map[string]string{"body": "x"}).AssertUnauthorized()
@@ -145,4 +146,34 @@ func TestPRStatus_ServerUsers_AskWithTheirOwnToken(t *testing.T) {
 
 	c.ActingAs(alice).PostJSON("/ui/prs/status", query).AssertOK().AssertJSONPath("prs.0.title", "Talk")
 	c.ActingAs(bob).PostJSON("/ui/prs/status", query).AssertUnauthorized()
+}
+
+func TestProposals_EventsAndAttempts_StayWithTheirUser(t *testing.T) {
+	c := tests.New(t)
+	alice, bob := tokenUser(t, c, 1, "alice"), tokenUser(t, c, 2, "bob")
+	_, tok := signIn(t, c, alice)
+	_, bobs := signIn(t, c, bob)
+	talk := &testgithub.Talk{}
+	thread := talk.Say("ann", "Why?", 0)
+	testgithub.Serve(t, talk)
+	id := proposeAs(t, c, tok.AccessToken, thread)
+	// GitHub takes alice's reply, but its answer and the lookup after it are lost.
+	talk.Break = func(r *http.Request) (int, bool) {
+		lost := strings.HasSuffix(r.URL.Path, "/pulls/1/comments")
+		return map[bool]int{true: http.StatusBadGateway}[lost], r.Method == http.MethodPost
+	}
+	c.ActingAs(alice).PostJSON("/ui/proposals/"+id+"/post", map[string]any{"body": "Because"}).AssertStatus(http.StatusFailedDependency)
+	talk.Break = nil
+
+	_, res := callTool(t, c, bobs.AccessToken, "wait_for_reply_events", map[string]any{"after_seq": 0, "timeout_seconds": 1})
+	require.False(t, res.IsError, res.text())
+	assert.NotContains(t, res.text(), id)
+
+	bobsID := proposeAs(t, c, bobs.AccessToken, thread)
+	c.ActingAs(bob).PostJSON("/ui/proposals/"+bobsID+"/post", map[string]any{"body": "Because"}).AssertOK()
+	require.Len(t, talk.Comments(), 3, "alice's attempt is no reason to hold back bob's reply")
+	assert.Equal(t, "bob", talk.Comments()[2].Author)
+
+	c.ActingAs(alice).PostJSON("/ui/proposals/"+id+"/post", map[string]any{"body": "Because"}).AssertOK()
+	assert.Len(t, talk.Comments(), 3, "bob's post must not clear alice's attempt")
 }

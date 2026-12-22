@@ -270,9 +270,9 @@ func TestSubmitReview_SyncedReviewChangedHere_EditsItInPlaceAndNeverDeletesIt(t 
 	f, app := newFakeReviewGitHub(t, syncedThreads()...)
 	require.Equal(t, []string{"keep", "edit me", "delete me", "reply"}, draftBodies(t, app))
 
-	_, err := app.UpdateDraftComment(draftAt(t, app, "edit me"), "edit me", "edited")
+	_, err := app.UpdateDraftComment(0, draftAt(t, app, "edit me"), "edit me", "edited")
 	require.NoError(t, err)
-	_, err = app.DeleteDraftComment(draftAt(t, app, "delete me"), "delete me")
+	_, err = app.DeleteDraftComment(0, draftAt(t, app, "delete me"), "delete me")
 	require.NoError(t, err)
 	_, err = app.AddDraftComment(model.DraftCommentDTO{Path: "a.go", Line: 7, Side: "RIGHT", Body: "new", HeadSHA: "sha"})
 	require.NoError(t, err)
@@ -304,9 +304,9 @@ func TestSubmitReview_SyncedReviewUnchanged_SubmitsItWithoutWrites(t *testing.T)
 func TestSubmitReview_SyncedReviewChangedOnGitHub_MergesBothSidesAndSendsNothing(t *testing.T) {
 	f, app := newFakeReviewGitHub(t, syncedThreads()...)
 	draftBodies(t, app)
-	_, err := app.UpdateDraftComment(draftAt(t, app, "edit me"), "edit me", "mine")
+	_, err := app.UpdateDraftComment(0, draftAt(t, app, "edit me"), "edit me", "mine")
 	require.NoError(t, err)
-	_, err = app.UpdateDraftComment(draftAt(t, app, "reply"), "reply", "my reply")
+	_, err = app.UpdateDraftComment(0, draftAt(t, app, "reply"), "reply", "my reply")
 	require.NoError(t, err)
 	f.edit(func() {
 		f.threads[0].comments[0].body = "keep, edited on GitHub" // unchanged here: GitHub's edit is taken
@@ -331,7 +331,7 @@ func TestSubmitReview_SyncedReviewChangedOnGitHub_MergesBothSidesAndSendsNothing
 func TestSubmitReview_SyncedReviewEditedHereAndRemovedThere_KeepsTheEditAsANewComment(t *testing.T) {
 	f, app := newFakeReviewGitHub(t, syncedThreads()...)
 	draftBodies(t, app)
-	_, err := app.DeleteDraftComment(draftAt(t, app, "keep"), "keep")
+	_, err := app.DeleteDraftComment(0, draftAt(t, app, "keep"), "keep")
 	require.NoError(t, err)
 	f.edit(func() { f.threads[0].comments[0].body = "keep, edited on GitHub" })
 
@@ -343,7 +343,7 @@ func TestSubmitReview_SyncedReviewEditedHereAndRemovedThere_KeepsTheEditAsANewCo
 func TestSubmitReview_SyncedWritesFail_RetryReadsGitHubAndSendsEachChangeOnce(t *testing.T) {
 	f, app := newFakeReviewGitHub(t, syncedThreads()...)
 	draftBodies(t, app)
-	_, err := app.UpdateDraftComment(draftAt(t, app, "edit me"), "edit me", "edited")
+	_, err := app.UpdateDraftComment(0, draftAt(t, app, "edit me"), "edit me", "edited")
 	require.NoError(t, err)
 	_, err = app.AddDraftComment(model.DraftCommentDTO{Path: "a.go", Line: 7, Side: "RIGHT", Body: "new", HeadSHA: "sha"})
 	require.NoError(t, err)
@@ -390,7 +390,7 @@ func TestSubmitReview_SyncedReviewDeletedOnGitHub_KeepsTheDraftsForANewReview(t 
 func TestSubmitReview_SyncedReviewSubmittedOnGitHub_KeepsOnlyWhatChangedHere(t *testing.T) {
 	f, app := newFakeReviewGitHub(t, syncedThreads()...)
 	draftBodies(t, app)
-	_, err := app.UpdateDraftComment(draftAt(t, app, "edit me"), "edit me", "edited")
+	_, err := app.UpdateDraftComment(0, draftAt(t, app, "edit me"), "edit me", "edited")
 	require.NoError(t, err)
 	f.edit(func() { f.state = "COMMENTED" })
 
@@ -430,7 +430,7 @@ func TestDeleteDraftComment_LastDraftOfSyncedReviewChangedOnGitHub_KeepsTheRevie
 		f.threads = append(f.threads, &fakeThread{id: "T2", path: "a.go", line: 4, comments: []fakeComment{{"C2", "added by an agent", 9}}})
 	})
 
-	_, err := app.DeleteDraftComment(0, "only")
+	_, err := app.DeleteDraftComment(0, 0, "only")
 	require.ErrorIs(t, err, errSyncedChangedKept)
 	assert.False(t, f.deletedReview)
 	assert.Equal(t, []string{"added by an agent"}, draftBodies(t, app))
@@ -444,7 +444,7 @@ func TestDeleteDraftComment_LastDraftOfSyncedReviewUnchanged_DiscardsTheReview(t
 	f, app := newFakeReviewGitHub(t, &fakeThread{id: "T1", path: "a.go", line: 3, comments: []fakeComment{{"C1", "only", 9}}})
 	draftBodies(t, app)
 
-	state, err := app.DeleteDraftComment(0, "only")
+	state, err := app.DeleteDraftComment(0, 0, "only")
 	require.NoError(t, err)
 	assert.False(t, state.HasPending)
 	assert.True(t, f.deletedReview)
@@ -456,7 +456,7 @@ func TestDeleteDraftComment_LastDraftOfSyncedReviewUnreadable_KeepsTheDraft(t *t
 	draftBodies(t, app)
 	f.failRead = f.reads + 1
 
-	_, err := app.DeleteDraftComment(0, "only")
+	_, err := app.DeleteDraftComment(0, 0, "only")
 	require.ErrorContains(t, err, "github:")
 	assert.False(t, f.deletedReview)
 	assert.Equal(t, []string{"only"}, draftBodies(t, app))
@@ -469,7 +469,7 @@ func TestDeleteDraftComment_LastDraftOfSyncedReviewNowHoldingCommentsGituraCantS
 		f.threads[0].comments = append(f.threads[0].comments, fakeComment{"C2", "my reply on github.com", 9})
 	})
 
-	_, err := app.DeleteDraftComment(0, "only")
+	_, err := app.DeleteDraftComment(0, 0, "only")
 	require.ErrorContains(t, err, "conflict:")
 	assert.False(t, f.deletedReview, "a reply gitura can't show must not be discarded with the review")
 	assert.Equal(t, []string{"only"}, draftBodies(t, app))
@@ -480,7 +480,7 @@ func TestSubmitReview_SyncedReviewSubmittedOnGitHubAfterAnAddOfUnknownOutcome_Do
 	draftBodies(t, app)
 	_, err := app.AddDraftComment(model.DraftCommentDTO{Path: "a.go", Line: 7, Side: "RIGHT", Body: "new", HeadSHA: "sha"})
 	require.NoError(t, err)
-	_, err = app.UpdateDraftComment(draftAt(t, app, "edit me"), "edit me", "edited")
+	_, err = app.UpdateDraftComment(0, draftAt(t, app, "edit me"), "edit me", "edited")
 	require.NoError(t, err)
 	f.fail["addPullRequestReviewThread"] = "after"
 	_, err = app.SubmitReview(model.ReviewSubmitRequest{Verdict: "COMMENT"})
@@ -536,7 +536,7 @@ func TestDeleteDraftComment_LastDraftOfSyncedReviewWhoseDeleteFailed_RetryReadsG
 	draftBodies(t, app)
 	f.failDelete = true
 
-	_, err := app.DeleteDraftComment(0, "only")
+	_, err := app.DeleteDraftComment(0, 0, "only")
 	require.ErrorContains(t, err, "502")
 	require.NotNil(t, app.synced)
 	assert.Empty(t, app.orphans, "still synced, it is no orphan for a submit to delete")
@@ -545,7 +545,7 @@ func TestDeleteDraftComment_LastDraftOfSyncedReviewWhoseDeleteFailed_RetryReadsG
 		f.failDelete = false
 		f.threads = append(f.threads, &fakeThread{id: "T2", path: "a.go", line: 4, comments: []fakeComment{{"C2", "added by an agent", 9}}})
 	})
-	_, err = app.DeleteDraftComment(0, "only")
+	_, err = app.DeleteDraftComment(0, 0, "only")
 	require.ErrorIs(t, err, errSyncedChangedKept)
 	assert.False(t, f.deletedReview)
 	assert.Equal(t, []string{"added by an agent"}, draftBodies(t, app))
@@ -574,7 +574,7 @@ func TestSubmitReview_SyncedReviewSubmittedOnGitHubWithAReplyToAnAddOfUnknownOut
 func TestSubmitReview_SyncedReviewSubmittedOnGitHubWithAnotherVerdictWhileOurSubmitFailed_ReportsItSubmittedThere(t *testing.T) {
 	f, app := newFakeReviewGitHub(t, syncedThreads()...)
 	draftBodies(t, app)
-	_, err := app.UpdateDraftComment(draftAt(t, app, "edit me"), "edit me", "edited")
+	_, err := app.UpdateDraftComment(0, draftAt(t, app, "edit me"), "edit me", "edited")
 	require.NoError(t, err)
 	f.eventsFail, f.otherSubmit = 1, "APPROVED"
 
@@ -590,7 +590,7 @@ func TestSubmitReview_SyncedReviewSubmittedOnGitHubWithAnotherVerdictWhileOurSub
 func TestSubmitReview_SyncedSubmitOfUnknownOutcomeThenFoundSubmittedWithAnotherVerdict_ReportsItSubmittedThere(t *testing.T) {
 	f, app := newFakeReviewGitHub(t, syncedThreads()...)
 	draftBodies(t, app)
-	_, err := app.UpdateDraftComment(draftAt(t, app, "edit me"), "edit me", "edited")
+	_, err := app.UpdateDraftComment(0, draftAt(t, app, "edit me"), "edit me", "edited")
 	require.NoError(t, err)
 	f.eventsFail, f.otherSubmit, f.failRead = 1, "APPROVED", 2
 

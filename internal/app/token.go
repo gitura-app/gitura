@@ -70,6 +70,11 @@ func (a *App) restore() (*account, error) {
 	return a.adopt(*tok)
 }
 
+// FollowStoredSignIn has a use the sign-in the desktop app stored last, for `gitura embed`, which runs beside it.
+//
+// Error prefixes: "auth:", "github:" — it couldn't be read, or GitHub couldn't say whose it is.
+func FollowStoredSignIn(a *App) error { return a.followStored() }
+
 // followStored moves to the sign-in stored now, which another process may have changed: a sign-out there clears it
 // here, and another account's drops the unsent reviews.
 func (a *App) followStored() error {
@@ -88,6 +93,8 @@ func (a *App) followStored() error {
 	case tok == nil || (acc != nil && acc.scope == tok.Access):
 		return nil
 	}
+	// Not kept when adopting fails, or it would go on as the account that was left.
+	a.clearToken()
 	_, err = a.adopt(*tok)
 	return err
 }

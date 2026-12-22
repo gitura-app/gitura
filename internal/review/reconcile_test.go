@@ -440,9 +440,9 @@ func TestUpdateAndDeleteDraftComment_LastSendUncertain_RejectedUntilASubmitSettl
 	_, err = app.SubmitReview(shown(t, app, req))
 	require.ErrorContains(t, err, "so/sr#5")
 
-	_, err = app.UpdateDraftComment(0, "in PR diff", "edited")
+	_, err = app.UpdateDraftComment(0, 0, "in PR diff", "edited")
 	require.ErrorContains(t, err, "conflict: this comment's earlier submit")
-	_, err = app.DeleteDraftComment(0, "in PR diff")
+	_, err = app.DeleteDraftComment(0, 0, "in PR diff")
 	require.ErrorContains(t, err, "conflict: this comment's earlier submit")
 	res, err := app.SubmitReview(shown(t, app, req))
 
@@ -763,7 +763,7 @@ func TestSubmitReview_ParentReviewAnswers5xxAndLookupFails_FrozenThenSettledBefo
 			req := model.ReviewSubmitRequest{Verdict: "COMMENT", Body: "x"}
 			_, err := app.SubmitReview(req)
 			require.ErrorContains(t, err, "github: submit review")
-			_, err = app.UpdateDraftComment(0, "parent", "edited")
+			_, err = app.UpdateDraftComment(0, 0, "parent", "edited")
 			require.ErrorContains(t, err, "conflict: this comment's earlier submit")
 
 			res, err := app.SubmitReview(req)
@@ -862,7 +862,7 @@ func TestDiscardPendingReview_PendingSubmoduleCreateAnd5xxLookupFail_DeletesWhat
 	_, err := app.SubmitReview(shown(t, app, req))
 	require.ErrorContains(t, err, "so/sr#5")
 
-	require.NoError(t, app.DiscardPendingReview())
+	require.NoError(t, app.DiscardPendingReview(0))
 
 	assert.Equal(t, []string{"/repos/so/sr/pulls/5/reviews/9"}, deleted)
 	assert.Empty(t, app.pendingComments)
@@ -878,7 +878,7 @@ func TestDiscardPendingReview_PendingReviewWithTheSameWordsOnAnotherLine_LeftAlo
 	_, err := app.SubmitReview(shown(t, app, req))
 	require.ErrorContains(t, err, "so/sr#5")
 
-	require.NoError(t, app.DiscardPendingReview())
+	require.NoError(t, app.DiscardPendingReview(0))
 
 	assert.Empty(t, deleted)
 	assert.Empty(t, app.rememberedPending())
@@ -893,7 +893,7 @@ func TestDiscardPendingReview_LeftPendingReviewsThreadsUnreadable_KeepsItUnresol
 	_, err := app.SubmitReview(shown(t, app, req))
 	require.ErrorContains(t, err, "so/sr#5")
 
-	require.ErrorContains(t, app.DiscardPendingReview(), "earlier attempt")
+	require.ErrorContains(t, app.DiscardPendingReview(0), "earlier attempt")
 	_, err = app.SubmitReview(shown(t, app, req))
 
 	require.ErrorContains(t, err, "earlier attempt")
@@ -1036,7 +1036,7 @@ func TestDiscardPendingReview_ParentReviewWithoutDraftsUncertain_ForgetsTheAttem
 	require.ErrorContains(t, err, "github: submit review")
 	require.NotNil(t, app.parentAttempt)
 
-	require.NoError(t, app.DiscardPendingReview())
+	require.NoError(t, app.DiscardPendingReview(0))
 
 	assert.Nil(t, app.parentAttempt)
 }

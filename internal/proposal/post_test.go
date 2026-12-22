@@ -2,7 +2,6 @@ package proposal
 
 import (
 	"context"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -154,7 +153,7 @@ func TestStoreFail_BlankOrLongMessage_KeepsAReadableOne(t *testing.T) {
 	ctx, s, _ := newTestStore(t)
 	p := mustPropose(t, ctx, s, draft(7, "x"))[0]
 	for message, want := range map[string]string{
-		" ":       "The reply couldn't be posted.",
+		" ":       "The reply couldn’t be posted.",
 		"\xffBad": "Bad",
 		"x" + strings.Repeat("é", maxErrorBytes): "x" + strings.Repeat("é", (maxErrorBytes-1)/2) + "…",
 	} {
@@ -286,17 +285,24 @@ func TestStoreBegin_ProposedAgainAfterAnUncertainPost_ReportsIt(t *testing.T) {
 	}
 }
 
-func TestStoreBegin_AttemptsPastTheCap_KeepsTheNewest(t *testing.T) {
+func TestStoreBegin_AttemptsPastTheCap_KeepsThoseStillToBePosted(t *testing.T) {
 	ctx, s, _ := newTestStore(t)
-	p := mustPropose(t, ctx, s, draft(7, "x"))[0]
-	var c Claim
-	for i := range maxAttempts + 2 {
-		var err error
-		c, err = s.Begin(ctx, p.ID, strconv.Itoa(i), false)
+	uncertain := func(thread int64) string {
+		p := mustPropose(t, ctx, s, draft(thread, "x"))[0]
+		c, err := s.Begin(ctx, p.ID, "x", false)
 		require.NoError(t, err)
 		require.NoError(t, s.Fail(ctx, p.ID, c.Token, "Timed out", true))
+		return p.ID
 	}
-	require.Len(t, c.Earlier, maxAttempts)
-	assert.Equal(t, "1", c.Earlier[0].Body)
-	assert.Equal(t, []string{KindProposed, KindFailed}, kinds(t, ctx, s), "a failure replaces the one before it")
+	waiting := uncertain(7)
+	for range maxAttempts + 2 {
+		require.NoError(t, s.Withdraw(ctx, uncertain(8)))
+	}
+
+	kept, err := s.allAttempts().Count(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, maxAttempts+1, kept)
+	c, err := s.Begin(ctx, waiting, "x", false)
+	require.NoError(t, err)
+	assert.Len(t, c.Earlier, 1, "its next post must still look for the first")
 }

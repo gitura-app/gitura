@@ -62,6 +62,8 @@ func (a *App) startLocal() error {
 	a.openGrills(u.ID)
 	a.grills.Follow(a.ctx, time.Second)
 	a.openProposals(u.ID)
+	// The local user can sign in to one GitHub account after another; a server user has just the one.
+	a.proposals.Account = func() string { return strings.ToLower(a.knownLogin()) }
 	a.proposals.Follow(a.ctx, time.Second)
 	return nil
 }

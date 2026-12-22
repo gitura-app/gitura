@@ -304,3 +304,24 @@ func TestStartLocalReview_SameCheckoutAfterClosing_KeepsDrafts(t *testing.T) {
 	open(other)
 	assert.Empty(t, s.pendingComments)
 }
+
+func TestDraftChanges_FromAReplacedCheckout_AreRefused(t *testing.T) {
+	dir := typeChangeRepo(t, true)
+	s := signIn(&Session{ctx: context.Background()}, nil, "")
+	old, err := s.StartLocalReview(dir, "HEAD")
+	require.NoError(t, err)
+	current, err := s.StartLocalReview(dir, "HEAD")
+	require.NoError(t, err)
+	t.Cleanup(func() { stopLocal(s) })
+	s.pendingComments = []model.DraftCommentDTO{{Body: "mine"}}
+
+	_, err = s.UpdateDraftComment(old, 0, "mine", "x")
+	require.ErrorIs(t, err, errLocalGone)
+	_, err = s.DeleteDraftComment(old, 0, "mine")
+	require.ErrorIs(t, err, errLocalGone)
+	require.ErrorIs(t, s.DiscardPendingReview(old), errLocalGone)
+	assert.Len(t, s.pendingComments, 1)
+
+	require.NoError(t, s.DiscardPendingReview(current))
+	assert.Empty(t, s.pendingComments)
+}
