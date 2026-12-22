@@ -129,7 +129,7 @@ function toggleResolved(): void {
         </div>
       </GlideList>
 
-      <DiffDraftComment v-for="(d, i) in drafts" :key="`reply:${i}`" :draft="d" />
+      <DiffDraftComment v-for="d in drafts" :key="`reply:${d.id}`" :draft="d" />
 
       <div class="border-t border-border bg-muted/30 px-3 py-2">
         <ReplyComposer :thread-root-id="thread.root_id" @reply-sent="emit('reply-sent', $event)">

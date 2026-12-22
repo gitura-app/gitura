@@ -58,7 +58,7 @@ async function handleRan(runs: model.RunResult[]): Promise<void> {
     <EditableComment
       v-if="actions"
       kind="draft"
-      :id="actions.indexOf(draft)"
+      :id="draft.id ?? 0"
       :target="draft"
       :save="async (base, next) => { await actions!.update(props.draft, base, next); return next }"
       :remove="() => actions!.remove(props.draft)"

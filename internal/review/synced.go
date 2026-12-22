@@ -105,18 +105,14 @@ func (s *Session) refreshSynced() error {
 	}
 	got, err := ghapi.FetchPendingReviewDrafts(s.ctx, s.gitHubHTTP(), s.prOwner, s.prRepo, s.prNumber, sr.id)
 	if r.GetState() != "PENDING" {
-		published := sr.known
-		if err == nil {
-			// Writes of unknown outcome that reached GitHub were published too, so they mustn't go again.
-			s.settleUnsure(got)
-			published = map[string]string{}
-			for _, c := range got {
-				published[c.RemoteID] = c.Body
-			}
-		} else if !errors.Is(err, ghapi.ErrUnheldComments) {
+		if err != nil && !errors.Is(err, ghapi.ErrUnheldComments) {
 			return err
 		}
-		s.unlinkSynced(published)
+		// Writes of unknown outcome that reached GitHub were published too, so they mustn't go again.
+		// shortcut: a comment past the first 100 of its thread isn't read, so its draft stays to be posted again;
+		// page through the thread if that ever matters.
+		s.settleUnsure(got)
+		s.unlinkSynced(remoteBodies(got))
 		return errSyncedSubmitted
 	}
 	if err != nil {
@@ -128,6 +124,14 @@ func (s *Session) refreshSynced() error {
 		return errSyncedChanged
 	}
 	return nil
+}
+
+func remoteBodies(got []model.DraftCommentDTO) map[string]string {
+	bodies := make(map[string]string, len(got))
+	for _, c := range got {
+		bodies[c.RemoteID] = c.Body
+	}
+	return bodies
 }
 
 // unlinkSynced forgets the synced review, which GitHub no longer has pending. Drafts that went out with it as

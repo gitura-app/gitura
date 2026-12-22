@@ -157,8 +157,13 @@ func (s *Session) discardPendingReview() error {
 		}
 	}
 	if len(kept) > 0 {
-		// Kept as an orphan when its delete failed, the synced review is now one to delete, not to edit.
-		s.pendingReviewID, s.orphans, s.synced = 0, kept, nil
+		if slices.ContainsFunc(kept, s.isSynced) {
+			// Still synced, it is read again before the next try deletes it, so what GitHub gains meanwhile is seen.
+			kept = slices.DeleteFunc(kept, s.isSynced)
+		} else {
+			s.unlinkSynced(nil)
+		}
+		s.orphans = kept
 		return errors.Join(errs...)
 	}
 	s.resetDrafts()

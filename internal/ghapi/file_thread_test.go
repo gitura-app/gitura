@@ -85,7 +85,7 @@ func TestFetchPendingReviewDrafts_ReviewRepliesToThread_ReturnsReplyDrafts(t *te
 	}, drafts)
 }
 
-func TestFetchPendingReviewDrafts_ReviewRepliesToThreadItStarts_ReturnsUnheldComments(t *testing.T) {
+func TestFetchPendingReviewDrafts_ReviewRepliesToThreadItStarts_ReturnsUnheldCommentsWithTheThread(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"data":{"repository":{"pullRequest":{"reviewThreads":{
 			"pageInfo":{"hasNextPage":false},
@@ -101,10 +101,10 @@ func TestFetchPendingReviewDrafts_ReviewRepliesToThreadItStarts_ReturnsUnheldCom
 
 	drafts, err := FetchPendingReviewDrafts(context.Background(), srv.Client(), "o", "r", 1, 7)
 	require.ErrorIs(t, err, ErrUnheldComments)
-	assert.Nil(t, drafts)
+	assert.Equal(t, []model.DraftCommentDTO{{Path: "a.go", Body: "own", Line: 3, Side: "RIGHT"}}, drafts)
 }
 
-func TestFetchPendingReviewDrafts_ThreadCommentsHaveMorePages_ReturnsUnheldComments(t *testing.T) {
+func TestFetchPendingReviewDrafts_ThreadCommentsHaveMorePages_ReturnsUnheldCommentsWithTheFirstPage(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"data":{"repository":{"pullRequest":{"reviewThreads":{
 			"pageInfo":{"hasNextPage":false},
@@ -121,7 +121,7 @@ func TestFetchPendingReviewDrafts_ThreadCommentsHaveMorePages_ReturnsUnheldComme
 
 	drafts, err := FetchPendingReviewDrafts(context.Background(), srv.Client(), "o", "r", 1, 7)
 	require.ErrorIs(t, err, ErrUnheldComments)
-	assert.Nil(t, drafts)
+	assert.Equal(t, []model.DraftCommentDTO{{Path: "a.go", Body: "own", Line: 9, Side: "RIGHT"}}, drafts)
 }
 
 func TestMapGraphQLThread_FileSubject_HasNoLine(t *testing.T) {

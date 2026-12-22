@@ -42,8 +42,12 @@ type fakeReviewGitHub struct {
 	fail    map[string]string
 	// eventsFail answers that many submits with a 502, and failRead the read of review 9 with that number likewise.
 	eventsFail, reads, failRead int
-	// eventsApplied makes the submits eventsFail answers go through all the same.
+	// eventsApplied makes the submits eventsFail answers go through all the same; otherSubmit instead has another
+	// client submit the review with that state meanwhile.
 	eventsApplied bool
+	otherSubmit   string
+	// failDelete answers deletes of the review with a 502.
+	failDelete    bool
 	mutations     []string
 	deletedReview bool
 	submitted     map[string]any
@@ -89,12 +93,17 @@ func (f *fakeReviewGitHub) rest(w http.ResponseWriter, r *http.Request) {
 			if f.eventsApplied {
 				f.state = "COMMENTED"
 			}
+			if f.otherSubmit != "" {
+				f.state = f.otherSubmit
+			}
 			w.WriteHeader(http.StatusBadGateway)
 			return
 		}
 		require.NoError(f.t, json.NewDecoder(r.Body).Decode(&f.submitted))
 		f.state = "COMMENTED"
 		_, _ = w.Write([]byte(`{"id":9,"state":"COMMENTED","html_url":"https://review"}`))
+	case r.Method == http.MethodDelete && f.failDelete:
+		w.WriteHeader(http.StatusBadGateway)
 	case r.Method == http.MethodDelete:
 		f.deletedReview = true
 		_, _ = w.Write([]byte(`{}`))
@@ -520,4 +529,77 @@ func TestSubmitReview_EarlierSubmitOfSyncedReviewWentThroughWithDraftsAddedSince
 	assert.Nil(t, app.synced)
 	assert.Equal(t, []string{"later"}, draftBodies(t, app))
 	assert.Empty(t, app.pendingComments[0].RemoteID)
+}
+
+func TestDeleteDraftComment_LastDraftOfSyncedReviewWhoseDeleteFailed_RetryReadsGitHubFirst(t *testing.T) {
+	f, app := newFakeReviewGitHub(t, &fakeThread{id: "T1", path: "a.go", line: 3, comments: []fakeComment{{"C1", "only", 9}}})
+	draftBodies(t, app)
+	f.failDelete = true
+
+	_, err := app.DeleteDraftComment(0, "only")
+	require.ErrorContains(t, err, "502")
+	require.NotNil(t, app.synced)
+	assert.Empty(t, app.orphans, "still synced, it is no orphan for a submit to delete")
+
+	f.edit(func() {
+		f.failDelete = false
+		f.threads = append(f.threads, &fakeThread{id: "T2", path: "a.go", line: 4, comments: []fakeComment{{"C2", "added by an agent", 9}}})
+	})
+	_, err = app.DeleteDraftComment(0, "only")
+	require.ErrorIs(t, err, errSyncedChangedKept)
+	assert.False(t, f.deletedReview)
+	assert.Equal(t, []string{"added by an agent"}, draftBodies(t, app))
+}
+
+func TestSubmitReview_SyncedReviewSubmittedOnGitHubWithAReplyToAnAddOfUnknownOutcome_DoesNotKeepThatDraft(t *testing.T) {
+	f, app := newFakeReviewGitHub(t, syncedThreads()...)
+	draftBodies(t, app)
+	_, err := app.AddDraftComment(model.DraftCommentDTO{Path: "a.go", Line: 7, Side: "RIGHT", Body: "new", HeadSHA: "sha"})
+	require.NoError(t, err)
+	f.fail["addPullRequestReviewThread"] = "after"
+	_, err = app.SubmitReview(model.ReviewSubmitRequest{Verdict: "COMMENT"})
+	require.ErrorContains(t, err, "502")
+	f.edit(func() {
+		// A reply in a thread the review starts is a comment a draft can't hold.
+		added := f.threads[len(f.threads)-1]
+		added.comments = append(added.comments, fakeComment{"CR", "my reply on github.com", 9})
+		f.state = "COMMENTED"
+	})
+
+	_, err = app.SubmitReview(model.ReviewSubmitRequest{Verdict: "COMMENT"})
+	require.ErrorIs(t, err, errSyncedSubmitted)
+	assert.Empty(t, draftBodies(t, app), "the add reached GitHub and went out with the review")
+}
+
+func TestSubmitReview_SyncedReviewSubmittedOnGitHubWithAnotherVerdictWhileOurSubmitFailed_ReportsItSubmittedThere(t *testing.T) {
+	f, app := newFakeReviewGitHub(t, syncedThreads()...)
+	draftBodies(t, app)
+	_, err := app.UpdateDraftComment(draftAt(t, app, "edit me"), "edit me", "edited")
+	require.NoError(t, err)
+	f.eventsFail, f.otherSubmit = 1, "APPROVED"
+
+	_, err = app.SubmitReview(model.ReviewSubmitRequest{Verdict: "COMMENT"})
+	require.ErrorContains(t, err, "502", "another client's approval is not this submit going through")
+
+	_, err = app.SubmitReview(model.ReviewSubmitRequest{Verdict: "COMMENT"})
+	require.ErrorIs(t, err, errSyncedSubmitted)
+	assert.Nil(t, app.synced)
+	assert.Empty(t, draftBodies(t, app), "the edit reached GitHub before the other client submitted the review")
+}
+
+func TestSubmitReview_SyncedSubmitOfUnknownOutcomeThenFoundSubmittedWithAnotherVerdict_ReportsItSubmittedThere(t *testing.T) {
+	f, app := newFakeReviewGitHub(t, syncedThreads()...)
+	draftBodies(t, app)
+	_, err := app.UpdateDraftComment(draftAt(t, app, "edit me"), "edit me", "edited")
+	require.NoError(t, err)
+	f.eventsFail, f.otherSubmit, f.failRead = 1, "APPROVED", 2
+
+	_, err = app.SubmitReview(model.ReviewSubmitRequest{Verdict: "COMMENT"})
+	var u *uncertainError
+	require.ErrorAs(t, err, &u)
+
+	_, err = app.SubmitReview(model.ReviewSubmitRequest{Verdict: "COMMENT"})
+	require.ErrorIs(t, err, errSyncedSubmitted)
+	assert.Nil(t, app.synced)
+	assert.Empty(t, draftBodies(t, app), "the edit reached GitHub before the other client submitted the review")
 }

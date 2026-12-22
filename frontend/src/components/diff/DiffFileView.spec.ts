@@ -93,6 +93,27 @@ describe('DiffFileView', () => {
     wrapper.unmount()
   })
 
+  it('opens the strip and counts a reply to a thread outside the diff, then keeps a manual collapse', async () => {
+    const thread = {
+      root_id: 1, node_id: 'T1', line: 99, side: 'RIGHT', resolved: true, outdated: true,
+      comments: [{ id: 1, body: 'outside', author_login: 'dev' }],
+    } as model.CommentThreadDTO
+    const reply = { id: 7, path: 'a.ts', line: 0, side: 'RIGHT', body: 'my reply', thread_id: 'T1' } as model.DraftCommentDTO
+    const wrapper = mount(DiffFileView, {
+      props: { file, diff, threads: [thread], drafts: [], showThreads: true, wrapLines: true,
+        postComment: vi.fn(), unsentComments: reactive(new Map()) as UnsentComments },
+    })
+    const toggle = () => wrapper.find('button[aria-expanded]')
+    expect(toggle().attributes('aria-expanded')).toBe('false')
+    await wrapper.setProps({ drafts: [reply] })
+    expect(toggle().attributes('aria-expanded')).toBe('true')
+    expect(toggle().text()).toBe('1 comment outside the visible diff · 1 pending')
+    await toggle().trigger('click')
+    await wrapper.setProps({ drafts: [{ ...reply, body: 'my reply, edited' }] })
+    expect(toggle().attributes('aria-expanded')).toBe('false')
+    wrapper.unmount()
+  })
+
   it('offers the strip toggle when only pending comments are outside the diff', () => {
     const draft = { path: 'a.ts', line: 100, side: 'RIGHT', body: 'pending' } as model.DraftCommentDTO
     const wrapper = mount(DiffFileView, {

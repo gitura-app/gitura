@@ -9,6 +9,8 @@ import type * as model from '@/types/model'
 defineProps<{
   threads: model.CommentThreadDTO[]
   drafts: { draft: model.DraftCommentDTO; key: string }[]
+  /** Pending replies inside these threads. */
+  pendingReplies?: number
   draftsStale?: boolean
   /** Some drafts were written on another range of the submodule holding the file. */
   otherRange: boolean
@@ -38,7 +40,7 @@ const emit = defineEmits<{
       @click="open = !open"
     >
       <ChevronRight class="size-3.5 shrink-0 transition-transform duration-fast" :class="{ 'rotate-90': open }" />
-      <span>{{ threads.length + drafts.length }} comment{{ threads.length + drafts.length === 1 ? '' : 's' }} outside the visible diff<span v-if="drafts.length"> · {{ drafts.length }} pending</span></span>
+      <span>{{ threads.length + drafts.length }} comment{{ threads.length + drafts.length === 1 ? '' : 's' }} outside the visible diff<span v-if="drafts.length + (pendingReplies ?? 0)"> · {{ drafts.length + (pendingReplies ?? 0) }} pending</span></span>
     </button>
     <Reveal axis="y" :open="open" class="min-h-0 [&>div]:grid">
     <div class="min-h-0 overflow-y-auto">

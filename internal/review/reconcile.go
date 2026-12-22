@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/go-github/v93/github"
@@ -499,16 +500,24 @@ func (s *Session) submitPending(p orphanReview, req github.PullRequestSubmitRevi
 	if err == nil || !ambiguous(resp) {
 		return review, err
 	}
+	return s.readBackSubmit(p, req, start, err)
+}
+
+// readBackSubmit reads pending review p back after its submit req, started at start, failed with err without
+// telling whether GitHub applied it.
+func (s *Session) readBackSubmit(p orphanReview, req github.PullRequestSubmitReviewRequest, start time.Time, err error) (*github.PullRequestReview, error) {
 	r, _, gerr := s.ghClient().PullRequests.GetReview(s.ctx, p.owner, p.repo, p.number, p.id)
 	switch {
 	case gerr == nil && r.GetID() == p.id && r.GetState() == "PENDING":
 		return nil, err
-	case gerr == nil && submitted(r, p.id):
+	case gerr == nil && submitted(r, p.id) && s.submittedAs(r, p, req):
 		s.markClaimed(true, p.id)
 		return r, nil
+	case gerr == nil && submitted(r, p.id):
+		return nil, err
 	}
 	logger.L.Warn("could not check whether a failed review was submitted", "err", gerr, "state", r.GetState())
-	return nil, &uncertainError{start: start, err: err, find: s.pendingOutcome(p), pending: &p}
+	return nil, &uncertainError{start: start, err: err, find: s.pendingOutcome(p, req), pending: &p}
 }
 
 // submitted reports whether r is review id, read back submitted.
@@ -516,10 +525,29 @@ func submitted(r *github.PullRequestReview, id int64) bool {
 	return r.GetID() == id && slices.Contains([]string{"APPROVED", "CHANGES_REQUESTED", "COMMENTED", "DISMISSED"}, r.GetState())
 }
 
-// pendingOutcome finds what an uncertain submit of pending review p published: the review once submitted,
+// submittedAs reports whether r, review p read back submitted, is req's submit. Only the synced review can be
+// another client's submit: gitura loaded it from GitHub, so the user can submit it there too.
+func (s *Session) submittedAs(r *github.PullRequestReview, p orphanReview, req github.PullRequestSubmitReviewRequest) bool {
+	if !s.isSynced(p) {
+		return true
+	}
+	state := map[string]string{"APPROVE": "APPROVED", "REQUEST_CHANGES": "CHANGES_REQUESTED", "COMMENT": "COMMENTED"}[req.GetEvent()]
+	// An approval or change request can be dismissed by the time it is read back.
+	stateOK := r.GetState() == state || r.GetState() == "DISMISSED" && state != "COMMENTED"
+	normalize := func(b string) string { return strings.TrimSpace(strings.ReplaceAll(b, "\r\n", "\n")) }
+	return stateOK && normalize(r.GetBody()) == normalize(req.GetBody())
+}
+
+// isSynced reports whether p is the synced review.
+func (s *Session) isSynced(p orphanReview) bool {
+	return s.synced != nil && p == orphanReview{s.prOwner, s.prRepo, s.prNumber, s.synced.id}
+}
+
+// pendingOutcome finds what an uncertain submit req of pending review p published: the review once submitted,
 // nothing once it is gone or still pending. One still pending joins the orphans, so the submit deletes it and
 // sends its drafts again with what it now chooses, unless it is the synced review, which the submit edits again.
-func (s *Session) pendingOutcome(p orphanReview) finder {
+// The synced review submitted otherwise than req was submitted on GitHub; the next submit's read finds that.
+func (s *Session) pendingOutcome(p orphanReview, req github.PullRequestSubmitReviewRequest) finder {
 	return func(time.Time) (string, bool, error) {
 		r, gone, err := s.readReview(p)
 		switch {
@@ -528,12 +556,14 @@ func (s *Session) pendingOutcome(p orphanReview) finder {
 		case err != nil:
 			return "", false, err
 		case r.GetID() == p.id && r.GetState() == "PENDING":
-			if s.synced == nil || s.synced.id != p.id {
+			if !s.isSynced(p) {
 				s.orphans = append(s.orphans, p)
 			}
 			return "", false, nil
 		case !submitted(r, p.id):
 			return "", false, fmt.Errorf("GitHub read review %d back as neither that review pending nor submitted", p.id)
+		case !s.submittedAs(r, p, req):
+			return "", false, nil
 		}
 		s.markClaimed(true, p.id)
 		return r.GetHTMLURL(), true, nil

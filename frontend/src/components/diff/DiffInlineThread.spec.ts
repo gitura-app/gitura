@@ -49,6 +49,24 @@ describe('DiffInlineThread', () => {
     expect(wrapper.text()).toContain('my reply')
   })
 
+  it('keeps an unsaved reply edit on its draft when an earlier reply is removed', async () => {
+    const reply = (id: number, body: string): model.DraftCommentDTO => ({ id, path: 'a.ts', line: 0, side: 'RIGHT', body, thread_id: 'T1' })
+    const drafts = ref([reply(101, 'first'), reply(102, 'second'), reply(103, 'third')])
+    const actions = { indexOf: (d: model.DraftCommentDTO) => drafts.value.indexOf(d), update: vi.fn(), remove: vi.fn(), ran: vi.fn() }
+    const wrapper = mount(DiffInlineThread, {
+      props: { thread, language: 'typescript' },
+      global: { provide: { replyDrafts: (id: string) => drafts.value.filter((d) => d.thread_id === id), draftActions: actions, viewerLogin: ref('dev') } },
+    })
+    const cards = () => wrapper.findAll('.border-dashed')
+    await cards()[1].get('button[aria-label="Edit comment"]').trigger('click')
+    await cards()[1].get('textarea').setValue('second, edited')
+    drafts.value = drafts.value.slice(1)
+    await nextTick()
+    expect(cards()[0].get('textarea').element.value).toBe('second, edited')
+    expect(cards()[1].find('textarea').exists()).toBe(false)
+    expect(cards()[1].text()).toContain('third')
+  })
+
   it('limits the outdated hunk to four content lines when expanded', async () => {
     const outdatedThread = {
       ...thread,

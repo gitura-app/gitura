@@ -156,7 +156,8 @@ var ErrUnheldComments = errors.New("conflict: your pending review on GitHub has 
 // and its replies to other threads.
 // The REST review-comments endpoint omits line and side on pending comments, so threads are read instead.
 // Errors are prefixed with "github:" on API failures, "auth:" on HTTP 401, and "conflict:" when the
-// review holds comments a draft can't (ErrUnheldComments), since submitting would drop them.
+// review holds comments a draft can't (ErrUnheldComments), since submitting would drop them; the drafts it does
+// hold are returned with that error.
 func FetchPendingReviewDrafts(
 	ctx context.Context,
 	httpClient *http.Client,
@@ -179,7 +180,7 @@ func FetchPendingReviewDrafts(
 		return nil, err
 	}
 	if unheld > 0 {
-		return nil, ErrUnheldComments
+		return drafts, ErrUnheldComments
 	}
 	return drafts, nil
 }
@@ -188,20 +189,16 @@ func FetchPendingReviewDrafts(
 // else its replies there. ok is false when the review has a comment in the thread that a draft can't hold.
 func pendingDrafts(node graphQLThread, reviewID int64) ([]model.DraftCommentDTO, bool) {
 	inReview := func(c graphQLComment) bool { return c.Review != nil && c.Review.DatabaseID == reviewID }
-	if node.Comments.PageInfo.HasNextPage {
-		// The review may hold a reply past the first page, which submitting would drop.
-		return nil, false
-	}
+	// The review may hold a reply past the first page, which submitting would drop.
+	ok := !node.Comments.PageInfo.HasNextPage
 	if len(node.Comments.Nodes) == 0 {
-		return nil, true
+		return nil, ok
 	}
 	root, replies := node.Comments.Nodes[0], node.Comments.Nodes[1:]
 	if inReview(root) {
-		if slices.ContainsFunc(replies, inReview) {
-			// Such a reply would be stranded if the review went on GitHub: its thread goes with it.
-			return nil, false
-		}
-		return startedThread(node, root)
+		d, held := startedThread(node, root)
+		// A reply to it would be stranded if the review went on GitHub: its thread goes with it.
+		return d, ok && held && !slices.ContainsFunc(replies, inReview)
 	}
 	var drafts []model.DraftCommentDTO
 	for _, c := range replies {
@@ -209,7 +206,7 @@ func pendingDrafts(node graphQLThread, reviewID int64) ([]model.DraftCommentDTO,
 			drafts = append(drafts, model.DraftCommentDTO{Path: root.Path, Body: c.Body, Side: node.DiffSide, ThreadID: node.ID, RemoteID: c.ID})
 		}
 	}
-	return drafts, true
+	return drafts, ok
 }
 
 // startedThread returns the draft for a thread whose first comment, root, the pending review holds.

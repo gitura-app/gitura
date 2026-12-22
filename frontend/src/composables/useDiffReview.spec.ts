@@ -367,6 +367,33 @@ describe('useDiffReview.draftsSettled', () => {
     expect(review.pendingReview.value?.comments?.map((c) => c.body)).toEqual(['added by an agent'])
   })
 
+  it('stays unsettled and holds the next write until the changed pending review has loaded', async () => {
+    const kept = 'conflict: your pending review changed on GitHub since gitura loaded it; the changes are loaded here, so it was kept'
+    DeleteDraftComment.mockReset()
+    DeleteDraftComment.mockRejectedValueOnce(new Error(kept))
+    AddDraftComment.mockReset()
+    AddDraftComment.mockResolvedValue(pending({ comments: [] }))
+    let loaded!: (r: model.PendingReviewDTO) => void
+    SyncPendingReview.mockImplementationOnce(() => new Promise((resolve) => (loaded = resolve)))
+    const review = useDiffReview()
+    review.pendingReview.value = pending({ comments: [{ id: 1, path: 'a.go', line: 3, side: 'RIGHT', body: 'only' }] })
+    const [only] = review.pendingReview.value.comments ?? []
+    const removing = review.deleteDraftComment(only).catch((e: Error) => e.message)
+    const adding = review.addDraftComment(draft({ path: 'b.go', body: 'next' }))
+    let settled = false
+    void review.draftsSettled().then(() => (settled = true))
+    await flushPromises()
+    expect(SyncPendingReview).toHaveBeenCalled()
+    expect(settled).toBe(false)
+    expect(AddDraftComment).not.toHaveBeenCalled()
+    loaded(pending({ comments: [] }))
+    expect(await removing).toBe(kept)
+    await adding
+    await flushPromises()
+    expect(AddDraftComment).toHaveBeenCalledTimes(1)
+    expect(settled).toBe(true)
+  })
+
   it('finds a queued delete\'s draft when it runs, after earlier writes moved it', async () => {
     const [a, b, c] = [{ id: 1, path: 'a.go', line: 1, body: 'x' }, { id: 2, path: 'b.go', line: 2, body: 'y' }, { id: 3, path: 'c.go', line: 3, body: 'y' }]
     const done: ((r: model.PendingReviewDTO) => void)[] = []
