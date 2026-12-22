@@ -82,33 +82,59 @@ func NewStore(user int64) *Store {
 	return &Store{user: user, now: time.Now}
 }
 
-func (s *Store) account() string {
+type accountKey struct{}
+
+// pinned returns ctx with account as the one the store works on.
+func pinned(ctx context.Context, account string) context.Context {
+	return context.WithValue(ctx, accountKey{}, account)
+}
+
+// pin is pinned to the account signed in, for a write: the sign-in can change halfway through one. It refuses while
+// that account is unknown, as nobody would see what is stored then.
+func (s *Store) pin(ctx context.Context) (context.Context, error) {
+	account := s.account(ctx)
+	if account == "" && s.Account != nil {
+		return nil, errors.New("auth: not authenticated")
+	}
+	return pinned(ctx, account), nil
+}
+
+// account is the one pinned to ctx, else the one signed in now.
+func (s *Store) account(ctx context.Context) string {
+	if account, ok := ctx.Value(accountKey{}).(string); ok {
+		return account
+	}
 	if s.Account == nil {
 		return ""
 	}
 	return s.Account()
 }
 
-func (s *Store) proposals() *model.Builder[models.ReplyProposal] {
-	return model.Query[models.ReplyProposal]().WhereEq("user_id", s.user).WhereEq("account", s.account())
+func (s *Store) proposals(ctx context.Context) *model.Builder[models.ReplyProposal] {
+	return model.Query[models.ReplyProposal]().WhereEq("user_id", s.user).WhereEq("account", s.account(ctx))
 }
 
 // attempts are the posts on thread of the pull request with key pr that may have reached GitHub.
-func (s *Store) attempts(pr string, thread int64) *model.Builder[models.ReplyAttempt] {
-	return s.allAttempts().WhereEq("pr", pr).WhereEq("thread_id", thread)
+func (s *Store) attempts(ctx context.Context, pr string, thread int64) *model.Builder[models.ReplyAttempt] {
+	return s.allAttempts(ctx).WhereEq("pr", pr).WhereEq("thread_id", thread)
 }
 
-func (s *Store) allAttempts() *model.Builder[models.ReplyAttempt] {
-	return model.Query[models.ReplyAttempt]().WhereEq("user_id", s.user).WhereEq("account", s.account())
+func (s *Store) allAttempts(ctx context.Context) *model.Builder[models.ReplyAttempt] {
+	return model.Query[models.ReplyAttempt]().WhereEq("user_id", s.user).WhereEq("account", s.account(ctx))
 }
 
-func (s *Store) events() *model.Builder[models.ReplyProposalEvent] {
-	return model.Query[models.ReplyProposalEvent]().WhereEq("user_id", s.user).WhereEq("account", s.account())
+func (s *Store) events(ctx context.Context) *model.Builder[models.ReplyProposalEvent] {
+	return s.everyEvent().WhereEq("account", s.account(ctx))
+}
+
+// everyEvent is the user's log across accounts.
+func (s *Store) everyEvent() *model.Builder[models.ReplyProposalEvent] {
+	return model.Query[models.ReplyProposalEvent]().WhereEq("user_id", s.user)
 }
 
 // Get returns a proposal.
 func (s *Store) Get(ctx context.Context, id string) (imodel.ReplyProposal, error) {
-	r, err := s.proposals().WhereEq("id", id).First(ctx)
+	r, err := s.proposals(ctx).WhereEq("id", id).First(ctx)
 	if db.IsNotFound(err) {
 		err = ErrNotFound
 	}
@@ -122,7 +148,7 @@ func (s *Store) Get(ctx context.Context, id string) (imodel.ReplyProposal, error
 // Write transactions take it first: a write logs an event and updates the row, and on MySQL the event's
 // foreign-key check takes a shared lock on the row, which two writers deadlock upgrading.
 func (s *Store) lockedRow(ctx context.Context, id string) (models.ReplyProposal, error) {
-	r, err := s.proposals().WhereEq("id", id).LockForUpdate().First(ctx)
+	r, err := s.proposals(ctx).WhereEq("id", id).LockForUpdate().First(ctx)
 	if db.IsNotFound(err) {
 		return r, ErrNotFound
 	}
@@ -139,7 +165,7 @@ type Filter struct {
 
 // List returns the proposals f keeps, newest first; those proposed together are in their threads' order.
 func (s *Store) List(ctx context.Context, f Filter) ([]imodel.ReplyProposal, error) {
-	q := s.proposals()
+	q := s.proposals(ctx)
 	switch f.Status {
 	case "":
 	case StatusOpen, StatusPosting, StatusPosted, StatusDiscarded, StatusWithdrawn:
@@ -159,14 +185,14 @@ func (s *Store) List(ctx context.Context, f Filter) ([]imodel.ReplyProposal, err
 
 // CountOpen returns how many proposals wait on the user.
 func (s *Store) CountOpen(ctx context.Context) (int, error) {
-	return s.proposals().WhereEq("status", StatusOpen).Count(ctx)
+	return s.proposals(ctx).WhereEq("status", StatusOpen).Count(ctx)
 }
 
 // Events returns the first eventPage log entries after seq, across proposals, oldest first. The log keeps what
 // became of each proposal rather than every step: a revision replaces the entry of the draft before it, and a
 // failed post that of the failure before it.
 func (s *Store) Events(ctx context.Context, after int64) ([]imodel.ProposalEvent, error) {
-	rows, err := s.events().WhereGt("id", after).OrderBy("id").Limit(eventPage).Get(ctx)
+	rows, err := s.events(ctx).WhereGt("id", after).OrderBy("id").Limit(eventPage).Get(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -220,31 +246,31 @@ func (s *Store) appendEvent(ctx context.Context, r models.ReplyProposal, e model
 	if e.Kind == KindRevised {
 		superseded = append(superseded, KindProposed)
 	}
-	_, err := s.events().WhereEq("proposal_id", r.ID).WhereIn("kind", superseded).WhereLt("id", e.ID).Delete(ctx)
+	_, err := s.events(ctx).WhereEq("proposal_id", r.ID).WhereIn("kind", superseded).WhereLt("id", e.ID).Delete(ctx)
 	return e.ID, err
 }
 
 // pruneFinished deletes the user's finished proposals beyond the newest maxFinished, and with them their events.
 func (s *Store) pruneFinished(ctx context.Context) error {
-	ids, err := s.proposals().WhereNotIn("status", liveStatuses).OrderByDesc("updated_at").OrderByDesc("id").Pluck[string](ctx, "id")
+	ids, err := s.proposals(ctx).WhereNotIn("status", liveStatuses).OrderByDesc("updated_at").OrderByDesc("id").Pluck[string](ctx, "id")
 	if err != nil || len(ids) <= maxFinished {
 		return err
 	}
-	_, err = s.proposals().WhereIn("id", ids[maxFinished:]).Delete(ctx)
+	_, err = s.proposals(ctx).WhereIn("id", ids[maxFinished:]).Delete(ctx)
 	return err
 }
 
 // pruneAttempts deletes the user's attempts beyond the newest maxAttempts, but none for a proposal still to be posted.
 func (s *Store) pruneAttempts(ctx context.Context) error {
-	ids, err := s.allAttempts().OrderByDesc("id").Pluck[int64](ctx, "id")
+	ids, err := s.allAttempts(ctx).OrderByDesc("id").Pluck[int64](ctx, "id")
 	if err != nil || len(ids) <= maxAttempts {
 		return err
 	}
-	live, err := s.proposals().WhereIn("status", liveStatuses).Pluck[string](ctx, "id")
+	live, err := s.proposals(ctx).WhereIn("status", liveStatuses).Pluck[string](ctx, "id")
 	if err != nil {
 		return err
 	}
-	_, err = s.allAttempts().WhereIn("id", ids[maxAttempts:]).WhereNotIn("proposal_id", live).Delete(ctx)
+	_, err = s.allAttempts(ctx).WhereIn("id", ids[maxAttempts:]).WhereNotIn("proposal_id", live).Delete(ctx)
 	return err
 }
 

@@ -51,10 +51,11 @@ func (s *Store) noticeProposed(rows []models.ReplyProposalEvent, b agentstore.St
 func (s *Store) Follow(ctx context.Context, every time.Duration) {
 	s.following.Store(true)
 	// Proposals from before following are old news, even when the first reads fail and a later one finds them.
-	since := agentstore.StartupOf(ctx, "proposal", s.events(), s.now())
+	// Counted across accounts, as none may be signed in yet.
+	since := agentstore.StartupOf(ctx, "proposal", s.everyEvent(), s.now())
 	agentstore.FollowTables(ctx, every, "proposal", agentstore.Tables{
 		Fingerprint: func(ctx context.Context) (string, string, error) {
-			return agentstore.Fingerprint(ctx, s.proposals(), "updated_at")
+			return agentstore.Fingerprint(ctx, s.proposals(ctx), "updated_at")
 		},
 		// Changes are reported by pull request, as OnChange is, so the IDs here are references to those.
 		UpdatedAfter: func(ctx context.Context, after string) ([]string, error) {
@@ -62,7 +63,7 @@ func (s *Store) Follow(ctx context.Context, every time.Duration) {
 			if err != nil {
 				return nil, err
 			}
-			rows, err := s.proposals().WhereGt("updated_at", t).Distinct().Select("owner", "repo", "number").Get[imodel.PRID](ctx)
+			rows, err := s.proposals(ctx).WhereGt("updated_at", t).Distinct().Select("owner", "repo", "number").Get[imodel.PRID](ctx)
 			out := make([]string, len(rows))
 			for i, pr := range rows {
 				out[i] = pr.String()
@@ -71,7 +72,7 @@ func (s *Store) Follow(ctx context.Context, every time.Duration) {
 		},
 		ChangesAfter: func(ctx context.Context, seq int64) ([]agentstore.Change, error) {
 			// Without the bodies: the first poll reads the whole log.
-			rows, err := s.events().WhereGt("id", seq).OrderBy("id").
+			rows, err := s.events(ctx).WhereGt("id", seq).OrderBy("id").
 				Select("id", "proposal_id", "kind", "source", "owner", "repo", "number", "created_at").Get[models.ReplyProposalEvent](ctx)
 			if err != nil {
 				return nil, err

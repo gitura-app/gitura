@@ -299,7 +299,7 @@ func TestStoreBegin_AttemptsPastTheCap_KeepsThoseStillToBePosted(t *testing.T) {
 		require.NoError(t, s.Withdraw(ctx, uncertain(8)))
 	}
 
-	kept, err := s.allAttempts().Count(ctx)
+	kept, err := s.allAttempts(ctx).Count(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, maxAttempts+1, kept)
 	c, err := s.Begin(ctx, waiting, "x", false)

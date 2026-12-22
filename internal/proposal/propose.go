@@ -42,6 +42,9 @@ func (s *Store) Propose(ctx context.Context, source string, pr imodel.PRID, draf
 	if err != nil {
 		return nil, 0, err
 	}
+	if ctx, err = s.pin(ctx); err != nil {
+		return nil, 0, err
+	}
 	var rows []models.ReplyProposal
 	var seq int64
 	for range txAttempts {
@@ -125,7 +128,7 @@ func (s *Store) propose(ctx context.Context, source string, pr imodel.PRID, draf
 	if err != nil {
 		return nil, 0, err
 	}
-	open, err := s.proposals().WhereIn("status", liveStatuses).Count(ctx)
+	open, err := s.proposals(ctx).WhereIn("status", liveStatuses).Count(ctx)
 	if err == nil {
 		err = s.Limits.CheckRoom(open, len(drafts)-len(live), "reply proposals that aren't finished", "Post or discard some first.")
 	}
@@ -140,7 +143,7 @@ func (s *Store) propose(ctx context.Context, source string, pr imodel.PRID, draf
 		row, ok := live[d.ThreadID]
 		if !ok {
 			kind = KindProposed
-			row = models.ReplyProposal{UserID: s.user, Account: s.account(), Owner: pr.Owner, Repo: pr.Repo, Number: pr.Number, PR: pr.Key(), ThreadID: d.ThreadID}
+			row = models.ReplyProposal{UserID: s.user, Account: s.account(ctx), Owner: pr.Owner, Repo: pr.Repo, Number: pr.Number, PR: pr.Key(), ThreadID: d.ThreadID}
 		}
 		if !slices.Contains(unsure, d.ThreadID) {
 			row.Error = ""
@@ -161,7 +164,7 @@ func (s *Store) liveOn(ctx context.Context, pr imodel.PRID, drafts []imodel.Repl
 	for i, d := range drafts {
 		threads[i] = d.ThreadID
 	}
-	rows, err := s.proposals().WhereEq("pr", pr.Key()).WhereIn("status", liveStatuses).WhereIn("thread_id", threads).
+	rows, err := s.proposals(ctx).WhereEq("pr", pr.Key()).WhereIn("status", liveStatuses).WhereIn("thread_id", threads).
 		OrderBy("id").LockForUpdate().Get(ctx)
 	if err != nil {
 		return nil, err
@@ -178,7 +181,7 @@ func (s *Store) liveOn(ctx context.Context, pr imodel.PRID, drafts []imodel.Repl
 
 // unsure returns the threads of pr with a post that may have reached GitHub: a revision there keeps saying why.
 func (s *Store) unsure(ctx context.Context, pr imodel.PRID) ([]int64, error) {
-	return s.allAttempts().WhereEq("pr", pr.Key()).Distinct().Pluck[int64](ctx, "thread_id")
+	return s.allAttempts(ctx).WhereEq("pr", pr.Key()).Distinct().Pluck[int64](ctx, "thread_id")
 }
 
 // put saves draft d from source as the content of row, open again: a new row when it has no ID yet.
@@ -189,7 +192,7 @@ func (s *Store) put(ctx context.Context, row models.ReplyProposal, source string
 	if row.ID == "" {
 		return row, model.Create(ctx, &row)
 	}
-	_, err := s.proposals().WhereEq("id", row.ID).Update(ctx, db.Values{
+	_, err := s.proposals(ctx).WhereEq("id", row.ID).Update(ctx, db.Values{
 		"source": row.Source, "body": row.Body, "note": row.Note, "resolve": row.Resolve, "error": row.Error,
 		"status": row.Status, "claim_token": "", "claimed_at": nil, "created_at": now, "updated_at": now,
 	})

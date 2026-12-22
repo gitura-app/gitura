@@ -46,9 +46,13 @@ func (s *Store) Begin(ctx context.Context, id, body string, resolve bool) (Claim
 	if err := s.checkBody("body", body); err != nil {
 		return Claim{}, err
 	}
+	ctx, err := s.pin(ctx)
+	if err != nil {
+		return Claim{}, err
+	}
 	var c Claim
 	var row models.ReplyProposal
-	err := db.TransactionWithAttempts(ctx, txAttempts, func(ctx context.Context) error {
+	err = db.TransactionWithAttempts(ctx, txAttempts, func(ctx context.Context) error {
 		var err error
 		if row, err = s.lockedRow(ctx, id); err != nil {
 			return err
@@ -76,11 +80,11 @@ func (s *Store) Begin(ctx context.Context, id, body string, resolve bool) (Claim
 
 // startAttempt records that body is about to be sent for proposal r, and returns the earlier attempts on its thread.
 func (s *Store) startAttempt(ctx context.Context, r models.ReplyProposal, body string, now time.Time) ([]models.ReplyAttempt, error) {
-	earlier, err := s.attempts(r.PR, r.ThreadID).OrderBy("id").Get(ctx)
+	earlier, err := s.attempts(ctx, r.PR, r.ThreadID).OrderBy("id").Get(ctx)
 	if err != nil || slices.ContainsFunc(earlier, func(a models.ReplyAttempt) bool { return a.ProposalID == r.ID && a.Body == body }) {
 		return earlier, err
 	}
-	a := models.ReplyAttempt{UserID: s.user, Account: s.account(), PR: r.PR, ThreadID: r.ThreadID, ProposalID: r.ID, Body: body, StartedAt: now}
+	a := models.ReplyAttempt{UserID: s.user, Account: s.account(ctx), PR: r.PR, ThreadID: r.ThreadID, ProposalID: r.ID, Body: body, StartedAt: now}
 	if err := model.Create(ctx, &a); err != nil {
 		return nil, err
 	}
@@ -115,7 +119,15 @@ func clip(message string) string {
 // endClaim applies v to proposal id and logs e, when token holds its claim. known says what became of every attempt
 // on its thread is known, so none is worth looking for again.
 func (s *Store) endClaim(ctx context.Context, id, token string, known bool, v db.Values, e models.ReplyProposalEvent) error {
-	return s.settle(ctx, id, v, func(ctx context.Context, r models.ReplyProposal) (models.ReplyProposalEvent, error) {
+	// The post belongs to the account that began it, whoever is signed in by the time it ends.
+	claimed, err := model.Query[models.ReplyProposal]().WhereEq("user_id", s.user).WhereEq("id", id).First(ctx)
+	if db.IsNotFound(err) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	return s.settle(pinned(ctx, claimed.Account), id, v, func(ctx context.Context, r models.ReplyProposal) (models.ReplyProposalEvent, error) {
 		if r.Status != StatusPosting || r.ClaimToken != token {
 			return e, errStaleClaim
 		}
@@ -125,7 +137,7 @@ func (s *Store) endClaim(ctx context.Context, id, token string, known bool, v db
 		if !known {
 			return e, nil
 		}
-		_, err := s.attempts(r.PR, r.ThreadID).Delete(ctx)
+		_, err := s.attempts(ctx, r.PR, r.ThreadID).Delete(ctx)
 		return e, err
 	})
 }
@@ -162,8 +174,12 @@ var errFinished = errors.New("this reply proposal is finished")
 
 // settle applies v to proposal id, ending any claim, and logs the event check returns for it, unless check refuses.
 func (s *Store) settle(ctx context.Context, id string, v db.Values, check func(context.Context, models.ReplyProposal) (models.ReplyProposalEvent, error)) error {
+	ctx, err := s.pin(ctx)
+	if err != nil {
+		return err
+	}
 	var row models.ReplyProposal
-	err := db.TransactionWithAttempts(ctx, txAttempts, func(ctx context.Context) error {
+	err = db.TransactionWithAttempts(ctx, txAttempts, func(ctx context.Context) error {
 		var err error
 		if row, err = s.lockedRow(ctx, id); err != nil {
 			return err
@@ -189,7 +205,7 @@ func (s *Store) settle(ctx context.Context, id string, v db.Values, check func(c
 }
 
 func (s *Store) update(ctx context.Context, id string, v db.Values) error {
-	_, err := s.proposals().WhereEq("id", id).Update(ctx, v)
+	_, err := s.proposals(ctx).WhereEq("id", id).Update(ctx, v)
 	return err
 }
 

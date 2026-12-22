@@ -251,7 +251,7 @@ func TestStorePropose_ConcurrentSameThreads_KeepsOneEach(t *testing.T) {
 func TestReplyProposals_SecondLiveRowOnThread_IsRefusedByIndex(t *testing.T) {
 	ctx, s, _ := newTestStore(t)
 	mustPropose(t, ctx, s, draft(7, "x"))
-	row, err := s.proposals().First(ctx)
+	row, err := s.proposals(ctx).First(ctx)
 	require.NoError(t, err)
 	for _, status := range []string{StatusOpen, StatusPosting, StatusPosted, StatusPosted} {
 		row.ID, row.Status = "", status
@@ -328,7 +328,7 @@ func TestStore_OtherUsersRows_AreOutOfReach(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, bobsClaim.Earlier)
 	require.NoError(t, bob.Complete(ctx, bobs.ID, bobsClaim.Token, "u"))
-	kept, err := alice.allAttempts().Count(ctx)
+	kept, err := alice.allAttempts(ctx).Count(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, 1, kept)
 	assert.Equal(t, "Alice's", mustGet(t, ctx, alice, p.ID).Body)
@@ -406,7 +406,7 @@ func TestStoreDiscard_PastTheFinishedCap_DropsTheOldestWithItsEvents(t *testing.
 	open, err := s.CountOpen(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, 2, open, "open proposals are never dropped")
-	logged, err := s.events().Count(ctx)
+	logged, err := s.events(ctx).Count(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, 2*maxFinished+2, logged)
 }
@@ -432,4 +432,29 @@ func TestStoreWait_MatchPastTheFirstPages_IsReturnedAtOnce(t *testing.T) {
 	require.Len(t, events, 1)
 	assert.Equal(t, events[0].Seq, last)
 	assert.Less(t, time.Since(start), 5*time.Second)
+}
+
+func TestStoreBegin_AccountChangesMidway_StaysWithTheOneThatBegan(t *testing.T) {
+	ctx, s, _ := newTestStore(t)
+	account := "ann"
+	reads := 0
+	s.Account = func() string {
+		reads++
+		return account
+	}
+	p := mustPropose(t, ctx, s, draft(7, "x"))[0]
+	reads = 0
+	c, err := s.Begin(ctx, p.ID, "x", false)
+	require.NoError(t, err)
+	assert.Equal(t, 1, reads, "one write works on one account")
+
+	account = ""
+	_, err = s.Begin(ctx, p.ID, "x", false)
+	require.ErrorContains(t, err, "auth:")
+	require.NoError(t, s.Fail(ctx, p.ID, c.Token, "Timed out", true))
+
+	account = "ann"
+	c, err = s.Begin(ctx, p.ID, "x", false)
+	require.NoError(t, err)
+	assert.Len(t, c.Earlier, 1)
 }

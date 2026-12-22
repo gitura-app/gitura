@@ -3,6 +3,7 @@ package proposal
 import (
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -93,4 +94,25 @@ func TestStoreFollow_ChangesFromAnotherProcess_ReportThePRAndWakeWaiters(t *test
 
 	mustPropose(t, ctx, other, draft(2, "b"))
 	assert.Eventually(t, func() bool { return slices.Contains(got.all(), model.ProposalUpdate{}) }, 2*time.Second, 10*time.Millisecond)
+}
+
+func TestStoreFollow_SignInKnownLater_NoticesOnlyWhatIsNew(t *testing.T) {
+	ctx, s, _ := newTestStore(t)
+	other := sibling(s)
+	other.Account = func() string { return "ann" }
+	mustPropose(t, ctx, other, draft(9, "Before following"))
+	var account atomic.Value
+	account.Store("")
+	s.Account = func() string { return account.Load().(string) }
+	var got recorder[model.Notice]
+	s.OnNotice = got.add
+	s.Follow(ctx, 10*time.Millisecond)
+	time.Sleep(50 * time.Millisecond)
+	account.Store("ann")
+	time.Sleep(50 * time.Millisecond)
+
+	mustPropose(t, ctx, other, draft(1, "a"))
+
+	assert.Eventually(t, func() bool { return len(got.all()) > 0 }, 2*time.Second, 10*time.Millisecond)
+	assert.Equal(t, []model.Notice{{Kind: model.NoticeProposal, Title: "1 reply to review on Acme/App#12", Body: "Claude", ID: "Acme/App#12"}}, got.all())
 }

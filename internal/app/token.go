@@ -30,11 +30,12 @@ func UseGitHubToken(a *App, token social.Token) error {
 func (a *App) useToken(tok social.Token) error {
 	a.storedMu.Lock()
 	defer a.storedMu.Unlock()
-	_, err := a.signIn(tok)
+	_, err := a.signIn(tok, nil)
 	return err
 }
 
-func (a *App) signIn(tok social.Token) (*account, error) {
+// signIn makes tok the sign-in; login is whose it is, nil when not known.
+func (a *App) signIn(tok social.Token, login *string) (*account, error) {
 	ts := tokenSource(a.ctx, refreshConfig(a.ctx), a.user, tok)
 	client, err := ghapi.NewClientFrom(ts, tok.Access)
 	if err != nil {
@@ -43,8 +44,9 @@ func (a *App) signIn(tok social.Token) (*account, error) {
 	acc := &account{client: client, tokens: ts, scope: tok.Access}
 	if a.last != nil && a.last.scope == tok.Access {
 		// adopt compares it once the token is refused, when GitHub no longer says whose it was.
-		acc.login.Store(a.last.login.Load())
+		login = a.last.login.Load()
 	}
+	acc.login.Store(login)
 	a.account.Store(acc)
 	a.last = acc
 	return acc, nil
@@ -93,9 +95,10 @@ func (a *App) followStored() error {
 	case tok == nil || (acc != nil && acc.scope == tok.Access):
 		return nil
 	}
-	// Not kept when adopting fails, or it would go on as the account that was left.
-	a.clearToken()
-	_, err = a.adopt(*tok)
+	if _, err = a.adopt(*tok); err != nil {
+		// Or it would go on as the account that was left.
+		a.clearToken()
+	}
 	return err
 }
 
@@ -107,7 +110,7 @@ func (a *App) adopt(tok social.Token) (*account, error) {
 	last := a.last
 	// A server user's row, unlike the desktop's, only ever holds tokens of one GitHub account.
 	if last == nil || last.scope == tok.Access || refreshConfig(a.ctx) != nil {
-		return a.signIn(tok)
+		return a.signIn(tok, nil)
 	}
 	login, err := a.loginOf(tok)
 	if err != nil {
@@ -117,11 +120,7 @@ func (a *App) adopt(tok social.Token) (*account, error) {
 		a.clearToken()
 		a.forgetReviews()
 	}
-	acc, err := a.signIn(tok)
-	if err == nil {
-		acc.login.Store(&login)
-	}
-	return acc, err
+	return a.signIn(tok, &login)
 }
 
 func (a *App) loginOf(tok social.Token) (string, error) {
