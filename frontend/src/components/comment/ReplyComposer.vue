@@ -11,6 +11,11 @@ const sendingThreads = reactive<Record<number, boolean>>({})
 export function addToReplyDraft(rootId: number, text: string): void {
   replyDrafts[rootId] = [replyDrafts[rootId], text].filter(Boolean).join('\n\n')
 }
+
+/** Drops every reply not sent yet, for the next account to sign in. */
+export function forgetReplyDrafts(): void {
+  for (const id of Object.keys(replyDrafts)) delete replyDrafts[Number(id)]
+}
 </script>
 
 <script setup lang="ts">

@@ -180,6 +180,8 @@ import { myOpenPRs } from '@/lib/pr/prQuery'
 import { prKey, prMapKey, samePR } from '@/lib/pr/prKey'
 import { prParam } from '@/lib/pr/prParam'
 import { clearIgnoredPRs } from '@/composables/useIgnoredPRs'
+import { forgetProposalEdits } from '@/composables/useProposals'
+import { forgetReplyDrafts } from '@/components/comment/ReplyComposer.vue'
 import { chordOf, keyLabel, useKeybindings } from '@/composables/useKeybindings'
 import { useVimKeys } from '@/composables/useVimKeys'
 import { useReviewTabs, type ReviewTab } from '@/composables/useReviewTabs'
@@ -317,6 +319,17 @@ async function dropForeignPush() {
   }
 }
 watch([authChecked, () => authState.value.login], dropForeignPush)
+
+// Another account must not find, and send, what the one before it was writing. The same one gets it back.
+let writer = ''
+watch(() => authState.value.login, (login) => {
+  if (!login) return
+  if (writer && writer !== login) {
+    forgetReplyDrafts()
+    forgetProposalEdits()
+  }
+  writer = login
+}, { immediate: true })
 
 async function handleLogout() {
   if (serverBuild()) {

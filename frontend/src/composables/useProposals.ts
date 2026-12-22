@@ -19,6 +19,11 @@ export interface ProposalEdit {
 /** Unposted edits by proposal ID, shared by every view of a proposal and kept while the app runs. */
 export const proposalEdits = reactive<Record<string, ProposalEdit>>({})
 
+/** Drops every edit, for the next account to sign in. */
+export function forgetProposalEdits(): void {
+  for (const id of Object.keys(proposalEdits)) delete proposalEdits[id]
+}
+
 /** Proposals a post or discard from here is on its way for, by ID. */
 const sending = reactive<Record<string, true>>({})
 

@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { defineComponent, h } from 'vue'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import App from './App.vue'
+import { useAuth } from '@/composables/useAuth'
+import { proposalEdits } from '@/composables/useProposals'
 import swSource from '../public/sw.js?raw'
 
 const listOpenPRs = vi.fn()
@@ -11,6 +13,7 @@ const takeLaunch = vi.fn((): Promise<unknown> => Promise.resolve(null))
 const onEvent = vi.hoisted(() => vi.fn())
 const build = vi.hoisted(() => ({ server: false }))
 
+const signedIn = vi.hoisted(() => ({ login: 'me' }))
 vi.mock('@/bindings/app/internal/app/desktop', () => ({
   IsFocused: () => isFocused(),
   TakeLaunch: () => takeLaunch(),
@@ -18,7 +21,7 @@ vi.mock('@/bindings/app/internal/app/desktop', () => ({
 vi.mock('@/lib/platform/serverBuild', () => ({ serverBuild: () => build.server }))
 const logout = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('@/api/auth', () => ({
-  GetAuthState: () => Promise.resolve({ is_authenticated: true, login: 'me', avatar_url: '' }),
+  GetAuthState: () => Promise.resolve({ is_authenticated: true, login: signedIn.login, avatar_url: '' }),
   Logout: logout,
 }))
 vi.mock('@/api/preferences', () => ({ GetKeybindings: () => Promise.resolve({}), GetIgnoredPRs: () => Promise.resolve([]) }))
@@ -360,6 +363,26 @@ describe('App opening a notification in the server build', () => {
     wrapper.unmount()
     vi.unstubAllGlobals()
     build.server = false
+  })
+})
+
+describe('App signing in as someone else', () => {
+  it('drops the replies the last account was writing, and keeps them for the same one', async () => {
+    listOpenPRs.mockResolvedValue({ items: [] })
+    mount(App, { global: { stubs: { SideRail: true, TitleStrip: true } } })
+    await flushPromises()
+    const edit = { at: 'a', pr: 'o/r#1', thread_id: 1, body: 'mine' }
+    proposalEdits.p1 = edit
+    await useAuth().refreshAuthState()
+    await flushPromises()
+    expect(proposalEdits.p1).toEqual(edit)
+
+    signedIn.login = 'other'
+    await useAuth().refreshAuthState()
+    await flushPromises()
+    expect(proposalEdits).toEqual({})
+    signedIn.login = 'me'
+    await useAuth().refreshAuthState()
   })
 })
 
