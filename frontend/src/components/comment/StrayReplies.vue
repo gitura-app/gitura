@@ -47,7 +47,7 @@ watch([proposals, loaded], ([list]) => {
     </p>
     <template v-if="strays.length">
       <SectionHeading>Replies without a thread</SectionHeading>
-      <p class="text-xs text-muted-foreground">gitura can't find the threads these proposed replies answer. They may have been deleted.</p>
+      <p class="text-xs text-muted-foreground">gitura can’t find the threads these proposed replies answer. They may have been deleted.</p>
       <ProposedReply v-for="p in strays" :key="p.id" :proposal="p" />
     </template>
   </div>

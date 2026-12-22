@@ -116,7 +116,8 @@ export function useProposals(pr: PRId) {
     isWaiting: (id: string) => proposals.value.some((p) => p.id === id),
     proposalFor: (rootId: number) => proposals.value.find((p) => p.thread_id === rootId),
     isSending: (id: string) => !!sending[id],
-    post: (id: string, body: string, resolve: boolean) => send<model.PostedProposal>(id, () => PostProposal(id, body, resolve), (now) => (now.status === 'posted' && now.body === body ? { done: { proposal: now } } : null)),
+    // A recovered post doesn't say whether its thread was resolved, so the page reads that from GitHub.
+    post: (id: string, body: string, resolve: boolean) => send<model.PostedProposal>(id, () => PostProposal(id, body, resolve), (now) => (now.status === 'posted' && now.body === body ? { done: { proposal: { ...now, resolve: false } } } : null)),
     discard: (id: string) => send<void>(id, () => DiscardProposal(id), (now) => (now.status === 'discarded' ? { done: undefined } : null)),
   }
 }

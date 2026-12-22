@@ -10,7 +10,7 @@ export function rescueEdit(id: string): void {
   const text = edit?.body?.trim()
   if (!text) return
   addToReplyDraft(edit.thread_id, text)
-  toast("A reply you edited was posted or withdrawn somewhere else. Your text is in the thread's reply box.", { duration: 10_000 })
+  toast('A reply you edited was posted or withdrawn somewhere else. Your text is in the thread’s reply box.', { duration: 10_000 })
 }
 </script>
 
@@ -178,7 +178,7 @@ function onKeydown(event: KeyboardEvent): void {
     <Transition v-bind="collapse">
       <div v-if="error || died" :class="collapsible">
         <div class="min-h-0">
-          <p role="alert" class="pt-2 text-xs break-words text-danger">{{ error || "gitura stopped before GitHub confirmed this reply. Post it again: it won't appear twice." }}</p>
+          <p role="alert" class="pt-2 text-xs break-words text-danger">{{ error || "gitura stopped before GitHub confirmed this reply. Post it again: it won’t appear twice." }}</p>
         </div>
       </div>
     </Transition>

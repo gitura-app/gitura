@@ -3,7 +3,8 @@ import { usePRStatus } from '@/composables/usePRStatus'
 import type * as model from '@/types/model'
 import type { PRId } from '@/types/pr'
 
-const conversationOf = (s: model.PRStatus) => [s.thread_count, s.unresolved_count, s.comment_count, s.review_count].join()
+// With updated_at, as an edited comment changes no count.
+const conversationOf = (s: model.PRStatus) => [s.updated_at, s.thread_count, s.unresolved_count, s.comment_count, s.review_count].join()
 
 /**
  * Compares the PR on screen (`summary`) with GitHub while `shown()`. New threads, reviews and comments are brought in through

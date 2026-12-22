@@ -66,6 +66,16 @@ describe('useLivePR watching', () => {
     expect(PRStatuses).toHaveBeenCalledTimes(3)
   })
 
+  it('reads the conversation again after an edit, which changes no count', async () => {
+    PRStatuses.mockResolvedValue({ prs: [status({ updated_at: '1' })], heads: [] })
+    const { reload } = live()
+    await flushPromises()
+    expect(reload).not.toHaveBeenCalled()
+    emit({ updated_at: '2' })
+    await flushPromises()
+    expect(reload).toHaveBeenCalledOnce()
+  })
+
   it('drops an answer an event overtook, and stops listening with its page', async () => {
     let answer!: (r: object) => void
     PRStatuses.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)))

@@ -184,9 +184,15 @@ async function handleRan(): Promise<void> {
   runIn.value?.querySelector('button')?.focus()
 }
 
+/** Reads the reviews and comments again. The description stays as the user reads it: only loading the PR changes it. */
+async function readOverview(): Promise<void> {
+  const next = await GetPROverview(pr, showResolvedReviews.value)
+  overview.value = { ...next, summary: overview.value?.summary ?? next.summary }
+}
+
 async function refreshOverview(): Promise<void> {
   try {
-    overview.value = await GetPROverview(pr, showResolvedReviews.value)
+    await readOverview()
   } catch (err) {
     toast.error('Could not load overview: ' + errorMessage(err))
   }
@@ -221,7 +227,7 @@ provide('commentDeleted', handleReviewActivity)
 async function syncConversation(): Promise<boolean> {
   if (!(await reloadReviewActivity(true))) return false
   try {
-    overview.value = await GetPROverview(pr, showResolvedReviews.value)
+    await readOverview()
     return true
   } catch {
     return false
@@ -358,10 +364,10 @@ onMounted(() => {
   void loadCommands()
 })
 
-watch(showResolvedReviews, async (value) => {
+watch(showResolvedReviews, async () => {
   if (loading.value || !prSummary.value) return
   try {
-    overview.value = await GetPROverview(pr, value)
+    await readOverview()
   } catch (err) {
     toast.error('Could not update overview: ' + errorMessage(err))
   }

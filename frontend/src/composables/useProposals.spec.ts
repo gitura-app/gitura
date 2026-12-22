@@ -84,7 +84,7 @@ describe('useProposals', () => {
     proposalEdits['1'] = { at: '', pr: 'o/r#1', thread_id: 1, body: 'mine' }
     const landed = proposal('1', { status: 'posted', body: 'mine', url: 'u' })
     api.ListProposals.mockResolvedValue([landed])
-    expect(await post('1', 'mine', true)).toEqual({ proposal: landed })
+    expect(await post('1', 'mine', true)).toEqual({ proposal: { ...landed, resolve: false } })
     expect(proposalEdits['1']).toBeUndefined()
     await expect(post('1', 'other', true)).rejects.toThrow('Failed to fetch')
 

@@ -80,9 +80,10 @@ func (s *PRStatus) Version() string {
 		failures[i] = c.Name + "\x00" + c.State
 	}
 	slices.Sort(failures)
-	// Mergeable is left out: it drops to "unknown" whenever the base branch moves.
-	sum := sha256.Sum256(fmt.Appendf(nil, "%q %t %q %q %q %q %t %q %d %d %t %d %d %q %d %d %d %d %d %q",
-		s.State, s.IsDraft, s.HeadBranch, s.HeadSHA, s.BaseBranch, s.Title, s.HasConflicts, s.ReviewDecision,
+	// UpdatedAt covers edited comments, which change no count. Mergeable is left out: it drops to "unknown" whenever the
+	// base branch moves.
+	sum := sha256.Sum256(fmt.Appendf(nil, "%q %q %t %q %q %q %q %t %q %d %d %t %d %d %q %d %d %d %d %d %q",
+		s.UpdatedAt, s.State, s.IsDraft, s.HeadBranch, s.HeadSHA, s.BaseBranch, s.Title, s.HasConflicts, s.ReviewDecision,
 		s.ThreadCount, s.UnresolvedCount, s.UnresolvedCapped, s.CommentCount, s.ReviewCount,
 		s.Checks.State, s.Checks.Total, s.Checks.Passed, s.Checks.Failed, s.Checks.Pending, s.Checks.Skipped, failures))
 	return hex.EncodeToString(sum[:8])

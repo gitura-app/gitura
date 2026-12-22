@@ -149,7 +149,8 @@ describe('ProposedReply', () => {
     api.ListProposals.mockResolvedValue([landed])
     await button(w, 'Post reply')?.trigger('click')
     await flushPromises()
-    expect(posted).toHaveBeenCalledWith({ proposal: landed })
+    // Nobody said whether the thread was resolved, so the page must not show it so.
+    expect(posted).toHaveBeenCalledWith({ proposal: { ...landed, resolve: false } })
     expect(toast.error).not.toHaveBeenCalled()
     expect(toast).not.toHaveBeenCalled()
   })

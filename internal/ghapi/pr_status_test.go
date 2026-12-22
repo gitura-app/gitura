@@ -475,7 +475,7 @@ func TestVersion_UnimportantChange_KeepsHash(t *testing.T) {
 	a := &model.PRStatus{State: "open", Mergeable: "mergeable", UpdatedAt: "2026-01-01T00:00:00Z", Checks: model.PRChecks{
 		Failures: []model.PRCheck{{Name: "a", State: "failure"}, {Name: "b", State: "failure"}},
 	}}
-	b := &model.PRStatus{State: "open", Mergeable: "unknown", UpdatedAt: "2026-02-02T00:00:00Z", Checks: model.PRChecks{
+	b := &model.PRStatus{State: "open", Mergeable: "unknown", UpdatedAt: "2026-01-01T00:00:00Z", Checks: model.PRChecks{
 		Failures: []model.PRCheck{{Name: "b", State: "failure"}, {Name: "a", State: "failure"}},
 	}}
 	assert.Equal(t, a.Version(), b.Version())

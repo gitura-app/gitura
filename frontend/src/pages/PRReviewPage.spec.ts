@@ -5,7 +5,7 @@ import DiffReviewView from '@/components/diff/DiffReviewView.vue'
 import CommentDetailPanel from '@/components/comment/CommentDetailPanel.vue'
 import RunPanel from '@/components/run/RunPanel.vue'
 import { useReviewTabs } from '@/composables/useReviewTabs'
-import { GetCommentThreads, LoadPR, MergePR, PRStatuses, ReloadReviewActivity } from '@/api/pr'
+import { GetCommentThreads, GetPROverview, LoadPR, MergePR, PRStatuses, ReloadReviewActivity } from '@/api/pr'
 import type * as model from '@/types/model'
 
 const api = vi.hoisted(() => ({ GetPRLocalPath: vi.fn(async (): Promise<string> => '') }))
@@ -216,6 +216,19 @@ describe('PRReviewPage following GitHub', () => {
   it('opens on the view it is given', async () => {
     const wrapper = await open([thread(1)])
     expect(useReviewTabs().reviewTab.value).toBe('conversation')
+    wrapper.unmount()
+  })
+
+  it('keeps the description on screen when a quiet update brings a newer one', async () => {
+    const overview = (body: string, comments: object[]) => ({ summary: { ...pr, body }, reviews: [], general_comments: comments, review_numbers: {} }) as never
+    vi.mocked(GetPROverview).mockResolvedValue(overview('as read', []))
+    const wrapper = await open([thread(1)])
+    const shown = () => wrapper.getComponent({ name: 'PROverviewPanel' }).props('overview') as model.PROverviewDTO
+    vi.mocked(GetPROverview).mockResolvedValue(overview('rewritten', [{ id: 1 }]))
+    emit('pr:updated', { ...pr, status: status({ comment_count: 1 }) })
+    await flushPromises()
+    expect(shown().general_comments).toHaveLength(1)
+    expect(shown().summary.body).toBe('as read')
     wrapper.unmount()
   })
 
