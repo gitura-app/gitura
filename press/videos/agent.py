@@ -186,7 +186,8 @@ def inbox(m):
                 return
             if e["kind"] == "response":
                 time.sleep(3)  # leave "Sent to the agent" on screen before the item moves to done
-                m.call("close_inbox_item", id=item, note="Merging the three in order.")
+                note = {"merge": "Merging the three in order.", "wait": "Leaving the stack open for review."}.get(e.get("action_id"), "Got your reply.")
+                m.call("close_inbox_item", id=item, note=note)
                 log("closed", item)
                 return
     log("idle for 30 minutes; exiting")
