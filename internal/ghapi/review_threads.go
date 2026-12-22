@@ -147,10 +147,11 @@ func FetchReviewThreads(
 	return threads, nil
 }
 
-// ErrUnheldComments is a pending review holding comments a draft can't: replies to existing threads.
-var ErrUnheldComments = errors.New("conflict: your pending review on GitHub has replies gitura can't edit; submit or discard it on GitHub")
+// ErrUnheldComments is a pending review holding comments a draft can't, such as a reply to a thread it starts.
+var ErrUnheldComments = errors.New("conflict: your pending review on GitHub has comments gitura can't edit; submit or discard it on GitHub")
 
-// FetchPendingReviewDrafts returns the threads that the pending review reviewID starts, as drafts.
+// FetchPendingReviewDrafts returns the comments of the pending review reviewID as drafts: the threads it starts
+// and its replies to other threads.
 // The REST review-comments endpoint omits line and side on pending comments, so threads are read instead.
 // Errors are prefixed with "github:" on API failures, "auth:" on HTTP 401, and "conflict:" when the
 // review holds comments a draft can't (ErrUnheldComments), since submitting would drop them.
@@ -165,12 +166,11 @@ func FetchPendingReviewDrafts(
 	unheld := 0
 	err := forEachThreadPage(ctx, httpClient, owner, repo, number, func(nodes []graphQLThread) {
 		for _, node := range nodes {
-			d, ok := pendingDraft(node, reviewID)
+			d, ok := pendingDrafts(node, reviewID)
 			if !ok {
 				unheld++
-			} else if d != nil {
-				drafts = append(drafts, *d)
 			}
+			drafts = append(drafts, d...)
 		}
 	})
 	if err != nil {
@@ -182,9 +182,9 @@ func FetchPendingReviewDrafts(
 	return drafts, nil
 }
 
-// pendingDraft returns the draft for a thread that reviewID starts, or nil for a thread it doesn't.
-// ok is false when the review has a comment in the thread that a draft can't hold.
-func pendingDraft(node graphQLThread, reviewID int64) (*model.DraftCommentDTO, bool) {
+// pendingDrafts returns the drafts for reviewID's comments in a thread: the thread itself when reviewID starts it,
+// else its replies there. ok is false when the review has a comment in the thread that a draft can't hold.
+func pendingDrafts(node graphQLThread, reviewID int64) ([]model.DraftCommentDTO, bool) {
 	inReview := func(c graphQLComment) bool { return c.Review != nil && c.Review.DatabaseID == reviewID }
 	if node.Comments.PageInfo.HasNextPage {
 		// The review may hold a reply past the first page, which submitting would drop.
@@ -193,17 +193,29 @@ func pendingDraft(node graphQLThread, reviewID int64) (*model.DraftCommentDTO, b
 	if len(node.Comments.Nodes) == 0 {
 		return nil, true
 	}
-	if slices.ContainsFunc(node.Comments.Nodes[1:], inReview) {
-		return nil, false
+	root, replies := node.Comments.Nodes[0], node.Comments.Nodes[1:]
+	if inReview(root) {
+		if slices.ContainsFunc(replies, inReview) {
+			// A reply needs the thread's ID, which a thread started by the resubmitted review doesn't have yet.
+			return nil, false
+		}
+		return startedThread(node, root)
 	}
-	root := node.Comments.Nodes[0]
-	if !inReview(root) {
-		return nil, true
+	var drafts []model.DraftCommentDTO
+	for _, c := range replies {
+		if inReview(c) {
+			drafts = append(drafts, model.DraftCommentDTO{Path: root.Path, Body: c.Body, Side: node.DiffSide, ThreadID: node.ID})
+		}
 	}
-	d := &model.DraftCommentDTO{Path: root.Path, Body: root.Body, Side: node.DiffSide, DiffHunk: root.DiffHunk}
+	return drafts, true
+}
+
+// startedThread returns the draft for a thread whose first comment, root, the pending review holds.
+func startedThread(node graphQLThread, root graphQLComment) ([]model.DraftCommentDTO, bool) {
+	d := model.DraftCommentDTO{Path: root.Path, Body: root.Body, Side: node.DiffSide, DiffHunk: root.DiffHunk}
 	// GitHub reports line 1 on a file thread.
 	if node.SubjectType == "FILE" {
-		return d, true
+		return []model.DraftCommentDTO{d}, true
 	}
 	if node.OriginalLine == nil {
 		return nil, false
@@ -212,7 +224,7 @@ func pendingDraft(node graphQLThread, reviewID int64) (*model.DraftCommentDTO, b
 	if node.OriginalStart != nil {
 		d.StartLine, d.StartSide = *node.OriginalStart, node.StartDiffSide
 	}
-	return d, true
+	return []model.DraftCommentDTO{d}, true
 }
 
 // forEachThreadPage passes each page of the PR's review threads to fn, 50 threads at a time.

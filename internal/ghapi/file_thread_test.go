@@ -58,15 +58,17 @@ func TestFetchPendingReviewDrafts_MixedThreads_ReturnsOwnLineRangeAndFileDrafts(
 	}, drafts)
 }
 
-func TestFetchPendingReviewDrafts_ReviewRepliesToThread_ReturnsConflict(t *testing.T) {
+func TestFetchPendingReviewDrafts_ReviewRepliesToThread_ReturnsReplyDrafts(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte(`{"data":{"repository":{"pullRequest":{"reviewThreads":{
 			"pageInfo":{"hasNextPage":false},
 			"nodes":[
 				{"diffSide":"RIGHT","originalLine":9,"subjectType":"LINE",
 				 "comments":{"nodes":[{"body":"own","path":"a.go","pullRequestReview":{"databaseId":7}}]}},
-				{"diffSide":"RIGHT","originalLine":3,"subjectType":"LINE",
-				 "comments":{"nodes":[{"body":"theirs","pullRequestReview":{"databaseId":8}},{"body":"reply","pullRequestReview":{"databaseId":7}}]}}
+				{"id":"PRRT_2","diffSide":"RIGHT","originalLine":3,"subjectType":"LINE",
+				 "comments":{"nodes":[{"body":"theirs","path":"b.go","pullRequestReview":{"databaseId":8}},
+				  {"body":"first","pullRequestReview":{"databaseId":7}},{"body":"other","pullRequestReview":{"databaseId":8}},
+				  {"body":"second","pullRequestReview":{"databaseId":7}}]}}
 			]}}}}}`))
 	}))
 	defer srv.Close()
@@ -75,7 +77,30 @@ func TestFetchPendingReviewDrafts_ReviewRepliesToThread_ReturnsConflict(t *testi
 	defer func() { githubGraphQLURL = origURL }()
 
 	drafts, err := FetchPendingReviewDrafts(context.Background(), srv.Client(), "o", "r", 1, 7)
-	require.ErrorContains(t, err, "conflict:")
+	require.NoError(t, err)
+	assert.Equal(t, []model.DraftCommentDTO{
+		{Path: "a.go", Body: "own", Side: "RIGHT", Line: 9},
+		{Path: "b.go", Body: "first", Side: "RIGHT", ThreadID: "PRRT_2"},
+		{Path: "b.go", Body: "second", Side: "RIGHT", ThreadID: "PRRT_2"},
+	}, drafts)
+}
+
+func TestFetchPendingReviewDrafts_ReviewRepliesToThreadItStarts_ReturnsUnheldComments(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"data":{"repository":{"pullRequest":{"reviewThreads":{
+			"pageInfo":{"hasNextPage":false},
+			"nodes":[
+				{"diffSide":"RIGHT","originalLine":3,"subjectType":"LINE",
+				 "comments":{"nodes":[{"body":"own","path":"a.go","pullRequestReview":{"databaseId":7}},{"body":"more","pullRequestReview":{"databaseId":7}}]}}
+			]}}}}}`))
+	}))
+	defer srv.Close()
+	origURL := githubGraphQLURL
+	githubGraphQLURL = srv.URL
+	defer func() { githubGraphQLURL = origURL }()
+
+	drafts, err := FetchPendingReviewDrafts(context.Background(), srv.Client(), "o", "r", 1, 7)
+	require.ErrorIs(t, err, ErrUnheldComments)
 	assert.Nil(t, drafts)
 }
 

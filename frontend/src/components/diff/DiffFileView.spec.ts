@@ -43,6 +43,26 @@ describe('DiffFileView', () => {
     wrapper.unmount()
   })
 
+  it('shows a reply draft in its thread, and one whose thread is not shown with the unplaced comments', () => {
+    const thread = {
+      root_id: 1, node_id: 'T1', line: 2, side: 'RIGHT', resolved: true, outdated: false,
+      comments: [{ id: 1, body: 'root', author_login: 'dev' }],
+    } as model.CommentThreadDTO
+    const reply = { path: 'a.ts', line: 0, side: 'RIGHT', body: 'my reply', thread_id: 'T1' } as model.DraftCommentDTO
+    const orphan = { path: 'a.ts', line: 0, side: 'RIGHT', body: 'lost reply', thread_id: 'T9' } as model.DraftCommentDTO
+    const wrapper = mount(DiffFileView, {
+      props: { file, diff, threads: [thread], drafts: [reply, orphan], showThreads: true, wrapLines: true,
+        postComment: vi.fn(), unsentComments: reactive(new Map()) as UnsentComments },
+    })
+    expect(wrapper.text()).not.toContain('Whole file')
+    const toggle = wrapper.findAll('button[aria-expanded]').find((b) => b.text().includes('outside the visible diff'))
+    expect(toggle?.text()).toBe('1 comment outside the visible diff · 1 pending')
+    const inThread = wrapper.findAll('.font-sans').find((el) => el.text().includes('root'))
+    expect(inThread?.text()).toContain('Reply · submitted with your review')
+    expect(inThread?.text()).toContain('my reply')
+    wrapper.unmount()
+  })
+
   it('starts collapsed when every unplaced comment is resolved', async () => {
     const thread = {
       root_id: 1, line: 99, side: 'RIGHT', resolved: true, outdated: true,

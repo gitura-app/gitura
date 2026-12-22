@@ -361,8 +361,9 @@ const {
               <span class="truncate font-mono text-muted-foreground">
                 {{ c.path }}<template v-if="c.line">:{{ c.start_line ? `${c.start_line}–` : '' }}{{ c.line }}</template>
                 <template v-if="c.pointer"> (submodule pointer)</template>
+                <template v-if="c.thread_id"> · reply</template>
                 <template v-if="c.submodule"> · submodule {{ c.submodule }}</template>
-                <span v-if="!changedKeys.has(draftFileKey(c))" class="text-warning">· file no longer in this PR</span>
+                <span v-if="!c.thread_id && !changedKeys.has(draftFileKey(c))" class="text-warning">· file no longer in this PR</span>
               </span>
               <span class="whitespace-pre-wrap break-words">{{ c.body }}</span>
             </li>

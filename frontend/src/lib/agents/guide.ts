@@ -109,7 +109,7 @@ export function draftsFor(guideId: string): GuideDrafts {
 
 /** Tells a diff draft apart from the others in its pending review, as the pending review returns it. */
 export const draftIdentity = (d: model.DraftCommentDTO): string =>
-  JSON.stringify([d.submodule || '', d.path, d.side, d.start_line || 0, d.line, d.body])
+  JSON.stringify([d.submodule || '', d.path, d.side, d.start_line || 0, d.line, d.body, ...(d.thread_id ? [d.thread_id] : [])])
 
 /** Keeps an edited draft at the stop it was written at: its identity includes the body. */
 export function moveDraft(written: Map<string, string>, from: model.DraftCommentDTO, to: model.DraftCommentDTO): void {

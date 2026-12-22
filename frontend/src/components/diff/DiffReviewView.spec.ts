@@ -430,6 +430,20 @@ describe('DiffReviewView nested submodule pointer', () => {
     wrapper.unmount()
   })
 
+  it('hides the synced pending review\'s comments from threads, which show as its drafts', async () => {
+    api.SyncPendingReview.mockResolvedValue({ ...pending(draft('lib')), review_id: 9 })
+    const comment = (id: number, review_id: number) => ({ id, review_id }) as model.ReviewCommentDTO
+    const thread = (root_id: number, comments: model.ReviewCommentDTO[]): model.CommentThreadDTO =>
+      ({ root_id, review_id: 1, node_id: '', comments, resolved: false, path: 'lib', line: 1, side: 'RIGHT', outdated: false })
+    const wrapper = mountView('', { threads: [thread(1, [comment(1, 9)]), thread(2, [comment(2, 1), comment(3, 9)])] })
+    await flushPromises()
+    wrapper.findComponent(DiffFileSidebar).vm.$emit('select', fileKey(lib))
+    await flushPromises()
+    const shown = wrapper.findComponent(FileViewStub).vm.$attrs.threads as model.CommentThreadDTO[]
+    expect(shown.map((t) => [t.root_id, t.comments.map((c) => c.id)])).toEqual([[2, [2]]])
+    wrapper.unmount()
+  })
+
   it("counts the parent PR's unresolved threads only on rows of the parent repository", async () => {
     const thread = (path: string): model.CommentThreadDTO => ({ root_id: 1, review_id: 1, node_id: '', comments: [], resolved: false, path, line: 1, side: 'RIGHT', outdated: false })
     const wrapper = mountView('', { threads: [thread('lib'), thread('lib/vendor')] })

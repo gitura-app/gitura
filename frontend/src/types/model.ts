@@ -911,7 +911,7 @@ export interface ParsedDiffDTO {
  * DraftCommentDTO is the request payload for creating an inline review comment.
  * Uses comfort-fade positioning (line + side), not legacy diff position integers.
  * StartLine and StartSide are only required for multi-line comments.
- * Line 0 marks a comment on the whole file rather than on its lines.
+ * Line 0 marks a comment on the whole file rather than on its lines, unless ThreadID makes it a reply.
  */
 export interface DraftCommentDTO {
   path: string;
@@ -941,6 +941,10 @@ export interface DraftCommentDTO {
    * Range is the submodule's "old..new" (SubmoduleRange) the comment was written against; a mismatch means the bump changed meanwhile.
    */
   range?: string;
+  /**
+   * ThreadID is the CommentThreadDTO.NodeID of the thread a reply draft answers; "" on a draft that starts one.
+   */
+  thread_id?: string;
 }
 /**
  * PendingReviewDTO describes the current pending review state.

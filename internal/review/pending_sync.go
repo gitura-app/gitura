@@ -22,6 +22,7 @@ func (s *Session) pendingReviewState() model.PendingReviewDTO {
 	comments := make([]model.DraftCommentDTO, len(s.pendingComments))
 	copy(comments, s.pendingComments)
 	return model.PendingReviewDTO{
+		ReviewID:       s.pendingReviewID,
 		Comments:       comments,
 		HasPending:     true,
 		HeadSHA:        s.parentHeadSHA(),
@@ -105,6 +106,9 @@ func (s *Session) restoredOnPointer(d model.DraftCommentDTO) bool {
 		if s.prSubmoduleOf[f] == nil && f.GetFilename() == d.Path {
 			rows = append(rows, f)
 		}
+	}
+	if d.ThreadID != "" {
+		return false
 	}
 	if len(rows) == 1 {
 		return s.pointerOf(rows[0]) != nil

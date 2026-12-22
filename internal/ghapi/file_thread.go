@@ -19,3 +19,18 @@ func AddFileReviewThread(ctx context.Context, httpClient *http.Client, reviewNod
 	return runGraphQL(ctx, httpClient, addFileReviewThreadMutation,
 		map[string]any{"reviewID": reviewNodeID, "path": path, "body": body}, nil)
 }
+
+const addReviewThreadReplyMutation = `
+mutation($reviewID: ID!, $threadID: ID!, $body: String!) {
+  addPullRequestReviewThreadReply(input: {pullRequestReviewId: $reviewID, pullRequestReviewThreadId: $threadID, body: $body}) {
+    comment { id }
+  }
+}
+`
+
+// AddReviewThreadReply adds a reply to thread threadNodeID to the pending review reviewNodeID.
+// Returns a "github:" prefixed error on API or HTTP failures.
+func AddReviewThreadReply(ctx context.Context, httpClient *http.Client, reviewNodeID, threadNodeID, body string) error {
+	return runGraphQL(ctx, httpClient, addReviewThreadReplyMutation,
+		map[string]any{"reviewID": reviewNodeID, "threadID": threadNodeID, "body": body}, nil)
+}

@@ -235,10 +235,10 @@ func (s *Session) resetDrafts() {
 // submitParentReview submits req with comments on the loaded PR.
 func (s *Session) submitParentReview(req model.ReviewSubmitRequest, comments []model.DraftCommentDTO) (*github.PullRequestReview, error) {
 	var lineComments []*github.DraftReviewComment
-	var fileComments []model.DraftCommentDTO
+	var graphQLComments []model.DraftCommentDTO
 	for _, c := range comments {
-		if c.Line == 0 {
-			fileComments = append(fileComments, c)
+		if c.Line == 0 || c.ThreadID != "" {
+			graphQLComments = append(graphQLComments, c)
 		} else {
 			lineComments = append(lineComments, draftCommentToGitHub(c))
 		}
@@ -251,8 +251,8 @@ func (s *Session) submitParentReview(req model.ReviewSubmitRequest, comments []m
 		Event:    &req.Verdict,
 		Comments: lineComments,
 	}
-	if len(fileComments) > 0 {
-		return s.submitReviewWithFileComments(request, fileComments)
+	if len(graphQLComments) > 0 {
+		return s.submitReviewOverGraphQL(request, graphQLComments)
 	}
 	return s.createReview(s.prOwner, s.prRepo, s.prNumber, request)
 }
@@ -439,9 +439,9 @@ func (s *Session) deletePendingReview(owner, repo string, number int, id int64) 
 	return nil
 }
 
-// submitReviewWithFileComments submits req plus file-level comments, which the REST review
+// submitReviewOverGraphQL submits req plus file-level comments and replies, which the REST review
 // endpoint cannot take: they join the review over GraphQL while it is still pending.
-func (s *Session) submitReviewWithFileComments(req *github.PullRequestReviewRequest, files []model.DraftCommentDTO) (*github.PullRequestReview, error) {
+func (s *Session) submitReviewOverGraphQL(req *github.PullRequestReviewRequest, comments []model.DraftCommentDTO) (*github.PullRequestReview, error) {
 	event, body := *req.Event, req.Body
 	req.Event, req.Body = nil, nil
 	pending, err := s.createReview(s.prOwner, s.prRepo, s.prNumber, req)
@@ -452,8 +452,14 @@ func (s *Session) submitReviewWithFileComments(req *github.PullRequestReviewRequ
 	s.pendingReviewID = pending.GetID()
 
 	httpClient := s.gitHubHTTP()
-	for _, c := range files {
-		if err := ghapi.AddFileReviewThread(s.ctx, httpClient, pending.GetNodeID(), c.Path, c.Body); err != nil {
+	for _, c := range comments {
+		var err error
+		if c.ThreadID != "" {
+			err = ghapi.AddReviewThreadReply(s.ctx, httpClient, pending.GetNodeID(), c.ThreadID, c.Body)
+		} else {
+			err = ghapi.AddFileReviewThread(s.ctx, httpClient, pending.GetNodeID(), c.Path, c.Body)
+		}
+		if err != nil {
 			return nil, err
 		}
 	}
