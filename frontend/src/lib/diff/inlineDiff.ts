@@ -82,29 +82,38 @@ export function inlineDiff(a: string, b: string): { a: Range[]; b: Range[]; simi
 }
 
 /**
- * Pairs each removed line with the most similar added line after the previous pair and returns
- * the changed ranges of every paired line; lines too unlike any other stay unpaired (undefined).
+ * Pairs removed with added lines, in order, for the highest total similarity and returns the
+ * changed ranges of every paired line; lines too unlike any other stay unpaired (undefined).
  */
 export function pairChanges(dels: string[], adds: string[]): [(Range[] | undefined)[], (Range[] | undefined)[]] {
   const left: (Range[] | undefined)[] = dels.map(() => undefined)
   const right: (Range[] | undefined)[] = adds.map(() => undefined)
-  const everyPair = dels.length * adds.length <= MAX_PAIRS
-  let next = 0
-  dels.forEach((d, i) => {
-    let best: ReturnType<typeof inlineDiff> | null = null
-    let at = -1
-    for (let j = everyPair ? next : Math.max(next, i); j < (everyPair ? adds.length : Math.min(adds.length, i + 1)); j++) {
-      const r = inlineDiff(d, adds[j])
-      if (r.similarity >= MIN_SIMILARITY && (!best || r.similarity > best.similarity)) {
-        best = r
-        at = j
-      }
+  if (dels.length * adds.length > MAX_PAIRS) {
+    dels.forEach((d, i) => {
+      if (i >= adds.length) return
+      const r = inlineDiff(d, adds[i])
+      if (r.similarity < MIN_SIMILARITY) return
+      left[i] = r.a
+      right[i] = r.b
+    })
+    return [left, right]
+  }
+  const diffs = dels.map((d) => adds.map((a) => inlineDiff(d, a)))
+  // best[i][j]: highest similarity sum pairing dels[i..] with adds[j..] in order.
+  const best = Array.from({ length: dels.length + 1 }, () => Array.from<number>({ length: adds.length + 1 }).fill(0))
+  for (let i = dels.length - 1; i >= 0; i--)
+    for (let j = adds.length - 1; j >= 0; j--) {
+      const sim = diffs[i][j].similarity
+      best[i][j] = Math.max(best[i + 1][j], best[i][j + 1], sim >= MIN_SIMILARITY ? sim + best[i + 1][j + 1] : 0)
     }
-    if (!best) return
-    left[i] = best.a
-    right[at] = best.b
-    next = at + 1
-  })
+  for (let i = 0, j = 0; i < dels.length && j < adds.length; ) {
+    const d = diffs[i][j]
+    if (d.similarity >= MIN_SIMILARITY && best[i][j] === d.similarity + best[i + 1][j + 1]) {
+      left[i++] = d.a
+      right[j++] = d.b
+    } else if (best[i][j] === best[i + 1][j]) i++
+    else j++
+  }
   return [left, right]
 }
 

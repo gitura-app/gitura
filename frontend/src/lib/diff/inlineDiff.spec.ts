@@ -43,6 +43,14 @@ describe('pairChanges', () => {
     expect(l).toEqual([undefined, []])
     expect(r).toEqual([undefined, []])
   })
+
+  it('pairs a joined line with its closest old line, not the first that passes', () => {
+    const dels = ['    $receipt = new Receipt(', '        $customer->gateway()->charges->retrieve(', '            $order->latestCharge(),', '    );']
+    const adds = ['    $receipt = new Receipt($customer->gateway()->charges->retrieve($chargeId));']
+    const [l, r] = pairChanges(dels, adds)
+    expect(l.map((x) => x !== undefined)).toEqual([false, true, false, false])
+    expect(pick(adds[0], r[0])).toEqual(['$receipt = new Receipt(', '$chargeId));'])
+  })
 })
 
 describe('markRanges', () => {
