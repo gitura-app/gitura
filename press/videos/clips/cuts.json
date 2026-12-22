@@ -1,11 +1,15 @@
 {"videos": {
-"gitura-Clip-GuidedReview": [["cA1", "cA", 5.0, 14.6], ["cA2", "cA", 22.4, 30.7]],
-"gitura-Clip-RunComment": [["cB1", "cB", 4.0, 10.6], ["cB2", "cB", 24.6, 37.6]],
-"gitura-Clip-StackTree": [["cC1", "cC", 4.0, 15.8]],
-"gitura-Clip-Keyboard": [["cD1", "cD", 4.1, 20.6]],
-"gitura-Clip-OutdatedThread": [["cE1", "cE", 6.0, 19.3]],
-"gitura-Clip-Submodule": [["cF1", "cF", 8.8, 19.6]],
-"gitura-Clip-LocalChanges": [["cG1", "cG", 3.9, 16.2]],
-"gitura-Clip-IgnoredCommenters": [["cH1", "cH", 4.4, 22.6]],
-"gitura-Clip-Conversation": [["cI1", "cI", 3.9, 19.6]]
+"gitura-Clip-GuidedReview": [["cA1", "cA", 4.7, 16.4], ["cA2", "cA", 23.0, 31.6]],
+"gitura-Clip-StackTree": [["cC1", "cC", 4.0, 16.3]],
+"gitura-Clip-Keyboard": [["cD1", "cD", 4.2, 20.8]],
+"gitura-Clip-OutdatedThread": [["cE1", "cE", 4.2, 18.0]],
+"gitura-Clip-Submodule": [["cF1", "cF", 4.0, 13.8]],
+"gitura-Clip-IgnoredCommenters": [["cH1", "cH", 4.3, 23.2]],
+"gitura-Clip-Conversation": [["cI1", "cI", 4.3, 19.7]],
+"gitura-Clip-DesignGrill": [["cJ1", "cJ", 4.3, 24.0]],
+"gitura-Clip-Inbox": [["cK1", "cK", 4.1, 15.1]],
+"gitura-Clip-IgnorePR": [["cL1", "cL", 4.1, 15.9]],
+"gitura-Clip-CollapseResolved": [["cM1", "cM", 4.3, 16.1]],
+"gitura-Clip-MergeConflicts": [["cN1", "cN", 4.3, 17.3]],
+"gitura-Clip-Phone": [["cO1", "cO", 3.9, 21.6]]
 }}
