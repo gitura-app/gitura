@@ -106,6 +106,18 @@ func (s *Sessions) Forget() {
 	clear(s.open)
 }
 
+// Holding reports whether anything would be lost by dropping every Session now: a call under way, or an unsent review.
+func (s *Sessions) Holding() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, o := range s.open {
+		if o.users > 0 || o.session.holdsReview() {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Sessions) acquire(id model.PRID) (*opened, error) {
 	if err := CheckID(id); err != nil {
 		return nil, err

@@ -156,3 +156,55 @@ func TestForget_SubmitUnderWay_NeverPostsAsTheNextAccount(t *testing.T) {
 		return nil
 	})
 }
+
+// duringFetch has f run do once, while a load or reload of pull request 1 is reading its conversation, and returns
+// how often the conversation was read.
+func duringFetch(f *fakePRs, do func()) *atomic.Int32 {
+	var reads atomic.Int32
+	f.before = func(w http.ResponseWriter, r *http.Request) bool {
+		if r.Method == http.MethodGet && r.URL.Path == "/repos/o/r/issues/1/comments" && reads.Add(1) == 1 {
+			do()
+		}
+		if r.Method == http.MethodPatch {
+			_, _ = w.Write([]byte(`{}`))
+			return true
+		}
+		return false
+	}
+	return &reads
+}
+
+func TestLoadPR_DescriptionEditedMeanwhile_KeepsTheEdit(t *testing.T) {
+	f := &fakePRs{}
+	s := sessionsOn(t, f)
+	require.NoError(t, s.With(prID(1), func(p *Session) error {
+		_, err := p.LoadPR()
+		return err
+	}))
+	require.NoError(t, s.With(prID(1), func(p *Session) error {
+		duringFetch(f, func() {
+			_, err := p.UpdateBodyIfUnchanged("pr_body", 0, "", "mine")
+			assert.NoError(t, err)
+		})
+		_, err := p.LoadPR()
+		assert.Equal(t, "mine", p.summary().Body)
+		return err
+	}))
+}
+
+func TestHasThread_ReloadOvertakenByAReply_ReadsAgain(t *testing.T) {
+	f := &fakePRs{}
+	s := sessionsOn(t, f)
+	require.NoError(t, s.With(prID(1), func(p *Session) error {
+		if _, err := p.LoadPR(); err != nil {
+			return err
+		}
+		reads := duringFetch(f, func() {
+			_, err := p.ReplyToComment(10, "ok")
+			assert.NoError(t, err)
+		})
+		assert.ErrorContains(t, p.HasThread(99), "notfound:")
+		assert.Equal(t, int32(2), reads.Load(), "what the reply overtook may hold the thread")
+		return nil
+	}))
+}

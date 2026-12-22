@@ -34,10 +34,12 @@ type ReplyAttempt struct {
 	ID     int64 `json:"id"`
 	UserID int64 `json:"user_id"`
 	// PR is as ReplyProposal's.
-	PR        string    `json:"pr" db:"pr"`
-	ThreadID  int64     `json:"thread_id"`
-	Body      string    `json:"body"`
-	StartedAt time.Time `json:"started_at"`
+	PR       string `json:"pr" db:"pr"`
+	ThreadID int64  `json:"thread_id"`
+	// ProposalID is the proposal it was sent for, which may be gone.
+	ProposalID string    `json:"proposal_id"`
+	Body       string    `json:"body"`
+	StartedAt  time.Time `json:"started_at"`
 }
 
 // ReplyProposalEvent is one entry of the log across a user's reply proposals. Agents wait on it, by ID. Body is the

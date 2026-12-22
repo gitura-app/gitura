@@ -40,15 +40,21 @@ func (s *Session) ReloadReviewActivity() ([]model.CommentThreadDTO, error) {
 	if s.summary() == nil {
 		return s.GetCommentThreads(true)
 	}
+	_, err := s.reloadActivity()
+	return s.Loaded().Threads, err
+}
+
+// reloadActivity is ReloadReviewActivity for a loaded pull request; kept is false when a change made here meanwhile
+// overtook it, so it stored nothing.
+func (s *Session) reloadActivity() (kept bool, err error) {
 	started := s.nextSeq()
 	talk, err := s.fetchConversation(nil)
 	if err != nil {
-		return nil, err
+		return false, err
 	}
 	s.dataMu.Lock()
 	defer s.dataMu.Unlock()
-	s.keepConversation(talk, started)
-	return cloneThreads(s.threads), nil
+	return s.keepConversation(talk, started), nil
 }
 
 // ReplyToComment posts a reply to an existing review thread.
@@ -70,15 +76,20 @@ func (s *Session) Reply(ctx context.Context, threadRootID int64, body string) (m
 	}
 
 	var created *github.PullRequestComment
+	var answer *github.Response
 	err := sendUnlessPosted(func(start time.Time) (string, bool, error) {
 		c, err := s.postedReply(ctx, threadRootID, body, start)
 		created = c
 		return c.GetHTMLURL(), c != nil, err
 	}, func() (*github.Response, error) {
 		c, resp, err := s.api().PullRequests.CreateCommentInReplyTo(ctx, s.prOwner, s.prRepo, s.prNumber, body, threadRootID)
-		created = c
+		created, answer = c, resp
 		return resp, err
 	})
+	if err != nil && !Uncertain(err) && ambiguous(answer) {
+		// Not listed right after the send doesn't mean GitHub won't still create it.
+		err = &uncertainError{err: err}
+	}
 	if err != nil {
 		return model.ReviewCommentDTO{}, fmt.Errorf("github: create comment: %w", err)
 	}
@@ -109,7 +120,7 @@ func (s *Session) FindReply(ctx context.Context, threadRootID int64, body string
 // Uncertain reports whether err ended a send that may have reached GitHub all the same.
 func Uncertain(err error) bool {
 	var u *uncertainError
-	return errors.As(err, &u)
+	return errors.As(err, &u) && !errors.Is(err, ErrSignedOut)
 }
 
 // HasThread checks that thread rootID is on the pull request and takes replies, reading its threads again when it
@@ -122,17 +133,26 @@ func (s *Session) HasThread(rootID int64) error {
 	if err := s.ensureLoaded(); err != nil {
 		return err
 	}
-	if s.takesReplies(rootID) {
-		return nil
-	}
-	if _, err := s.ReloadReviewActivity(); err != nil {
-		return err
+	for range reloadTries {
+		if s.takesReplies(rootID) {
+			return nil
+		}
+		kept, err := s.reloadActivity()
+		if err != nil {
+			return err
+		}
+		if kept {
+			break
+		}
 	}
 	if !s.takesReplies(rootID) {
 		return fmt.Errorf("notfound:thread %d", rootID)
 	}
 	return nil
 }
+
+// reloadTries is how often HasThread reads the threads when changes made here keep overtaking it.
+const reloadTries = 3
 
 func (s *Session) takesReplies(rootID int64) bool {
 	s.dataMu.Lock()
@@ -177,16 +197,16 @@ func (s *Session) postedReply(ctx context.Context, rootID int64, body string, st
 		if err != nil {
 			return nil, err
 		}
-		if c.GetInReplyTo() == rootID && c.GetUser().GetLogin() == login && sameText(c.GetBody(), body) && !c.GetCreatedAt().Before(since) {
+		if c.GetInReplyTo() == rootID && c.GetUser().GetLogin() == login && SameText(c.GetBody(), body) && !c.GetCreatedAt().Before(since) {
 			return c, nil
 		}
 	}
 	return nil, nil
 }
 
-// sameText reports whether a and b are the same text but for what GitHub may change in a body it stores: line endings
+// SameText reports whether a and b are the same text but for what GitHub may change in a body it stores: line endings
 // and surrounding space.
-func sameText(a, b string) bool {
+func SameText(a, b string) bool {
 	normal := func(s string) string { return strings.TrimSpace(strings.ReplaceAll(s, "\r\n", "\n")) }
 	return normal(a) == normal(b)
 }
@@ -210,7 +230,7 @@ func (s *Session) UpdateBodyIfUnchanged(kind string, id int64, expected, next st
 	case "issue_comment":
 		err = s.updateIssueCommentBody(id, expected, next)
 	case "review_comment":
-		err = s.updateReviewCommentBody(id, expected, next)
+		err = s.updateReviewCommentBody(s.ctx, id, expected, next)
 	case "review":
 		err = s.updateReviewBody(id, expected, next)
 	default:
@@ -223,6 +243,17 @@ func (s *Session) UpdateBodyIfUnchanged(kind string, id int64, expected, next st
 	logger.L.Info("UpdateBodyIfUnchanged complete", "kind", kind, "id", id)
 	s.changed()
 	return next, nil
+}
+
+// EditReply replaces the text of the user's reply id with next while GitHub still holds expected, its requests bound
+// to ctx.
+// Error prefixes: "conflict:" — the body changed on GitHub; "github:" — API error.
+func (s *Session) EditReply(ctx context.Context, id int64, expected, next string) error {
+	err := s.updateReviewCommentBody(ctx, id, expected, next)
+	if err == nil {
+		s.changed()
+	}
+	return err
 }
 
 func bodyConflict(current, expected string) error {
@@ -248,7 +279,7 @@ func (s *Session) updatePRBody(expected, next string) error {
 	s.editData(func() {
 		pr := *s.prCache
 		pr.Body = next
-		s.prCache = &pr
+		s.prCache, s.bodyAt = &pr, s.dataSeq
 	})
 	return nil
 }
@@ -274,15 +305,15 @@ func (s *Session) updateIssueCommentBody(id int64, expected, next string) error 
 	return nil
 }
 
-func (s *Session) updateReviewCommentBody(id int64, expected, next string) error {
-	c, _, err := s.api().PullRequests.GetComment(s.ctx, s.prOwner, s.prRepo, id)
+func (s *Session) updateReviewCommentBody(ctx context.Context, id int64, expected, next string) error {
+	c, _, err := s.api().PullRequests.GetComment(ctx, s.prOwner, s.prRepo, id)
 	if err != nil {
 		return fmt.Errorf("github: get review comment: %w", err)
 	}
 	if err := bodyConflict(c.GetBody(), expected); err != nil {
 		return err
 	}
-	if _, _, err = s.api().PullRequests.UpdateComment(s.ctx, s.prOwner, s.prRepo, id, github.UpdatePullRequestCommentRequest{Body: next}); err != nil {
+	if _, _, err = s.api().PullRequests.UpdateComment(ctx, s.prOwner, s.prRepo, id, github.UpdatePullRequestCommentRequest{Body: next}); err != nil {
 		return fmt.Errorf("github: edit review comment: %w", err)
 	}
 	s.editData(func() {

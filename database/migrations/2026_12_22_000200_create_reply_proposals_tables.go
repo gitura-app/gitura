@@ -50,6 +50,7 @@ func createReplyProposalsTables(ctx context.Context) error {
 		table.ForeignID("user_id").Constrained().CascadeOnDelete()
 		table.String("pr")
 		table.BigInteger("thread_id")
+		table.String("proposal_id")
 		table.MediumText("body")
 		table.Timestamp("started_at")
 

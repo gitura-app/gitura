@@ -24,8 +24,8 @@ type localReview struct {
 }
 
 // StartLocalReview opens the changes in a local checkout for review. base is
-// gitlocal.BaseMergeBase or gitlocal.BaseHEAD. Restarting on the same repository keeps
-// draft comments and viewed marks. Emits "local:changed" when the working tree changes.
+// gitlocal.BaseMergeBase or gitlocal.BaseHEAD. Starting again on the same repository keeps
+// draft comments and viewed marks, also after it was closed. Emits "local:changed" when the working tree changes.
 // Returns the session's ID, for StopLocalReview.
 //
 // Error prefixes: "validation:" — unknown base; "git:" — not a repository or git failed.
@@ -39,26 +39,24 @@ func (s *Session) StartLocalReview(path, base string) (int64, error) {
 	if _, err := gitlocal.ResolveBase(s.ctx, dir, base); err != nil {
 		return 0, err
 	}
-	viewed := map[fileID]string{}
-	old := s.local.Load()
-	sameDir := old != nil && old.dir == dir
-	if sameDir {
-		old.mu.Lock()
-		viewed = maps.Clone(old.viewed)
-		old.mu.Unlock()
-	}
 	s.prMu.Lock()
 	defer s.prMu.Unlock()
 	if s.loadGen.Load() != gen {
 		return 0, errSuperseded
 	}
-	if !sameDir {
+	viewed := map[fileID]string{}
+	if old := s.lastLocal; old != nil && old.dir == dir {
+		old.mu.Lock()
+		viewed = maps.Clone(old.viewed)
+		old.mu.Unlock()
+	} else {
 		s.resetDrafts()
 	}
 
 	ctx, cancel := context.WithCancel(s.ctx)
+	s.lastLocal = &localReview{dir: dir, base: base, viewed: viewed, stop: cancel, session: gen}
 	// One swap, not a stop then a store, so two overlapping starts can't leave a watcher running.
-	if prev := s.local.Swap(&localReview{dir: dir, base: base, viewed: viewed, stop: cancel, session: gen}); prev != nil {
+	if prev := s.local.Swap(s.lastLocal); prev != nil {
 		prev.stop()
 	}
 	go s.watchLocal(ctx, dir)

@@ -125,6 +125,9 @@ func (s *Session) load(gen int64) (model.PullRequestSummary, error) {
 	defer s.dataMu.Unlock()
 	s.keepConversation(talk, started)
 	pr.CommentCount, pr.UnresolvedCount = len(s.threads), countUnresolved(s.threads)
+	if s.prCache != nil && started < s.bodyAt {
+		pr.Body = s.prCache.Body
+	}
 	s.prCache = pr
 	s.commits = nil
 	logger.L.Info("LoadPR complete", "pr", s.ID().String(), "threads", pr.CommentCount, "unresolved", pr.UnresolvedCount)
@@ -180,15 +183,16 @@ func (s *Session) nextSeq() int64 {
 	return s.dataSeq
 }
 
-// keepConversation stores talk, fetched since started, unless a later fetch or a change was stored meanwhile.
-// Callers hold dataMu.
-func (s *Session) keepConversation(talk conversation, started int64) {
+// keepConversation stores talk, fetched since started, unless a later fetch or a change was stored meanwhile, and
+// reports whether it did. Callers hold dataMu.
+func (s *Session) keepConversation(talk conversation, started int64) bool {
 	if started < s.dataAt {
-		return
+		return false
 	}
 	s.dataAt = started
 	s.threads, s.issueComments = talk.threads, talk.comments
 	s.reviews = ghapi.DecorateReviewsWithThreadStatus(talk.reviews, talk.threads)
+	return true
 }
 
 // editData runs fn, a change to the conversation, under dataMu, so a fetch that started before it doesn't undo it.

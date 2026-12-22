@@ -119,6 +119,11 @@ func (a *App) postProposal(store *proposal.Store, s *review.Session, id, body st
 func sendReply(ctx context.Context, s *review.Session, claim proposal.Claim, body string) (reply model.ReviewCommentDTO, uncertain bool, err error) {
 	thread := claim.Proposal.ThreadID
 	for _, earlier := range claim.Earlier {
+		own := earlier.ProposalID == claim.Proposal.ID
+		if !own && !review.SameText(earlier.Body, body) {
+			// What another proposal left is a reply of its own, not a draft of this one.
+			continue
+		}
 		// A later attempt may have edited the reply the first one left, so each text is looked for since the first.
 		reply, ok, err := s.FindReply(ctx, thread, earlier.Body, claim.Earlier[0].StartedAt)
 		if err != nil {
@@ -127,8 +132,11 @@ func sendReply(ctx context.Context, s *review.Session, claim proposal.Claim, bod
 		if !ok {
 			continue
 		}
-		// The user may have changed the text since that attempt.
-		if _, err := s.UpdateBodyIfUnchanged("review_comment", reply.ID, reply.Body, body); err != nil {
+		if review.SameText(reply.Body, body) {
+			return reply, false, nil
+		}
+		// The user changed the text since that attempt.
+		if err := s.EditReply(ctx, reply.ID, reply.Body, body); err != nil {
 			return model.ReviewCommentDTO{}, true, err
 		}
 		return reply, false, nil

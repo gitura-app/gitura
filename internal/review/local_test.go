@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"app/internal/gitlocal"
 	"app/internal/model"
 )
 
@@ -282,4 +283,24 @@ func stopLocal(s *Session) {
 	if l := s.local.Load(); l != nil {
 		s.StopLocalReview(l.session)
 	}
+}
+
+func TestStartLocalReview_SameCheckoutAfterClosing_KeepsDrafts(t *testing.T) {
+	dir, other := t.TempDir(), t.TempDir()
+	for _, d := range []string{dir, other} {
+		gitRun(t, d, "init", "-q", "-b", "main")
+		gitRun(t, d, "commit", "-q", "--allow-empty", "-m", "a")
+	}
+	s := NewSessions(Deps{Ctx: t.Context(), Emit: func(string, ...any) {}}).Local()
+	open := func(d string) {
+		session, err := s.StartLocalReview(d, gitlocal.BaseHEAD)
+		require.NoError(t, err)
+		s.StopLocalReview(session)
+	}
+	open(dir)
+	s.pendingComments = []model.DraftCommentDTO{{Body: "mine"}}
+	open(dir)
+	assert.Len(t, s.pendingComments, 1)
+	open(other)
+	assert.Empty(t, s.pendingComments)
 }

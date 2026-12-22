@@ -344,6 +344,7 @@ func mapGraphQLThread(node graphQLThread) model.CommentThreadDTO {
 			DiffHunk:     c.DiffHunk,
 			CreatedAt:    c.CreatedAt,
 			IsSuggestion: strings.Contains(c.Body, "```suggestion"),
+			HTMLURL:      c.URL,
 			Pending:      c.State == "PENDING",
 		})
 	}

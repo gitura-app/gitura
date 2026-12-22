@@ -59,6 +59,10 @@ func newAgent(t *testing.T) *agent {
 				}
 				out.Heads = append(out.Heads, found)
 			}
+			if q.PRs != nil && q.PRs[0].Repo == "partly" {
+				out.PRs = []*model.PRStatus{{PRID: model.PRID{Owner: "o", Repo: "r", Number: 1}}}
+				out.Error, err = "github: couldn't read the checks", nil
+			}
 			return out, err
 		},
 	}))
@@ -137,6 +141,15 @@ func TestGetPullRequest_ByReferenceOrBranch_DescribesIt(t *testing.T) {
 	for _, args := range []map[string]any{{}, {"pr": "o/r#1", "branch": "feat"}, {"repo": "o/r"}, {"repo": "r", "branch": "b"}, {"pr": "o/r"}} {
 		assert.Contains(t, a.call("get_pull_request", args, nil), "validation:", args)
 	}
+}
+
+func TestGetPullRequest_StatusReadInPart_SaysSo(t *testing.T) {
+	a := newAgent(t)
+	var got struct {
+		Warning string `json:"warning"`
+	}
+	require.Empty(t, a.call("get_pull_request", map[string]any{"pr": "o/partly#1"}, &got))
+	assert.Equal(t, "github: couldn't read the checks", got.Warning)
 }
 
 func TestListReviewThreads_ResolvedAndIgnored_LeavesThemOut(t *testing.T) {

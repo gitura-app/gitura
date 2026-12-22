@@ -82,17 +82,18 @@ type getOut struct {
 	// Found is false when the branch has no pull request.
 	Found    bool                    `json:"found" jsonschema:"false when the branch has no pull request; the other fields are then empty"`
 	Status   *model.PRStatus         `json:"status,omitempty"`
+	Warning  string                  `json:"warning,omitempty" jsonschema:"why part of status, such as the checks, couldn't be read"`
 	Body     string                  `json:"body,omitempty" jsonschema:"the description, markdown"`
 	Reviews  []model.ReviewDTO       `json:"reviews,omitempty" jsonschema:"submitted reviews with a verdict, a message or threads"`
 	Comments []model.IssueCommentDTO `json:"general_comments,omitempty" jsonschema:"comments on the pull request itself, not on lines"`
 }
 
 func (t tools) get(_ context.Context, _ *mcp.CallToolRequest, in getIn) (*mcp.CallToolResult, getOut, error) {
-	status, err := t.find(in)
+	status, warning, err := t.find(in)
 	if err != nil || status == nil {
 		return nil, getOut{}, err
 	}
-	out := getOut{Found: true, Status: status}
+	out := getOut{Found: true, Status: status, Warning: warning}
 	err = t.Reviews.With(status.PRID, func(s *review.Session) error {
 		if _, err := s.ReloadReviewActivity(); err != nil {
 			return err
@@ -111,35 +112,35 @@ func (t tools) get(_ context.Context, _ *mcp.CallToolRequest, in getIn) (*mcp.Ca
 	return nil, out, nil
 }
 
-// find returns the status of the pull request in names, nil when a branch has none.
-func (t tools) find(in getIn) (*model.PRStatus, error) {
+// find returns the status of the pull request in names, nil when a branch has none, and what of it couldn't be read.
+func (t tools) find(in getIn) (status *model.PRStatus, warning string, err error) {
 	byBranch := in.Repo != "" || in.Branch != ""
 	if (in.PR != "") == byBranch {
-		return nil, errors.New("validation: give pr, or repo and branch")
+		return nil, "", errors.New("validation: give pr, or repo and branch")
 	}
 	if byBranch {
 		owner, repo, ok := strings.Cut(in.Repo, "/")
 		if !ok || in.Branch == "" {
-			return nil, errors.New("validation: give repo as owner/repo, and branch")
+			return nil, "", errors.New("validation: give repo as owner/repo, and branch")
 		}
 		res, err := t.Statuses(model.PRStatusQuery{Heads: []model.PRHead{{Owner: owner, Repo: repo, Branch: in.Branch}}})
 		if err != nil {
-			return nil, err
+			return nil, "", err
 		}
-		return res.Heads[0], nil
+		return res.Heads[0], res.Error, nil
 	}
 	id, err := parsePR(in.PR)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	res, err := t.Statuses(model.PRStatusQuery{PRs: []model.PRID{id}})
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if res.PRs[0] == nil {
-		return nil, fmt.Errorf("notfound: pull request %s", id)
+		return nil, "", fmt.Errorf("notfound: pull request %s", id)
 	}
-	return res.PRs[0], nil
+	return res.PRs[0], res.Error, nil
 }
 
 // Limits on what one list_review_threads answer carries.
@@ -171,7 +172,7 @@ type threadsOut struct {
 type threadOut struct {
 	ID       int64  `json:"id" jsonschema:"pass to propose_replies as thread_id"`
 	Path     string `json:"path"`
-	Line     int    `json:"line,omitempty" jsonschema:"0 or absent for a comment on the whole file or on lines that are gone"`
+	Line     int    `json:"line,omitempty" jsonschema:"absent for a comment on the whole file; on an outdated thread it may be the line in the commit commented on, not in the file now"`
 	Side     string `json:"side,omitempty" jsonschema:"RIGHT for the new version of the file, LEFT for the old one"`
 	Resolved bool   `json:"resolved,omitempty"`
 	Outdated bool   `json:"outdated,omitempty"`

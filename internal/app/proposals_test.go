@@ -221,3 +221,38 @@ func TestNoticeClicked_Proposal_OpensThePullRequest(t *testing.T) {
 	}})
 	assert.Equal(t, &launchTarget{repo: "o/r", ref: "12", proposals: true}, a.launch.Load())
 }
+
+func TestPostProposal_EarlierReplyOfADiscardedProposal_IsLeftAlone(t *testing.T) {
+	a, talk, thread := talkApp(t)
+	first := propose(t, a, thread)
+	postLosingAnswer(t, a, talk, first, "fixed in abc")
+	require.NoError(t, a.DiscardProposal(first))
+
+	_, err := a.PostProposal(propose(t, a, thread), "also added a test", false)
+
+	require.NoError(t, err)
+	comments := talk.Comments()
+	require.Len(t, comments, 3)
+	assert.Equal(t, "fixed in abc", comments[1].Body)
+	assert.Equal(t, "also added a test", comments[2].Body)
+}
+
+func TestPostProposal_LostAnswerListedLate_IsFoundByTheRetry(t *testing.T) {
+	a, talk, thread := talkApp(t)
+	id := propose(t, a, thread)
+	talk.Break = func(r *http.Request) (int, bool) {
+		if isReply(r) {
+			return http.StatusBadGateway, false
+		}
+		return 0, false
+	}
+	_, err := a.PostProposal(id, "words", false)
+	require.Error(t, err)
+	talk.Break = nil
+	talk.Say("me", "words", thread)
+
+	_, err = a.PostProposal(id, "words", false)
+
+	require.NoError(t, err)
+	assert.Len(t, talk.Comments(), 2, "GitHub created the first one after the lookup")
+}

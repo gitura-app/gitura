@@ -72,6 +72,8 @@ type Session struct {
 	// dataSeq numbers fetches of the conversation and changes made to it, and dataAt is the latest one stored, so a
 	// fetch that started before a change or a later fetch doesn't undo it.
 	dataSeq, dataAt int64
+	// bodyAt is dataSeq at the last edit made here to the description.
+	bodyAt int64
 
 	// loadingMu guards loading, the load ensureLoaded waits for instead of starting its own.
 	loadingMu sync.Mutex
@@ -129,6 +131,8 @@ type Session struct {
 
 	// local is set while reviewing a local checkout instead of a PR; see StartLocalReview.
 	local atomic.Pointer[localReview]
+	// lastLocal is the checkout the drafts and viewed marks belong to, also once it is closed; guarded by prMu.
+	lastLocal *localReview
 }
 
 // lockLoaded loads the pull request unless it is loaded, and takes prMu, which the caller releases when err is nil.
@@ -188,17 +192,20 @@ func newSession(d Deps, id model.PRID, c *caches) *Session {
 		ctx: d.Ctx, user: d.User, prOwner: id.Owner, prRepo: id.Repo, prNumber: id.Number, caches: c, onChange: d.Changed,
 		viewerLogin: d.Login, ignoredLogins: d.Ignored, emit: d.Emit,
 	}
+	// Each reads the client first: the next account's is there only once retired is set.
 	s.ghClient = func() *github.Client {
+		c := d.Client()
 		if s.retired.Load() {
 			return nil
 		}
-		return d.Client()
+		return c
 	}
 	s.gitHubHTTP = func() *http.Client {
+		c := d.HTTP()
 		if s.retired.Load() {
 			return &http.Client{Transport: refusal{}}
 		}
-		return d.HTTP()
+		return c
 	}
 	return s
 }

@@ -32,9 +32,10 @@ type Claim struct {
 	Proposal imodel.ReplyProposal
 	Token    string
 	// Earlier are earlier posts to this thread, for this proposal or one before it, that may have reached GitHub,
-	// oldest first; posts of the same text are one, with the first one's start. Look on the thread for a reply with
-	// any of their texts since the first one's start before sending again: a later post may have edited the reply an
-	// earlier one left, whose creation then predates the text it has.
+	// oldest first; a proposal's posts of the same text are one, with the first one's start. Look on the thread for a
+	// reply with any of their texts since the first one's start before sending again: a later post may have edited the
+	// reply an earlier one left, whose creation then predates the text it has. Only a reply left by this proposal may be
+	// edited into the new text.
 	Earlier []models.ReplyAttempt
 }
 
@@ -76,10 +77,10 @@ func (s *Store) Begin(ctx context.Context, id, body string, resolve bool) (Claim
 // startAttempt records that body is about to be sent for proposal r, and returns the earlier attempts on its thread.
 func (s *Store) startAttempt(ctx context.Context, r models.ReplyProposal, body string, now time.Time) ([]models.ReplyAttempt, error) {
 	earlier, err := s.attempts(r.PR, r.ThreadID).OrderBy("id").Get(ctx)
-	if err != nil || slices.ContainsFunc(earlier, func(a models.ReplyAttempt) bool { return a.Body == body }) {
+	if err != nil || slices.ContainsFunc(earlier, func(a models.ReplyAttempt) bool { return a.ProposalID == r.ID && a.Body == body }) {
 		return earlier, err
 	}
-	a := models.ReplyAttempt{UserID: s.user, PR: r.PR, ThreadID: r.ThreadID, Body: body, StartedAt: now}
+	a := models.ReplyAttempt{UserID: s.user, PR: r.PR, ThreadID: r.ThreadID, ProposalID: r.ID, Body: body, StartedAt: now}
 	if err := model.Create(ctx, &a); err != nil {
 		return nil, err
 	}
