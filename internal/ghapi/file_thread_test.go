@@ -133,3 +133,44 @@ func TestMapGraphQLThread_FileSubject_HasNoLine(t *testing.T) {
 	assert.Zero(t, dto.Line)
 	assert.False(t, dto.Outdated)
 }
+
+func TestAddReviewThread_LineRangeAndFile_SendSubjectAndPositionAndReturnCommentID(t *testing.T) {
+	var got []map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Variables map[string]any `json:"variables"`
+		}
+		require.NoError(t, json.NewDecoder(r.Body).Decode(&req))
+		got = append(got, req.Variables)
+		_, _ = w.Write([]byte(`{"data":{"addPullRequestReviewThread":{"thread":{"comments":{"nodes":[{"id":"C_1","body":"stored"}]}}}}}`))
+	}))
+	defer srv.Close()
+	origURL := githubGraphQLURL
+	githubGraphQLURL = srv.URL
+	defer func() { githubGraphQLURL = origURL }()
+
+	c, err := AddReviewThread(context.Background(), srv.Client(), "PRR_1",
+		model.DraftCommentDTO{Path: "a.go", Body: "range", Line: 9, Side: "RIGHT", StartLine: 7, StartSide: "RIGHT"})
+	require.NoError(t, err)
+	assert.Equal(t, ReviewComment{ID: "C_1", Body: "stored"}, c)
+	_, err = AddReviewThread(context.Background(), srv.Client(), "PRR_1", model.DraftCommentDTO{Path: "a.go", Body: "file", Side: "RIGHT"})
+	require.NoError(t, err)
+
+	assert.Equal(t, []map[string]any{
+		{"reviewID": "PRR_1", "path": "a.go", "body": "range", "subject": "LINE", "line": float64(9), "side": "RIGHT", "startLine": float64(7), "startSide": "RIGHT"},
+		{"reviewID": "PRR_1", "path": "a.go", "body": "file", "subject": "FILE"},
+	}, got)
+}
+
+func TestAddReviewThread_AnswerWithoutThread_ReturnsError(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"data":{"addPullRequestReviewThread":{"thread":null}}}`))
+	}))
+	defer srv.Close()
+	origURL := githubGraphQLURL
+	githubGraphQLURL = srv.URL
+	defer func() { githubGraphQLURL = origURL }()
+
+	_, err := AddReviewThread(context.Background(), srv.Client(), "PRR_1", model.DraftCommentDTO{Path: "a.go", Body: "x"})
+	require.ErrorContains(t, err, "github:")
+}

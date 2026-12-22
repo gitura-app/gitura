@@ -8,11 +8,13 @@ const SetFileViewed = vi.fn()
 const AddDraftComment = vi.fn()
 const DeleteDraftComment = vi.fn()
 const UpdateDraftComment = vi.fn()
+const SyncPendingReview = vi.fn()
 vi.mock('@/api/pr', () => ({
   SetFileViewed: (...a: unknown[]) => SetFileViewed(...a),
   AddDraftComment: (...a: unknown[]) => AddDraftComment(...a),
   DeleteDraftComment: (...a: unknown[]) => DeleteDraftComment(...a),
   UpdateDraftComment: (...a: unknown[]) => UpdateDraftComment(...a),
+  SyncPendingReview: (...a: unknown[]) => SyncPendingReview(...a),
   GetFileDiff: vi.fn().mockResolvedValue({}),
   GetPRFiles: vi.fn(),
   GetViewedFiles: vi.fn(),
@@ -352,6 +354,17 @@ describe('useDiffReview.draftsSettled', () => {
     await removing
     await editing
     expect(UpdateDraftComment).toHaveBeenLastCalledWith(0, 'same', 'changed')
+  })
+
+  it('loads the pending review GitHub changed when deleting its last draft kept it', async () => {
+    const kept = 'conflict: your pending review changed on GitHub since gitura loaded it; the changes are loaded here, so it was kept'
+    DeleteDraftComment.mockRejectedValueOnce(new Error(kept))
+    SyncPendingReview.mockResolvedValueOnce(pending({ comments: [{ id: 2, path: 'a.go', line: 4, side: 'RIGHT', body: 'added by an agent' }] }))
+    const review = useDiffReview()
+    review.pendingReview.value = pending({ comments: [{ id: 1, path: 'a.go', line: 3, side: 'RIGHT', body: 'only' }] })
+    const [only] = review.pendingReview.value.comments ?? []
+    await expect(review.deleteDraftComment(only)).rejects.toThrow(kept)
+    expect(review.pendingReview.value?.comments?.map((c) => c.body)).toEqual(['added by an agent'])
   })
 
   it('finds a queued delete\'s draft when it runs, after earlier writes moved it', async () => {

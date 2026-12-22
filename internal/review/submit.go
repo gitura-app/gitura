@@ -17,8 +17,8 @@ import (
 )
 
 // SubmitReview submits all pending draft comments as a single review.
-// If an existing GitHub pending review was synced, it is deleted first so
-// there is no conflict when creating the new submitted review.
+// A pending review synced from GitHub is edited in place to hold the drafts, then submitted; one gitura left
+// half-built is deleted first, as GitHub allows one pending review per user.
 // Drafts on submodule files go first, as one review per submodule PR that has their lines in its
 // diff, or as single comments there, unless req.Submodules folds them; the rest are quoted in the
 // review body. A retry after a failure does not repost the submodule reviews or comments that went through.
@@ -26,7 +26,8 @@ import (
 // Side effect: clears pendingReviewID and pendingComments on success.
 // Error prefix: "auth:" — no client; "notfound:" — no PR loaded; "validation:" — bad verdict or
 // submodule choice, or an empty review; "conflict:" — a submodule PR closed or moved on since it was
-// loaded, or a choice differs from that of an earlier attempt that may have reached GitHub; "github:" — API error.
+// loaded, a choice differs from that of an earlier attempt that may have reached GitHub, or the synced
+// review changed on GitHub (its changes are then merged into the drafts); "github:" — API error.
 func (s *Session) SubmitReview(req model.ReviewSubmitRequest) (model.ReviewSubmitResult, error) {
 	s.prMu.Lock()
 	defer s.prMu.Unlock()
@@ -44,8 +45,8 @@ func (s *Session) SubmitReview(req model.ReviewSubmitRequest) (model.ReviewSubmi
 		return s.reconciledParent(parentURL, quoted)
 	}
 
-	// A synced, half-built or still-pending review is recreated below from the local comments;
-	// GitHub allows one pending review per user, so it has to go first.
+	// A half-built or still-pending review is recreated below from the local comments; GitHub allows one
+	// pending review per user, so it has to go first. A synced review is edited in place instead.
 	if err := s.dropPendingReview(); err != nil {
 		return model.ReviewSubmitResult{}, err
 	}
@@ -57,6 +58,12 @@ func (s *Session) SubmitReview(req model.ReviewSubmitRequest) (model.ReviewSubmi
 	result := model.ReviewSubmitResult{SubmoduleReviewURLs: s.subReviewURLs, SubmoduleCommentURLs: s.subCommentURLs, FoldedComments: len(folded)}
 	body := withFolded(req.Body, folded)
 	if s.onlySubmoduleReviews(comments, body, req.Verdict) {
+		// Every comment of a synced review was deleted here, so nothing is left in it to submit.
+		if s.synced != nil {
+			if err := s.deletePendingReview(s.prOwner, s.prRepo, s.prNumber, s.synced.id); err != nil {
+				return model.ReviewSubmitResult{}, err
+			}
+		}
 		s.resetDrafts()
 		return result, nil
 	}
@@ -89,6 +96,9 @@ func (s *Session) prepareSubmit(req model.ReviewSubmitRequest) (parentURL string
 	if parentURL, folded, err = s.reconcileUncertain(); err != nil || parentURL != "" {
 		return parentURL, folded, err
 	}
+	if err := s.refreshSynced(); err != nil {
+		return "", 0, err
+	}
 	if err := s.revalidateTargets(req.Submodules); err != nil {
 		return "", 0, err
 	}
@@ -99,6 +109,10 @@ func (s *Session) prepareSubmit(req model.ReviewSubmitRequest) (parentURL string
 // gone through, quoting folded submodule drafts; drafts added since stay pending for another submit.
 func (s *Session) reconciledParent(url string, folded int) (model.ReviewSubmitResult, error) {
 	if n := len(s.pendingComments); n > 0 {
+		if s.synced != nil {
+			// The synced review went with that submit, so what is left goes as a new review.
+			s.unlinkSynced(nil)
+		}
 		return model.ReviewSubmitResult{}, fmt.Errorf("conflict: your earlier review did go through (%s); the %d comments added since are still pending, submit again to post them", url, n)
 	}
 	result := model.ReviewSubmitResult{HTMLURL: url, SubmoduleReviewURLs: s.subReviewURLs, SubmoduleCommentURLs: s.subCommentURLs, FoldedComments: folded}
@@ -226,6 +240,7 @@ func (s *Session) onlySubmoduleReviews(comments []model.DraftCommentDTO, body, v
 // resetDrafts drops the pending review state.
 func (s *Session) resetDrafts() {
 	s.pendingReviewID = 0
+	s.synced = nil
 	s.pendingComments = nil
 	s.pendingHeadSHA = ""
 	s.subReviewURLs, s.subCommentURLs, s.orphans = nil, nil, nil
@@ -244,6 +259,9 @@ func (s *Session) submitParentReview(req model.ReviewSubmitRequest, comments []m
 		}
 	}
 
+	if s.synced != nil {
+		return s.submitSynced(req, comments)
+	}
 	commitSHA := s.reviewCommitSHA()
 	request := &github.PullRequestReviewRequest{
 		CommitID: &commitSHA,
@@ -414,7 +432,7 @@ type orphanReview struct {
 
 // dropPendingReview deletes the pending review on the loaded PR and those failed submits left, if any.
 func (s *Session) dropPendingReview() error {
-	if s.pendingReviewID != 0 {
+	if s.pendingReviewID != 0 && s.synced == nil {
 		if err := s.deletePendingReview(s.prOwner, s.prRepo, s.prNumber, s.pendingReviewID); err != nil {
 			return err
 		}
@@ -455,7 +473,7 @@ func (s *Session) submitReviewOverGraphQL(req *github.PullRequestReviewRequest, 
 	for _, c := range comments {
 		var err error
 		if c.ThreadID != "" {
-			err = ghapi.AddReviewThreadReply(s.ctx, httpClient, pending.GetNodeID(), c.ThreadID, c.Body)
+			_, err = ghapi.AddReviewThreadReply(s.ctx, httpClient, pending.GetNodeID(), c.ThreadID, c.Body)
 		} else {
 			err = ghapi.AddFileReviewThread(s.ctx, httpClient, pending.GetNodeID(), c.Path, c.Body)
 		}

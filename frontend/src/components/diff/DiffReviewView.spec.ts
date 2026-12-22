@@ -125,6 +125,32 @@ describe('DiffReviewView submit dialog', () => {
     wrapper.unmount()
   })
 
+  it('reloads the drafts merged from GitHub after a submit found the pending review changed there, counting none it lost as posted', async () => {
+    const { wrapper, submit } = await openDialog()
+    const changed = 'conflict: your pending review changed on GitHub since gitura loaded it; the changes are loaded here, check them and submit again'
+    api.SubmitReview.mockRejectedValueOnce(new Error(changed))
+    // GitHub deleted the comment on main.go; the submodule draft was not posted.
+    api.SyncPendingReview.mockResolvedValueOnce(pending(subDraft('lib/a.c')))
+
+    submit()?.click()
+    await flushPromises()
+    expect(toastError).toHaveBeenCalledWith('Could not submit the review: ' + changed, {})
+    expect(document.body.textContent).toContain('1 pending comment')
+    wrapper.unmount()
+  })
+
+  it('still says a submodule draft was posted when the submit then found the pending review changed on GitHub', async () => {
+    const { wrapper, submit } = await openDialog()
+    const changed = 'conflict: your pending review changed on GitHub since gitura loaded it; the changes are loaded here, check them and submit again'
+    api.SubmitReview.mockRejectedValueOnce(new Error(changed))
+    api.SyncPendingReview.mockResolvedValueOnce(pending(draft('main.go')))
+
+    submit()?.click()
+    await flushPromises()
+    expect(toastError).toHaveBeenCalledWith('Could not submit the review: ' + changed, { description: expect.stringContaining('already posted') })
+    wrapper.unmount()
+  })
+
   it('reloads the drafts after a failed submit and says when some were already posted', async () => {
     const { wrapper, submit } = await openDialog()
     api.SubmitReview.mockRejectedValueOnce(new Error('github: 422'))

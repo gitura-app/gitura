@@ -146,16 +146,18 @@ export function useReviewSubmit(review: DiffReview, opts: {
       events.threadsChanged()
       void loadFiles()
     } catch (err) {
-      const before = pendingCount.value
       // Drafts already posted to a submodule PR before the failure leave the pending review; a submodule PR found
       // closed or moved on no longer takes comments or Viewed marks, which the file list shows too.
       const synced = await loadPendingReview()
       await Promise.all([loadSubmoduleDrafts(), errorMessage(err).includes('conflict:') && loadFiles()])
       snapshotReview()
+      // A pending review that changed on GitHub was merged into the drafts on this PR's files, so those it lost
+      // there weren't posted; drafts on submodule files can still have been.
+      const merged = errorMessage(err).includes('changed on GitHub')
       const left = new Set((pendingReview.value?.comments ?? []).map(draftIdentity))
-      const posted = synced ? drafts.filter((d) => !left.has(draftIdentity(d))) : []
+      const posted = synced ? drafts.filter((d) => !left.has(draftIdentity(d)) && (!merged || !!d.submodule)) : []
       if (posted.length) events.sent(token, posted)
-      toast.error('Could not submit the review: ' + errorMessage(err), pendingCount.value < before ? { description: 'Some comments were already posted and are no longer pending.' } : {})
+      toast.error('Could not submit the review: ' + errorMessage(err), posted.length ? { description: 'Some comments were already posted and are no longer pending.' } : {})
       submitLoading.value = false
     }
   }

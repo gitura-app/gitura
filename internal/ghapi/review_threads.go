@@ -50,6 +50,7 @@ type graphQLCommentConnection struct {
 }
 
 type graphQLComment struct {
+	ID           string          `json:"id"`
 	DatabaseID   int64           `json:"databaseId"`
 	Body         string          `json:"body"`
 	Author       graphQLActor    `json:"author"`
@@ -96,6 +97,7 @@ query($owner: String!, $repo: String!, $number: Int!, $after: String) {
           comments(first: 100) {
             pageInfo { hasNextPage endCursor }
             nodes {
+              id
               databaseId
               body
               author { login avatarUrl }
@@ -196,7 +198,7 @@ func pendingDrafts(node graphQLThread, reviewID int64) ([]model.DraftCommentDTO,
 	root, replies := node.Comments.Nodes[0], node.Comments.Nodes[1:]
 	if inReview(root) {
 		if slices.ContainsFunc(replies, inReview) {
-			// A reply needs the thread's ID, which a thread started by the resubmitted review doesn't have yet.
+			// Such a reply would be stranded if the review went on GitHub: its thread goes with it.
 			return nil, false
 		}
 		return startedThread(node, root)
@@ -204,7 +206,7 @@ func pendingDrafts(node graphQLThread, reviewID int64) ([]model.DraftCommentDTO,
 	var drafts []model.DraftCommentDTO
 	for _, c := range replies {
 		if inReview(c) {
-			drafts = append(drafts, model.DraftCommentDTO{Path: root.Path, Body: c.Body, Side: node.DiffSide, ThreadID: node.ID})
+			drafts = append(drafts, model.DraftCommentDTO{Path: root.Path, Body: c.Body, Side: node.DiffSide, ThreadID: node.ID, RemoteID: c.ID})
 		}
 	}
 	return drafts, true
@@ -212,7 +214,7 @@ func pendingDrafts(node graphQLThread, reviewID int64) ([]model.DraftCommentDTO,
 
 // startedThread returns the draft for a thread whose first comment, root, the pending review holds.
 func startedThread(node graphQLThread, root graphQLComment) ([]model.DraftCommentDTO, bool) {
-	d := model.DraftCommentDTO{Path: root.Path, Body: root.Body, Side: node.DiffSide, DiffHunk: root.DiffHunk}
+	d := model.DraftCommentDTO{Path: root.Path, Body: root.Body, Side: node.DiffSide, DiffHunk: root.DiffHunk, RemoteID: root.ID}
 	// GitHub reports line 1 on a file thread.
 	if node.SubjectType == "FILE" {
 		return []model.DraftCommentDTO{d}, true

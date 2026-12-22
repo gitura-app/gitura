@@ -235,7 +235,13 @@ export function useDiffReview(local = false) {
   }
 
   async function deleteDraftComment(draft: model.DraftCommentDTO): Promise<void> {
-    await draftWrite(() => DeleteDraftComment(draftAt(draft.id), draft.body))
+    try {
+      await draftWrite(() => DeleteDraftComment(draftAt(draft.id), draft.body))
+    } catch (err) {
+      // Deleting the last draft found the pending review changed on GitHub, so its changes were loaded instead.
+      if (errorMessage(err).includes('changed on GitHub')) await loadPendingReview()
+      throw err
+    }
   }
 
   async function discardPendingReview(): Promise<void> {

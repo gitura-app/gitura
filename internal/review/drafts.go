@@ -89,7 +89,8 @@ func (s *Session) prDraft(comment *model.DraftCommentDTO) error {
 // parentHeadSHA is the commit the pending drafts on the loaded PR's own files were written on, "" when there are
 // none: drafts on submodule files are pinned to their bump instead.
 func (s *Session) parentHeadSHA() string {
-	if !slices.ContainsFunc(s.pendingComments, func(d model.DraftCommentDTO) bool { return d.Submodule == "" }) {
+	// A synced review stays on its commit, its drafts deleted or not.
+	if s.synced == nil && !slices.ContainsFunc(s.pendingComments, func(d model.DraftCommentDTO) bool { return d.Submodule == "" }) {
 		return ""
 	}
 	return s.pendingHeadSHA
@@ -128,9 +129,10 @@ func (s *Session) UpdateDraftComment(index int, expected, body string) (model.Pe
 }
 
 // DeleteDraftComment removes the pending draft at index, provided it still reads expected.
-// Removing the last draft discards the whole pending review.
-// Error prefixes: "conflict:" — draft moved or changed, or its last submit may have reached GitHub;
-// "github:" — API error.
+// Removing the last draft discards the whole pending review, unless a synced one changed on GitHub since it
+// was loaded: its changes are then merged into the drafts and it is kept.
+// Error prefixes: "conflict:" — draft moved or changed, its last submit may have reached GitHub, or the
+// synced review changed on GitHub; "github:" — API error.
 func (s *Session) DeleteDraftComment(index int, expected string) (model.PendingReviewDTO, error) {
 	s.prMu.Lock()
 	defer s.prMu.Unlock()
@@ -138,6 +140,9 @@ func (s *Session) DeleteDraftComment(index int, expected string) (model.PendingR
 		return model.PendingReviewDTO{}, err
 	}
 	if len(s.pendingComments) == 1 {
+		if kept, err := s.keepChangedSynced(s.pendingComments[index].ID, expected); kept || err != nil {
+			return s.pendingReviewState(), err
+		}
 		// Otherwise a synced GitHub pending review would be restored, comment and all, on the next sync.
 		if err := s.discardPendingReview(); err != nil {
 			return model.PendingReviewDTO{}, err

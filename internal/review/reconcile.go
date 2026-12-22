@@ -518,7 +518,7 @@ func submitted(r *github.PullRequestReview, id int64) bool {
 
 // pendingOutcome finds what an uncertain submit of pending review p published: the review once submitted,
 // nothing once it is gone or still pending. One still pending joins the orphans, so the submit deletes it and
-// sends its drafts again with what it now chooses.
+// sends its drafts again with what it now chooses, unless it is the synced review, which the submit edits again.
 func (s *Session) pendingOutcome(p orphanReview) finder {
 	return func(time.Time) (string, bool, error) {
 		r, gone, err := s.readReview(p)
@@ -528,7 +528,9 @@ func (s *Session) pendingOutcome(p orphanReview) finder {
 		case err != nil:
 			return "", false, err
 		case r.GetID() == p.id && r.GetState() == "PENDING":
-			s.orphans = append(s.orphans, p)
+			if s.synced == nil || s.synced.id != p.id {
+				s.orphans = append(s.orphans, p)
+			}
 			return "", false, nil
 		case !submitted(r, p.id):
 			return "", false, fmt.Errorf("GitHub read review %d back as neither that review pending nor submitted", p.id)

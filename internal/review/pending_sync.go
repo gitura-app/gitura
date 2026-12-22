@@ -16,7 +16,8 @@ import (
 // pendingReviewState returns the current in-memory pending review state.
 // Returns PendingReviewDTO{HasPending: false} when no pending review exists.
 func (s *Session) pendingReviewState() model.PendingReviewDTO {
-	if len(s.pendingComments) == 0 {
+	// A synced review stays pending on GitHub, its drafts all deleted or not, until a submit or discard settles it.
+	if len(s.pendingComments) == 0 && s.synced == nil {
 		return model.PendingReviewDTO{HasPending: false, InFlightReview: s.parentAttempt.inFlight()}
 	}
 	comments := make([]model.DraftCommentDTO, len(s.pendingComments))
@@ -51,7 +52,7 @@ func (s *Session) SyncPendingReview() (model.PendingReviewDTO, error) {
 	}
 
 	// If we already have local state, return it directly.
-	if len(s.pendingComments) > 0 || s.parentAttempt != nil {
+	if len(s.pendingComments) > 0 || s.parentAttempt != nil || s.synced != nil {
 		return s.pendingReviewState(), nil
 	}
 	return s.restorePendingReview()
@@ -72,7 +73,7 @@ func (s *Session) restorePendingReview() (model.PendingReviewDTO, error) {
 		s.ctx, s.gitHubHTTP(), s.prOwner, s.prRepo, s.prNumber, reviewID,
 	)
 	if err != nil {
-		// Adopting the review without its comments would let the next submit delete them.
+		// Adopted without all its comments, the review would hide those it lacks until it is submitted.
 		return model.PendingReviewDTO{}, err
 	}
 	if err := s.loadPRFiles(); err != nil {
@@ -80,6 +81,9 @@ func (s *Session) restorePendingReview() (model.PendingReviewDTO, error) {
 	}
 	s.pendingReviewID = reviewID
 	s.pendingHeadSHA = reviewCommit
+	s.adoptSynced(pending, drafts)
+	// Adopted, it is edited in place, no longer an orphan for a submit to delete.
+	s.orphans = slices.DeleteFunc(s.orphans, func(o orphanReview) bool { return o == orphanReview{s.prOwner, s.prRepo, s.prNumber, reviewID} })
 	s.pendingComments = nil
 	for _, d := range drafts {
 		d.Pointer = s.restoredOnPointer(d)
@@ -153,7 +157,8 @@ func (s *Session) discardPendingReview() error {
 		}
 	}
 	if len(kept) > 0 {
-		s.pendingReviewID, s.orphans = 0, kept
+		// Kept as an orphan when its delete failed, the synced review is now one to delete, not to edit.
+		s.pendingReviewID, s.orphans, s.synced = 0, kept, nil
 		return errors.Join(errs...)
 	}
 	s.resetDrafts()

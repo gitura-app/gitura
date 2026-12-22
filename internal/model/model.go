@@ -340,6 +340,9 @@ type DraftCommentDTO struct {
 	Bump string `json:"-"`
 	// DiffHunk is the hunk GitHub shows a restored draft under, ending at its line.
 	DiffHunk string `json:"-"`
+	// RemoteID is the node ID of the GitHub comment a draft is, in a pending review gitura loaded from GitHub;
+	// "" for a draft not yet there.
+	RemoteID string `json:"-"`
 }
 
 // PendingReviewDTO describes the current pending review state.
