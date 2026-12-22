@@ -32,7 +32,9 @@ Read the feature's pages and components (`frontend/src/pages`, `frontend/src/com
 
 ### 2. Demo data
 
-Record only the demo account `gitura-dev` against the public sandbox repo `gitura-app/trailhead`: its PRs are opened by your `gh` login with `gitura-dev` requested as reviewer, plus one PR by `gitura-dev` itself. `python3 press/seed/seed.py` (needs `just demo-server` running and signed in) closes the open PRs, force-pushes every branch back to its start and reopens them with their seeded reviews; the PRs and their content live in `press/seed/project.py`. Each run opens new PR numbers, so read them from its output. Run it before each clip that depends on the starting state. **Done when** the app's PR list shows only the six sandbox PRs.
+Record only the demo account `gitura-dev` against the public sandbox repo `gitura-app/trailhead`: its PRs are opened by your `gh` login with `gitura-dev` requested as reviewer, plus one PR by `gitura-dev` itself. `python3 press/seed/seed.py` (needs `just demo-server` running and signed in) closes the open PRs, force-pushes every branch back to its start and reopens them with their seeded reviews; the PRs and their content live in `press/seed/project.py`. Each run opens new PR numbers, so read them from its output. Run it before each clip that depends on the starting state. It reads the `gitura-dev` token from the demo server's database, so sign in there first. **Done when** the app's PR list shows only the eight sandbox PRs.
+
+Beats that need an agent use stand-ins pointed at the demo server: `press/videos/demo/agent/run.sh <PR numbers>` runs `claude -p` for a guided review, and `python3 press/videos/agent.py grill|inbox|reset` opens a design grill, posts an inbox decision, or clears both, deterministically. Sign the MCP bridge in once with `~/.local/share/gitura-demo/gitura-server mcp login --server http://localhost:9311`, and always pass `--server http://localhost:9311`: a `GITURA_SERVER` in your shell points at your real server. The server build has no **Run comment** or **Review local changes** (desktop only), so it can't record them.
 
 ### 2b. Write and voice the narration (demo only)
 
@@ -104,7 +106,7 @@ Write `<work-dir>/cuts.json` (format in `video.py`'s docstring), one entry per v
 
 Add the demo's title to a top-level `"framed": ["<title>"]` in `cuts.json` (not the feature clips: creators frame those themselves). `build` then renders it through [`remotion/`](remotion/src/Framed.tsx): the app in a rounded, shadowed window on the card background, springing to full frame (with motion blur) for each card and chapter, from the `card`/`chapter` log rows to the `stage` row `hideStage()` logs. It needs Node; the first run installs the project and downloads Remotion's headless Chrome. A 90 s render takes about a minute and a half; a failed render (Chrome's `ERR_NETWORK_CHANGED`) just needs re-running.
 
-`python3 video.py build <dir>` writes `<title>.mp4` (1920×1200) and `<title>-small.mp4` (1440×900). For each feature clip, `python3 video.py gif <dir> <title>…` then writes `<title>.gif` (960 px wide, 15 fps); keep each under about 10 MB by trimming the clip, not by lowering the frame rate. **Done when** `color_range=tv` prints for both MP4s and you have looked at a frame on each side of every seam.
+`python3 video.py build <dir>` writes `<title>.mp4` (1920×1200) and `<title>-small.mp4` (1440×900); a portrait recording (the Phone clip, 780×1688) keeps its own shape, at its size and three-quarters of it. For each feature clip, `python3 video.py gif <dir> <title>…` then writes `<title>.gif` (960 px wide, or half the width of a portrait clip; 15 fps); keep each under about 10 MB by trimming the clip, not by lowering the frame rate. **Done when** `color_range=tv` prints for both MP4s and you have looked at a frame on each side of every seam.
 
 ### 7. Check the videos
 

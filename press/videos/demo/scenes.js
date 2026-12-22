@@ -23,15 +23,22 @@
   };
   const N = 8;
 
-  // Off camera, before the first clip: no tours, no ignored commenters, the list as the storyboard opens on it.
+  // Off camera, before the first clip: no tours or grills, nothing ignored, the list as the storyboard opens on it.
   S.prep = async (d) => {
     d.caption(''); d.step(''); d.unring(); d.progress(0);
-    // Run before starting the take's agent: earlier takes' tours would sit next to its tour in Guided reviews.
-    rail('Guided reviews').click(); await d.sleep(1500);
-    for (const b of [...document.querySelectorAll('button[aria-label^="Delete "]')]) { b.click(); await d.sleep(600); }
+    // Run before starting the take's agents: earlier takes' tours and grills would sit next to theirs.
+    // Guided reviews and Design grills show in the rail only once one exists.
+    for (const view of ['Guided reviews', 'Design grills']) {
+      const b = document.querySelector(`nav[aria-label="App navigation"] button[aria-label="${view}"]`); if (!b) continue;
+      b.click(); await d.sleep(1500);
+      for (const x of [...document.querySelectorAll('button[aria-label^="Delete "]')]) { x.click(); await d.sleep(600); }
+    }
+    localStorage.removeItem('gitura.guideFileList');
     document.querySelector('[aria-label^="Account menu"]').click(); await d.sleep(600); item('Settings').click(); await d.sleep(1200);
-    const t = item('Ignored commenters', d.dialog()); t.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })); await d.sleep(900);
-    for (const b of [...d.dialog().querySelectorAll('button[aria-label$=" from ignored commenters"]')]) { b.click(); await d.sleep(600); }
+    for (const [t, sel] of [['Ignored commenters', 'button[aria-label$=" from ignored commenters"]'], ['Pull request list', 'button[aria-label$=" in the list again"]']]) {
+      item(t, d.dialog()).dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })); await d.sleep(900);
+      for (const b of [...d.dialog().querySelectorAll(sel)]) { b.click(); await d.sleep(600); }
+    }
     d.btn('Close', d.dialog()).click(); await d.sleep(800);
     rail('Pull requests').click(); await d.sleep(1500);
     if (!document.querySelector('[aria-label="Include PRs I authored"]')) { rail('Pull requests').click(); await d.sleep(1500); }
@@ -40,6 +47,13 @@
     }
     d.btn('List').click(); document.querySelector('[aria-label="Refresh pull request list"]').click();
     await d.sleep(4000); await d.need('Rate-limit the trips API');
+    // Hide test files is saved server-side, so a take that turned it on leaves it on.
+    row('Redesign the trip card').click(); await until(d, () => document.querySelector('nav[aria-label="App navigation"] button[aria-label^="Files changed"]'), 'review page');
+    rail('Files changed').click(); await until(d, () => /File \d+ of/.test(document.body.innerText), 'file list'); await d.sleep(800);
+    document.querySelector('[aria-label^="Display options"]').click(); await d.sleep(600);
+    const hide = item('Hide test files'); if (hide.getAttribute('aria-checked') === 'true') { hide.click(); await d.sleep(800); }
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await d.sleep(400);
+    document.querySelector('[aria-label="Back to pull requests"]').click(); await d.need('Rate-limit the trips API');
   };
 
   // Off camera, after a seed: opens every PR the demo shows once, so its diff is cached.
@@ -55,7 +69,7 @@
 
   S.intro = async (d) => {
     d.intro('Code review for <em>the agent era</em>', 'A desktop app for GitHub reviews',
-      [['bot', 'Guided reviews'], ['terminal', 'Run commands'], ['list-tree', 'Stacks'], ['folder-git-2', 'Local changes']]);
+      [['bot', 'Guided reviews'], ['list-tree', 'Stacks'], ['message-circle-question', 'Design grills'], ['inbox', 'Inbox']]);
     await d.sleep(700); await d.say('intro'); await d.sleep(400); d.hideStage(); await d.sleep(500);
   };
 
@@ -83,48 +97,15 @@
 
   // Split from `guide` so the agent's thinking time can be cut between them.
   S.answer = async (d, L) => {
-    const reply = () => [...document.querySelectorAll('section li')].find(li => li.firstElementChild?.innerText.trim() === 'Agent');
+    const reply = () => [...document.querySelectorAll('section li')].find(li => /^Agent\n/.test(li.innerText.trim()));
     await until(d, reply, 'agent answer', 20 * 60000);
     L('answered'); await d.sleep(500);
     await d.ring(reply(), 4); await d.zoom(reply(), 1.3); await d.sleep(2200); await d.zoom(); d.unring(); await d.sleep(300);
   };
 
-  S.run = async (d, L) => {
-    d.caption(''); await toList(d);
-    await openPR(d, 'Rate-limit the trips API', 'Conversation', 'Thread 1 of');
-    d.step('Hand off a comment', 2); d.progress(2 / N);
-    await d.caption('Hand a comment to your coding agent', '<b>Run comment</b> runs Claude Code in the PR\'s checkout', 'terminal');
-    const v = d.say('run');
-    await d.sleep(1600);
-    const runs = () => [...document.querySelectorAll('button[aria-expanded]')].filter(b => b.innerText.includes('Ask Claude Code'));
-    await d.click(must(d.btn('Run comment'), 'Run comment'));
-    // The panel re-mounts older runs as it opens, so the new run is the one still running.
-    const mine = await until(d, () => runs().find(b => !/exit \d/.test(b.innerText)), 'new run');
-    await hold(d, v, 1000); L('run');
-    // claude -p prints only when it finishes; this wait is cut.
-    S.lastRun = await until(d, () => mine.isConnected && /exit \d/.test(mine.innerText) && mine, 'run to finish', 180000);
-    L('ran'); await d.sleep(1200);
-  };
-
-  S.runOut = async (d, L) => {
-    // The caption would sit on the run panel, which is what this beat shows.
-    d.caption('');
-    const t0 = Date.now(), v = d.say('runOut');
-    const r = must(S.lastRun?.isConnected && S.lastRun, 'the new run');
-    if (r.getAttribute('aria-expanded') !== 'true') await d.click(r);
-    await d.sleep(700);
-    const out = must([...r.parentElement.querySelectorAll('*')].find(e => e.childElementCount === 0 && e.innerText?.trim() === 'OUTPUT'), 'OUTPUT');
-    out.scrollIntoView({ block: 'start', behavior: 'smooth' }); await d.sleep(700);
-    // The output box caps its height, so scroll it down to the proposed diff as a reader would.
-    const pre = out.nextElementSibling;
-    await d.ring(pre, 4); await Promise.all([d.zoom(pre, 1.4), d.sleep(2400)]);
-    pre.scrollTo({ top: pre.scrollHeight, behavior: 'smooth' });
-    await holdOut(d, v, 'runOut', t0, 6000); d.unring(); L('runOut');
-  };
-
   S.tree = async (d, L) => {
     d.caption(''); await toList(d);
-    d.step('Stacks', 3); d.progress(3 / N);
+    d.step('Stacks', 2); d.progress(2 / N);
     await d.caption('Stacks, as a tree', '<b>Tree</b> nests each PR under the one it builds on', 'list-tree');
     const t0 = Date.now(), v = d.say('tree');
     await d.sleep(1700);
@@ -137,10 +118,10 @@
   S.files = async (d, L) => {
     d.caption(''); await d.click(d.btn('List')); await d.sleep(600);
     await openPR(d, 'Redesign the trip card', 'Files changed', 'File 1 of 6');
-    d.step('Files', 4); d.progress(4 / N);
-    await d.caption('Hide the noise', '<b>Filter files</b> · Hide test files', 'file-diff');
+    d.step('Files', 3); d.progress(3 / N);
+    await d.caption('Hide the noise', '<b>Display options</b> · Hide test files', 'file-diff');
     let v = d.say('files');
-    await d.click('[aria-label^="Filter files"]'); await d.sleep(300);
+    await d.click('[aria-label^="Display options"]'); await d.sleep(300);
     await d.click(item('Hide test files')); await d.sleep(500);
     await d.key('Escape'); await d.need('2 hidden');
     await hold(d, v, 1200); L('files');
@@ -159,7 +140,7 @@
   S.outdated = async (d, L) => {
     d.caption(''); await d.key('q'); await until(d, () => document.querySelector('[data-pr-key]'), 'PR list'); await d.sleep(600);
     await openPR(d, 'Show distances in miles or kilometres', 'Conversation', 'Thread 1 of 3');
-    d.step('Outdated threads', 5); d.progress(5 / N);
+    d.step('Outdated threads', 4); d.progress(4 / N);
     await d.caption('Outdated? See the code now', '<b>Show current code</b> on any outdated thread', 'rotate-ccw-clock');
     await d.key('ArrowRight', '→'); await d.sleep(700); await d.key('ArrowRight', '→'); await d.need('Thread 3 of 3');
     const t0 = Date.now(), v = d.say('outdated');
@@ -173,7 +154,7 @@
   S.submodule = async (d, L) => {
     d.caption(''); await d.key('q'); await until(d, () => document.querySelector('[data-pr-key]'), 'PR list'); await d.sleep(600);
     await openPR(d, 'Bump trailhead-ui for the new card styles', 'Files changed', 'File 1 of 5');
-    d.step('Submodules', 6); d.progress(6 / N);
+    d.step('Submodules', 5); d.progress(5 / N);
     await d.caption('Inside the submodule', 'A bump lists the files it changes', 'git-commit');
     const v = d.say('submodule');
     const head = must([...document.querySelectorAll('li[role=none]')].find(e => /^submodules$/i.test(e.innerText.trim())), 'Submodules group');
@@ -183,29 +164,11 @@
     await hold(d, v, 1500); L('submodule');
   };
 
-  // Browser mode has no native folder chooser: answer the picker's call with the folder a user would pick, so the
-  // frames show what the desktop app does once a folder is chosen. StartLocalReview itself is real.
-  S.local = async (d, L) => {
-    d.caption(''); await d.key('q'); await until(d, () => document.querySelector('[data-pr-key]'), 'PR list'); await d.sleep(600);
-    d.step('Local changes', 7); d.progress(7 / N);
-    window.__origFetch ??= window.fetch;
-    window.fetch = (u, o) => typeof o?.body === 'string' && o.body.includes('"methodID":1391561384') // OpenFolderPicker
-      ? Promise.resolve(new Response('"/tmp/trailhead"', { headers: { 'Content-Type': 'application/json' } })) : window.__origFetch(u, o);
-    try {
-      await d.caption('Review before you push', 'Uncommitted changes, like a PR', 'folder-git-2');
-      const v = d.say('local');
-      await d.click('[aria-label="Start a review"]'); await d.sleep(300);
-      await d.click(item('Review local changes')); await d.need('File 1 of 2');
-      await d.sleep(1600); await d.key('n'); await d.need('File 2 of 2');
-      await hold(d, v, 1500); L('local');
-    } finally { window.fetch = window.__origFetch; }
-  };
-
   // The line is far shorter than the clicks, so it starts on the tab and the edit trims the menu and the close.
   S.ignore = async (d, L) => {
     d.caption(''); await d.key('q'); await until(d, () => document.querySelector('[data-pr-key]'), 'PR list'); await d.sleep(600);
     await openPR(d, 'Rate-limit the trips API', 'Overview', 'Coverage report');
-    d.step('Ignored commenters', 8); d.progress(8 / N);
+    d.step('Ignored commenters', 6); d.progress(6 / N);
     await d.caption('Mute the bots', '<b>Ignored commenters</b> hides their comments', 'volume-x');
     const general = () => must([...document.querySelectorAll('section')].find(s => s.querySelector('h2')?.innerText.trim() === 'General comments'), 'General comments');
     await d.ring(general().children[1], 4); await d.sleep(1000); d.unring();
@@ -226,6 +189,43 @@
     await until(d, () => general().querySelector('h2 + span')?.innerText.trim() === '0', 'comment hidden');
     await d.ring(general(), 4);
     await hold(d, v, 0); await d.sleep(500); d.unring(); L('ignore');
+  };
+
+  // Needs `press/videos/agent.py grill` running: it answers the send and writes the doc on Finish.
+  S.grill = async (d, L) => {
+    d.caption(''); await d.key('q'); await until(d, () => document.querySelector('[data-pr-key]'), 'PR list'); await d.sleep(600);
+    d.step('Design grills', 7); d.progress(7 / N);
+    await d.click(rail('Design grills')); await d.need('Offline trip sync'); await d.sleep(600);
+    await d.click('text=Offline trip sync'); await d.need('When should cached trips refresh?'); await d.sleep(900);
+    await d.caption('Get grilled on the design', 'A recommendation and its trade-offs on every question', 'message-circle-question');
+    const v = d.say('grill');
+    const answers = () => must(document.querySelector('[role=group][aria-label^="Answers to"]'), 'answers');
+    const pick = (t) => must([...answers().querySelectorAll('button')].find(b => b.innerText.includes(t)), t);
+    const q = (t) => must([...document.querySelectorAll('nav[aria-label="Questions"] button')].find(b => b.innerText.trim() === t), t);
+    await d.ring(pick('On reconnect, in the background'), 2); await Promise.all([d.zoom(answers(), 1.35), d.sleep(1800)]);
+    await d.click(pick('On reconnect, in the background')); d.unring(); await d.zoom();
+    await d.click(q('What wins when a trip changed on both sides?')); await d.click(pick('The server, keeping a local copy'));
+    await d.click(q('How long do we keep cached trips?')); await d.click(pick('30 days since last opened'));
+    await d.click(must(d.btn('Send 3 to agent'), 'Send 3 to agent')); await d.need('That settles it');
+    await d.click(must(d.btn('Finish grill'), 'Finish grill')); await d.click(must(d.btn('Finish grill', await until(d, () => d.dialog(), 'confirmation')), 'Finish grill to confirm'));
+    await d.need('Design doc written');
+    await hold(d, v, 1200); L('grill');
+  };
+
+  // Needs `press/videos/agent.py inbox` running: it posted the item and closes it a few seconds after the answer.
+  S.inbox = async (d, L) => {
+    d.caption(''); d.step('Inbox', 8); d.progress(8 / N);
+    await d.click(rail('Inbox')); await d.need('Ship the offline trips stack?'); await d.sleep(600);
+    await d.click(must([...document.querySelectorAll('[aria-label="Inbox items"] button')].find(b => b.innerText.includes('Ship the offline trips stack?')), 'inbox row'));
+    await d.need('Merge all three'); await d.sleep(700);
+    await d.caption('Decisions come to you', 'An agent asks in your <b>Inbox</b>; answer in one click', 'inbox');
+    const v = d.say('inbox');
+    const card = must(document.querySelector('article'), 'inbox item');
+    await d.ring(card, 6); await d.sleep(2200); d.unring();
+    await d.click(must([...card.querySelectorAll('button')].find(b => b.innerText.trim() === 'Merge all three'), 'Merge all three'));
+    await d.need('Sent to the agent');
+    await until(d, () => document.body.innerText.includes('Nothing waits on you'), 'item done', 20000);
+    await hold(d, v, 1200); L('inbox');
   };
 
   S.outro = async (d) => {

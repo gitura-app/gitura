@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 root=$(git rev-parse --show-toplevel)
 R=gitura-app/trailhead
 demo=${GITURA_DEMO_HOME:-$HOME/.local/share/gitura-demo}
-printf '{"mcpServers": {"gitura": {"command": "env", "args": ["XDG_RUNTIME_DIR=%s/run", "%s/gitura-server", "mcp"]}}}\n' "$demo" "$demo" > mcp.json
+printf '{"mcpServers": {"gitura": {"command": "%s/gitura-server", "args": ["mcp", "--server", "http://localhost:9311"]}}}\n' "$demo" > mcp.json
 read -r -d '' PROMPT <<EOF || true
 The reviewer wants a guided review in gitura of the stacked pull requests $R#$1, #$2 and #$3 (each targets the branch of the one before it). Read them with gh, then plan and start the tour yourself, following the skill: stops in merge order, one per PR, each with notes, the lines to look at and the questions a reviewer should ask. Title it "Offline trips stack". Questions render as plain text, so no backticks in them.
 

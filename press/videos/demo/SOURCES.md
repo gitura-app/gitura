@@ -1,0 +1,5 @@
+- voice-ref.wav: LJ Speech clips LJ001-0001, -0003, -0006 (public domain), via huggingface.co/datasets/MikhailT/lj-speech
+- sfx/click*: Kenney "UI Audio" click1, click3, mouseclick1 (CC0), kenney.nl/assets/ui-audio
+- sfx/key*: Kenney "Interface Sounds" tick_001, tick_002, tick_004 (CC0), kenney.nl/assets/interface-sounds
+- sfx/whoosh1: qubodup, "Swosh swoosh whoosh air sound" (CC0), freesound.org/s/60026 (HQ preview)
+- music.mp3: The_Mountain, "Technology Upbeat" (Pixabay Content License), pixabay.com/music/corporate-technology-upbeat-199140/
