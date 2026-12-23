@@ -481,6 +481,7 @@ func TestVersion_ChangedField_ChangesHash(t *testing.T) {
 		"checks":     func(s *model.PRStatus) { s.Checks.Pending++ },
 		"failure":    func(s *model.PRStatus) { s.Checks.Failures[0].Name = "c" },
 		"run":        func(s *model.PRStatus) { s.Checks.Runs = []model.PRCheck{{Name: "d", State: "queued"}} },
+		"rerun":      func(s *model.PRStatus) { s.Checks.Failures[0].URL = "https://ci/2" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := status()

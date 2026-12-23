@@ -89,7 +89,7 @@ func (s *PRStatus) Version() string {
 	listed := slices.Concat(s.Checks.Failures, s.Checks.Runs)
 	checks := make([]string, len(listed))
 	for i, c := range listed {
-		checks[i] = c.Name + "\x00" + c.State
+		checks[i] = c.Name + "\x00" + c.State + "\x00" + c.URL
 	}
 	slices.Sort(checks)
 	// UpdatedAt covers edited comments, which change no count. Mergeable is left out: it drops to "unknown" whenever the
