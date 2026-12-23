@@ -309,6 +309,18 @@ func TestFetchPRStatuses_MixedChecks_RollsUpBothKinds(t *testing.T) {
 	}, got.Checks)
 }
 
+func TestFetchPRStatuses_CheckURLs_KeepOnlyWebLinks(t *testing.T) {
+	got := fetchOne(t, `{"statusCheckRollup":{"contexts":{"nodes":[
+		{"name":"run","conclusion":"FAILURE","detailsUrl":"javascript:alert(1)"},{"context":"status","state":"SUCCESS","targetUrl":"data:text/html,x"},
+		{"context":"plain","state":"SUCCESS","targetUrl":"http://ci/1"}]}}}`)
+	urls := make([]string, len(got.Checks.Runs))
+	for i, c := range got.Checks.Runs {
+		urls[i] = c.URL
+	}
+	assert.Equal(t, []string{"", "", "http://ci/1"}, urls)
+	assert.Empty(t, got.Checks.Failures[0].URL)
+}
+
 func TestFetchPRStatuses_CheckCounts_DecideState(t *testing.T) {
 	for name, tc := range map[string]struct{ counts, want string }{
 		"no checks":               {``, "none"},

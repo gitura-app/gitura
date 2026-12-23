@@ -452,6 +452,10 @@ func (n gqlCheck) check() (check model.PRCheck, ok bool) {
 	if n.Context != "" {
 		name, state, url = n.Context, n.State, n.TargetURL
 	}
+	// Whoever posts a check picks its URL, and it becomes a link: "javascript:" would run in the app.
+	if !strings.HasPrefix(url, "https://") && !strings.HasPrefix(url, "http://") {
+		url = ""
+	}
 	return model.PRCheck{Name: name, Result: checkResult(state), State: strings.ToLower(state), URL: url}, name != ""
 }
 
