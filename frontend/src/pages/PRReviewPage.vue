@@ -140,7 +140,7 @@ const isOwnPR = computed(() => !!prSummary.value?.author_login && prSummary.valu
 
 // A phone shows the thread list or one thread, never both.
 const threadOpen = ref(false)
-usePaneBack(() => shown.value && reviewTab.value === 'conversation' && threadOpen.value, 'Back to threads', () => (threadOpen.value = false))
+usePaneBack(() => shown.value && reviewTab.value === 'conversation' && threadOpen.value, 'Back to threads', () => (threadOpen.value = false), 'conversation')
 
 function handleSelect(index: number): void {
   currentIndex.value = index

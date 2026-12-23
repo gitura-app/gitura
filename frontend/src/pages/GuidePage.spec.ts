@@ -104,15 +104,18 @@ describe('GuidePage', () => {
 
   it("shows a stop's notes or its PR one at a time on a phone, the notes first", async () => {
     phone.on = true
-    const { reviewTab } = useReviewTabs()
+    const { reviewTab, uncoverReview } = useReviewTabs()
     const { w, shown } = await at(0)
     expect(shown()).toBe('a')
     reviewTab.value = reviewTab.value === 'files' ? 'overview' : 'files'
     await nextTick()
     expect(w.findComponent(GuideStopPanel).exists()).toBe(false)
+    expect(uncoverReview.value).toBeNull()
     await w.get('[aria-label="Stop notes"]').trigger('click')
     expect(shown()).toBe('a')
-    await w.get('[aria-label="Stop notes"]').trigger('click')
+    uncoverReview.value?.()
+    await nextTick()
+    expect(w.findComponent(GuideStopPanel).exists()).toBe(false)
     await w.get('[aria-label="Next stop"]').trigger('click')
     await flushPromises()
     expect(shown()).toBe('b')

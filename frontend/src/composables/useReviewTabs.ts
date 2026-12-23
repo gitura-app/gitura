@@ -1,4 +1,4 @@
-import { reactive, ref } from 'vue'
+import { reactive, ref, shallowRef } from 'vue'
 
 export type ReviewTab = 'overview' | 'conversation' | 'files'
 
@@ -14,7 +14,10 @@ const proposalCount = ref(0)
 /** How Overview lists activity; kept for the session, across PRs. */
 const overviewMode = ref<'details' | 'timeline'>('details')
 
+/** Shows the review again while a guided stop's notes cover it on a phone; null when nothing does. */
+const uncoverReview = shallowRef<(() => void) | null>(null)
+
 /** Shared review-tab state: the active tab, the per-tab badge counts, the proposed replies and the Overview mode. */
 export function useReviewTabs() {
-  return { reviewTab, tabBadges, proposalCount, overviewMode }
+  return { reviewTab, tabBadges, proposalCount, overviewMode, uncoverReview }
 }

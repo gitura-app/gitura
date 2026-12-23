@@ -4,10 +4,11 @@ import { computed } from 'vue'
 import { FileDiff, FileUp, GitPullRequest, Inbox, LayoutList, MessageCircleQuestion, MessagesSquare, Route, Search } from '@lucide/vue'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import UserMenu from './UserMenu.vue'
-import { useReviewTabs } from '@/composables/useReviewTabs'
+import { paneBack } from '@/composables/useMobile'
+import { useReviewTabs, type ReviewTab } from '@/composables/useReviewTabs'
 import type { PRRef } from '@/types/pr'
 
-const { reviewTab, tabBadges, proposalCount } = useReviewTabs()
+const { reviewTab, tabBadges, proposalCount, uncoverReview } = useReviewTabs()
 
 const props = defineProps<{
   meta: PRRef | null
@@ -31,6 +32,13 @@ function viewLabel(v: (typeof VIEWS)[number]): string {
   const proposed = v.value === 'conversation' ? proposalCount.value : 0
   const counts = [count && `${count} ${v.counted}`, proposed && `${proposed} proposed ${proposed === 1 ? 'reply' : 'replies'}`].filter(Boolean)
   return counts.length ? `${v.label} (${counts.join(', ')})` : v.label
+}
+
+function openView(view: ReviewTab) {
+  if (reviewTab.value !== view) reviewTab.value = view
+  // Before paneBack: a file or thread open behind the notes must not close unseen.
+  else if (uncoverReview.value) uncoverReview.value()
+  else if (paneBack.value?.tab === view) paneBack.value.go()
 }
 
 const home = computed(() => !props.guides && !props.grills && !props.inbox)
@@ -62,7 +70,7 @@ const badge = 'absolute -top-1 left-[calc(50%+0.25rem)] min-w-4 h-4 px-1 rounded
           :class="[tab, reviewTab === v.value ? 'text-foreground' : 'text-muted-foreground']"
           :aria-label="viewLabel(v)"
           :aria-current="reviewTab === v.value ? 'page' : undefined"
-          @click="reviewTab = v.value"
+          @click="openView(v.value)"
         >
           <span class="relative">
             <component :is="v.icon" class="size-5" aria-hidden="true" />
