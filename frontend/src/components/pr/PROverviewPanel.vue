@@ -5,7 +5,7 @@ import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
 import EditableComment from '@/components/comment/EditableComment.vue'
 import { copyText } from '@/lib/platform/openExternal'
 import { toast } from 'vue-sonner'
-import { ArrowLeft, Copy } from '@lucide/vue'
+import { ArrowLeft, ChevronRight, Copy } from '@lucide/vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -18,6 +18,7 @@ import { EmptyNote, SegmentedSwitch } from '@/components/layout'
 import DrawnCheck from '@/components/comment/DrawnCheck.vue'
 import PRTimelinePanel from '@/components/pr/PRTimelinePanel.vue'
 import PRChecks from '@/components/pr/PRChecks.vue'
+import PRCheckList from '@/components/pr/PRCheckList.vue'
 import Reveal from '@/components/motion/Reveal.vue'
 import SplitRunButton from '@/components/run/SplitRunButton.vue'
 import { commands } from '@/composables/useCommands'
@@ -110,6 +111,9 @@ function avatarKey(prefix: string, id: number): string {
 }
 
 const hasChecks = computed(() => !!props.checks && props.checks.state !== 'none')
+// Failures open the list by themselves; once the user has toggled it, it stays as they left it.
+const checksToggled = ref<boolean | null>(null)
+const checksOpen = computed(() => checksToggled.value ?? !!props.checks?.failed)
 
 const hasBranches = computed(() => !!(props.overview?.summary.base_branch && props.overview.summary.head_branch))
 
@@ -212,18 +216,22 @@ async function copyBranch(name: string): Promise<void> {
 
           <!-- Checks answer after the overview does, and glide in; closed, the margin takes back the column's gap. -->
           <Reveal key="checks" axis="y" :open="hasChecks" :class="!hasChecks && '-mt-4'">
-            <section v-if="checks" class="rounded-xl border border-border px-6 py-3 text-sm" aria-label="Checks">
-              <h2 class="flex items-center gap-2 font-medium"><PRChecks :checks="checks" icon-only />{{ checksLabel(checks) }}</h2>
-              <ul v-if="checks.failures.length" class="mt-2 divide-y divide-border border-t border-border">
-                <li v-for="(failure, i) in checks.failures" :key="i" class="flex items-center gap-3 py-1.5">
-                  <a v-if="failure.url" :href="failure.url" data-vim-item class="min-w-0 truncate underline-offset-4 hover:underline max-md:py-1.5" :title="failure.name">{{ failure.name }}</a>
-                  <span v-else class="min-w-0 truncate" :title="failure.name">{{ failure.name }}</span>
-                  <span class="ml-auto shrink-0 text-xs text-danger">{{ failure.state.replaceAll('_', ' ') }}</span>
-                </li>
-                <li v-if="checks.failed > checks.failures.length" class="py-1.5 text-xs text-muted-foreground">
-                  <a :href="`${overview.summary.html_url}/checks`" class="underline underline-offset-4">{{ checks.failed - checks.failures.length }} more on GitHub</a>
-                </li>
-              </ul>
+            <section v-if="checks" class="rounded-xl border border-border text-sm" aria-label="Checks">
+              <h2 class="font-medium">
+                <button
+                  type="button"
+                  data-vim-item
+                  class="flex w-full items-center gap-2 rounded-xl px-6 py-3 text-left transition-colors duration-fast hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2"
+                  :aria-expanded="checksOpen"
+                  @click="checksToggled = !checksOpen"
+                >
+                  <PRChecks :checks="checks" icon-only />{{ checksLabel(checks) }}
+                  <ChevronRight class="ml-auto size-3.5 shrink-0 text-muted-foreground transition-transform duration-fast" :class="checksOpen && 'rotate-90'" aria-hidden="true" />
+                </button>
+              </h2>
+              <Reveal axis="y" :open="checksOpen">
+                <PRCheckList :checks="checks" :pr-url="overview.summary.html_url" class="mx-6 mb-3 border-t border-border" />
+              </Reveal>
             </section>
           </Reveal>
 

@@ -1,6 +1,7 @@
 package ghapi
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -24,7 +25,7 @@ const (
 const checkContextFields = `
   pageInfo { hasNextPage endCursor }
   nodes {
-    ... on CheckRun { name conclusion detailsUrl }
+    ... on CheckRun { name status conclusion detailsUrl }
     ... on StatusContext { context state targetUrl }
   }`
 
@@ -124,9 +125,10 @@ type gqlStateCount struct {
 	Count int    `json:"count"`
 }
 
-// gqlCheck is a CheckRun (name, conclusion, detailsUrl) or a StatusContext (context, state, targetUrl).
+// gqlCheck is a CheckRun (name, status, conclusion, detailsUrl) or a StatusContext (context, state, targetUrl).
 type gqlCheck struct {
 	Name       string `json:"name"`
+	Status     string `json:"status"`
 	Conclusion string `json:"conclusion"`
 	DetailsURL string `json:"detailsUrl"`
 	Context    string `json:"context"`
@@ -412,18 +414,24 @@ func mapPRStatus(id model.PRID, pr *gqlPRStatus) *model.PRStatus {
 }
 
 func mapChecks(contexts *gqlContexts) model.PRChecks {
-	c := model.PRChecks{Failures: []model.PRCheck{}}
+	counts := map[string]int{}
+	total := 0
 	for _, n := range slices.Concat(contexts.CheckRunCounts, contexts.StatusCounts) {
-		c.Total += n.Count
-		*checkCounter(&c, n.State) += n.Count
+		counts[checkResult(n.State)] += n.Count
+		total += n.Count
+	}
+	c := model.PRChecks{
+		State: "none", Total: total, Failures: []model.PRCheck{},
+		Passed: counts[model.CheckPassed], Failed: counts[model.CheckFailed],
+		Pending: counts[model.CheckPending], Skipped: counts[model.CheckSkipped],
 	}
 	for _, n := range contexts.Nodes {
-		check := model.PRCheck{Name: n.Name, State: n.Conclusion, URL: n.DetailsURL}
-		if n.Context != "" {
-			check = model.PRCheck{Name: n.Context, State: n.State, URL: n.TargetURL}
+		check, ok := n.check()
+		if !ok {
+			continue
 		}
-		if len(c.Failures) < maxFailures && checkCounter(&c, check.State) == &c.Failed {
-			check.State = strings.ToLower(check.State)
+		c.Runs = append(c.Runs, check)
+		if len(c.Failures) < maxFailures && check.Result == model.CheckFailed {
 			c.Failures = append(c.Failures, check)
 		}
 	}
@@ -434,23 +442,34 @@ func mapChecks(contexts *gqlContexts) model.PRChecks {
 		c.State = "pending"
 	case c.Total > 0:
 		c.State = "success"
-	default:
-		c.State = "none"
 	}
 	return c
 }
 
-// checkCounter returns the count in c that a check run's or commit status's state belongs to.
-func checkCounter(c *model.PRChecks, state string) *int {
+// check maps n; ok is false for the empty node GitHub sends in place of one the viewer can't see.
+func (n gqlCheck) check() (check model.PRCheck, ok bool) {
+	name, state, url := n.Name, cmp.Or(n.Conclusion, n.Status), n.DetailsURL
+	if n.Context != "" {
+		name, state, url = n.Context, n.State, n.TargetURL
+	}
+	// Whoever posts a check picks its URL, and it becomes a link: "javascript:" would run in the app.
+	if !strings.HasPrefix(url, "https://") && !strings.HasPrefix(url, "http://") {
+		url = ""
+	}
+	return model.PRCheck{Name: name, Result: checkResult(state), State: strings.ToLower(state), URL: url}, name != ""
+}
+
+// checkResult says what a check run's or commit status's state counts as.
+func checkResult(state string) string {
 	switch state {
 	case "SUCCESS":
-		return &c.Passed
+		return model.CheckPassed
 	case "SKIPPED", "NEUTRAL":
-		return &c.Skipped
+		return model.CheckSkipped
 	case "FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE":
-		return &c.Failed
+		return model.CheckFailed
 	default:
-		return &c.Pending
+		return model.CheckPending
 	}
 }
 

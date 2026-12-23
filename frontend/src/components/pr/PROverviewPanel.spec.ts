@@ -99,12 +99,29 @@ describe('PROverviewPanel checks', () => {
   const checks = (c: Partial<model.PRChecks>): model.PRChecks => ({ state: 'failure', total: 5, passed: 3, failed: 2, pending: 0, skipped: 0, failures: [], ...c })
   const panel = (c?: model.PRChecks) => mount(PROverviewPanel, { props: { overview: overview({}), timeline: null, threads: [], checks: c }, global })
 
-  it('lists the failed checks with links, and where to find the rest', () => {
-    const section = panel(checks({ failed: 3, failures: [{ name: 'e2e', state: 'timed_out', url: 'https://ci/1' }, { name: 'legacy', state: 'error', url: '' }] })).get('[aria-label="Checks"]')
+  const runs = [
+    { name: 'docs', result: 'skipped', state: 'skipped', url: '' },
+    { name: 'build', result: 'passed', state: 'success', url: '' },
+    { name: 'slow', result: 'pending', state: 'in_progress', url: '' },
+    { name: 'e2e', result: 'failed', state: 'timed_out', url: 'https://ci/1' },
+  ]
+
+  it('lists every check with links, failed ones first, and where to find the rest', () => {
+    const section = panel(checks({ failed: 3, runs })).get('[aria-label="Checks"]')
     expect(section.get('h2').text()).toBe('3 of 5 checks failed')
     expect(section.get('h2 span').attributes('title')).toBeUndefined()
-    expect(section.findAll('li').map((l) => l.text())).toEqual(['e2etimed out', 'legacyerror', '1 more on GitHub'])
+    expect(section.findAll('li').map((l) => l.text())).toEqual(['e2etimed out', 'slowin progress', 'buildpassed', 'docsskipped', '1 more on GitHub'])
     expect(section.get('a').attributes('href')).toBe('https://ci/1')
+  })
+
+  it('opens by itself only when a check failed, until toggled', async () => {
+    const wrapper = panel(checks({ state: 'success', failed: 0, runs }))
+    const toggle = wrapper.get('[aria-label="Checks"] button')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    await wrapper.setProps({ checks: checks({ runs }) })
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
   })
 
   it('stays closed for a pull request without checks', () => {
