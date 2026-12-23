@@ -34,9 +34,9 @@ function viewLabel(v: (typeof VIEWS)[number]): string {
   return counts.length ? `${v.label} (${counts.join(', ')})` : v.label
 }
 
-/** Opens a review view; tapping the one on screen closes its open thread or file, back to the list. */
 function openView(view: ReviewTab) {
   if (reviewTab.value !== view) reviewTab.value = view
+  // Before paneBack: a file or thread open behind the notes must not close unseen.
   else if (uncoverReview.value) uncoverReview.value()
   else if (paneBack.value?.tab === view) paneBack.value.go()
 }
