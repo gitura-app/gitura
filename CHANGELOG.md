@@ -1,5 +1,22 @@
 # Changelog
 
+## [2.12.0](https://github.com/gitura-app/gitura/compare/v2.11.0...v2.12.0) (2026-12-23)
+
+
+### Features
+
+* list every check of a pull request in Overview and from the title strip ([0e2036b](https://github.com/gitura-app/gitura/commit/0e2036bd065e2498cb10e3d3c9602a7e99496cb8))
+* see which checks ran, failed or are still running without leaving gitura ([#238](https://github.com/gitura-app/gitura/issues/238)) ([e96a30f](https://github.com/gitura-app/gitura/commit/e96a30f437069c4692891c656c5810fabe94c5f4))
+
+
+### Bug Fixes
+
+* **frontend:** keep a pull request row's icons apart on hover ([7422426](https://github.com/gitura-app/gitura/commit/74224268ec19f3e1f596d4cc14b04937b35048fb))
+* **frontend:** return to the list when tapping Files or Conversation again on a phone ([#236](https://github.com/gitura-app/gitura/issues/236)) ([a3769de](https://github.com/gitura-app/gitura/commit/a3769de30a0eb0a4b7b44528ae3f01ad52c08df4))
+* **frontend:** return to the list when the open view's bottom-bar button is tapped ([f385a2f](https://github.com/gitura-app/gitura/commit/f385a2f970a696e7a1952f19b6dd1a4bbc4cc89c))
+* **ghapi:** link checks only to web addresses ([fd29f15](https://github.com/gitura-app/gitura/commit/fd29f152f0bf6a57719f94f9f12808bde21df24e))
+* refresh a check's link when a re-run ends in the same state ([c572de7](https://github.com/gitura-app/gitura/commit/c572de7900b6a3cb6e7e6265d6c6a7d95465c4cc))
+
 ## [2.11.0](https://github.com/gitura-app/gitura/compare/v2.10.1...v2.11.0) (2026-12-22)
 
 
