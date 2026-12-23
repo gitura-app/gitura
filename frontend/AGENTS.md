@@ -29,7 +29,7 @@ Build pages from `components/layout/` so screens stay uniform. Page actions go i
 
 ## Phones
 
-Below Tailwind `md` (`useMobile()` in `composables/useMobile.ts`), `BottomNav` replaces the rail, and a list pane beside a detail pane shows one at a time. Hide the list with `SidePane`'s `mobile-hidden` and the detail with `max-md:hidden` while nothing is selected, don't auto-select on a phone, and call `usePaneBack(open, 'Back to …', close)` so the title strip's arrow closes the detail (nested views stack, innermost first). Small Button sizes, `PageToolbar`, `SegmentedSwitch` and the title strip grow to touch size below `md` on their own, and the strip puts a PR's title on a row of its own. Use `useMobile()` for behaviour and `max-md:` classes for layout; hover-only controls get `max-md:opacity-100`. Desktop must not change.
+Below Tailwind `md` (`useMobile()` in `composables/useMobile.ts`), `BottomNav` replaces the rail, and a list pane beside a detail pane shows one at a time. Hide the list with `SidePane`'s `mobile-hidden` and the detail with `max-md:hidden` while nothing is selected, don't auto-select on a phone, and call `usePaneBack(open, 'Back to …', close)` so the title strip's arrow closes the detail (nested views stack, innermost first). In a review view, pass its tab as the last argument, so tapping that view's `BottomNav` button again closes the detail too. Small Button sizes, `PageToolbar`, `SegmentedSwitch` and the title strip grow to touch size below `md` on their own, and the strip puts a PR's title on a row of its own. Use `useMobile()` for behaviour and `max-md:` classes for layout; hover-only controls get `max-md:opacity-100`. Desktop must not change.
 
 ## Colour
 

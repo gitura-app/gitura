@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
 import { ChevronDown, ChevronLeft, ChevronRight, Ellipsis, FolderOpen, PanelLeft, Save, Trash2 } from '@lucide/vue'
 import { useEventListener, useLocalStorage } from '@vueuse/core'
 import { toast } from 'vue-sonner'
@@ -481,10 +481,16 @@ watch(active, () => {
   pageSetTab = true
   void nextTick(() => (pageSetTab = false))
 }, { flush: 'sync' })
-watch(useReviewTabs().reviewTab, () => {
+const { reviewTab, uncoverReview } = useReviewTabs()
+watch(reviewTab, () => {
   if (!pageSetTab) phoneNotes.value = false
 })
 const notesShown = computed(() => (mobile.value ? phoneNotes.value : panelOpen.value))
+const uncover = () => { phoneNotes.value = false }
+watchEffect(() => (uncoverReview.value = mobile.value && stop.value && phoneNotes.value ? uncover : null))
+onUnmounted(() => {
+  if (uncoverReview.value === uncover) uncoverReview.value = null
+})
 function toggleNotes(): void {
   if (mobile.value) phoneNotes.value = !phoneNotes.value
   else panelOpen.value = !panelOpen.value

@@ -155,7 +155,7 @@ const listHeaderInToolbar = computed(() => (fileListOpen.value || mobile.value) 
 // A phone shows the file list or one file's diff, never both.
 const mobile = useMobile()
 const diffOpen = ref(false)
-usePaneBack(() => props.active && diffOpen.value, 'Back to files', () => (diffOpen.value = false))
+usePaneBack(() => props.active && diffOpen.value, 'Back to files', () => (diffOpen.value = false), 'files')
 function openFile(key: string): void {
   diffOpen.value = true
   void selectFile(key)
