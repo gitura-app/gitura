@@ -1260,13 +1260,34 @@ export interface PRChecks {
   pending: number /* int */;
   skipped: number /* int */; // skipped or neutral
   failures: PRCheck[]; // at most 20 of the failed ones
+  /**
+   * Runs lists the checks themselves, fewer than Total when there are more than 100.
+   */
+  runs?: PRCheck[];
 }
+/**
+ * What a check came to, as PRCheck.Result says it.
+ */
+export const CheckPassed = "passed";
+/**
+ * What a check came to, as PRCheck.Result says it.
+ */
+export const CheckFailed = "failed";
+/**
+ * What a check came to, as PRCheck.Result says it.
+ */
+export const CheckPending = "pending";
+/**
+ * What a check came to, as PRCheck.Result says it.
+ */
+export const CheckSkipped = "skipped";
 /**
  * PRCheck is one check run or commit status.
  */
 export interface PRCheck {
   name: string;
-  state: string; // GitHub's conclusion in lower case, such as "failure" or "timed_out"
+  result: string; // "passed", "failed", "pending" or "skipped", as PRChecks counts it
+  state: string; // GitHub's conclusion in lower case, such as "timed_out", or its status, such as "queued", until there is one
   url: string;
 }
 

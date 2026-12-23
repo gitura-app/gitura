@@ -93,6 +93,8 @@ func (t tools) get(_ context.Context, _ *mcp.CallToolRequest, in getIn) (*mcp.Ca
 	if err != nil || status == nil {
 		return nil, getOut{}, err
 	}
+	// The counts and the failures say enough; a long list of passed checks only fills the agent's context.
+	status.Checks.Runs = nil
 	out := getOut{Found: true, Status: status, Warning: warning}
 	err = t.Reviews.With(status.PRID, func(s *review.Session) error {
 		if _, err := s.ReloadReviewActivity(); err != nil {

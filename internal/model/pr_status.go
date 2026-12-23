@@ -64,27 +64,39 @@ type PRChecks struct {
 	Pending  int       `json:"pending"`
 	Skipped  int       `json:"skipped"`  // skipped or neutral
 	Failures []PRCheck `json:"failures"` // at most 20 of the failed ones
+	// Runs lists the checks themselves, fewer than Total when there are more than 100.
+	Runs []PRCheck `json:"runs,omitempty"`
 }
+
+// What a check came to, as PRCheck.Result says it.
+const (
+	CheckPassed  = "passed"
+	CheckFailed  = "failed"
+	CheckPending = "pending"
+	CheckSkipped = "skipped"
+)
 
 // PRCheck is one check run or commit status.
 type PRCheck struct {
-	Name  string `json:"name"`
-	State string `json:"state"` // GitHub's conclusion in lower case, such as "failure" or "timed_out"
-	URL   string `json:"url"`
+	Name   string `json:"name"`
+	Result string `json:"result"` // "passed", "failed", "pending" or "skipped", as PRChecks counts it
+	State  string `json:"state"`  // GitHub's conclusion in lower case, such as "timed_out", or its status, such as "queued", until there is one
+	URL    string `json:"url"`
 }
 
 // Version is a short hash of what a viewer would want to hear changed; UpdatedAt alone does not change it.
 func (s *PRStatus) Version() string {
-	failures := make([]string, len(s.Checks.Failures))
-	for i, c := range s.Checks.Failures {
-		failures[i] = c.Name + "\x00" + c.State
+	listed := slices.Concat(s.Checks.Failures, s.Checks.Runs)
+	checks := make([]string, len(listed))
+	for i, c := range listed {
+		checks[i] = c.Name + "\x00" + c.State
 	}
-	slices.Sort(failures)
+	slices.Sort(checks)
 	// UpdatedAt covers edited comments, which change no count. Mergeable is left out: it drops to "unknown" whenever the
 	// base branch moves.
 	sum := sha256.Sum256(fmt.Appendf(nil, "%q %q %t %q %q %q %q %t %q %d %d %t %d %d %q %d %d %d %d %d %q",
 		s.UpdatedAt, s.State, s.IsDraft, s.HeadBranch, s.HeadSHA, s.BaseBranch, s.Title, s.HasConflicts, s.ReviewDecision,
 		s.ThreadCount, s.UnresolvedCount, s.UnresolvedCapped, s.CommentCount, s.ReviewCount,
-		s.Checks.State, s.Checks.Total, s.Checks.Passed, s.Checks.Failed, s.Checks.Pending, s.Checks.Skipped, failures))
+		s.Checks.State, s.Checks.Total, s.Checks.Passed, s.Checks.Failed, s.Checks.Pending, s.Checks.Skipped, checks))
 	return hex.EncodeToString(sum[:8])
 }

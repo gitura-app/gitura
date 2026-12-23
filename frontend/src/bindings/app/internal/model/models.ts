@@ -257,7 +257,12 @@ export class PRCheck {
     "name": string;
 
     /**
-     * GitHub's conclusion in lower case, such as "failure" or "timed_out"
+     * "passed", "failed", "pending" or "skipped", as PRChecks counts it
+     */
+    "result": string;
+
+    /**
+     * GitHub's conclusion in lower case, such as "timed_out", or its status, such as "queued", until there is one
      */
     "state": string;
     "url": string;
@@ -266,6 +271,9 @@ export class PRCheck {
     constructor($$source: Partial<PRCheck> = {}) {
         if (!("name" in $$source)) {
             this["name"] = "";
+        }
+        if (!("result" in $$source)) {
+            this["result"] = "";
         }
         if (!("state" in $$source)) {
             this["state"] = "";
@@ -309,6 +317,11 @@ export class PRChecks {
      */
     "failures": PRCheck[];
 
+    /**
+     * Runs lists the checks themselves, fewer than Total when there are more than 100.
+     */
+    "runs"?: PRCheck[];
+
     /** Creates a new PRChecks instance. */
     constructor($$source: Partial<PRChecks> = {}) {
         if (!("state" in $$source)) {
@@ -341,9 +354,13 @@ export class PRChecks {
      */
     static createFrom($$source: any = {}): PRChecks {
         const $$createField6_0 = $$createType1;
+        const $$createField7_0 = $$createType1;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("failures" in $$parsedSource) {
             $$parsedSource["failures"] = $$createField6_0($$parsedSource["failures"]);
+        }
+        if ("runs" in $$parsedSource) {
+            $$parsedSource["runs"] = $$createField7_0($$parsedSource["runs"]);
         }
         return new PRChecks($$parsedSource as Partial<PRChecks>);
     }

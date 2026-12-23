@@ -5,7 +5,9 @@ import { computed, ref, useTemplateRef, watch } from 'vue'
 import { ArrowLeft, ExternalLink } from '@lucide/vue'
 import PRStateBadge from '@/components/pr/PRStateBadge.vue'
 import PRChecks from '@/components/pr/PRChecks.vue'
-import { useReviewTabs } from '@/composables/useReviewTabs'
+import PRCheckList from '@/components/pr/PRCheckList.vue'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { checksLabel } from '@/lib/pr/checks'
 import WindowControls from './WindowControls.vue'
 import { paneBack } from '@/composables/useMobile'
 import type { PRRef } from '@/types/pr'
@@ -18,7 +20,7 @@ const back = computed(() =>
   paneBack.value ?? (!props.focused && (props.meta || props.localLabel || props.backLabel) ? { label: props.backLabel ?? 'Back to pull requests', go: () => emit('back') } : null),
 )
 
-const { reviewTab } = useReviewTabs()
+const checksOpen = ref(false)
 const content = useTemplateRef('content')
 const shown = computed(() => (props.meta ? `${props.meta.owner}/${props.meta.repo}#${props.meta.number}` : props.localLabel ?? props.fallback))
 // The badge PRStateBadge will pick, so it only crossfades when what it shows changes.
@@ -34,6 +36,7 @@ watch(
   shown,
   () => {
     burst.value = null
+    checksOpen.value = false
     const live = content.value
     // A view transition already crossfades the whole strip.
     if (!live || document.documentElement.dataset.vt) return
@@ -99,13 +102,13 @@ watch(
                 aria-hidden="true"
               />
             </span>
-            <!-- Overview lists what failed. -->
             <button
               v-if="meta.checks && meta.checks.state !== 'none'"
               key="checks"
               class="-mx-1 flex h-7 min-w-6 shrink-0 animate-in items-center justify-center rounded-md px-1 fade-in-0 hover:bg-accent max-md:h-9 max-md:min-w-9"
               style="--wails-draggable: no-drag"
-              @click="reviewTab = 'overview'"
+              aria-haspopup="dialog"
+              @click="checksOpen = true"
             ><PRChecks :checks="meta.checks" /></button>
             <div key="actions" class="flex shrink-0 items-center gap-2">
               <button
@@ -127,5 +130,14 @@ watch(
       </div>
     </div>
     <WindowControls />
+    <Dialog v-if="meta?.checks" v-model:open="checksOpen">
+      <DialogContent class="max-h-[calc(100vh-2rem)] grid-rows-[auto_minmax(0,1fr)]">
+        <DialogHeader>
+          <DialogTitle>Checks</DialogTitle>
+          <DialogDescription>{{ checksLabel(meta.checks) }}</DialogDescription>
+        </DialogHeader>
+        <PRCheckList :checks="meta.checks" :pr-url="meta.html_url" class="min-w-0 overflow-y-auto text-sm" />
+      </DialogContent>
+    </Dialog>
   </div>
 </template>

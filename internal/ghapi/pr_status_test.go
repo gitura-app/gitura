@@ -296,10 +296,16 @@ func TestFetchPRStatuses_MixedChecks_RollsUpBothKinds(t *testing.T) {
 			{"state":"TIMED_OUT","count":1},{"state":"IN_PROGRESS","count":1},{"state":"FAILURE","count":0}],
 		"statusContextCountsByState":[{"state":"SUCCESS","count":1},{"state":"ERROR","count":1},{"state":"EXPECTED","count":1}],
 		"nodes":[{"name":"build","conclusion":"SUCCESS"},{"name":"lint","conclusion":"NEUTRAL"},{"name":"e2e","conclusion":"TIMED_OUT","detailsUrl":"https://ci/e2e"},
-			{"name":"slow","conclusion":null},null,{"context":"deploy","state":"ERROR","targetUrl":"https://ci/deploy"},{"context":"docs","state":"SUCCESS"}]}}}`)
+			{"name":"slow","status":"IN_PROGRESS","conclusion":null},null,{"context":"deploy","state":"ERROR","targetUrl":"https://ci/deploy"},{"context":"docs","state":"SUCCESS"}]}}}`)
+	e2e := model.PRCheck{Name: "e2e", Result: "failed", State: "timed_out", URL: "https://ci/e2e"}
+	deploy := model.PRCheck{Name: "deploy", Result: "failed", State: "error", URL: "https://ci/deploy"}
 	assert.Equal(t, model.PRChecks{
 		State: "failure", Total: 11, Passed: 4, Failed: 2, Pending: 2, Skipped: 3,
-		Failures: []model.PRCheck{{Name: "e2e", State: "timed_out", URL: "https://ci/e2e"}, {Name: "deploy", State: "error", URL: "https://ci/deploy"}},
+		Failures: []model.PRCheck{e2e, deploy},
+		Runs: []model.PRCheck{
+			{Name: "build", Result: "passed", State: "success"}, {Name: "lint", Result: "skipped", State: "neutral"}, e2e,
+			{Name: "slow", Result: "pending", State: "in_progress"}, deploy, {Name: "docs", Result: "passed", State: "success"},
+		},
 	}, got.Checks)
 }
 
@@ -333,7 +339,7 @@ func TestFetchPRStatuses_FailuresOnLaterPage_AreRead(t *testing.T) {
 	require.Len(t, *requests, 2, "stops once every failure is known")
 	assert.Equal(t, "k1", (*requests)[1].Variables["checks"])
 	assert.Equal(t, 150, got[0].Checks.Total)
-	assert.Equal(t, []model.PRCheck{{Name: "bad", State: "failure"}}, got[0].Checks.Failures)
+	assert.Equal(t, []model.PRCheck{{Name: "bad", Result: "failed", State: "failure"}}, got[0].Checks.Failures)
 }
 
 func TestFetchPRStatuses_ManyFailures_ListsTwenty(t *testing.T) {
@@ -462,6 +468,7 @@ func TestVersion_ChangedField_ChangesHash(t *testing.T) {
 		"reviews":    func(s *model.PRStatus) { s.ReviewCount++ },
 		"checks":     func(s *model.PRStatus) { s.Checks.Pending++ },
 		"failure":    func(s *model.PRStatus) { s.Checks.Failures[0].Name = "c" },
+		"run":        func(s *model.PRStatus) { s.Checks.Runs = []model.PRCheck{{Name: "d", State: "queued"}} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := status()
