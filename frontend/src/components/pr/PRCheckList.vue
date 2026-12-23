@@ -3,7 +3,6 @@ import { computed } from 'vue'
 import { CircleCheck, CircleDot, CircleMinus, CircleX } from '@lucide/vue'
 import type * as model from '@/types/model'
 
-/** Every check of a pull request with what it came to: failed ones first, then running, passed and skipped. */
 const props = defineProps<{ checks: model.PRChecks; prUrl?: string }>()
 
 const RESULTS = [
