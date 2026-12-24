@@ -12,6 +12,7 @@ import InboxStatusDot from '@/components/inbox/InboxStatusDot.vue'
 import { DismissInboxItem, GetInboxItem, ListInboxItems, RespondInboxItem, StopInboxReply } from '@/api/inbox'
 import type * as model from '@/types/model'
 import { onEvent } from '@/lib/platform/events'
+import { useRefreshKey } from '@/composables/useRefreshKey'
 import { useMobile, usePaneBack } from '@/composables/useMobile'
 import { age, snippet, sourceHue } from '@/lib/agents/inbox'
 import { ROW_PAD, rowTone } from '@/lib/listRow'
@@ -123,6 +124,7 @@ const off = onEvent<model.InboxUpdate>('inbox:updated', (data) => {
   void load()
   if (!data.item_id || data.item_id === selectedId.value) void loadItem()
 })
+useRefreshKey(() => Promise.all([load(), loadItem()]))
 onMounted(load)
 onUnmounted(off)
 </script>

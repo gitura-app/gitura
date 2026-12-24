@@ -8,7 +8,6 @@ export const TOGGLE_SECTIONS = {
   diff: 'Files',
   prList: 'Pull request list',
   commands: 'Commands',
-  keybindings: 'Keybindings',
   notifications: 'Notifications',
 } as const
 
@@ -38,7 +37,6 @@ export const TOGGLES = [
   { id: 'pr_list_reviewer', section: 'prList', label: 'Review requested', hint: 'Show pull requests waiting on your review when the list opens.', default: true },
   { id: 'pr_list_drafts', section: 'prList', label: 'Include drafts', hint: 'Show draft pull requests when the list opens.', default: false },
   { id: 'pr_list_tree', section: 'prList', label: 'Tree layout', hint: 'Nest each pull request under the one whose branch it is based on. Same as the List / Tree switch above the list.', default: false },
-  { id: 'vim_keys', section: 'keybindings', label: 'Vim keys', hint: 'Move around the whole app with the keys below, outside text fields.', default: true },
   { id: 'notify_inbox', section: 'notifications', label: 'Inbox items', hint: 'When an agent posts something to your inbox.', default: true },
   { id: 'notify_review', section: 'notifications', label: 'Guided reviews', hint: 'When an agent starts a review, adds stops or replies to you.', default: true },
   { id: 'notify_grill', section: 'notifications', label: 'Design grills', hint: 'When an agent asks you questions or replies to you.', default: true },

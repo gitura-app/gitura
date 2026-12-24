@@ -39,8 +39,9 @@ import { openExternal } from '@/lib/platform/openExternal'
 import { GetPROverview, GetPRTimeline, MergePR, ClosePR } from '@/api/pr'
 import { toast } from 'vue-sonner'
 import { useReviewTabs, type ReviewTab } from '@/composables/useReviewTabs'
-import { useViewShortcuts } from '@/composables/useViewShortcuts'
-import { useKeybindings, keyLabel, chordOf } from '@/composables/useKeybindings'
+import { useRefreshKey } from '@/composables/useRefreshKey'
+import { useShortcuts } from '@/composables/useShortcuts'
+import { useKeybindings, keyLabel } from '@/composables/useKeybindings'
 import { useEventListener } from '@vueuse/core'
 import { usePaneBack } from '@/composables/useMobile'
 import type { UnsentComments } from '@/lib/diff/diffLayout'
@@ -152,12 +153,20 @@ const detailPanel = ref<InstanceType<typeof CommentDetailPanel> | null>(null)
 function jumpComment(dir: 1 | -1): void {
   if (!detailPanel.value?.jumpComment(dir)) void (dir > 0 ? goNext() : goPrev())
 }
-useViewShortcuts(() => shown.value && reviewTab.value === 'conversation', () => ({
-  [bindings.value.nextThread]: goNext,
-  [bindings.value.prevThread]: goPrev,
-  [bindings.value.nextComment]: () => jumpComment(1),
-  [bindings.value.prevComment]: () => jumpComment(-1),
-}))
+useShortcuts({
+  nextThread: goNext,
+  prevThread: goPrev,
+  nextComment: () => jumpComment(1),
+  prevComment: () => jumpComment(-1),
+  reply: async () => {
+    if (!currentThread.value) return
+    threadOpen.value = true
+    await nextTick()
+    detailPanel.value?.focusReply()
+  },
+  // Resolving opens the next thread, so a held key would resolve them all.
+  toggleResolved: (event) => { if (!event.repeat) detailPanel.value?.toggleResolved() },
+}, { active: () => shown.value && reviewTab.value === 'conversation' })
 
 watchEffect(() => {
   tabBadges.overview = overview.value?.reviews.filter((r) => r.has_threads && !r.all_threads_resolved).length ?? 0
@@ -266,6 +275,7 @@ async function refreshPRView(): Promise<void> {
     refreshing.value = false
   }
 }
+useRefreshKey(() => { if (!loading.value && !refreshing.value) return refreshPRView() }, () => shown.value)
 
 // ── Merge / close ─────────────────────────────────────────────────────────
 type PRAction = 'merge' | 'squash' | 'rebase' | 'close'
@@ -285,11 +295,7 @@ const STAMP_MS = 2600
 
 const prOpen = computed(() => (prState.value ?? props.prItem.state ?? 'open') === 'open')
 const mergeMenuOpen = ref(false)
-useEventListener(window, 'keydown', (event: KeyboardEvent) => {
-  if (event.defaultPrevented || !shown.value || !prOpen.value || chordOf(event) !== bindings.value.merge || document.activeElement?.closest('[role="dialog"]')) return
-  event.preventDefault()
-  mergeMenuOpen.value = true
-})
+useShortcuts({ merge: () => { mergeMenuOpen.value = true } }, { active: () => shown.value && prOpen.value })
 
 function askAction(action: PRAction): void {
   actionError.value = ''
@@ -569,6 +575,7 @@ watch(
                   </span>
                   <span class="flex-1" />
                   <span class="hidden lg:inline mr-2"><ShortcutHint :keys="[bindings.prevThread, bindings.nextThread]">to move,</ShortcutHint> <ShortcutHint :keys="[bindings.prevComment, bindings.nextComment]">through comments</ShortcutHint></span>
+                  <span v-if="currentThread" class="hidden xl:inline mr-2"><ShortcutHint v-if="bindings.reply" :keys="bindings.reply">to reply,</ShortcutHint> <ShortcutHint v-if="bindings.toggleResolved" :keys="bindings.toggleResolved">to {{ currentThread.resolved ? 'unresolve' : 'resolve' }}</ShortcutHint></span>
                   <Button variant="ghost" size="xs" class="gap-1" :disabled="!canGoBack" @click="goPrev()">
                     <ChevronLeft class="h-3.5 w-3.5" /> Previous
                   </Button>

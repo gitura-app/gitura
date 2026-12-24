@@ -188,6 +188,7 @@ import { reducedMotion } from '@/components/motion/wow'
 import PRListFilters from '@/components/pr/PRListFilters.vue'
 import PRListRow from '@/components/pr/PRListRow.vue'
 import { usePRFilters } from '@/composables/usePRFilters'
+import { useRefreshKey } from '@/composables/useRefreshKey'
 import { useRowMotion } from '@/composables/useRowMotion'
 import { useRowStatuses } from '@/composables/useRowStatuses'
 import { useProposalCounts } from '@/composables/useProposals'
@@ -267,6 +268,7 @@ let attached = true
 function refresh(): void {
   void fetchPRs(false, true)
 }
+useRefreshKey(() => { if (!refreshBlocked.value) refresh() }, () => attached)
 
 const refreshIcon = 'transition-[rotate,scale] duration-slower ease-spring group-hover/refresh:rotate-180 group-active/refresh:scale-75'
 /** The skeleton's accent sweep runs down the rows as a wave. */

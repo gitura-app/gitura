@@ -70,8 +70,8 @@ function burst(key: string): void {
   if (!reducedMotion()) bursts[key] = (bursts[key] ?? 0) + 1
 }
 
-// Commands and Keybindings have their own tab content, with their toggles in it.
-const toggleSections = (Object.keys(TOGGLE_SECTIONS) as (keyof typeof TOGGLE_SECTIONS)[]).filter((s) => s !== 'commands' && s !== 'keybindings')
+// Commands has its own tab content, with its toggles in it.
+const toggleSections = (Object.keys(TOGGLE_SECTIONS) as (keyof typeof TOGGLE_SECTIONS)[]).filter((s) => s !== 'commands')
 
 const push = onDesktop || embedded() ? null : usePush()
 
@@ -189,7 +189,7 @@ const headerActions = computed(() => [
         </TabsContent>
 
         <TabsContent value="keybindings" class="space-y-3">
-          <SettingsKeybindings :state="keybindings" :bursts="bursts" @burst="burst" />
+          <SettingsKeybindings :state="keybindings" :bursts="bursts" />
         </TabsContent>
       </div>
       </Transition>

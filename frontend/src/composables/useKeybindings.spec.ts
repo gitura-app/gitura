@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vite-plus/test'
 import { flushPromises } from '@vue/test-utils'
 import { GetKeybindings, SetKeybindings } from '@/api/preferences'
-import { DEFAULT_KEYBINDINGS, bindKey, keyLabel, setBinding, useKeybindings } from './useKeybindings'
+import { DEFAULT_KEYBINDINGS, keyFor, keyLabel, setBinding, useKeybindings, type KeybindingAction } from './useKeybindings'
 
 vi.mock('@/api/preferences', () => ({
   GetKeybindings: vi.fn(async () => ({ nextFile: 'n', vimDown: 'v', bogus: 'x' })),
@@ -9,6 +9,11 @@ vi.mock('@/api/preferences', () => ({
 }))
 
 const key = (k: string, init: KeyboardEventInit = {}) => new KeyboardEvent('keydown', { key: k, ...init })
+
+async function bindKey(action: KeybindingAction, event: KeyboardEvent): Promise<string | null> {
+  const stroke = keyFor(action, event)
+  return typeof stroke === 'string' ? setBinding(action, stroke) : stroke.error
+}
 
 describe('useKeybindings', () => {
   // Don't call useKeybindings() in a describe body: it loads once, at collection, and Vitest clears mock history before each test.
@@ -21,7 +26,7 @@ describe('useKeybindings', () => {
     expect(bindings.value).not.toHaveProperty('bogus')
   })
 
-  describe('bindKey', () => {
+  describe('binding a key', () => {
     let bindings: ReturnType<typeof useKeybindings>['bindings']
     beforeEach(async () => {
       const keybindings = useKeybindings()
@@ -29,26 +34,31 @@ describe('useKeybindings', () => {
       await keybindings.reset()
     })
 
-    it('saves a rebind, rejecting modifiers and same-view clashes but allowing cross-view reuse', async () => {
-      expect(await bindKey('nextFile', key('j'))).toBeNull()
-      expect(bindings.value.nextFile).toBe('j')
-      expect(SetKeybindings).toHaveBeenLastCalledWith(expect.objectContaining({ nextFile: 'j' }))
-      expect(await bindKey('nextFile', key('k', { ctrlKey: true }))).toMatch(/modifiers/)
-      expect(await bindKey('prevFile', key('j'))).toMatch(/Next file/)
+    it('saves a rebind, rejecting same-view clashes but allowing cross-view reuse', async () => {
+      expect(await bindKey('nextFile', key('x'))).toBeNull()
+      expect(bindings.value.nextFile).toBe('x')
+      expect(SetKeybindings).toHaveBeenLastCalledWith(expect.objectContaining({ nextFile: 'x' }))
+      expect(await bindKey('prevFile', key('x'))).toMatch(/Next file/)
       expect(bindings.value.prevFile).toBe('[')
-      expect(await bindKey('nextThread', key('j'))).toBeNull()
+      expect(await bindKey('nextThread', key('x'))).toBeNull()
+      // A guided review has Files or Conversation open inside it.
+      expect(await bindKey('nextStop', key('x'))).toMatch(/Next file/)
+      expect(await setBinding('toggleResolved', 'Alt+]')).toMatch(/Next stop/)
     })
 
-    it('saves a chord action with its modifiers and rejects a bare key', async () => {
-      expect(await bindKey('quickOpen', key('j'))).toMatch(/Ctrl, Alt or Meta/)
-      expect(await bindKey('quickOpen', key('k', { ctrlKey: true, shiftKey: true }))).toBeNull()
-      expect(bindings.value.quickOpen).toBe('Ctrl+Shift+K')
+    it('takes a single key, a held one or a sequence for any action', async () => {
+      expect(await bindKey('quickOpen', key('o'))).toBeNull()
+      expect(await bindKey('nextFile', key('k', { ctrlKey: true, shiftKey: true }))).toBeNull()
+      expect(await bindKey('prevFile', key('ArrowUp', { shiftKey: true }))).toBeNull()
+      expect(await setBinding('merge', 'Ctrl+W m')).toBeNull()
+      expect(bindings.value).toMatchObject({ quickOpen: 'o', nextFile: 'Ctrl+Shift+K', prevFile: 'Shift+ArrowUp', merge: 'Ctrl+W m' })
     })
 
-    it('binds vim keys with Shift, as sequences, and rejects ones that clash or overlap', async () => {
+    it('rejects keys that clash, overlap or press buttons', async () => {
       expect(await bindKey('vimLast', key('E', { shiftKey: true }))).toBeNull()
       expect(bindings.value.vimLast).toBe('E')
-      expect(await bindKey('vimDown', key('j', { ctrlKey: true }))).toMatch(/without Ctrl/)
+      expect(await bindKey('nextFile', key('j'))).toMatch(/Next row/)
+      expect(await bindKey('nextFile', key('Enter'))).toMatch(/Enter/)
       expect(await bindKey('vimDown', key(' '))).toMatch(/Space/)
       expect(await setBinding('vimUp', 'j')).toMatch(/Next row/)
       expect(await setBinding('vimUp', 'g')).toMatch(/overlaps g g, used for First row/)
@@ -76,7 +86,7 @@ describe('useKeybindings', () => {
 
     it('keeps the old binding when saving fails', async () => {
       vi.mocked(SetKeybindings).mockRejectedValueOnce(new Error('settings: save: disk full'))
-      expect(await bindKey('nextFile', key('j'))).toMatch(/disk full/)
+      expect(await bindKey('nextFile', key('x'))).toMatch(/disk full/)
       expect(bindings.value.nextFile).toBe(']')
     })
   })

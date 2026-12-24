@@ -5,7 +5,7 @@ import DiffReviewView from '@/components/diff/DiffReviewView.vue'
 import CommentDetailPanel from '@/components/comment/CommentDetailPanel.vue'
 import RunPanel from '@/components/run/RunPanel.vue'
 import { useReviewTabs } from '@/composables/useReviewTabs'
-import { GetCommentThreads, GetPROverview, LoadPR, MergePR, PRStatuses, ReloadReviewActivity } from '@/api/pr'
+import { GetCommentThreads, GetPROverview, LoadPR, MergePR, PRStatuses, ReloadReviewActivity, ResolveThread } from '@/api/pr'
 import type * as model from '@/types/model'
 
 const api = vi.hoisted(() => ({ GetPRLocalPath: vi.fn(async (): Promise<string> => '') }))
@@ -15,6 +15,7 @@ vi.mock('@/api/pr', () => ({
   GetCommentThreads: vi.fn(async () => []),
   PRStatuses: vi.fn(async () => ({ prs: [], heads: [] })),
   ReloadReviewActivity: vi.fn(async () => []),
+  ResolveThread: vi.fn(async () => {}),
   GetPROverview: vi.fn(async () => ({ reviews: [] })),
 }))
 vi.mock('@/bindings/app/internal/app/desktop', () => api)
@@ -244,6 +245,31 @@ describe('PRReviewPage following GitHub', () => {
     expect(wrapper.get('textarea').element).toBe(box.element)
     expect(box.element.value).toBe('half a reply')
     await box.setValue('')
+    wrapper.unmount()
+  })
+
+  it('moves to the reply box and resolves the open thread from the keyboard, once per press', async () => {
+    const wrapper = await open([thread(1), thread(2), thread(3)])
+    const press = async (init: KeyboardEventInit) => {
+      const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+      ;(document.activeElement ?? document.body).dispatchEvent(event)
+      await flushPromises()
+      return event
+    }
+    // A phone shows only the thread list until a thread opens.
+    const hiddenOnPhone = () => wrapper.get('textarea').element.closest('.max-md\\:hidden')
+    expect(hiddenOnPhone()).not.toBeNull()
+    // Cancelled, or the key would be typed into the box it focuses.
+    expect((await press({ key: 'r' })).defaultPrevented).toBe(true)
+    expect(document.activeElement).toBe(wrapper.get('textarea').element)
+    expect(hiddenOnPhone()).toBeNull()
+    await press({ key: 'e' })
+    expect(ResolveThread).not.toHaveBeenCalled()
+
+    wrapper.get('textarea').element.blur()
+    await press({ key: 'e' })
+    await press({ key: 'e', repeat: true })
+    expect(vi.mocked(ResolveThread).mock.calls).toEqual([[expect.objectContaining(pr), 1]])
     wrapper.unmount()
   })
 

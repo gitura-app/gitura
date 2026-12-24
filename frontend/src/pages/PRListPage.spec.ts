@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { h, KeepAlive, ref } from 'vue'
 import { DOMWrapper, enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import PRListPage from './PRListPage.vue'
 import { usePRFilters } from '@/composables/usePRFilters'
@@ -28,6 +29,7 @@ vi.mock('@/api/proposals', () => ({ ListProposals: listProposals }))
 const ignored = vi.hoisted(() => ({ list: [] as string[] }))
 const ignorePR = vi.hoisted(() => vi.fn((entry: string) => Promise.resolve([entry])))
 vi.mock('@/api/preferences', () => ({
+  GetKeybindings: () => Promise.resolve({}),
   SetToggles: () => Promise.resolve(),
   GetIgnoredPRs: () => Promise.resolve(ignored.list),
   IgnorePR: ignorePR,
@@ -259,5 +261,27 @@ describe('PRListPage row status', () => {
     expect(rows()[0].text()).toContain('3 unresolved threads')
     expect(rows()[0].text()).toContain('2 of 4 checks failed')
     expect(rows()[1].text()).not.toContain('checks')
+  })
+})
+
+describe('PRListPage refresh shortcut', () => {
+  it('fetches the list again, but not while a review covers the page', async () => {
+    document.body.innerHTML = '<div id="title-strip-actions"></div>'
+    listOpenPRs.mockReset().mockResolvedValue({ items: [pr('acme', 'web', 1)] })
+    const shown = ref(true)
+    mount({ render: () => h(KeepAlive, () => (shown.value ? h(PRListPage) : null)) }, { attachTo: document.body })
+    await flushPromises()
+    const press = async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', ctrlKey: true, cancelable: true }))
+      await flushPromises()
+    }
+
+    await press()
+    expect(listOpenPRs).toHaveBeenCalledTimes(2)
+
+    shown.value = false
+    await flushPromises()
+    await press()
+    expect(listOpenPRs).toHaveBeenCalledTimes(2)
   })
 })

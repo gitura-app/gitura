@@ -122,7 +122,9 @@ function jumpComment(dir: 1 | -1): boolean {
   const tops = Array.from(viewport.querySelectorAll('[data-thread-comment]'), (c) => c.getBoundingClientRect().top - top)
   return scrollToNext(viewport, tops, dir, 16)
 }
-defineExpose({ jumpComment })</script>
+const composer = ref<InstanceType<typeof ReplyComposer> | null>(null)
+defineExpose({ jumpComment, toggleResolved, focusReply: () => composer.value?.focus() })
+</script>
 
 <template>
   <div class="grid min-h-0 flex-1 grid-cols-1 grid-rows-1 overflow-hidden">
@@ -292,6 +294,7 @@ defineExpose({ jumpComment })</script>
 
           <div class="mt-4 border-t border-border pt-3">
             <ReplyComposer
+              ref="composer"
               :thread-root-id="thread.root_id"
               @reply-sent="handleReplySent"
             >
