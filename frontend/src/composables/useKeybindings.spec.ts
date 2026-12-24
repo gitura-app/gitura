@@ -41,6 +41,9 @@ describe('useKeybindings', () => {
       expect(await bindKey('prevFile', key('x'))).toMatch(/Next file/)
       expect(bindings.value.prevFile).toBe('[')
       expect(await bindKey('nextThread', key('x'))).toBeNull()
+      // A guided review has Files or Conversation open inside it.
+      expect(await bindKey('nextStop', key('x'))).toMatch(/Next file/)
+      expect(await setBinding('toggleResolved', 'Alt+]')).toMatch(/Next stop/)
     })
 
     it('takes a single key, a held one or a sequence for any action', async () => {

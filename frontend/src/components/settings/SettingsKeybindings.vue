@@ -58,7 +58,11 @@ export function useSettingsKeybindings(burst: (key: string) => void) {
     const started = session
     // Escape is the leave key's default, so there it binds; elsewhere it cancels.
     if (event.key === 'Escape' && action !== 'vimLeave') return cancelRecording()
-    if (event.key === 'Backspace') return finishRecording(action, await setBinding(action, ''), started)
+    if (event.key === 'Backspace') {
+      clearTimeout(stepTimer)
+      steps.value = ''
+      return finishRecording(action, await setBinding(action, ''), started)
+    }
     const step = keyFor(action, event)
     if (typeof step !== 'string') {
       bindError.value = step.error

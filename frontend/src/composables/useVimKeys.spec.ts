@@ -162,6 +162,37 @@ describe('useVimKeys', () => {
     expect(focused()).toBe('b')
   })
 
+  it('caps a count instead of dropping its first digits', async () => {
+    const nextFile = vi.fn()
+    scope.run(() => useShortcuts({ nextFile }))
+    for (const key of ['1', '0', '0', ']']) press(key)
+    await flushPromises()
+    expect(nextFile).toHaveBeenCalledTimes(99)
+  })
+
+  it('stops repeating once the view it started in is left', async () => {
+    let active = true
+    const nextFile = vi.fn(() => { active = false })
+    scope.run(() => useShortcuts({ nextFile }, { active: () => active }))
+    const other = vi.fn()
+    press('3')
+    press(']')
+    scope.run(() => useShortcuts({ nextFile: other }))
+    await flushPromises()
+    expect(nextFile).toHaveBeenCalledOnce()
+    expect(other).not.toHaveBeenCalled()
+  })
+
+  it('drops a sequence when focus moves before it ends', () => {
+    rebind({ merge: 'Ctrl+W m' })
+    const merge = vi.fn()
+    scope.run(() => useShortcuts({ merge }))
+    press('w', { ctrlKey: true })
+    byId('filter').focus()
+    expect(press('m')).toBe(true)
+    expect(merge).not.toHaveBeenCalled()
+  })
+
   it('passes h and l to the open view as arrow keys when nothing is focused', () => {
     const prevThread = vi.fn()
     scope.run(() => useShortcuts({ prevThread }))

@@ -23,8 +23,8 @@ export const KEYBINDING_ACTIONS = [
   { id: 'quickOpen', label: 'Open a pull request', view: 'Anywhere', default: 'Ctrl+K' },
   { id: 'refresh', label: 'Refresh the page', view: 'Anywhere', default: 'Ctrl+R' },
   { id: 'merge', label: 'Merge or close the pull request', view: 'Anywhere', default: 'Ctrl+Shift+M' },
-  { id: 'prevStop', label: 'Previous stop', view: 'Guided review', default: 'Alt+[' },
-  { id: 'nextStop', label: 'Next stop', view: 'Guided review', default: 'Alt+]' },
+  { id: 'prevStop', label: 'Previous stop', view: 'Guided review', default: 'Alt+[', motion: true },
+  { id: 'nextStop', label: 'Next stop', view: 'Guided review', default: 'Alt+]', motion: true },
   { id: 'vimDown', label: 'Next row, or scroll down', view: 'Anywhere', default: 'j', motion: true },
   { id: 'vimUp', label: 'Previous row, or scroll up', view: 'Anywhere', default: 'k', motion: true },
   { id: 'vimLeft', label: 'Left: previous thread, or the tab before', view: 'Anywhere', default: 'h', motion: true },
@@ -84,18 +84,20 @@ async function save(next: Keybindings): Promise<string | null> {
   }
 }
 
-/** The actions whose keys must differ from `action`'s: those in its view, or every one when either works anywhere. */
+const REVIEW_VIEWS = ['Files', 'Conversation']
+
+/** Files and Conversation never show together, so only they may share keys: a guided review has either one open inside it. */
 function rivalsOf(action: KeybindingAction) {
-  const view = KEYBINDING_ACTIONS.find((a) => a.id === action)?.view
-  return KEYBINDING_ACTIONS.filter((a) => a.id !== action && (a.view === view || a.view === 'Anywhere' || view === 'Anywhere'))
+  const view = KEYBINDING_ACTIONS.find((a) => a.id === action)?.view ?? ''
+  return KEYBINDING_ACTIONS.filter((a) => a.id !== action && (a.view === view || !REVIEW_VIEWS.includes(view) || !REVIEW_VIEWS.includes(a.view)))
 }
 
 /** The shorter of two such bindings would run before the longer could be typed. */
 const overlaps = (a: string, b: string): boolean => a.startsWith(`${b} `) || b.startsWith(`${a} `)
 
 /**
- * Binds `key` to an action, or unbinds it when `key` is empty. Resolves to an error message instead when another
- * action in the same view (or one that works anywhere) has it or overlaps it.
+ * Binds `key` to an action, or unbinds it when `key` is empty. Resolves to an error message instead when an
+ * action that can be active at the same time has it or overlaps it.
  */
 export async function setBinding(action: KeybindingAction, key: string): Promise<string | null> {
   if (!key) return save({ ...bindings.value, [action]: '' })

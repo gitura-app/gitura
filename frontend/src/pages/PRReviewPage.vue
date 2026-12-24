@@ -158,7 +158,12 @@ useShortcuts({
   prevThread: goPrev,
   nextComment: () => jumpComment(1),
   prevComment: () => jumpComment(-1),
-  reply: () => detailPanel.value?.focusReply(),
+  reply: async () => {
+    if (!currentThread.value) return
+    threadOpen.value = true
+    await nextTick()
+    detailPanel.value?.focusReply()
+  },
   // Resolving opens the next thread, so a held key would resolve them all.
   toggleResolved: (event) => { if (!event.repeat) detailPanel.value?.toggleResolved() },
 }, { active: () => shown.value && reviewTab.value === 'conversation' })

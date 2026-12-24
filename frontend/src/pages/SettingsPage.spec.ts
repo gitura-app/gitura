@@ -78,6 +78,28 @@ describe('SettingsPage recording a shortcut', () => {
     expect(document.activeElement).toBe(shortcut.element)
     wrapper.unmount()
   })
+
+  it('saves only the removal when Backspace follows a key', async () => {
+    const wrapper = mount(SettingsPage, { attachTo: document.body, global: { stubs: { DialogTitle: true } } })
+    await flushPromises()
+    await wrapper.get('[role="tab"][id$="keybindings"]').trigger('mousedown', { button: 0 })
+    await flushPromises()
+    vi.mocked(SetKeybindings).mockClear()
+    vi.useFakeTimers()
+    try {
+      const shortcut = wrapper.get('[aria-label="Change shortcut for Next file"]')
+      await shortcut.trigger('click')
+      await shortcut.trigger('keydown', { key: 'x' })
+      await shortcut.trigger('keydown', { key: 'Backspace' })
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(SetKeybindings).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ nextFile: '' }))
+    } finally {
+      vi.useRealTimers()
+      saves.pop()?.()
+      await flushPromises()
+      wrapper.unmount()
+    }
+  })
 })
 
 describe('SettingsPage on a phone', () => {

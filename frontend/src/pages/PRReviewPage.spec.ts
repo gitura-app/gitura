@@ -256,9 +256,13 @@ describe('PRReviewPage following GitHub', () => {
       await flushPromises()
       return event
     }
+    // A phone shows only the thread list until a thread opens.
+    const hiddenOnPhone = () => wrapper.get('textarea').element.closest('.max-md\\:hidden')
+    expect(hiddenOnPhone()).not.toBeNull()
     // Cancelled, or the key would be typed into the box it focuses.
     expect((await press({ key: 'r' })).defaultPrevented).toBe(true)
     expect(document.activeElement).toBe(wrapper.get('textarea').element)
+    expect(hiddenOnPhone()).toBeNull()
     await press({ key: 'e' })
     expect(ResolveThread).not.toHaveBeenCalled()
 
