@@ -18,6 +18,8 @@ export const KEYBINDING_ACTIONS = [
   { id: 'toggleViewed', label: 'Mark the file viewed, or not', view: 'Files', default: 'v' },
   { id: 'prevComment', label: 'Previous comment, or the thread before', view: 'Conversation', default: 'p', motion: true },
   { id: 'nextComment', label: 'Next comment, or the next thread', view: 'Conversation', default: 'n', motion: true },
+  { id: 'reply', label: 'Write a reply', view: 'Conversation', default: 'r' },
+  { id: 'toggleResolved', label: 'Resolve the thread, or unresolve it', view: 'Conversation', default: 'e' },
   { id: 'quickOpen', label: 'Open a pull request', view: 'Anywhere', default: 'Ctrl+K' },
   { id: 'refresh', label: 'Refresh the page', view: 'Anywhere', default: 'Ctrl+R' },
   { id: 'merge', label: 'Merge or close the pull request', view: 'Anywhere', default: 'Ctrl+Shift+M' },

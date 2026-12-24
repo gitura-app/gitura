@@ -158,6 +158,9 @@ useShortcuts({
   prevThread: goPrev,
   nextComment: () => jumpComment(1),
   prevComment: () => jumpComment(-1),
+  reply: () => detailPanel.value?.focusReply(),
+  // Resolving opens the next thread, so a held key would resolve them all.
+  toggleResolved: (event) => { if (!event.repeat) detailPanel.value?.toggleResolved() },
 }, { active: () => shown.value && reviewTab.value === 'conversation' })
 
 watchEffect(() => {
@@ -567,6 +570,7 @@ watch(
                   </span>
                   <span class="flex-1" />
                   <span class="hidden lg:inline mr-2"><ShortcutHint :keys="[bindings.prevThread, bindings.nextThread]">to move,</ShortcutHint> <ShortcutHint :keys="[bindings.prevComment, bindings.nextComment]">through comments</ShortcutHint></span>
+                  <span v-if="currentThread" class="hidden xl:inline mr-2"><ShortcutHint v-if="bindings.reply" :keys="bindings.reply">to reply,</ShortcutHint> <ShortcutHint v-if="bindings.toggleResolved" :keys="bindings.toggleResolved">to {{ currentThread.resolved ? 'unresolve' : 'resolve' }}</ShortcutHint></span>
                   <Button variant="ghost" size="xs" class="gap-1" :disabled="!canGoBack" @click="goPrev()">
                     <ChevronLeft class="h-3.5 w-3.5" /> Previous
                   </Button>

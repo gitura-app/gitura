@@ -19,7 +19,7 @@ export function forgetReplyDrafts(): void {
 </script>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 import type * as model from '@/types/model'
 import { ReplyToComment } from '@/api/pr'
 import { Button } from '@/components/ui/button'
@@ -67,6 +67,14 @@ async function submit(): Promise<void> {
   }
 }
 
+const box = useTemplateRef<InstanceType<typeof Textarea>>('box')
+defineExpose({
+  focus: () => {
+    const el: unknown = box.value?.$el
+    if (el instanceof HTMLElement) el.focus()
+  },
+})
+
 function handleKeydown(event: KeyboardEvent): void {
   if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
     event.preventDefault()
@@ -78,6 +86,7 @@ function handleKeydown(event: KeyboardEvent): void {
 <template>
   <div class="space-y-2">
     <Textarea
+      ref="box"
       v-model="draft"
       placeholder="Write a reply…"
       rows="3"
