@@ -19,6 +19,7 @@ export const KEYBINDING_ACTIONS = [
   { id: 'prevComment', label: 'Previous comment, or the thread before', view: 'Conversation', default: 'p', motion: true },
   { id: 'nextComment', label: 'Next comment, or the next thread', view: 'Conversation', default: 'n', motion: true },
   { id: 'quickOpen', label: 'Open a pull request', view: 'Anywhere', default: 'Ctrl+K' },
+  { id: 'refresh', label: 'Refresh the page', view: 'Anywhere', default: 'Ctrl+R' },
   { id: 'merge', label: 'Merge or close the pull request', view: 'Anywhere', default: 'Ctrl+Shift+M' },
   { id: 'prevStop', label: 'Previous stop', view: 'Guided review', default: 'Alt+[' },
   { id: 'nextStop', label: 'Next stop', view: 'Guided review', default: 'Alt+]' },

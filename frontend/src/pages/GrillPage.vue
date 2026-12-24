@@ -21,6 +21,7 @@ import { onEvent } from '@/lib/platform/events'
 import { busy as agentBusy, finishAsked, isOpen, listening, mainAction, sortQuestions, unsettled, type GrillMain, type GrillMenu } from '@/lib/agents/grill'
 import { errorMessage } from '@/lib/utils'
 import { serverBuild } from '@/lib/platform/serverBuild'
+import { useRefreshKey } from '@/composables/useRefreshKey'
 import { useMobile, usePaneBack } from '@/composables/useMobile'
 
 const props = defineProps<{ grillId: string }>()
@@ -45,6 +46,7 @@ async function load(): Promise<void> {
     else loadError.value = errorMessage(err)
   }
 }
+useRefreshKey(load)
 
 const selectedId = ref('')
 const selected = computed(() => grill.value?.questions.find((q) => q.id === selectedId.value))

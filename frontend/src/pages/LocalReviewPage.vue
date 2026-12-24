@@ -16,6 +16,7 @@ import { desktop } from '@/lib/platform/desktop'
 import { onEvent } from '@/lib/platform/events'
 import type * as model from '@/types/model'
 import { loadCommands } from '@/composables/useCommands'
+import { useRefreshKey } from '@/composables/useRefreshKey'
 import { provideReviewTarget } from '@/composables/useReviewTarget'
 
 const props = withDefaults(defineProps<{
@@ -121,6 +122,7 @@ function reload(): Promise<void> {
   })()
   return refresh
 }
+useRefreshKey(reload, () => props.shown !== false)
 
 /** The other scope's changes spring in from the side that scope sits on: uncommitted from the right, the branch from the left. */
 function slideIn(fromRight: boolean): void {

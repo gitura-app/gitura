@@ -12,6 +12,7 @@ import CountUp from '@/components/motion/CountUp.vue'
 import GlideList from '@/components/motion/GlideList.vue'
 import { scaleIn } from '@/components/motion/motion'
 import { reducedMotion } from '@/components/motion/wow'
+import { useRefreshKey } from '@/composables/useRefreshKey'
 import { errorMessage } from '@/lib/utils'
 import { ROW_PAD, rowTone } from '@/lib/listRow'
 import { formatDateTime } from '@/lib/time'
@@ -52,6 +53,7 @@ async function remove(g: model.GrillSummary): Promise<void> {
 
 
 const off = onEvent('grill:updated', () => void load())
+useRefreshKey(load)
 onMounted(load)
 onUnmounted(off)
 </script>

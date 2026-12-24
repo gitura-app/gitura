@@ -39,6 +39,7 @@ import { openExternal } from '@/lib/platform/openExternal'
 import { GetPROverview, GetPRTimeline, MergePR, ClosePR } from '@/api/pr'
 import { toast } from 'vue-sonner'
 import { useReviewTabs, type ReviewTab } from '@/composables/useReviewTabs'
+import { useRefreshKey } from '@/composables/useRefreshKey'
 import { useShortcuts } from '@/composables/useShortcuts'
 import { useKeybindings, keyLabel } from '@/composables/useKeybindings'
 import { useEventListener } from '@vueuse/core'
@@ -266,6 +267,7 @@ async function refreshPRView(): Promise<void> {
     refreshing.value = false
   }
 }
+useRefreshKey(() => { if (!loading.value && !refreshing.value) return refreshPRView() }, () => shown.value)
 
 // ── Merge / close ─────────────────────────────────────────────────────────
 type PRAction = 'merge' | 'squash' | 'rebase' | 'close'

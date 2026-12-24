@@ -12,6 +12,7 @@ import CountUp from '@/components/motion/CountUp.vue'
 import GlideList from '@/components/motion/GlideList.vue'
 import { scaleIn } from '@/components/motion/motion'
 import { reducedMotion } from '@/components/motion/wow'
+import { useRefreshKey } from '@/composables/useRefreshKey'
 import { errorMessage } from '@/lib/utils'
 import { forgetGuide } from '@/lib/agents/guide'
 import { ROW_PAD, rowTone } from '@/lib/listRow'
@@ -54,6 +55,7 @@ async function remove(g: model.GuideReviewSummary): Promise<void> {
 
 
 const off = onEvent('guide:updated', () => void load())
+useRefreshKey(load)
 onMounted(load)
 onUnmounted(off)
 </script>

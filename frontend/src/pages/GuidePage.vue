@@ -42,6 +42,7 @@ import type * as model from '@/types/model'
 import { onEvent } from '@/lib/platform/events'
 import { keyLabel, useKeybindings } from '@/composables/useKeybindings'
 import { useShortcuts } from '@/composables/useShortcuts'
+import { useRefreshKey } from '@/composables/useRefreshKey'
 import { usePaneWidth } from '@/composables/usePaneWidth'
 import { useMobile, usePaneBack } from '@/composables/useMobile'
 import { useReviewTabs } from '@/composables/useReviewTabs'
@@ -95,6 +96,7 @@ async function load(): Promise<void> {
     else loadError.value = errorMessage(err)
   }
 }
+useRefreshKey(load)
 
 // ── Steps: -1 is the overview, stops.length the summary ─────────────────────
 const savedSteps = useLocalStorage<Record<string, number>>('gitura.guideSteps', {})
