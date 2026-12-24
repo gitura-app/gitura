@@ -14,7 +14,7 @@
     !define INFO_PRODUCTNAME "gitura"
 !endif
 !ifndef INFO_PRODUCTVERSION
-    !define INFO_PRODUCTVERSION "2.12.0" ; x-release-please-version
+    !define INFO_PRODUCTVERSION "2.13.0" ; x-release-please-version
 !endif
 !ifndef INFO_COPYRIGHT
     !define INFO_COPYRIGHT "© gitura-app"

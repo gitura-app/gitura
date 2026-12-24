@@ -1,12 +1,12 @@
 {
 	"fixed": {
-		"file_version": "2.12.0",
-		"product_version": "2.12.0"
+		"file_version": "2.13.0",
+		"product_version": "2.13.0"
 	},
 	"info": {
 		"0409": {
-			"FileVersion": "2.12.0",
-			"ProductVersion": "2.12.0",
+			"FileVersion": "2.13.0",
+			"ProductVersion": "2.13.0",
 			"CompanyName": "gitura-app",
 			"FileDescription": "Review GitHub pull requests",
 			"LegalCopyright": "© gitura-app",
