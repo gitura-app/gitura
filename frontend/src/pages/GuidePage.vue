@@ -40,7 +40,8 @@ import {
 } from '@/api/guide'
 import type * as model from '@/types/model'
 import { onEvent } from '@/lib/platform/events'
-import { chordOf, keyLabel, useKeybindings } from '@/composables/useKeybindings'
+import { keyLabel, useKeybindings } from '@/composables/useKeybindings'
+import { useShortcuts } from '@/composables/useShortcuts'
 import { usePaneWidth } from '@/composables/usePaneWidth'
 import { useMobile, usePaneBack } from '@/composables/useMobile'
 import { useReviewTabs } from '@/composables/useReviewTabs'
@@ -238,14 +239,7 @@ async function discardAndGo(): Promise<void> {
 }
 
 const { bindings } = useKeybindings()
-useEventListener(window, 'keydown', (event: KeyboardEvent) => {
-  if (event.defaultPrevented || document.activeElement?.closest('[role="dialog"]')) return
-  const chord = chordOf(event)
-  const dir = chord === bindings.value.nextStop ? 1 : chord === bindings.value.prevStop ? -1 : 0
-  if (!dir) return
-  event.preventDefault()
-  void go(step.value + dir)
-})
+useShortcuts({ nextStop: () => go(step.value + 1), prevStop: () => go(step.value - 1) })
 
 // What the mounted PR page last reported (title, state), shown while a PR stop is on screen.
 const prMeta = ref<PRRef | null>(null)

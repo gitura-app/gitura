@@ -1,23 +1,17 @@
 import { useEventListener } from '@vueuse/core'
 import { reducedMotion } from '@/components/motion/wow'
-import { KEYBINDING_ACTIONS, SEQUENCE_WAIT, chordOf, kindOf, type KeybindingAction, type Keybindings } from './useKeybindings'
+import { TYPING, simulateKey, useShortcuts } from './useShortcuts'
 
 export interface VimActions {
   search: () => void
   back: () => void
   tab: (step: 1 | -1) => void
-  bindings: () => Keybindings
-  enabled: () => boolean
 }
 
-type VimAction = Exclude<Extract<KeybindingAction, `vim${string}`>, 'vimLeave'>
-
-const TYPING = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]'
 const PANE = '[data-vim-pane]'
 const ITEM = '[data-vim-item]'
 // Where focus lands in a pane entered for the first time, best first.
 const ENTRY = ['[aria-current="page"]', '[aria-selected="true"]', '[role="treeitem"][tabindex="0"]', ITEM]
-const MODIFIERS = ['Shift', 'Control', 'Alt', 'Meta']
 const LINE = 64
 
 const visible = (el: Element): boolean => el.getClientRects().length > 0 && !el.closest('[inert]')
@@ -30,27 +24,13 @@ function scrollerOf(el: Element): Element | null {
   return null
 }
 
-let sending = false
-/** Presses `key` on `el` as the widgets there expect; true when one of them handled it. */
-function press(el: Element, key: string): boolean {
-  sending = true
-  try {
-    return !el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
-  } finally {
-    sending = false
-  }
-}
-
 /**
  * Vim-style navigation for the whole app, on the `vim*` keys from Settings → Keybindings. Down, up, left, right,
  * first and last are passed to the focused widget as arrow, Home and End keys, so trees, lists, tabs and the thread
  * pager move as they do with those keys. When nothing takes them, focus steps through the pane's `data-vim-item`
- * rows, or else the pane scrolls. Pane keys move between `data-vim-pane` regions in document order. Ignored while
- * typing (but for the leave key) and inside menus; a key bound to a view shortcut takes precedence.
+ * rows, or else the pane scrolls. Pane keys move between `data-vim-pane` regions in document order.
  */
 export function useVimKeys(actions: VimActions): void {
-  let pending = ''
-  let pendingAt = 0
   let pointer: Element | null = null
   const lastFocus = new WeakMap<Element, HTMLElement>()
 
@@ -94,6 +74,7 @@ export function useVimKeys(actions: VimActions): void {
     const vertical = key === 'ArrowDown' || key === 'ArrowUp'
     const edge = key === 'Home' ? 'start' : key === 'End' ? 'end' : null
     if (!focus) {
+      if (!vertical && !edge && simulateKey(document.body, key)) return
       // Nothing focused: scroll what was last clicked, or start in the page's first pane with rows.
       if (pointer?.isConnected) return vertical || edge ? scroll(pointer, edge ?? (key === 'ArrowDown' ? LINE : -LINE)) : undefined
       const panes = Array.from(document.querySelectorAll<HTMLElement>(PANE)).filter((p) => visible(p) && p.closest('main'))
@@ -104,7 +85,7 @@ export function useVimKeys(actions: VimActions): void {
     // A pane entered before its rows loaded (the file tree) is entered again now that they're here.
     const rows = focus.matches(PANE) ? entry(focus) : undefined
     if (rows) return rows.focus()
-    if (press(focus, key)) return
+    if (simulateKey(focus, key)) return
     const item = focus.closest<HTMLElement>(ITEM)
     if (item && (vertical || edge)) {
       const items = Array.from((item.closest(PANE) ?? document).querySelectorAll<HTMLElement>(ITEM)).filter(visible)
@@ -125,61 +106,33 @@ export function useVimKeys(actions: VimActions): void {
     if (next) enter(next)
   }
 
-  type Command = { run: (focus: HTMLElement | null) => void; global?: boolean }
-  const commands: Record<VimAction, Command> = {
-    vimDown: { run: (f) => move(f, 'ArrowDown') },
-    vimUp: { run: (f) => move(f, 'ArrowUp') },
-    vimLeft: { run: (f) => move(f, 'ArrowLeft') },
-    vimRight: { run: (f) => move(f, 'ArrowRight') },
-    vimFirst: { run: (f) => move(f, 'Home') },
-    vimLast: { run: (f) => move(f, 'End') },
-    vimHalfDown: { run: (f) => half(f, 1) },
-    vimHalfUp: { run: (f) => half(f, -1) },
-    vimPrevPane: { run: (f) => switchPane(f, -1) },
-    vimNextPane: { run: (f) => switchPane(f, 1) },
-    vimNextView: { run: () => actions.tab(1), global: true },
-    vimPrevView: { run: () => actions.tab(-1), global: true },
-    vimSearch: { run: () => actions.search(), global: true },
-    vimBack: { run: () => actions.back(), global: true },
-  }
-  const ids = Object.keys(commands) as VimAction[]
-  const viewKeys = KEYBINDING_ACTIONS.filter((a) => kindOf(a.id) === 'key').map((a) => a.id)
-
-  useEventListener(window, 'keydown', (event: KeyboardEvent) => {
-    if (sending || event.defaultPrevented || MODIFIERS.includes(event.key) || !actions.enabled()) return
-    const keys = actions.bindings()
-    const held = event.ctrlKey || event.metaKey || event.altKey
-    const pressed = held ? chordOf(event) : event.key
+  const onFocus = (act: (focus: HTMLElement | null) => void) => () => {
     const active = document.activeElement
-    const focus = active instanceof HTMLElement && active !== document.body ? active : null
-    if (focus?.closest(TYPING)) {
-      // Leaves the field for its pane, like leaving insert mode; dialogs keep Escape for closing.
-      if (pressed !== keys.vimLeave || focus.closest('[role="dialog"]')) return
-      event.preventDefault()
-      const pane = focus.closest<HTMLElement>(PANE)
-      focus.blur()
-      if (pane) run(() => enter(pane))
-      return
-    }
-    if (focus?.closest('[role="menu"]')) return
-    if (!held && viewKeys.some((id) => keys[id] === pressed)) return
-
-    const combo = pending && !held && event.timeStamp - pendingAt <= SEQUENCE_WAIT ? `${pending} ${pressed}` : pressed
-    pending = ''
-    const find = (key: string) => ids.find((id) => keys[id] === key)
-    let id = find(combo)
-    if (!id && !held && ids.some((v) => keys[v].startsWith(`${combo} `))) {
-      pending = combo
-      pendingAt = event.timeStamp
-      event.preventDefault()
-      return
-    }
-    // A stray first key of a sequence doesn't swallow the key after it.
-    if (!id && combo !== pressed) id = find(pressed)
-    if (!id || (commands[id].global && focus?.closest('[role="dialog"]'))) return
-    event.preventDefault()
-    const command = commands[id]
-    run(() => command.run(focus))
+    run(() => act(active instanceof HTMLElement && active !== document.body ? active : null))
+  }
+  useShortcuts({
+    vimDown: onFocus((f) => move(f, 'ArrowDown')),
+    vimUp: onFocus((f) => move(f, 'ArrowUp')),
+    vimLeft: onFocus((f) => move(f, 'ArrowLeft')),
+    vimRight: onFocus((f) => move(f, 'ArrowRight')),
+    vimFirst: onFocus((f) => move(f, 'Home')),
+    vimLast: onFocus((f) => move(f, 'End')),
+    vimHalfDown: onFocus((f) => half(f, 1)),
+    vimHalfUp: onFocus((f) => half(f, -1)),
+    vimPrevPane: onFocus((f) => switchPane(f, -1)),
+    vimNextPane: onFocus((f) => switchPane(f, 1)),
+  }, { overDialogs: true })
+  useShortcuts({
+    vimNextView: () => actions.tab(1),
+    vimPrevView: () => actions.tab(-1),
+    vimSearch: actions.search,
+    vimBack: actions.back,
+    // Leaves the field for its pane, like leaving insert mode; dialogs keep Escape for closing.
+    vimLeave: onFocus((field) => {
+      const pane = field?.closest<HTMLElement>(PANE)
+      field?.blur()
+      if (pane) enter(pane)
+    }),
   })
 
   function run(action: () => void): void {

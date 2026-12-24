@@ -23,9 +23,9 @@ Every call in `api/pr.ts` names the review it acts on, a PR or a local review se
 
 Build pages from `components/layout/` so screens stay uniform. Page actions go in the title strip through `TitleActions`, never in a bar of their own. Under it a page or pane gets at most one `PageToolbar` (40px, controls are Button `size="xs"` / `"icon-xs"`). A list pane on the left is a `SidePane`, its rows styled with `lib/listRow.ts`; a page that lists things of one kind is an `IndexPage`, with an `EmptyNote` while empty; a centred error (with Retry), loading, empty or message fill is a `PageState`. A box where the user writes to an agent is a `Composer`, the last child of its scrolling pane's content (no bottom padding on the scroller, or it floats short of the edge). Two- or three-way switches are a `SegmentedSwitch`, small uppercase headings a `SectionHeading`, and key hints a `ShortcutHint`. Never hand-set a Button's height or a Badge's text size: use their size variants.
 
-## Vim keys
+## Shortcuts
 
-`composables/useVimKeys.ts`: mark each new page region `data-vim-pane` so Ctrl+H / Ctrl+L can reach it, and mark the focusable rows of a list that has no arrow-key handling of its own `data-vim-item` so `j` / `k` step through them.
+Every rebindable key is an entry in `KEYBINDING_ACTIONS` (`composables/useKeybindings.ts`), and the page that acts on it passes a handler to `useShortcuts` (`composables/useShortcuts.ts`), the app's one listener for them: never add a `keydown` listener that compares a binding. Mark an action that steps through things `motion: true`, so a count repeats it. `composables/useVimKeys.ts`: mark each new page region `data-vim-pane` so Ctrl+H / Ctrl+L can reach it, and mark the focusable rows of a list that has no arrow-key handling of its own `data-vim-item` so `j` / `k` step through them.
 
 ## Phones
 

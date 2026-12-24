@@ -11,7 +11,7 @@ import type { DraftActions } from './DiffDraftComment.vue'
 import { useDiffReview } from '@/composables/useDiffReview'
 import { useReviewTarget } from '@/composables/useReviewTarget'
 import { useViewedMarks } from '@/composables/useViewedMarks'
-import { useViewShortcuts } from '@/composables/useViewShortcuts'
+import { useShortcuts } from '@/composables/useShortcuts'
 import { useReviewTabs } from '@/composables/useReviewTabs'
 import { useKeybindings } from '@/composables/useKeybindings'
 import type * as model from '@/types/model'
@@ -315,13 +315,13 @@ async function jumpChange(dir: 1 | -1): Promise<void> {
   // Going back lands on the file's last change, so the next p carries on through it.
   if (!diffError.value && shownFile.value && fileKey(shownFile.value) === currentFileKey.value) fileView.value?.jumpChange(1, true)
 }
-useViewShortcuts(() => props.active, () => ({
-  [bindings.value.nextFile]: nextFile,
-  [bindings.value.prevFile]: prevFile,
-  [bindings.value.nextChange]: () => jumpChange(1),
-  [bindings.value.prevChange]: () => jumpChange(-1),
-  [bindings.value.toggleViewed]: toggleShownViewed,
-}))
+useShortcuts({
+  nextFile,
+  prevFile,
+  nextChange: () => jumpChange(1),
+  prevChange: () => jumpChange(-1),
+  toggleViewed: () => toggleShownViewed(),
+}, { active: () => props.active })
 
 // ── Exposed interface for parent ──────────────────────────────────────────
 const sending = computed(() => submit.sending.value || [...props.unsentComments.values()].some((c) => c.sending))

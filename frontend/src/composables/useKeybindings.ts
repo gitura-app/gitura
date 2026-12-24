@@ -4,47 +4,46 @@ import { errorMessage } from '@/lib/utils'
 import { keyLabel } from '@/lib/keyLabel'
 
 /**
- * `kind` is how a key is bound: a single key without modifiers (default), a `chord` held with Ctrl, Alt or Meta,
- * a `sequence` of one or two keys typed in turn (Shift allowed, steps stored space-separated: `g g`), or `leave`,
- * which fires while typing so it must be Escape or a chord.
+ * Every rebindable action, those of one view before those that work anywhere: the first wins a key they share. A
+ * `motion` repeats when a count is typed before it. A binding is one key, or several typed in turn, stored space-separated
+ * (`g g`); each may be held with modifiers.
  */
 export const KEYBINDING_ACTIONS = [
-  { id: 'prevFile', label: 'Previous file', view: 'Files', default: '[' },
-  { id: 'nextFile', label: 'Next file', view: 'Files', default: ']' },
-  { id: 'prevThread', label: 'Previous thread', view: 'Conversation', default: 'ArrowLeft' },
-  { id: 'nextThread', label: 'Next thread', view: 'Conversation', default: 'ArrowRight' },
-  { id: 'prevChange', label: 'Previous change, or the file before', view: 'Files', default: 'p' },
-  { id: 'nextChange', label: 'Next change, or the next file', view: 'Files', default: 'n' },
+  { id: 'prevFile', label: 'Previous file', view: 'Files', default: '[', motion: true },
+  { id: 'nextFile', label: 'Next file', view: 'Files', default: ']', motion: true },
+  { id: 'prevThread', label: 'Previous thread', view: 'Conversation', default: 'ArrowLeft', motion: true },
+  { id: 'nextThread', label: 'Next thread', view: 'Conversation', default: 'ArrowRight', motion: true },
+  { id: 'prevChange', label: 'Previous change, or the file before', view: 'Files', default: 'p', motion: true },
+  { id: 'nextChange', label: 'Next change, or the next file', view: 'Files', default: 'n', motion: true },
   { id: 'toggleViewed', label: 'Mark the file viewed, or not', view: 'Files', default: 'v' },
-  { id: 'prevComment', label: 'Previous comment, or the thread before', view: 'Conversation', default: 'p' },
-  { id: 'nextComment', label: 'Next comment, or the next thread', view: 'Conversation', default: 'n' },
-  { id: 'quickOpen', label: 'Open a pull request', view: 'Anywhere', default: 'Ctrl+K', kind: 'chord' },
-  { id: 'merge', label: 'Merge or close the pull request', view: 'Anywhere', default: 'Ctrl+Shift+M', kind: 'chord' },
-  { id: 'prevStop', label: 'Previous stop', view: 'Guided review', default: 'Alt+[', kind: 'chord' },
-  { id: 'nextStop', label: 'Next stop', view: 'Guided review', default: 'Alt+]', kind: 'chord' },
-  { id: 'vimDown', label: 'Next row, or scroll down', view: 'Vim', default: 'j', kind: 'sequence' },
-  { id: 'vimUp', label: 'Previous row, or scroll up', view: 'Vim', default: 'k', kind: 'sequence' },
-  { id: 'vimLeft', label: 'Left: previous thread, or the tab before', view: 'Vim', default: 'h', kind: 'sequence' },
-  { id: 'vimRight', label: 'Right: next thread, or the next tab', view: 'Vim', default: 'l', kind: 'sequence' },
-  { id: 'vimFirst', label: 'First row, or the top', view: 'Vim', default: 'g g', kind: 'sequence' },
-  { id: 'vimLast', label: 'Last row, or the bottom', view: 'Vim', default: 'G', kind: 'sequence' },
-  { id: 'vimHalfDown', label: 'Scroll half a page down', view: 'Vim', default: 'Ctrl+D', kind: 'chord' },
-  { id: 'vimHalfUp', label: 'Scroll half a page up', view: 'Vim', default: 'Ctrl+U', kind: 'chord' },
-  { id: 'vimPrevPane', label: 'Previous pane', view: 'Vim', default: 'Ctrl+H', kind: 'chord' },
-  { id: 'vimNextPane', label: 'Next pane', view: 'Vim', default: 'Ctrl+L', kind: 'chord' },
-  { id: 'vimNextView', label: 'Next review view', view: 'Vim', default: 'g t', kind: 'sequence' },
-  { id: 'vimPrevView', label: 'Previous review view', view: 'Vim', default: 'g T', kind: 'sequence' },
-  { id: 'vimSearch', label: 'Open a pull request', view: 'Vim', default: '/', kind: 'sequence' },
-  { id: 'vimBack', label: 'Back to the pull request list', view: 'Vim', default: 'q', kind: 'sequence' },
-  { id: 'vimLeave', label: 'Leave a text field', view: 'Vim', default: 'Escape', kind: 'leave' },
+  { id: 'prevComment', label: 'Previous comment, or the thread before', view: 'Conversation', default: 'p', motion: true },
+  { id: 'nextComment', label: 'Next comment, or the next thread', view: 'Conversation', default: 'n', motion: true },
+  { id: 'quickOpen', label: 'Open a pull request', view: 'Anywhere', default: 'Ctrl+K' },
+  { id: 'merge', label: 'Merge or close the pull request', view: 'Anywhere', default: 'Ctrl+Shift+M' },
+  { id: 'prevStop', label: 'Previous stop', view: 'Guided review', default: 'Alt+[' },
+  { id: 'nextStop', label: 'Next stop', view: 'Guided review', default: 'Alt+]' },
+  { id: 'vimDown', label: 'Next row, or scroll down', view: 'Anywhere', default: 'j', motion: true },
+  { id: 'vimUp', label: 'Previous row, or scroll up', view: 'Anywhere', default: 'k', motion: true },
+  { id: 'vimLeft', label: 'Left: previous thread, or the tab before', view: 'Anywhere', default: 'h', motion: true },
+  { id: 'vimRight', label: 'Right: next thread, or the next tab', view: 'Anywhere', default: 'l', motion: true },
+  { id: 'vimFirst', label: 'First row, or the top', view: 'Anywhere', default: 'g g' },
+  { id: 'vimLast', label: 'Last row, or the bottom', view: 'Anywhere', default: 'G' },
+  { id: 'vimHalfDown', label: 'Scroll half a page down', view: 'Anywhere', default: 'Ctrl+D' },
+  { id: 'vimHalfUp', label: 'Scroll half a page up', view: 'Anywhere', default: 'Ctrl+U' },
+  { id: 'vimPrevPane', label: 'Previous pane', view: 'Anywhere', default: 'Ctrl+H' },
+  { id: 'vimNextPane', label: 'Next pane', view: 'Anywhere', default: 'Ctrl+L' },
+  { id: 'vimNextView', label: 'Next review view', view: 'Anywhere', default: 'g t' },
+  { id: 'vimPrevView', label: 'Previous review view', view: 'Anywhere', default: 'g T' },
+  { id: 'vimSearch', label: 'Open a pull request', view: 'Anywhere', default: '/' },
+  { id: 'vimBack', label: 'Back to the pull request list', view: 'Anywhere', default: 'q' },
+  { id: 'vimLeave', label: 'Leave a text field', view: 'Anywhere', default: 'Escape' },
 ] as const
 
-/** How long the second key of a sequence may take; after that the first key stands alone. */
+/** How long each next key of a sequence may take; after that the keys before it stand alone. */
 export const SEQUENCE_WAIT = 800
 
-export type KeybindingAction =(typeof KEYBINDING_ACTIONS)[number]['id']
+export type KeybindingAction = (typeof KEYBINDING_ACTIONS)[number]['id']
 export type Keybindings = Record<KeybindingAction, string>
-type Kind = 'key' | 'chord' | 'sequence' | 'leave'
 
 export const DEFAULT_KEYBINDINGS = Object.fromEntries(KEYBINDING_ACTIONS.map((a) => [a.id, a.default])) as Keybindings
 const bindings = ref<Keybindings>({ ...DEFAULT_KEYBINDINGS })
@@ -52,34 +51,24 @@ let loaded: Promise<void> | null = null
 
 export { keyLabel }
 
-export function kindOf(action: KeybindingAction): Kind {
-  const def = KEYBINDING_ACTIONS.find((a) => a.id === action)
-  return def && 'kind' in def ? def.kind : 'key'
-}
+const isHeld = (event: KeyboardEvent): boolean => event.ctrlKey || event.metaKey || event.altKey
 
-/** The key from a keydown with its held modifiers, as stored for a chord action: `Ctrl+P`, `Ctrl+Shift+K`. */
-export function chordOf(event: KeyboardEvent): string {
+/** The key from a keydown as a binding stores it: `j`, `G`, `Shift+ArrowUp`, `Ctrl+P`, `Ctrl+Shift+K`. */
+export function strokeOf(event: KeyboardEvent): string {
+  const char = event.key.length === 1
+  // Shift alone already shows in the character it types.
+  if (char && !isHeld(event)) return event.key
   const mods = [event.ctrlKey && 'Ctrl', event.altKey && 'Alt', event.shiftKey && 'Shift', event.metaKey && 'Meta'].filter(Boolean)
-  return [...mods, event.key.length === 1 ? event.key.toUpperCase() : event.key].join('+')
+  return [...mods, char ? event.key.toUpperCase() : event.key].join('+')
 }
 
-/**
- * The key a keydown binds to an action, or why it can't: view shortcuts never fire with a modifier held, chord
- * actions work anywhere (even while typing) so they need Ctrl, Alt or Meta, and Space would press buttons.
- */
+/** The key a keydown binds to an action, or why it can't. */
 export function keyFor(action: KeybindingAction, event: KeyboardEvent): string | { error: string } {
-  const held = event.ctrlKey || event.metaKey || event.altKey
-  switch (kindOf(action)) {
-    case 'chord':
-      return held ? chordOf(event) : { error: 'Hold Ctrl, Alt or Meta with the key.' }
-    case 'leave':
-      return held ? chordOf(event) : event.key === 'Escape' ? 'Escape' : { error: 'Use Escape, or hold Ctrl, Alt or Meta with the key.' }
-    case 'sequence':
-      if (held) return { error: 'Use keys without Ctrl, Alt or Meta.' }
-      return event.key === ' ' ? { error: 'Space presses buttons, so it can’t be used here.' } : event.key
-    default:
-      return held || event.shiftKey ? { error: 'Use a single key without modifiers.' } : event.key
+  if (!isHeld(event)) {
+    if (action === 'vimLeave' && event.key !== 'Escape') return { error: 'Use Escape, or hold Ctrl, Alt or Meta with the key.' }
+    if (event.key === ' ' || event.key === 'Enter') return { error: 'Space and Enter press buttons, so they can’t be used here.' }
   }
+  return strokeOf(event)
 }
 
 async function save(next: Keybindings): Promise<string | null> {
@@ -92,36 +81,27 @@ async function save(next: Keybindings): Promise<string | null> {
   }
 }
 
-/**
- * Binds `key` to an action, or unbinds it when `key` is empty. Resolves to an error message instead when another
- * action in the same view (or one that works anywhere) has it, or when one sequence would start another, so the
- * shorter could never wait for the longer.
- */
 /** The actions whose keys must differ from `action`'s: those in its view, or every one when either works anywhere. */
 function rivalsOf(action: KeybindingAction) {
   const view = KEYBINDING_ACTIONS.find((a) => a.id === action)?.view
   return KEYBINDING_ACTIONS.filter((a) => a.id !== action && (a.view === view || a.view === 'Anywhere' || view === 'Anywhere'))
 }
 
+/** Whether one of two bindings starts the other, so the shorter could never wait for the longer. */
+const overlaps = (a: string, b: string): boolean => a.startsWith(`${b} `) || b.startsWith(`${a} `)
+
+/**
+ * Binds `key` to an action, or unbinds it when `key` is empty. Resolves to an error message instead when another
+ * action in the same view (or one that works anywhere) has it or overlaps it.
+ */
 export async function setBinding(action: KeybindingAction, key: string): Promise<string | null> {
   if (!key) return save({ ...bindings.value, [action]: '' })
   const others = rivalsOf(action)
   const clash = others.find((a) => bindings.value[a.id] === key)
   if (clash) return `${keyLabel(key)} is already used for ${clash.label}.`
-  if (kindOf(action) === 'sequence') {
-    const overlap = others.find((a) => {
-      const other = bindings.value[a.id]
-      return kindOf(a.id) === 'sequence' && !!other && (other.startsWith(`${key} `) || key.startsWith(`${other} `))
-    })
-    if (overlap) return `${keyLabel(key)} overlaps ${keyLabel(bindings.value[overlap.id])}, used for ${overlap.label}.`
-  }
+  const overlap = others.find((a) => bindings.value[a.id] && overlaps(bindings.value[a.id], key))
+  if (overlap) return `${keyLabel(key)} overlaps ${keyLabel(bindings.value[overlap.id])}, used for ${overlap.label}.`
   return save({ ...bindings.value, [action]: key })
-}
-
-/** Binds the key from a keydown to an action; see keyFor and setBinding for why it may resolve to an error message. */
-export async function bindKey(action: KeybindingAction, event: KeyboardEvent): Promise<string | null> {
-  const key = keyFor(action, event)
-  return typeof key === 'string' ? setBinding(action, key) : key.error
 }
 
 /** Shortcut keys from settings.toml, falling back to defaults until loaded or when loading fails. */
@@ -130,11 +110,13 @@ export function useKeybindings() {
     .then((saved) => {
       const known = new Map(Object.entries(saved ?? {}).filter(([id]) => id in DEFAULT_KEYBINDINGS))
       const next: Keybindings = { ...DEFAULT_KEYBINDINGS, ...Object.fromEntries(known) }
-      // An action added since the save starts unbound when its default is a saved key it would take over: one in its
-      // view, or a vim key, which yields to view shortcuts.
+      // An action added since the save starts unbound when its default would take over a saved key.
       for (const { id } of KEYBINDING_ACTIONS) {
-        const rivals = [...rivalsOf(id), ...KEYBINDING_ACTIONS.filter((a) => a.view === 'Vim')]
-        if (!known.has(id) && rivals.some((a) => known.get(a.id) === next[id])) next[id] = ''
+        const taken = rivalsOf(id).some((a) => {
+          const key = known.get(a.id)
+          return !!key && (key === next[id] || overlaps(key, next[id]))
+        })
+        if (!known.has(id) && taken) next[id] = ''
       }
       bindings.value = next
     })

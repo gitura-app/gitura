@@ -39,8 +39,8 @@ import { openExternal } from '@/lib/platform/openExternal'
 import { GetPROverview, GetPRTimeline, MergePR, ClosePR } from '@/api/pr'
 import { toast } from 'vue-sonner'
 import { useReviewTabs, type ReviewTab } from '@/composables/useReviewTabs'
-import { useViewShortcuts } from '@/composables/useViewShortcuts'
-import { useKeybindings, keyLabel, chordOf } from '@/composables/useKeybindings'
+import { useShortcuts } from '@/composables/useShortcuts'
+import { useKeybindings, keyLabel } from '@/composables/useKeybindings'
 import { useEventListener } from '@vueuse/core'
 import { usePaneBack } from '@/composables/useMobile'
 import type { UnsentComments } from '@/lib/diff/diffLayout'
@@ -152,12 +152,12 @@ const detailPanel = ref<InstanceType<typeof CommentDetailPanel> | null>(null)
 function jumpComment(dir: 1 | -1): void {
   if (!detailPanel.value?.jumpComment(dir)) void (dir > 0 ? goNext() : goPrev())
 }
-useViewShortcuts(() => shown.value && reviewTab.value === 'conversation', () => ({
-  [bindings.value.nextThread]: goNext,
-  [bindings.value.prevThread]: goPrev,
-  [bindings.value.nextComment]: () => jumpComment(1),
-  [bindings.value.prevComment]: () => jumpComment(-1),
-}))
+useShortcuts({
+  nextThread: goNext,
+  prevThread: goPrev,
+  nextComment: () => jumpComment(1),
+  prevComment: () => jumpComment(-1),
+}, { active: () => shown.value && reviewTab.value === 'conversation' })
 
 watchEffect(() => {
   tabBadges.overview = overview.value?.reviews.filter((r) => r.has_threads && !r.all_threads_resolved).length ?? 0
@@ -285,11 +285,7 @@ const STAMP_MS = 2600
 
 const prOpen = computed(() => (prState.value ?? props.prItem.state ?? 'open') === 'open')
 const mergeMenuOpen = ref(false)
-useEventListener(window, 'keydown', (event: KeyboardEvent) => {
-  if (event.defaultPrevented || !shown.value || !prOpen.value || chordOf(event) !== bindings.value.merge || document.activeElement?.closest('[role="dialog"]')) return
-  event.preventDefault()
-  mergeMenuOpen.value = true
-})
+useShortcuts({ merge: () => { mergeMenuOpen.value = true } }, { active: () => shown.value && prOpen.value })
 
 function askAction(action: PRAction): void {
   actionError.value = ''

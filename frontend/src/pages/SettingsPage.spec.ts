@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vite-plus/test'
 import { flushPromises, mount } from '@vue/test-utils'
 import SettingsPage from './SettingsPage.vue'
+import { SetKeybindings } from '@/api/preferences'
 
 const saves = vi.hoisted(() => [] as Array<() => void>)
 vi.mock('@/bindings/app/internal/app/desktop', async (importOriginal) => {
@@ -27,16 +28,51 @@ describe('SettingsPage keybindings', () => {
     await flushPromises()
     await wrapper.get('[role="tab"][id$="keybindings"]').trigger('mousedown', { button: 0 })
     await flushPromises()
-    const button = () => wrapper.get('[aria-label="Change shortcut for Previous file"]')
+    const button = () => wrapper.get('[aria-label="Change shortcut for Leave a text field"]')
 
     await button().trigger('click')
-    await button().trigger('keydown', { key: 'x' })
+    await button().trigger('keydown', { key: 'x', ctrlKey: true })
     await button().trigger('click')
     expect(button().classes()).toContain('wow-glow')
 
     saves.shift()?.()
     await flushPromises()
     expect(button().classes()).toContain('wow-glow')
+    wrapper.unmount()
+  })
+})
+
+describe('SettingsPage recording a shortcut', () => {
+  it('takes any number of keys, saves them at once with Save and drops them with Cancel', async () => {
+    const wrapper = mount(SettingsPage, { attachTo: document.body, global: { stubs: { DialogTitle: true } } })
+    await flushPromises()
+    await wrapper.get('[role="tab"][id$="keybindings"]').trigger('mousedown', { button: 0 })
+    await flushPromises()
+    vi.mocked(SetKeybindings).mockClear()
+    const shortcut = wrapper.get<HTMLElement>('[aria-label="Change shortcut for Next file"]')
+    const button = (label: string) => wrapper.findAll('button').find((b) => b.text() === label)
+    const record = async () => {
+      shortcut.element.focus()
+      await shortcut.trigger('click')
+      for (const key of ['x', 'y', 'z']) await shortcut.trigger('keydown', { key })
+    }
+
+    expect(button('Cancel')).toBeUndefined()
+    await record()
+    expect(shortcut.text()).toContain('x y z …')
+    await button('Cancel')?.trigger('click')
+    expect(button('Cancel')).toBeUndefined()
+    expect(SetKeybindings).not.toHaveBeenCalled()
+
+    await record()
+    // Reached with Tab, a button keeps the recording going and gives focus back.
+    button('Save')?.element.focus()
+    await button('Save')?.trigger('click')
+    expect(SetKeybindings).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ nextFile: 'x y z' }))
+    saves.pop()?.()
+    await flushPromises()
+    expect(button('Save')).toBeUndefined()
+    expect(document.activeElement).toBe(shortcut.element)
     wrapper.unmount()
   })
 })

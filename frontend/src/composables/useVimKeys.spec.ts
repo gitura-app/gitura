@@ -1,7 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vite-plus/test'
-import { effectScope, type EffectScope } from 'vue'
+import { flushPromises } from '@vue/test-utils'
+import { effectScope, nextTick, type EffectScope } from 'vue'
 import { useVimKeys, type VimActions } from './useVimKeys'
-import { DEFAULT_KEYBINDINGS, type Keybindings } from './useKeybindings'
+import { useShortcuts } from './useShortcuts'
+import { DEFAULT_KEYBINDINGS, useKeybindings, type Keybindings } from './useKeybindings'
+
+vi.mock('@/api/preferences', () => ({ GetKeybindings: async () => ({}), SetKeybindings: async () => {} }))
 
 const press = (key: string, init: KeyboardEventInit = {}) =>
   (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }))
@@ -15,10 +19,12 @@ function byId(id: string): HTMLElement {
 describe('useVimKeys', () => {
   let scope: EffectScope
   let actions: VimActions
-  let keys: Keybindings
-  let on: boolean
+  const rebind = (keys: Partial<Keybindings>) => (useKeybindings().bindings.value = { ...DEFAULT_KEYBINDINGS, ...keys })
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    useKeybindings()
+    await flushPromises()
+    rebind({})
     // jsdom lays nothing out, so every element would count as hidden.
     Object.defineProperty(HTMLElement.prototype, 'getClientRects', { configurable: true, value: () => [new DOMRect()] })
     document.body.innerHTML = `
@@ -30,9 +36,7 @@ describe('useVimKeys', () => {
         </section>
         <ul data-vim-pane role="tree" id="tree"><li role="treeitem" tabindex="0" id="t1"></li></ul>
       </main>`
-    keys = { ...DEFAULT_KEYBINDINGS }
-    on = true
-    actions = { search: vi.fn(), back: vi.fn(), tab: vi.fn(), bindings: () => keys, enabled: () => on }
+    actions = { search: vi.fn(), back: vi.fn(), tab: vi.fn() }
     scope = effectScope()
     scope.run(() => useVimKeys(actions))
   })
@@ -100,7 +104,7 @@ describe('useVimKeys', () => {
     expect(focused()).toBe('a')
   })
 
-  it('runs the global commands, and yields a key bound to a view shortcut', () => {
+  it('runs the global commands, and yields a key bound to a shortcut of the open view', () => {
     byId('a').focus()
     press('g')
     press('T')
@@ -109,9 +113,16 @@ describe('useVimKeys', () => {
     expect(actions.tab).toHaveBeenCalledWith(-1)
     expect(actions.search).toHaveBeenCalledOnce()
     expect(actions.back).toHaveBeenCalledOnce()
-    keys.nextFile = 'j'
-    expect(press('j')).toBe(true)
+    rebind({ nextFile: 'j' })
+    let files = true
+    const nextFile = vi.fn()
+    scope.run(() => useShortcuts({ nextFile }, { active: () => files }))
+    press('j')
+    expect(nextFile).toHaveBeenCalledOnce()
     expect(focused()).toBe('a')
+    files = false
+    press('j')
+    expect(focused()).toBe('b')
   })
 
   it('drops the first key of a sequence once the second is too late', () => {
@@ -130,16 +141,56 @@ describe('useVimKeys', () => {
     }
   })
 
-  it('does nothing while turned off, or for a key left unbound', () => {
+  it('does nothing for a key left unbound', () => {
     byId('a').focus()
-    on = false
-    expect(press('j')).toBe(true)
-    expect(press('/')).toBe(true)
-    expect(actions.search).not.toHaveBeenCalled()
-    on = true
-    keys.vimDown = ''
+    rebind({ vimDown: '' })
     expect(press('j')).toBe(true)
     expect(focused()).toBe('a')
+  })
+
+  it('repeats a motion by the count typed before it, and forgets the count after another key', async () => {
+    byId('a').focus()
+    press('2')
+    press('j')
+    await flushPromises()
+    await nextTick()
+    expect(focused()).toBe('c')
+    press('2')
+    press('y')
+    press('k')
+    await flushPromises()
+    expect(focused()).toBe('b')
+  })
+
+  it('passes h and l to the open view as arrow keys when nothing is focused', () => {
+    const prevThread = vi.fn()
+    scope.run(() => useShortcuts({ prevThread }))
+    press('h')
+    expect(prevThread).toHaveBeenCalledOnce()
+  })
+
+  it('runs a held key or a sequence it starts while typing, and no plain one', () => {
+    rebind({ merge: 'Ctrl+W m', toggleViewed: 'r r' })
+    const [merge, toggleViewed] = [vi.fn(), vi.fn()]
+    scope.run(() => useShortcuts({ merge, toggleViewed }))
+    byId('filter').focus()
+    expect(press('r')).toBe(true)
+    press('r')
+    expect(press('m')).toBe(true)
+    press('w', { ctrlKey: true })
+    expect(press('m')).toBe(false)
+    expect(merge).toHaveBeenCalledOnce()
+    expect(toggleViewed).not.toHaveBeenCalled()
+  })
+
+  it('follows a sequence of any length, and a shorter one begun inside it', () => {
+    rebind({ merge: 'x y z', toggleViewed: 'y r' })
+    const [merge, toggleViewed] = [vi.fn(), vi.fn()]
+    scope.run(() => useShortcuts({ merge, toggleViewed }))
+    for (const key of ['x', 'y', 'z']) press(key)
+    expect(merge).toHaveBeenCalledOnce()
+    for (const key of ['x', 'y', 'r']) press(key)
+    expect(toggleViewed).toHaveBeenCalledOnce()
   })
 
   it('scrolls the scroller a pane marks, not the first one in it', () => {
@@ -159,10 +210,10 @@ describe('useVimKeys', () => {
   })
 
   it('follows rebound keys, sequences and chords included', () => {
-    keys = { ...keys, vimDown: 'e', vimFirst: 'z z', vimNextPane: 'Alt+L', vimLeave: 'Ctrl+[' }
+    rebind({ vimDown: 'x', vimFirst: 'z z', vimNextPane: 'Alt+L', vimLeave: 'Ctrl+[' })
     byId('a').focus()
     expect(press('j')).toBe(true)
-    press('e')
+    press('x')
     expect(focused()).toBe('b')
     press('z')
     press('z')

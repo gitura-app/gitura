@@ -182,10 +182,10 @@ import { prParam } from '@/lib/pr/prParam'
 import { clearIgnoredPRs } from '@/composables/useIgnoredPRs'
 import { forgetProposalEdits } from '@/composables/useProposals'
 import { forgetReplyDrafts } from '@/components/comment/ReplyComposer.vue'
-import { chordOf, keyLabel, useKeybindings } from '@/composables/useKeybindings'
+import { keyLabel, useKeybindings } from '@/composables/useKeybindings'
+import { useShortcuts } from '@/composables/useShortcuts'
 import { useVimKeys } from '@/composables/useVimKeys'
 import { useReviewTabs, type ReviewTab } from '@/composables/useReviewTabs'
-import { useToggles } from '@/composables/useToggles'
 import { useMobile } from '@/composables/useMobile'
 import { useAgentActivity } from '@/composables/useAgentActivity'
 import { useNotices } from '@/composables/useNotices'
@@ -351,14 +351,9 @@ function openFromSearch(item: PRRef) {
   handleOpenReview(item)
 }
 
-useEventListener(window, 'keydown', (event: KeyboardEvent) => {
-  if (event.defaultPrevented || !railLayout.value || focused.value !== false || chordOf(event) !== keybindings.value.quickOpen) return
-  event.preventDefault()
-  searchOpen.value = true
-})
+useShortcuts({ quickOpen: () => { searchOpen.value = true } }, { active: () => railLayout.value && focused.value === false, overDialogs: true })
 
 const { reviewTab } = useReviewTabs()
-const { toggles } = useToggles()
 const REVIEW_TABS: ReviewTab[] = ['overview', 'conversation', 'files']
 useVimKeys({
   search: () => {
@@ -372,8 +367,6 @@ useVimKeys({
     const i = REVIEW_TABS.indexOf(reviewTab.value)
     reviewTab.value = REVIEW_TABS[(i + step + REVIEW_TABS.length) % REVIEW_TABS.length] ?? reviewTab.value
   },
-  bindings: () => keybindings.value,
-  enabled: () => toggles.value.vim_keys,
 })
 
 // The review view a pull request opens on.
