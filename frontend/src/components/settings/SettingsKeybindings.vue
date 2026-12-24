@@ -40,7 +40,6 @@ export function useSettingsKeybindings(burst: (key: string) => void) {
     stopRecording()
   }
 
-  /** Saves the keys recorded so far. */
   async function acceptRecording(): Promise<void> {
     const [action, keys, started] = [recording.value, steps.value, session]
     if (!action || !keys) return
@@ -55,6 +54,7 @@ export function useSettingsKeybindings(burst: (key: string) => void) {
     if (event.key === 'Tab') return clearTimeout(stepTimer)
     event.preventDefault()
     event.stopPropagation()
+    if (event.repeat) return
     const started = session
     // Escape is the leave key's default, so there it binds; elsewhere it cancels.
     if (event.key === 'Escape' && action !== 'vimLeave') return cancelRecording()
@@ -119,16 +119,11 @@ function endWith(end: () => unknown, event: Event): void {
           <p class="text-sm font-medium">{{ action.label }}</p>
           <p class="text-xs text-muted-foreground">{{ action.view }}</p>
         </div>
-        <!-- Pressing one with the mouse leaves focus on the shortcut, or the recording would end first. -->
-        <span v-if="recording === action.id" class="flex shrink-0 gap-1 animate-in fade-in-0" @mousedown.prevent>
-          <Button variant="ghost" size="xs" @click="endWith(cancelRecording, $event)" @keydown.esc.stop.prevent="endWith(cancelRecording, $event)">Cancel</Button>
-          <Button size="xs" :disabled="!steps" @click="endWith(acceptRecording, $event)" @keydown.esc.stop.prevent="endWith(cancelRecording, $event)">Save</Button>
-        </span>
         <Button
           data-shortcut
           variant="outline"
           size="xs"
-          class="relative grid min-w-24 justify-items-center font-mono"
+          class="relative order-last grid min-w-24 justify-items-center font-mono"
           :class="recording === action.id && 'wow-glow'"
           :aria-label="`Change shortcut for ${action.label}`"
           @click="startRecording(action.id)"
@@ -148,6 +143,11 @@ function endWith(end: () => unknown, event: Event): void {
           >{{ recording === action.id && steps ? `${keyLabel(steps)} …` : 'Press a key…' }}</span>
           <span v-if="bursts[action.id]" :key="bursts[action.id]" :class="ring" aria-hidden="true" />
         </Button>
+        <!-- After the shortcut, so Tab reaches them. Pressing one with the mouse leaves focus on the shortcut, or the recording would end first. -->
+        <span v-if="recording === action.id" class="flex shrink-0 gap-1 animate-in fade-in-0" @mousedown.prevent>
+          <Button variant="ghost" size="xs" @click="endWith(cancelRecording, $event)" @keydown.esc.stop.prevent="endWith(cancelRecording, $event)">Cancel</Button>
+          <Button size="xs" :disabled="!steps" @click="endWith(acceptRecording, $event)" @keydown.esc.stop.prevent="endWith(cancelRecording, $event)">Save</Button>
+        </span>
       </li>
     </ul>
     <Transition v-bind="alarm">

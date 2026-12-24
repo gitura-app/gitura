@@ -90,7 +90,7 @@ function rivalsOf(action: KeybindingAction) {
   return KEYBINDING_ACTIONS.filter((a) => a.id !== action && (a.view === view || a.view === 'Anywhere' || view === 'Anywhere'))
 }
 
-/** Whether one of two bindings starts the other, so the shorter could never wait for the longer. */
+/** The shorter of two such bindings would run before the longer could be typed. */
 const overlaps = (a: string, b: string): boolean => a.startsWith(`${b} `) || b.startsWith(`${a} `)
 
 /**

@@ -55,11 +55,14 @@ describe('SettingsPage recording a shortcut', () => {
       shortcut.element.focus()
       await shortcut.trigger('click')
       for (const key of ['x', 'y', 'z']) await shortcut.trigger('keydown', { key })
+      await shortcut.trigger('keydown', { key: 'z', repeat: true })
     }
 
     expect(button('Cancel')).toBeUndefined()
     await record()
     expect(shortcut.text()).toContain('x y z …')
+    // Tab goes on to Cancel and Save only when they follow the shortcut.
+    expect(shortcut.element.nextElementSibling?.textContent).toBe('CancelSave')
     await button('Cancel')?.trigger('click')
     expect(button('Cancel')).toBeUndefined()
     expect(SetKeybindings).not.toHaveBeenCalled()

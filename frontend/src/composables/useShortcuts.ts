@@ -9,7 +9,6 @@ const HELD = /^(Shift\+)?(Ctrl|Alt|Meta)\+/
 type Handlers = Partial<Record<KeybindingAction, (event: KeyboardEvent) => unknown>>
 interface Options {
   active?: () => boolean
-  /** Also fires while focus is in a dialog. */
   overDialogs?: boolean
 }
 type Layer = { handlers: Handlers } & Options
