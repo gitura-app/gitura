@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.13.0](https://github.com/gitura-app/gitura/compare/v2.12.0...v2.13.0) (2026-12-24)
+
+
+### Features
+
+* bind any shortcut to any keys, and repeat a move with a count ([0ac66ba](https://github.com/gitura-app/gitura/commit/0ac66ba53fc71e0eca7caab174ed7422036951f1))
+* drive a review from the keyboard with any keys you like ([#239](https://github.com/gitura-app/gitura/issues/239)) ([19ad537](https://github.com/gitura-app/gitura/commit/19ad537a598aa9dfd96c5bcfec7e89bc38d9290e))
+* refresh the page you're on with Ctrl+R ([9c6e27e](https://github.com/gitura-app/gitura/commit/9c6e27e3bb5d326fb70f1d0028d0480fc018daa9))
+* reply to and resolve a review thread from the keyboard ([9698fd9](https://github.com/gitura-app/gitura/commit/9698fd9dbb8249a5bd31aec6292dd4dc658a428e))
+
+
+### Bug Fixes
+
+* keep counts, sequences and shortcut clashes to the view they belong to ([7731913](https://github.com/gitura-app/gitura/commit/773191355c295bce347e6f1928b89849a87ad2a0))
+* reach Save with Tab and ignore a held key while recording a shortcut ([f0607ee](https://github.com/gitura-app/gitura/commit/f0607eec18c0d6ee0c212bd97f7248aa1182eb4d))
+
 ## [2.12.0](https://github.com/gitura-app/gitura/compare/v2.11.0...v2.12.0) (2026-12-23)
 
 
