@@ -4,6 +4,7 @@ import { GetToggles, SetToggles } from '@/api/preferences'
 import { errorMessage } from '@/lib/utils'
 
 export const TOGGLE_SECTIONS = {
+  window: 'Window',
   review: 'Review',
   diff: 'Files',
   prList: 'Pull request list',
@@ -24,6 +25,7 @@ interface ToggleDef {
 }
 
 export const TOGGLES = [
+  { id: 'close_to_tray', section: 'window', label: 'Close to tray', hint: 'Closing the window keeps gitura running in the tray. To quit, use the tray icon’s menu.', default: false },
   { id: 'return_after_merge', section: 'review', label: 'Leave the review after merging', hint: 'Go back to the pull request list. A --focus window closes instead.', default: false },
   { id: 'show_resolved_reviews', section: 'review', label: 'Include fully resolved reviews', hint: 'Starting value of the switch in Overview.', default: false },
   { id: 'wrap_lines', section: 'diff', label: 'Wrap lines', hint: 'Wrap long lines instead of scrolling sideways.', default: true, legacyKey: 'gitura.diffWrapLines' },

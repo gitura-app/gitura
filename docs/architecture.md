@@ -52,6 +52,8 @@ The inbox, guide, grill and reply proposal stores call `OnNotice` with a `model.
 
 `internal/app/notify.go` gates each kind on its `notify_<kind>` toggle, on unless set off. The desktop shows a Wails notification from the window serving agents only, unless that window is focused, and a click queues a launch. The server build emits `notice` on the user's event stream, which a desktop following it shows under its own toggles, and sends web push through `App.Push`.
 
+The same window owns the tray icon (`internal/app/desktop_tray.go`). It draws the open inbox count on the logo, since only macOS shows text beside a tray icon, and recounts on `inbox:updated`, asking the followed server when there is one. With the `close_to_tray` toggle on, a hook on the window's closing hides it instead, unless the Linux desktop shows no tray icons. The title strip's close button therefore closes the window rather than quitting the app.
+
 ## MCP on the server build and the remote bridge
 
 `routes/mcp.go` mounts the go-sdk streamable HTTP handler (stateless) at `/mcp` (`handlers/mcp`) as a `Bare` route, beside MCP sign-in (`handlers/oauth`: metadata, dynamic client registration, the consent page in the web group, token and revocation; clients, codes and token hashes in `models/oauth.go`). A bearer token resolves to its user, whose `*app.App` serves `app.AgentServer`: the same tools as the desktop socket, with `reply_command`, `html_path` and `tour_path` refused (`internal/app/mcp_remote.go`), since the server never reads its own disk or runs commands for a user.
