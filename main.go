@@ -91,6 +91,8 @@ func main() {
 		Linux:            application.LinuxWindow{Icon: appIcon, WebviewGpuPolicy: application.WebviewGpuPolicyAlways},
 	})
 
+	app.ConfigureTray(wailsApp, a, appIcon)
+
 	runErr := wailsApp.Run()
 	if err := web.Close(); err != nil {
 		log.Print(err)
