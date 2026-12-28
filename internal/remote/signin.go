@@ -391,9 +391,14 @@ func (s *signIn) remoteHint(port int) {
 // codeCommand is the command that signs in with a pasted code instead.
 func (s *signIn) codeCommand() string {
 	if s.scope == appScope {
-		return "gitura connect --code " + strings.TrimSuffix(s.endpoint, apiPath)
+		return "gitura connect --code " + shellQuote(strings.TrimSuffix(s.endpoint, apiPath))
 	}
-	return "gitura mcp login --code --server " + s.endpoint
+	return "gitura mcp login --code --server " + shellQuote(s.endpoint)
+}
+
+// shellQuote quotes arg as one word for a POSIX shell.
+func shellQuote(arg string) string {
+	return "'" + strings.ReplaceAll(arg, "'", `'\''`) + "'"
 }
 
 // SignIn signs in to the gitura server at endpoint and saves the token in keys, or checks the saved one,

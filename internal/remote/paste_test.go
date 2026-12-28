@@ -102,3 +102,10 @@ func TestPasteFor_FlagsAndSSH_PickHowToSignIn(t *testing.T) {
 	_, err := PasteFor(true, 8765)
 	assert.ErrorContains(t, err, "either --code or --callback-port")
 }
+
+func TestCodeCommand_EndpointWithShellCharacters_StaysOneArgument(t *testing.T) {
+	agent := &signIn{endpoint: "https://gitura.example.com/mcp?a=1&b='x'"}
+	assert.Equal(t, `gitura mcp login --code --server 'https://gitura.example.com/mcp?a=1&b='\''x'\'''`, agent.codeCommand())
+	app := &signIn{endpoint: "https://gitura.example.com/api", scope: appScope}
+	assert.Equal(t, `gitura connect --code 'https://gitura.example.com'`, app.codeCommand())
+}
