@@ -124,7 +124,6 @@ func appOpener(server, followed string) func() {
 	}
 }
 
-// loginMCP signs the remote bridge in to server.
 func loginMCP(server string, port int, signInFile bool, paste *remote.Paste) error {
 	endpoint, err := remote.Endpoint(server)
 	if err != nil {

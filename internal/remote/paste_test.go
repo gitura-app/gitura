@@ -24,7 +24,7 @@ func TestSignIn_PastedCode_AsksAgainUntilOneWorks(t *testing.T) {
 
 	require.NoError(t, SignIn(t.Context(), f.URL+"/mcp", keys, noBrowser, 0, paste))
 	assert.Contains(t, out.String(), f.URL+"/authorize?")
-	assert.Contains(t, out.String(), "that code didn't work")
+	assert.Contains(t, out.String(), "that code didn’t work")
 	v, err := keys.Get("com.gitura.app", "mcp-sign-in:"+f.URL+"/mcp")
 	require.NoError(t, err)
 	assert.Contains(t, v, `"access_token":"at"`)

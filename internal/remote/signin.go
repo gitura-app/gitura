@@ -314,7 +314,6 @@ func (s *signIn) authorizeCode(ctx context.Context, asm *oauthex.AuthServerMeta,
 	return s.browserCode(ctx, asm, clientID, resource)
 }
 
-// oauthConfig is clientID's sign-in with asm, whose code goes to redirectURI.
 func oauthConfig(asm *oauthex.AuthServerMeta, clientID, redirectURI string) *oauth2.Config {
 	return &oauth2.Config{
 		ClientID:    clientID,
@@ -323,7 +322,6 @@ func oauthConfig(asm *oauthex.AuthServerMeta, clientID, redirectURI string) *oau
 	}
 }
 
-// authParams are the consent page link's parameters beyond oauth2's own.
 func (s *signIn) authParams(verifier, resource string) []oauth2.AuthCodeOption {
 	params := []oauth2.AuthCodeOption{oauth2.S256ChallengeOption(verifier)}
 	if resource != "" {
@@ -335,7 +333,6 @@ func (s *signIn) authParams(verifier, resource string) []oauth2.AuthCodeOption {
 	return params
 }
 
-// exchangeParams are the code exchange's parameters beyond oauth2's own.
 func exchangeParams(verifier, resource string) []oauth2.AuthCodeOption {
 	params := []oauth2.AuthCodeOption{oauth2.VerifierOption(verifier)}
 	if resource != "" {
@@ -388,7 +385,6 @@ func (s *signIn) remoteHint(port int) {
 	fmt.Fprintf(os.Stderr, "gitura: from another computer, forward the port first: ssh -L %d:127.0.0.1:%d %s\n", port, port, host)
 }
 
-// codeCommand is the command that signs in with a pasted code instead.
 func (s *signIn) codeCommand() string {
 	if s.scope == appScope {
 		return "gitura connect --code " + shellQuote(strings.TrimSuffix(s.endpoint, apiPath))
@@ -396,7 +392,6 @@ func (s *signIn) codeCommand() string {
 	return "gitura mcp login --code --server " + shellQuote(s.endpoint)
 }
 
-// shellQuote quotes arg as one word for a POSIX shell.
 func shellQuote(arg string) string {
 	return "'" + strings.ReplaceAll(arg, "'", `'\''`) + "'"
 }

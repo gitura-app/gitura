@@ -28,7 +28,6 @@ type authorizeRequest struct {
 	Decision            string `json:"decision"`
 }
 
-// pasted reports whether the user pastes the code instead of the browser bringing it back.
 func (in authorizeRequest) pasted() bool {
 	return in.RedirectURI == PastedRedirectURI
 }
@@ -150,7 +149,6 @@ func Approve(r *web.Request) *web.Response {
 	return c.back(url.Values{"code": {issued}, "iss": {Issuer(r)}})
 }
 
-// pastedPage shows the code in params to paste in the terminal that started the sign-in, or why there is none.
 func pastedPage(params url.Values) *web.Response {
 	switch params.Get("error") {
 	case "":

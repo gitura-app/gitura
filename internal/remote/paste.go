@@ -42,7 +42,6 @@ func PasteFor(code bool, callbackPort int) (*Paste, error) {
 	return &Paste{In: os.Stdin, Out: os.Stderr, Required: code}, nil
 }
 
-// usePaste reports whether to sign in with a pasted code on the server asm describes.
 func (s *signIn) usePaste(ctx context.Context, asm *oauthex.AuthServerMeta) (bool, error) {
 	if s.paste == nil {
 		return false, nil
@@ -78,7 +77,6 @@ func (s *signIn) showsCodes(ctx context.Context, issuer string) (bool, error) {
 	return meta.PastedCode, err
 }
 
-// pasteCode has the user open the consent page in any browser and paste the code it shows, until one works.
 func (s *signIn) pasteCode(ctx context.Context, asm *oauthex.AuthServerMeta, clientID, resource string) (*oauth2.Token, error) {
 	cfg := oauthConfig(asm, clientID, pastedRedirectURI)
 	verifier := oauth2.GenerateVerifier()
@@ -99,7 +97,7 @@ func (s *signIn) pasteCode(ctx context.Context, asm *oauthex.AuthServerMeta, cli
 		if re, ok := errors.AsType[*oauth2.RetrieveError](err); !ok || re.ErrorCode != "invalid_grant" {
 			return tok, err
 		}
-		_, _ = fmt.Fprint(s.paste.Out, "gitura: that code didn't work. Open the link again for a new one, then paste it here: ")
+		_, _ = fmt.Fprint(s.paste.Out, "gitura: that code didn’t work. Open the link again for a new one, then paste it here: ")
 	}
 }
 
@@ -126,7 +124,6 @@ func (s *signIn) checkClient(ctx context.Context, link string) error {
 	return nil
 }
 
-// readCode returns the next line of in that isn't blank, or an error when in or ctx ends first.
 func readCode(ctx context.Context, in *bufio.Reader) (string, error) {
 	type result struct {
 		code string
