@@ -192,13 +192,13 @@ An item has a title, a markdown body, links, up to eight action buttons and a re
 | `SERVER_HOST`, `SERVER_PORT` | Where it listens; `127.0.0.1:8000` by default |
 | `TRUSTED_PROXIES` | The addresses of the reverse proxy in front of it, as IPs or networks separated by commas. Without it every visitor seems to come from the proxy over plain HTTP, so they share one sign-in rate limit. Not needed on Laravel Cloud |
 
-Run `gitura-server migrate --force` before the first start and after each upgrade.
+Each release has the server for Linux as `gitura-server-linux-amd64`. Run `gitura-server migrate --force` before the first start and after each upgrade, and `gitura-server schedule:run` every minute from cron or a timer. Keep it to one process: each user's live updates and rate limits live in its memory.
 
 The server never reads its own disk or runs commands for a user, so its tabs have no local reviews, commands, run panel or project folders. Tours open from a file upload and save as a download, and links open in a new tab. [`press/demo-server.sh`](press/demo-server.sh) runs it locally for recording demos.
 
 ### Laravel Cloud
 
-gitura runs on Laravel Cloud as a Go application with a Serverless Postgres database attached:
+The server also runs on Laravel Cloud, as a Go application with a Serverless Postgres database attached:
 
 | Setting | Value |
 | --- | --- |

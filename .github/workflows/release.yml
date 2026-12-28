@@ -8,6 +8,39 @@ permissions:
   contents: write
 
 jobs:
+  server:
+    name: Build (server)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Build
+        run: |
+          (cd frontend && bun install --frozen-lockfile && bun run build)
+          mkdir -p bin
+          go build -trimpath -ldflags="-s -w" -tags purego -o bin/gitura-server-linux-amd64 .
+          sha256sum bin/gitura-server-linux-amd64 > bin/gitura-server-linux-amd64.sha256
+        env:
+          CGO_ENABLED: 0
+
+      - name: Upload release assets
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            bin/gitura-server-linux-amd64
+            bin/gitura-server-linux-amd64.sha256
+          token: ${{ secrets.GITHUB_TOKEN }}
+
   build:
     name: Build (${{ matrix.os }})
     runs-on: ${{ matrix.runner }}
