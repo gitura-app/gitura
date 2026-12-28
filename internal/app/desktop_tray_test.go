@@ -2,11 +2,15 @@ package app
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"image"
 	"image/color"
 	"image/draw"
 	"image/png"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -18,6 +22,41 @@ func TestClosesToTray_Toggle_OffUnlessTurnedOn(t *testing.T) {
 	assert.False(t, a.closesToTray())
 	a.prefs = fixedPrefs{closeToTrayToggle: true}
 	assert.True(t, a.closesToTray())
+}
+
+func TestFollowCount_FailedCount_TriesAgainWithoutAChange(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		changed := make(chan struct{}, 1)
+		answers := []int{-1, 3, 0} // -1 fails
+		calls := 0
+		shown := make(chan int, 1)
+		go followCount(ctx, changed, func() (int, error) {
+			calls++
+			if n := answers[calls-1]; n >= 0 {
+				return n, nil
+			}
+			return 0, errors.New("server: unreachable")
+		}, func(n int) error {
+			shown <- n
+			return nil
+		})
+
+		changed <- struct{}{}
+		synctest.Wait()
+		assert.Empty(t, shown)
+
+		time.Sleep(trayRetry)
+		assert.Equal(t, 3, <-shown)
+
+		time.Sleep(10 * trayRetry)
+		synctest.Wait()
+		assert.Equal(t, 2, calls, "a count that succeeded waits for the next change")
+
+		changed <- struct{}{}
+		assert.Equal(t, 0, <-shown)
+	})
 }
 
 func TestTrayIcon_Counts_BadgeOnlyWhenItemsWait(t *testing.T) {

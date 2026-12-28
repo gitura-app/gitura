@@ -29,6 +29,7 @@ import (
 const (
 	trayIconSize  = 64
 	trayBadgeSize = 38
+	trayRetry     = 30 * time.Second
 )
 
 // closeToTrayToggle is the toggle's id in the frontend's useToggles.ts.
@@ -85,11 +86,18 @@ func ConfigureTray(wails *application.App, a *App, logo []byte) {
 	})
 	// The stores are open, and the tray can be redrawn, only once the app has started.
 	wails.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
-		a.followTrayCount(tray, src, changed)
+		followCount(a.ctx, changed, a.countShownInbox, func(n int) error {
+			icon, err := trayIcon(src, n)
+			if err != nil {
+				return err
+			}
+			tray.SetIcon(icon)
+			tray.SetTooltip(trayTooltip(n))
+			return nil
+		})
 	})
 }
 
-// closesToTray reports whether the user has closing the window leave the app running in the tray.
 func (a *App) closesToTray() bool {
 	p, err := a.preferences().load()
 	if err != nil {
@@ -124,35 +132,32 @@ func trayHosted(ctx context.Context) bool {
 	return hosted
 }
 
-// followTrayCount redraws tray whenever changed reports the inbox did, until the app shuts down.
-func (a *App) followTrayCount(tray *application.SystemTray, logo image.Image, changed <-chan struct{}) {
+func followCount(ctx context.Context, changed <-chan struct{}, count func() (int, error), show func(int) error) {
 	shown := 0
+	var retry <-chan time.Time
 	for {
 		select {
-		case <-a.ctx.Done():
+		case <-ctx.Done():
 			return
 		case <-changed:
+		case <-retry:
 		}
-		n, err := a.countShownInbox()
+		n, err := count()
+		if err == nil && n != shown {
+			err = show(n)
+		}
 		if err != nil {
-			logger.L.Warn("tray: could not count the inbox", "err", err)
+			if retry == nil {
+				logger.L.Warn("tray: could not update the inbox count; trying again", "err", err)
+			}
+			// The next change may be hours away.
+			retry = time.After(trayRetry)
 			continue
 		}
-		if n == shown {
-			continue
-		}
-		icon, err := trayIcon(logo, n)
-		if err != nil {
-			logger.L.Warn("tray: could not draw the icon", "err", err)
-			continue
-		}
-		tray.SetIcon(icon)
-		tray.SetTooltip(trayTooltip(n))
-		shown = n
+		shown, retry = n, nil
 	}
 }
 
-// countShownInbox counts the open items of the inbox the app shows: the followed server's, or its own.
 func (a *App) countShownInbox() (int, error) {
 	s := a.server()
 	if s == nil {
@@ -163,7 +168,6 @@ func (a *App) countShownInbox() (int, error) {
 	return n, err
 }
 
-// openInboxPage brings the window forward on the inbox.
 func (a *App) openInboxPage() {
 	raiseWindow()
 	a.launch.Store(&launchTarget{inbox: true})
@@ -199,7 +203,6 @@ func trayIcon(logo image.Image, n int) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// drawBadge draws text on a pill in img's bottom right corner.
 func drawBadge(img *image.RGBA, text string) error {
 	f, err := opentype.Parse(gobold.TTF)
 	if err != nil {
