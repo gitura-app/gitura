@@ -31,7 +31,11 @@ import (
 // Options configures the server build and the console commands; spa is the built frontend, or nil, and landing
 // the page guests see at /, or nil.
 func Options(spa fs.FS, landing []byte) laravel.Options {
+	var proxies []string
 	return laravel.Options{
+		Configure: func(_ *config.Config, env *config.Env) {
+			proxies = env.List("TRUSTED_PROXIES")
+		},
 		Routes: laravel.Routes{
 			Web:    routes.Web(spa, landing),
 			API:    routes.API(spa),
@@ -40,6 +44,10 @@ func Options(spa fs.FS, landing []byte) laravel.Options {
 		},
 		Middleware: func(m *laravel.Middleware, _ *config.Config) {
 			removeInputRewrites(m)
+			// Unset keeps Laravel's own default, which trusts the calling proxy on Laravel Cloud.
+			if len(proxies) > 0 {
+				m.Proxies = proxies
+			}
 			m.Web.Append(auth.Session[models.User]{})
 		},
 		Drivers:    []db.Driver{sqlite.Driver, postgres.Driver, mysql.Driver},

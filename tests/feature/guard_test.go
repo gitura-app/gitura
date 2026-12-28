@@ -63,6 +63,20 @@ func TestThrottle_SignIn_CountsEachIPAddress(t *testing.T) {
 	gh.WithIP("203.0.113.7").Get("/auth/github/redirect").AssertRedirect("https://social.fake/github/authorize")
 }
 
+func TestThrottle_TrustedProxy_CountsTheVisitorBehindIt(t *testing.T) {
+	c := withEnv(t, map[string]string{"GITURA_SIGNIN_RATE_PER_MINUTE": "1", "TRUSTED_PROXIES": "192.0.2.51"})
+	body := map[string]any{"client_name": "Claude Code", "redirect_uris": []string{"http://127.0.0.1:33418/callback"}}
+	from := func(peer, visitor string) *laraveltest.Client {
+		return c.WithIP(peer).WithHeader("X-Forwarded-For", visitor)
+	}
+
+	from("192.0.2.51", "203.0.113.7").PostJSON("/oauth/register", body).AssertCreated()
+	from("192.0.2.51", "203.0.113.7").PostJSON("/oauth/register", body).AssertTooManyRequests()
+	from("192.0.2.51", "203.0.113.8").PostJSON("/oauth/register", body).AssertCreated()
+	from("198.51.100.1", "203.0.113.9").PostJSON("/oauth/register", body).AssertCreated()
+	from("198.51.100.1", "203.0.113.10").PostJSON("/oauth/register", body).AssertTooManyRequests()
+}
+
 func TestThrottle_MCPRegistration_CountsEachIPAddress(t *testing.T) {
 	c := withEnv(t, map[string]string{"GITURA_SIGNIN_RATE_PER_MINUTE": "1"})
 	body := map[string]any{"client_name": "Claude Code", "redirect_uris": []string{"http://127.0.0.1:33418/callback"}}
