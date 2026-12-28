@@ -2,8 +2,13 @@ package feature_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"regexp"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -139,4 +144,42 @@ func TestServerLink_SignInBridgeWithLostClient_RegistersAgain(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, kept, `"lost"`)
 	assert.Contains(t, kept, `"access_token"`)
+}
+
+// pastingUser allows the sign-in whose link it is shown and pastes the code into the terminal's input w.
+type pastingUser struct {
+	ctx  context.Context
+	user *models.User
+	w    io.Writer
+}
+
+func (p pastingUser) Write(b []byte) (int, error) {
+	link := regexp.MustCompile(`http\S+`).FindString(string(b))
+	u, err := url.Parse(link)
+	if err != nil || link == "" {
+		return 0, fmt.Errorf("no link in %q: %w", b, err)
+	}
+	q := u.Query()
+	code, err := models.IssueOAuthCode(p.ctx, p.user.ID, q.Get("client_id"), q.Get("redirect_uri"), q.Get("code_challenge"), q.Get("scope"))
+	if err != nil {
+		return 0, err
+	}
+	go func() { _, _ = io.WriteString(p.w, code+"\n") }()
+	return len(b), nil
+}
+
+func TestServerLink_PastedCode_SignsInWithoutABrowser(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	srv, ctx := serveOverHTTP(t)
+	id := int64(7)
+	alice := models.User{GitHubID: &id, Login: "alice"}
+	require.NoError(t, model.Create(ctx, &alice))
+	s, err := remote.NewServer(srv.URL, memKeyring{}, func(string) error { return errors.New("the browser must not open") }, 0)
+	require.NoError(t, err)
+	in, w := io.Pipe()
+	t.Cleanup(func() { _ = w.Close() })
+	s.UsePaste(&remote.Paste{In: in, Out: pastingUser{ctx: ctx, user: &alice, w: w}, Required: true})
+
+	require.NoError(t, s.SignIn(t.Context()))
+	require.NoError(t, s.Call(t.Context(), http.MethodGet, "/inbox/count", nil, nil))
 }

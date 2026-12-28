@@ -37,7 +37,7 @@ func runInboxCLI(ctx context.Context, b inbox.Backend, stdin string, args ...str
 func serverInbox(t *testing.T, srvURL string, ctx context.Context, user *models.User) *remote.Inbox {
 	t.Helper()
 	keys := memKeyring{}
-	require.NoError(t, remote.SignIn(context.Background(), srvURL+"/mcp", keys, consentAs(ctx, user), 0))
+	require.NoError(t, remote.SignIn(context.Background(), srvURL+"/mcp", keys, consentAs(ctx, user), 0, nil))
 	ib := remote.NewInbox(srvURL+"/mcp", keys)
 	t.Cleanup(func() { _ = ib.Close() })
 	return ib

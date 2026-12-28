@@ -62,6 +62,8 @@ type fakeServer struct {
 	refreshes     int
 	access        string
 	refresh       string
+	// showsCodes is a server new enough to show a code to paste.
+	showsCodes bool
 }
 
 func newFakeServer(t *testing.T) *fakeServer {
@@ -80,7 +82,7 @@ func newFakeServer(t *testing.T) *fakeServer {
 		writeJSON(w, map[string]any{
 			"issuer": f.URL, "authorization_endpoint": f.URL + "/authorize", "token_endpoint": f.URL + "/token",
 			"registration_endpoint": f.URL + "/register", "response_types_supported": []string{"code"},
-			"code_challenge_methods_supported": []string{"S256"},
+			"code_challenge_methods_supported": []string{"S256"}, "gitura_pasted_code_supported": f.showsCodes,
 		})
 	})
 	mux.HandleFunc("/register", func(w http.ResponseWriter, _ *http.Request) {
@@ -96,6 +98,12 @@ func newFakeServer(t *testing.T) *fakeServer {
 		f.approvals++
 		f.mu.Unlock()
 		q := r.URL.Query()
+		if q.Get("redirect_uri") == pastedRedirectURI {
+			if q.Get("client_id") != "c1" {
+				w.WriteHeader(http.StatusUnauthorized)
+			}
+			return
+		}
 		if q.Get("client_id") != "c1" {
 			http.Redirect(w, r, q.Get("redirect_uri")+"?error=invalid_client&state="+url.QueryEscape(q.Get("state")), http.StatusFound)
 			return

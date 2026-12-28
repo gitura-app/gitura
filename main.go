@@ -25,6 +25,7 @@ import (
 	"app/internal/agentsock"
 	"app/internal/app"
 	"app/internal/inbox"
+	"app/internal/remote"
 	"app/models"
 )
 
@@ -150,19 +151,24 @@ func exitOnError(err error) {
 	}
 }
 
-// runConnect runs `gitura connect [--callback-port N] URL`.
+// runConnect runs `gitura connect [--code | --callback-port N] URL`.
 func runConnect(args []string) error {
 	fs := flag.NewFlagSet("gitura connect", flag.ContinueOnError)
 	port := fs.Int("callback-port", 0, "have the sign-in's browser come back to `port` N on 127.0.0.1, to forward it with ssh -L (default: a free port)")
+	code := fs.Bool("code", false, "sign in with a code you paste here, from a browser on any computer (default over SSH without --callback-port)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return errors.New("usage: gitura connect [--callback-port N] URL")
+		return errors.New("usage: gitura connect [--code | --callback-port N] URL")
+	}
+	paste, err := remote.PasteFor(*code, *port)
+	if err != nil {
+		return err
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	server, err := app.LinkServer(ctx, fs.Arg(0), *port)
+	server, err := app.LinkServer(ctx, fs.Arg(0), *port, paste)
 	if err != nil {
 		return err
 	}

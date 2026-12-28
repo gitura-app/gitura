@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.laravel.com/laraveltest"
 
+	"app/handlers/oauth"
 	"app/internal/inbox"
 	"app/models"
 	"app/tests"
@@ -297,6 +299,34 @@ func TestOAuthAuthorize_Deny_SendsAccessDenied(t *testing.T) {
 	form.Set("decision", "deny")
 	res := c.ActingAs(alice).WithoutRedirects().Post("/oauth/authorize", form).AssertStatus(http.StatusFound)
 	assert.Contains(t, res.Header.Get("Location"), "error=access_denied")
+}
+
+func TestOAuthAuthorize_PastedCode_ShowsCodeThatExchanges(t *testing.T) {
+	c := tests.New(t)
+	alice := githubUser(t, c, 1, "alice")
+	client := registerClient(t, c)
+	form := authorizeParams(client, oauth.PastedRedirectURI)
+	c.ActingAs(alice).Get("/oauth/authorize?" + form.Encode()).AssertOK().AssertSee("or someone sent you this link, choose Deny")
+
+	form.Set("decision", "allow")
+	res := c.ActingAs(alice).WithoutRedirects().Post("/oauth/authorize", form).
+		AssertOK().AssertHeader("Cache-Control", "no-store").AssertHeader("X-Frame-Options", "DENY")
+	code := regexp.MustCompile(`gitura_ac_\w+`).FindString(res.Body)
+	require.NotEmpty(t, code)
+	status, tok := exchange(t, c, codeForm(client, code, oauth.PastedRedirectURI, verifier))
+	assert.Equal(t, http.StatusOK, status, tok.Error)
+}
+
+func TestOAuthAuthorize_PastedCodeRefused_ShowsWhyWithoutCode(t *testing.T) {
+	c := tests.New(t)
+	alice := githubUser(t, c, 1, "alice")
+	form := authorizeParams(registerClient(t, c), oauth.PastedRedirectURI)
+	form.Set("decision", "deny")
+	res := c.ActingAs(alice).WithoutRedirects().Post("/oauth/authorize", form).AssertOK().AssertSee("You didn’t allow this sign-in.")
+	assert.NotContains(t, res.Body, "gitura_ac_")
+
+	c.WithoutRedirects().Get("/oauth/authorize?" + authorizeParams("no-such-client", oauth.PastedRedirectURI).Encode()).
+		AssertStatus(http.StatusUnauthorized)
 }
 
 func TestOAuthToken_LoopbackPortVaries_Accepted(t *testing.T) {
