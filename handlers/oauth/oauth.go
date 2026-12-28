@@ -38,6 +38,11 @@ const (
 	AccessTokenType    = "urn:ietf:params:oauth:token-type:access_token" // #nosec G101 -- a URN, not a credential.
 )
 
+// PastedRedirectURI is the redirect URI of a sign-in from a terminal the browser can't reach, such as one over
+// SSH: the consent page shows the code for the user to paste there. Any client may use it without registering it,
+// so one that registered before it existed keeps its ID.
+const PastedRedirectURI = "urn:ietf:wg:oauth:2.0:oob"
+
 // Registration limits, so one request can't store much.
 const (
 	maxRedirectURIs = 10
@@ -83,6 +88,8 @@ type serverMetadata struct {
 	TokenEndpointAuthMethodsSupported []string `json:"token_endpoint_auth_methods_supported"`
 	RevocationEndpointAuthMethods     []string `json:"revocation_endpoint_auth_methods_supported"`
 	CodeChallengeMethodsSupported     []string `json:"code_challenge_methods_supported"`
+	// PastedCodeSupported is gitura's own: PastedRedirectURI works here.
+	PastedCodeSupported bool `json:"gitura_pasted_code_supported"`
 }
 
 // AuthorizationServer answers the authorization-server metadata.
@@ -100,6 +107,7 @@ func AuthorizationServer(r *web.Request) *web.Response {
 		TokenEndpointAuthMethodsSupported: none,
 		RevocationEndpointAuthMethods:     none,
 		CodeChallengeMethodsSupported:     []string{"S256"},
+		PastedCodeSupported:               true,
 	}).WithHeader("Access-Control-Allow-Origin", "*")
 }
 

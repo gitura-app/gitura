@@ -93,6 +93,11 @@ func NewServer(server string, keys keyring.Store, open func(string) error, callb
 	return s, nil
 }
 
+// UsePaste has SignIn finish with a code the user pastes, unless p is nil.
+func (s *Server) UsePaste(p *Paste) {
+	s.sign.paste = p
+}
+
 // SignInStore returns the store that keeps the app's sign-in to server, as keyring.SignInStore does the bridge's.
 func SignInStore(server string) (keyring.Store, error) {
 	base, err := ServerURL(server)
@@ -116,7 +121,7 @@ func (s *Server) authServer(ctx context.Context) (*oauthex.AuthServerMeta, error
 	return asm, err
 }
 
-// SignIn has the user allow the app in the browser and saves its tokens, waiting up to five minutes.
+// SignIn has the user allow the app in a browser and saves its tokens, waiting up to five minutes.
 func (s *Server) SignIn(ctx context.Context) error {
 	asm, err := s.authServer(ctx)
 	if err != nil {

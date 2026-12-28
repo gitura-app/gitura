@@ -150,7 +150,7 @@ func (a *App) GetServerLink() (model.ServerLink, error) {
 // Error prefixes: "validation:", "server:", "keyring:".
 func (a *App) ConnectServer(url string) (model.ServerLink, error) {
 	gen := a.serverGen.Add(1)
-	s, err := signInServer(a.ctx, url, 0, func(s *remote.Server, err error) error {
+	s, err := signInServer(a.ctx, url, 0, nil, func(s *remote.Server, err error) error {
 		a.serverMu.Lock()
 		defer a.serverMu.Unlock()
 		return a.discard(s, err)
@@ -162,9 +162,9 @@ func (a *App) ConnectServer(url string) (model.ServerLink, error) {
 }
 
 // LinkServer does what ConnectServer does from the command line, for `gitura connect`, with the browser coming
-// back to callbackPort (0 picks a free one), and returns the server's address: a running app follows it from its
-// next start.
-func LinkServer(ctx context.Context, url string, callbackPort int) (string, error) {
+// back to callbackPort (0 picks a free one), or the user pasting a code when paste is not nil, and returns the
+// server's address: a running app follows it from its next start.
+func LinkServer(ctx context.Context, url string, callbackPort int, paste *remote.Paste) (string, error) {
 	// Read when discarding, not before the browser wait: another process may have connected meanwhile.
 	discard := func(s *remote.Server, err error) error {
 		cfg, lerr := settings.Load()
@@ -173,7 +173,7 @@ func LinkServer(ctx context.Context, url string, callbackPort int) (string, erro
 		}
 		return discardSignIn(ctx, s, cfg.Server, err)
 	}
-	s, err := signInServer(ctx, url, callbackPort, discard)
+	s, err := signInServer(ctx, url, callbackPort, paste, discard)
 	if err != nil {
 		return "", err
 	}
@@ -194,11 +194,12 @@ func newServer(url string, callbackPort int) (*remote.Server, error) {
 
 // signInServer signs the app in to the gitura server at url in the browser, waiting up to five minutes, and
 // checks that the server serves desktop apps; when it doesn't, discard gets the sign-in to sign out.
-func signInServer(ctx context.Context, url string, callbackPort int, discard func(*remote.Server, error) error) (*remote.Server, error) {
+func signInServer(ctx context.Context, url string, callbackPort int, paste *remote.Paste, discard func(*remote.Server, error) error) (*remote.Server, error) {
 	s, err := newServer(url, callbackPort)
 	if err != nil {
 		return nil, err
 	}
+	s.UsePaste(paste)
 	if err := s.SignIn(ctx); err != nil {
 		return nil, err
 	}

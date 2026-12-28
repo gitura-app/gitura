@@ -96,7 +96,7 @@ func TestLinkServer_NotAGituraServer_LeavesSettingsAlone(t *testing.T) {
 	srv := httptest.NewServer(http.NotFoundHandler())
 	t.Cleanup(srv.Close)
 
-	_, err := LinkServer(t.Context(), srv.URL, 0)
+	_, err := LinkServer(t.Context(), srv.URL, 0, nil)
 	assert.ErrorContains(t, err, "isn’t a gitura server")
 	cfg, err := settings.Load()
 	require.NoError(t, err)
