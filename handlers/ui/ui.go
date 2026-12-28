@@ -32,7 +32,7 @@ var statuses = map[string]int{
 	"notfound":   http.StatusNotFound,
 	"conflict":   http.StatusConflict,
 	"auth":       http.StatusUnauthorized,
-	// Not 502: Cloudflare, in front of Laravel Cloud, replaces a 502's body, and with it the message.
+	// Not 502: Cloudflare, in front of the public server, replaces a 502's body, and with it the message.
 	"github": http.StatusFailedDependency,
 }
 
