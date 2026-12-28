@@ -1,5 +1,24 @@
 # Changelog
 
+## [2.14.0](https://github.com/gitura-app/gitura/compare/v2.13.0...v2.14.0) (2026-12-28)
+
+
+### Features
+
+* **desktop:** keep gitura running in the tray when its window closes ([d7b5ae9](https://github.com/gitura-app/gitura/commit/d7b5ae9db2bb0219997d4df9060b970126072517))
+* **desktop:** see open inbox items in the tray, and keep gitura there when its window closes ([#244](https://github.com/gitura-app/gitura/issues/244)) ([768bbd2](https://github.com/gitura-app/gitura/commit/768bbd26cfcac118dc7123295dd7b6bc0228a8d3))
+* **desktop:** show how many inbox items are open in the tray ([8f2987d](https://github.com/gitura-app/gitura/commit/8f2987df5bfaf7a0b2db1dd60fac041476a47628))
+* **server:** attach a Linux server binary to each release ([e513f03](https://github.com/gitura-app/gitura/commit/e513f03cba81ca2180c3f7be4e322fcc583e8081))
+* **server:** count visitors apart behind your own reverse proxy ([11b9c92](https://github.com/gitura-app/gitura/commit/11b9c92d83a1da710becc4865de1eb497732379e))
+* **server:** make gitura practical to host behind your own proxy ([#241](https://github.com/gitura-app/gitura/issues/241)) ([8e3d7b7](https://github.com/gitura-app/gitura/commit/8e3d7b70384b112e4ddf73255cfa216e6f8320ec))
+* **server:** sign in from a remote terminal with a pasted code ([c3bed08](https://github.com/gitura-app/gitura/commit/c3bed08f660ca407dd712b9d6e21e9d166b01d7f))
+* **server:** sign in from a remote terminal without forwarding a port ([#243](https://github.com/gitura-app/gitura/issues/243)) ([9d5cf53](https://github.com/gitura-app/gitura/commit/9d5cf53fc43d0a66d22cdc8b25af22a3c4b64e9b))
+
+
+### Bug Fixes
+
+* **desktop:** recount the tray after a failed count ([370654d](https://github.com/gitura-app/gitura/commit/370654df137190a52856f06639c6dce3226fc9df))
+
 ## [2.13.0](https://github.com/gitura-app/gitura/compare/v2.12.0...v2.13.0) (2026-12-24)
 
 
