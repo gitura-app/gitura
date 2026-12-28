@@ -47,7 +47,7 @@ onMounted(async () => {
       class="group grid place-items-center text-muted-foreground hover:bg-red-600 hover:text-white"
       :class="vertical ? 'h-7 w-7 rounded-md' : 'w-11'"
       aria-label="Close window"
-      @click="wails().then((w) => w.Application.Quit())"
+      @click="wails().then((w) => w.Window.Close())"
     >
       <X :class="[icon, 'h-3.5 w-3.5 group-hover:rotate-90']" />
     </button>

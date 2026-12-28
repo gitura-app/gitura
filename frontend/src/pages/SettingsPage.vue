@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { PageToolbar, SidePane } from '@/components/layout'
 import { DialogTitle } from '@/components/ui/dialog'
 import { loadIgnoredPRs } from '@/composables/useIgnoredPRs'
-import { UserX, Terminal, Plus, ChevronLeft, Palette, Keyboard, RotateCcw, GitMerge, FileDiff, List, FolderGit2, CircleUser, Bot, Server, Bell } from '@lucide/vue'
+import { UserX, Terminal, Plus, ChevronLeft, Palette, Keyboard, RotateCcw, GitMerge, FileDiff, List, FolderGit2, CircleUser, Bot, Server, Bell, AppWindow } from '@lucide/vue'
 import { usePush } from '@/composables/usePush'
 import { TOGGLE_SECTIONS } from '@/composables/useToggles'
 import { loadSystemFonts } from '@/composables/useAppearance'
@@ -29,6 +29,7 @@ import { fade } from '@/components/settings/styles'
 
 const ALL_SECTIONS = [
   { value: 'appearance', label: 'Appearance', icon: Palette },
+  { value: 'window', label: TOGGLE_SECTIONS.window, icon: AppWindow },
   { value: 'review', label: TOGGLE_SECTIONS.review, icon: GitMerge },
   { value: 'diff', label: TOGGLE_SECTIONS.diff, icon: FileDiff },
   { value: 'prList', label: TOGGLE_SECTIONS.prList, icon: List },
@@ -42,8 +43,8 @@ const ALL_SECTIONS = [
 ] as const
 // Agents sign in over MCP only to the server build, and only it has accounts; the desktop's user is whoever runs it.
 // Commands and project folders are the desktop's: the server build never runs anything or reads its disk for a user.
-// Only the desktop follows a server.
-const DESKTOP_ONLY = ['commands', 'projects', 'server']
+// Only the desktop follows a server, or has a window to close.
+const DESKTOP_ONLY = ['window', 'commands', 'projects', 'server']
 const onDesktop = !serverBuild()
 const sections = onDesktop
   ? ALL_SECTIONS.filter((s) => s.value !== 'agents')

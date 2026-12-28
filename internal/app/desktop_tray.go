@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"image"
 	"image/color"
@@ -11,7 +12,9 @@ import (
 	"net/http"
 	"runtime"
 	"strconv"
+	"time"
 
+	"github.com/godbus/dbus/v5"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 	xdraw "golang.org/x/image/draw"
@@ -27,6 +30,9 @@ const (
 	trayIconSize  = 64
 	trayBadgeSize = 38
 )
+
+// closeToTrayToggle is the toggle's id in the frontend's useToggles.ts.
+const closeToTrayToggle = "close_to_tray"
 
 // The logo's own green and near-black.
 var (
@@ -60,6 +66,15 @@ func ConfigureTray(wails *application.App, a *App, logo []byte) {
 		tray.SetLabel("gitura")
 	}
 
+	if w, ok := wails.Window.GetByName(MainWindow); ok {
+		w.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+			if a.closesToTray() && trayHosted(a.ctx) {
+				e.Cancel()
+				w.Hide()
+			}
+		})
+	}
+
 	changed := make(chan struct{}, 1)
 	changed <- struct{}{}
 	wails.Event.On("inbox:updated", func(*application.CustomEvent) {
@@ -72,6 +87,41 @@ func ConfigureTray(wails *application.App, a *App, logo []byte) {
 	wails.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		a.followTrayCount(tray, src, changed)
 	})
+}
+
+// closesToTray reports whether the user has closing the window leave the app running in the tray.
+func (a *App) closesToTray() bool {
+	p, err := a.preferences().load()
+	if err != nil {
+		logger.L.Warn("tray: settings unavailable; closing the window quits", "err", err)
+		return false
+	}
+	return p.Toggles[closeToTrayToggle]
+}
+
+// trayHosted reports whether the desktop shows tray icons. A Linux desktop may not, as GNOME without an extension,
+// and hiding the window there would leave no way to quit.
+func trayHosted(ctx context.Context) bool {
+	if runtime.GOOS != "linux" {
+		return true
+	}
+	conn, err := dbus.SessionBus()
+	if err != nil {
+		logger.L.Warn("tray: no session bus; closing the window quits", "err", err)
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	const watcher = "org.kde.StatusNotifierWatcher"
+	var hosted bool
+	err = conn.Object(watcher, "/StatusNotifierWatcher").
+		CallWithContext(ctx, "org.freedesktop.DBus.Properties.Get", 0, watcher, "IsStatusNotifierHostRegistered").
+		Store(&hosted)
+	if err != nil {
+		logger.L.Warn("tray: the desktop shows no tray icons; closing the window quits", "err", err)
+		return false
+	}
+	return hosted
 }
 
 // followTrayCount redraws tray whenever changed reports the inbox did, until the app shuts down.

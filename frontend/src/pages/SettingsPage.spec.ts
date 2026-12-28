@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vite-plus/test'
 import { flushPromises, mount } from '@vue/test-utils'
 import SettingsPage from './SettingsPage.vue'
-import { SetKeybindings } from '@/api/preferences'
+import { SetKeybindings, SetToggles } from '@/api/preferences'
 
 const saves = vi.hoisted(() => [] as Array<() => void>)
 vi.mock('@/bindings/app/internal/app/desktop', async (importOriginal) => {
@@ -117,6 +117,21 @@ describe('SettingsPage on a phone', () => {
 
     await wrapper.get('[aria-label="Back to settings"]').trigger('click')
     expect(nav().classes()).not.toContain('max-md:hidden')
+    wrapper.unmount()
+  })
+})
+
+describe('SettingsPage window section', () => {
+  it('saves Close to tray, off by default', async () => {
+    const wrapper = mount(SettingsPage, { attachTo: document.body, global: { stubs: { DialogTitle: true } } })
+    await flushPromises()
+    await wrapper.get('[role="tab"][id$="window"]').trigger('mousedown', { button: 0 })
+    await flushPromises()
+    const toggle = wrapper.get('[aria-labelledby="toggle-close_to_tray-label"]')
+    expect(toggle.attributes('aria-checked')).toBe('false')
+    await toggle.trigger('click')
+    await flushPromises()
+    expect(SetToggles).toHaveBeenLastCalledWith(expect.objectContaining({ close_to_tray: true }))
     wrapper.unmount()
   })
 })

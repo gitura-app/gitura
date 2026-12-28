@@ -12,6 +12,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestClosesToTray_Toggle_OffUnlessTurnedOn(t *testing.T) {
+	a := New("")
+	a.prefs = fixedPrefs(nil)
+	assert.False(t, a.closesToTray())
+	a.prefs = fixedPrefs{closeToTrayToggle: true}
+	assert.True(t, a.closesToTray())
+}
+
 func TestTrayIcon_Counts_BadgeOnlyWhenItemsWait(t *testing.T) {
 	logo := image.NewRGBA(image.Rect(0, 0, 128, 128))
 	draw.Draw(logo, logo.Bounds(), image.NewUniform(color.White), image.Point{}, draw.Src)
