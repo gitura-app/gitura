@@ -431,6 +431,7 @@ watch(
       is_draft: draft ?? props.prItem.is_draft,
       html_url: summary?.html_url ?? props.prItem.html_url,
       checks: prChecks,
+      stack: summary?.stack_number ? { position: summary.stack_position ?? 0, size: summary.stack_size ?? 0, base: summary.stack_base ?? '' } : undefined,
     })
   },
   { immediate: true },

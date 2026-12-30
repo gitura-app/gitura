@@ -216,6 +216,7 @@ describe('PRReviewPage merge head', () => {
     let listed!: (prs: model.StackedPR[]) => void
     vi.mocked(GetPRStack).mockImplementationOnce(() => new Promise((resolve) => (listed = resolve)))
     const { wrapper, dialog, button } = await askToMergeStacked()
+    expect(wrapper.emitted('update-pr-meta')?.at(-1)).toMatchObject([{ stack: { position: 2, size: 4, base: 'main' } }])
     expect(button('Merge')?.disabled).toBe(true)
     listed(stack)
     await flushPromises()

@@ -45,6 +45,7 @@
       :focused="focused !== false"
       :back-label="currentPage === 'guide' ? 'Back to guided reviews' : currentPage === 'grill' ? 'Back to design grills' : undefined"
       @open-pr="openPRInBrowser"
+      @open-review="handleOpenReview"
       @back="goBack"
     />
 

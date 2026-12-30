@@ -10,6 +10,8 @@ export interface PRRef {
   is_draft?: boolean
   html_url?: string
   checks?: PRChecks
+  /** Its place in a GitHub stack, 1 at the bottom, and the branch the stack merges into; unset outside one. */
+  stack?: { position: number; size: number; base: string }
 }
 
 /** What names a pull request in a backend call. */
