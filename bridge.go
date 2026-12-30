@@ -54,6 +54,11 @@ type noLocal struct{}
 // PostItem refuses: this build has no local inbox.
 func (noLocal) PostItem(context.Context, model.InboxPost) (string, error) { return "", errNoLocalInbox }
 
+// ReplyItem refuses: this build has no local inbox.
+func (noLocal) ReplyItem(context.Context, string, inbox.AgentMessage) (string, error) {
+	return "", errNoLocalInbox
+}
+
 // CloseItem refuses: this build has no local inbox.
 func (noLocal) CloseItem(context.Context, string, string) (string, error) { return "", errNoLocalInbox }
 

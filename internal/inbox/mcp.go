@@ -21,8 +21,12 @@ scheduled run. It stays in gitura's inbox until it is handled; posting never ope
 2. Get the answer one of two ways: give reply_command (argv, run without a shell, the answer on its stdin)
    to have gitura run a command that reaches you, or loop on wait_for_inbox_events with the last_seq from
    post_inbox_item. A response event carries the action and the user's reply in message.
-3. When you have acted on the answer, close_inbox_item with a note on what you did; pass
-   done_on_response: true when posting instead if the response settles the item on its own.
+3. When the answer asks for a change or a question back, reply_to_inbox_item with the revised draft or your
+   answer: it goes under the user's response as a conversation, and the item waits on the user again. Don't
+   post the item again for that, which replaces what the user answered. Keep waiting from the last_seq you have.
+4. When you have acted on the answer, close_inbox_item with a note on what you did; pass
+   done_on_response: true when posting instead if the response settles the item on its own, since an item
+   that is done takes no more messages.
 wait_for_inbox_events returning no events only means the timeout passed: call it again.`
 
 // MCPTools returns the inbox tools for the guide MCP server.
@@ -30,9 +34,10 @@ func MCPTools(store *Store) guide.MCPTools {
 	t := tools{store: store}
 	return guide.MCPTools{Instructions: instructions, Add: func(s *mcp.Server) {
 		mcp.AddTool(s, &mcp.Tool{Name: "post_inbox_item", Description: "Post a decision for the user to the gitura inbox, or update the item with the same key that is not done yet. Never opens a window."}, t.post)
+		mcp.AddTool(s, &mcp.Tool{Name: "reply_to_inbox_item", Description: "Answer the user's response in an inbox item, by id or key, keeping the conversation so far. The item opens again for the user's next response. Never opens a window."}, t.reply)
 		mcp.AddTool(s, &mcp.Tool{Name: "close_inbox_item", Description: "Mark an inbox item done, by id or key, once you have acted on the user's answer."}, t.close)
 		mcp.AddTool(s, &mcp.Tool{Name: "list_inbox_items", Description: "List inbox items, newest first, optionally only one status, source or repo."}, t.list)
-		mcp.AddTool(s, &mcp.Tool{Name: "wait_for_inbox_events", Description: "Wait for what happens to inbox items after after_seq: responses, reply command results, closes and dismissals. Returns no events when the timeout passes first."}, t.wait)
+		mcp.AddTool(s, &mcp.Tool{Name: "wait_for_inbox_events", Description: "Wait for what happens to inbox items after after_seq: responses, reply command results, closes and dismissals; not your own messages. Returns no events when the timeout passes first."}, t.wait)
 	}}
 }
 
@@ -52,6 +57,29 @@ func (t tools) post(ctx context.Context, _ *mcp.CallToolRequest, in model.InboxP
 		return nil, postOut{}, err
 	}
 	return nil, postOut{ID: it.ID, Status: it.Status, LastSeq: seq}, nil
+}
+
+type replyIn struct {
+	ID  string `json:"id,omitempty" jsonschema:"the item's id; give this or key"`
+	Key string `json:"key,omitempty" jsonschema:"the key the item was posted with; give this or id"`
+	AgentMessage
+}
+
+type replyOut struct {
+	ID     string `json:"id"`
+	Status string `json:"status"`
+}
+
+// reply returns no last_seq: waiting from its own event would skip a response the user sent just before it.
+func (t tools) reply(ctx context.Context, _ *mcp.CallToolRequest, in replyIn) (*mcp.CallToolResult, replyOut, error) {
+	if (in.ID == "") == (in.Key == "") {
+		return nil, replyOut{}, errors.New("validation: give id or key, not both")
+	}
+	it, err := t.store.AddMessage(ctx, in.ID+in.Key, in.AgentMessage)
+	if err != nil {
+		return nil, replyOut{}, err
+	}
+	return nil, replyOut{ID: it.ID, Status: it.Status}, nil
 }
 
 type closeIn struct {
@@ -101,12 +129,12 @@ func (t tools) wait(ctx context.Context, _ *mcp.CallToolRequest, in waitIn) (*mc
 	if timeout == 0 {
 		timeout = 50 * time.Second
 	}
-	var match func(model.InboxEvent) bool
+	match := func(e model.InboxEvent) bool { return e.Kind != KindMessage }
 	if in.ItemID != "" {
 		if _, err := t.store.Get(ctx, in.ItemID); err != nil {
 			return nil, waitOut{}, err
 		}
-		match = func(e model.InboxEvent) bool { return e.ItemID == in.ItemID }
+		match = func(e model.InboxEvent) bool { return e.ItemID == in.ItemID && e.Kind != KindMessage }
 	}
 	events, last, err := t.store.Wait(ctx, in.AfterSeq, timeout, match)
 	return nil, waitOut{Events: events, LastSeq: last}, err

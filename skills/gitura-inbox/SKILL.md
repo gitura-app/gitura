@@ -13,7 +13,7 @@ The inbox is for when nobody is there to ask. If the user is in this session, as
 
 ### 1. Connect
 
-Look for gitura's MCP tools: `post_inbox_item`, `close_inbox_item`, `list_inbox_items`, `wait_for_inbox_events`. If they are missing, use the CLI (below) or ask the user to add the MCP server:
+Look for gitura's MCP tools: `post_inbox_item`, `reply_to_inbox_item`, `close_inbox_item`, `list_inbox_items`, `wait_for_inbox_events`. If they are missing, use the CLI (below) or ask the user to add the MCP server:
 
 ```sh
 claude mcp add gitura -- gitura mcp
@@ -35,11 +35,12 @@ claude mcp add gitura -- gitura mcp --server https://gitura.example.com
 
 The bridge opens the browser to sign in once and keeps the token in the system keyring. On a host with no keyring or browser (over SSH, WSL), sign in once from a terminal there with `gitura mcp login --server <url> --code`, which prints a link to open on any computer and takes the code that page shows; the sign-in then lives in `~/.local/state/gitura/` (see the README). A server never reads files or runs commands for you, so `reply_command` works only through the bridge: the bridge keeps the command on your machine (the server never sees the argv), and when the user responds in the browser, the server queues the response for that bridge, which runs the command there and sends back its exit code and output. Another bridge on the same machine and user may run it, never one on another machine. The response waits on the server while no bridge is running and runs once one starts. Connected straight to `<URL>/mcp`, the server refuses `reply_command`: get the answer with `wait_for_inbox_events`, or `list_inbox_items` on your next run.
 
-The **CLI** posts, closes and lists without MCP, from any script. It has no `wait_for_inbox_events`: get the answer through `reply_command`, or `gitura inbox list` on a later run.
+The **CLI** posts, replies, closes and lists without MCP, from any script. It has no `wait_for_inbox_events`: get the answer through `reply_command`, or `gitura inbox list` on a later run.
 
 | Command | Does |
 | --- | --- |
 | `gitura inbox post < item.json` | Posts the item on stdin; prints its id. |
+| `gitura inbox reply <id\|key> < message.json` | Answers the user's response in the item ([step 4](#4-act-reply-and-close)); prints its id. |
 | `gitura inbox close <id\|key> [--note text]` | Marks the item done. |
 | `gitura inbox list [--json] [--status open\|actioned\|done] [--source name] [--repo owner/repo]` | Lists items, newest first. |
 
@@ -88,13 +89,13 @@ The body is all the user sees, so make it **self-contained**: everything needed 
 | `actions` | Up to 8 buttons, in order: `id` (1 to 64 letters, digits, `.`, `_`, `-`, unique in the item), `label`, `message` (what clicking it tells you, so the answer reads on its own), `style` (`default`, `primary` or `danger`). |
 | `allow_reply` | Shows a free-text reply box; default `true`. The user can reply alone or with an action. |
 | `reply_command` | The command gitura runs with the response. See [step 3](#3-get-the-answer). |
-| `done_on_response` | `true` when the response settles the item, so you won't close it yourself. |
+| `done_on_response` | `true` when the response settles the item, so you won't close it yourself. A done item takes no replies from you. |
 
 Lines (`key`, `source`, `title`, `summary`, labels) take up to 300 bytes; `body_md` up to 256 KB.
 
 #### Re-runs
 
-A scheduled run posts the same decisions again. Posting a `key` whose item is not done **updates** that item in place: new content, back to `open`, moved to the top. Fields you leave out are cleared, `repo` and `session` too, so send them every time. A key whose item is done gets a new item. So give every item a key derived from what it is about (the ticket, the PR, the date), and post on every run without checking first.
+A scheduled run posts the same decisions again. Posting a `key` whose item is not done **updates** that item in place: new content, back to `open`, moved to the top. Fields you leave out are cleared, `repo` and `session` too, so send them every time. A key whose item is done gets a new item. So give every item a key derived from what it is about (the ticket, the PR, the date), and post on every run without checking first. To answer what the user wrote, [reply](#4-act-reply-and-close) instead: a re-post replaces the text they responded to.
 
 ### 3. Get the answer
 
@@ -104,7 +105,7 @@ Pick one way per item.
 
 - `argv` runs as is, **no shell**: no `~`, `$VAR`, globs, pipes or quoting. Each argument is one array entry. Name the program by absolute path when it may not be on the app's `PATH`.
 - `cwd` is absolute; default gitura's own working directory.
-- The output streams to gitura's run panel (through a server's bridge: the end of it shows in the item's history, the user can stop the run from the item, and the bridge stops it after 1 hour). Exit 0 moves the item to `actioned` (or `done` with `done_on_response`). Any other exit keeps it open with the error in its history, and the user can respond again.
+- The output streams to gitura's run panel (through a server's bridge: the end of it shows in the item's history, the user can stop the run from the item, and the bridge stops it after 1 hour). Exit 0 moves the item to `actioned` (or `done` with `done_on_response`), unless you replied in the item meanwhile, which keeps it open for the user. Any other exit keeps it open with the error in its history, and the user can respond again.
 
 | Reaches | `argv` |
 | --- | --- |
@@ -137,11 +138,22 @@ Keep the refund timeline in.
 
 `Key` appears only when the item has one; the `Action` block only when the user clicked one (its second line only when it has a `message`); the reply only when they wrote one. The event also carries `action_id`, `action_label` and `text` separately.
 
-Other events: `command` (a reply command ended: `exit_code`, `error`), `dismissed` (the user dropped the item; it is done, do nothing), `closed`, `posted`, `reposted`.
+Other events: `command` (a reply command ended: `exit_code`, `error`), `dismissed` (the user dropped the item; it is done, do nothing), `closed`, `posted`, `reposted`. Your own replies are not returned.
 
-### 4. Act and close
+### 4. Act, reply and close
 
-Act on the response. For `Make it shorter`-style actions, post the revised item again under the same key.
+Act on the response. When it asks for a change or a question back (`Make it shorter`), **reply** in the item: the user sees their response and your answer under the original post, as a conversation, and the item is `open` again.
+
+- MCP: `reply_to_inbox_item` with `id` or `key` (not both) and the fields below.
+- CLI: `gitura inbox reply support:48213 < message.json`, with the fields as JSON.
+
+| Field | What to put there |
+| --- | --- |
+| `body_md` | Required. Markdown: your answer, or the revised draft in full. |
+| `summary` | The line under the title in the list. Default: the first line of `body_md`. |
+| `actions` | Buttons that replace the item's. Leave it out to keep them; `[]` removes them. |
+
+The next response reaches you the same way as the first: through the item's `reply_command`, or by waiting on. When waiting, go on from the `last_seq` you already have, so a response sent while you worked isn't missed. A `gitura` or server without `reply_to_inbox_item` is older: post the revised item again under the same key there.
 
 When you are done, close it with what you did, which shows in the item's history:
 
