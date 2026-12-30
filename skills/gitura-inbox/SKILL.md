@@ -153,6 +153,8 @@ Act on the response. When it asks for a change or a question back (`Make it shor
 | `summary` | The line under the title in the list. Default: the first line of `body_md`. |
 | `actions` | Buttons that replace the item's. Leave it out to keep them; `[]` removes them. |
 
+Each reply notifies the user. After 10 in a row without a response, gitura refuses more until they respond.
+
 The next response reaches you the same way as the first: through the item's `reply_command`, or by waiting on. When waiting, go on from the `last_seq` you already have, so a response sent while you worked isn't missed. A `gitura` or server without `reply_to_inbox_item` is older: post the revised item again under the same key there.
 
 When you are done, close it with what you did, which shows in the item's history:

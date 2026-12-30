@@ -78,6 +78,20 @@ func TestStoreAddMessage_Refused_ReturnsError(t *testing.T) {
 	}
 }
 
+func TestStoreAddMessage_TooManyUnanswered_RefusedUntilTheUserResponds(t *testing.T) {
+	s := newTestStore(t)
+	it := mustPost(t, s, post("k", "T"))
+	for range maxUnanswered {
+		mustMessage(t, s, "k", AgentMessage{BodyMD: "Again"})
+	}
+	_, err := s.AddMessage(testCtx(t), "k", AgentMessage{BodyMD: "Again"})
+	require.ErrorContains(t, err, "validation:")
+
+	_, err = s.Respond(testCtx(t), it.ID, "", "Go on")
+	require.NoError(t, err)
+	mustMessage(t, s, "k", AgentMessage{BodyMD: "Thanks"})
+}
+
 func TestStoreRecordCommand_AgentAnsweredMeanwhile_StaysOpen(t *testing.T) {
 	for name, answer := range map[string]func(*testing.T, *Store){
 		"message": func(t *testing.T, s *Store) { mustMessage(t, s, "k", AgentMessage{BodyMD: "Here it is"}) },

@@ -3,6 +3,7 @@ package inbox
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -12,6 +13,10 @@ import (
 	imodel "app/internal/model"
 	"app/models"
 )
+
+// maxUnanswered caps an agent's messages on an item in a row: each one notifies the user, so a looping agent
+// has to stop until they respond.
+const maxUnanswered = 10
 
 // AgentMessage is an agent's turn in an item's conversation, under the item as it was posted.
 type AgentMessage struct {
@@ -77,6 +82,9 @@ func (s *Store) AddMessage(ctx context.Context, ref string, m AgentMessage) (imo
 			return errors.New("validation: this item is done; post a new one instead")
 		}
 		id = r.ID
+		if err := s.checkUnanswered(ctx, id); err != nil {
+			return err
+		}
 		return s.addMessage(ctx, id, m, agentstore.Stamp(s.now()))
 	})
 	if err != nil {
@@ -88,6 +96,18 @@ func (s *Store) AddMessage(ctx context.Context, ref string, m AgentMessage) (imo
 		s.noticeNew(it)
 	}
 	return it, err
+}
+
+func (s *Store) checkUnanswered(ctx context.Context, id string) error {
+	response, err := s.events().WhereEq("item_id", id).WhereEq("kind", KindResponse).OrderByDesc("id").First(ctx)
+	if err != nil && !db.IsNotFound(err) {
+		return err
+	}
+	n, err := s.events().WhereEq("item_id", id).WhereEq("kind", KindMessage).WhereGt("id", response.ID).Count(ctx)
+	if err == nil && n >= maxUnanswered {
+		err = fmt.Errorf("validation: you sent %d messages since the user's last response; wait for the next one", n)
+	}
+	return err
 }
 
 func (s *Store) addMessage(ctx context.Context, id string, m AgentMessage, now time.Time) error {
