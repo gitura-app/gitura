@@ -40,8 +40,8 @@ const signInTimeout = 30 * time.Second
 // The token exchange that signs the bridge in with the app's token; keep in step with oauth.TokenExchangeGrant
 // and oauth.AccessTokenType.
 const (
-	tokenExchangeGrant = "urn:ietf:params:oauth:grant-type:token-exchange"
-	accessTokenType    = "urn:ietf:params:oauth:token-type:access_token" // #nosec G101 -- a URN, not a credential.
+	tokenExchangeGrant = "urn:ietf:params:oauth:grant-type:token-exchange" // #nosec G101 -- a URN, not a credential.
+	accessTokenType    = "urn:ietf:params:oauth:token-type:access_token"   // #nosec G101 -- a URN, not a credential.
 )
 
 // Server is the desktop app's link to the gitura server it follows: the server keeps the inbox, guided reviews

@@ -38,7 +38,7 @@
 
           outputHashMode = "recursive";
           outputHashAlgo = "sha256";
-          outputHash = "sha256-s9F5A6gnT280KZtjsBwGLrkeQ7Vfn+Su8i1lCLcCDbw=";
+          outputHash = "sha256-cOGksLrqqZdEK/5STef3mtULMV7qpI0PCHuVZatNPR4=";
         };
 
         # Build the Vue/Vite frontend and expose the dist directory.

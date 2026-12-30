@@ -83,7 +83,7 @@ func (p *PRs) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		body = `[]`
 	}
-	_, _ = w.Write([]byte(body))
+	_, _ = w.Write([]byte(body)) // #nosec G705 -- a fake GitHub API for tests, answering JSON.
 }
 
 // answerGraphQL answers a status query with an open pull request per number asked for, and any other query with a
