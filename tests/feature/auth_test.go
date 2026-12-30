@@ -87,6 +87,21 @@ func TestLogout_Server_EndsTheSessionAndKeepsTheToken(t *testing.T) {
 	assert.Equal(t, "ghu_first", tok.Access)
 }
 
+func TestLogout_AnotherBrowser_StaysRemembered(t *testing.T) {
+	c := newSignIn(t)
+	laptop, phone := c.NewBrowser(), c.NewBrowser()
+	for _, browser := range []*laraveltest.Client{laptop, phone} {
+		browser.FakeSocial(social.GitHub, octocat("ghu_first")).Get("/auth/github/callback").AssertRedirect("/")
+	}
+
+	laptop.PostJSON("/ui/auth/logout", nil).AssertNoContent()
+
+	// Past the session's lifetime, only the "remember me" cookie signs a browser in.
+	c.Travel(24 * time.Hour)
+	laptop.GetJSON("/ui/me").AssertUnauthorized()
+	phone.GetJSON("/ui/me").AssertOK()
+}
+
 // userID returns the ID of the user with githubID; MySQL doesn't reuse the IDs a rolled-back test used.
 func userID(t *testing.T, c *laraveltest.Client, githubID int64) int64 {
 	t.Helper()
