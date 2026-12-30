@@ -12,7 +12,7 @@
         pkgs = nixpkgs.legacyPackages.${system};
         fs = pkgs.lib.fileset;
 
-        version = "2.14.0"; # x-release-please-version
+        version = "2.15.0"; # x-release-please-version
 
         # Fetch bun frontend dependencies as a fixed-output derivation.
         # After updating dependencies, recompute with:
@@ -66,7 +66,7 @@
 
         # Shared by every package's Go modules derivation, so a dependency bump is one hash update.
         # Compute by running: nix build .#packages.<system>.default 2>&1 | grep "got:"
-        vendorHash = "sha256-lye/tIiXY3BoJzQccSLjJnApFWfoOIzbNrUyD9qHGME=";
+        vendorHash = "sha256-PrKxSKPDDRerqoEhSg7yig8rwuhKRZl+zBmOLo8KWQ0=";
 
         # Only what `go build` reads, so docs, landing/, press/ and frontend edits don't rebuild the Go side.
         goSrc = fs.toSource {
