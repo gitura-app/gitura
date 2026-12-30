@@ -7,7 +7,7 @@ import PRStateBadge from '@/components/pr/PRStateBadge.vue'
 import PRStackMenu from '@/components/pr/PRStackMenu.vue'
 import PRChecks from '@/components/pr/PRChecks.vue'
 import PRCheckList from '@/components/pr/PRCheckList.vue'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { checksLabel } from '@/lib/pr/checks'
 import WindowControls from './WindowControls.vue'
 import { paneBack } from '@/composables/useMobile'
@@ -106,14 +106,18 @@ watch(
             <span v-if="meta.stack" key="stack" class="shrink-0 animate-in fade-in-0" style="--wails-draggable: no-drag">
               <PRStackMenu :pr="meta" :place="meta.stack" @open-review="(item) => emit('open-review', item)" />
             </span>
-            <button
-              v-if="meta.checks && meta.checks.state !== 'none'"
-              key="checks"
-              class="-mx-1 flex h-7 min-w-6 shrink-0 animate-in items-center justify-center rounded-md px-1 fade-in-0 hover:bg-accent max-md:h-9 max-md:min-w-9"
-              style="--wails-draggable: no-drag"
-              aria-haspopup="dialog"
-              @click="checksOpen = true"
-            ><PRChecks :checks="meta.checks" /></button>
+            <span v-if="meta.checks && meta.checks.state !== 'none'" key="checks" class="shrink-0 animate-in fade-in-0" style="--wails-draggable: no-drag">
+              <Popover v-model:open="checksOpen">
+                <PopoverTrigger class="-mx-1 flex h-7 min-w-6 items-center justify-center rounded-md px-1 hover:bg-accent data-[state=open]:bg-accent max-md:h-9 max-md:min-w-9">
+                  <PRChecks :checks="meta.checks" />
+                </PopoverTrigger>
+                <PopoverContent data-vim-pane class="w-96 max-w-[calc(100vw-1rem)]">
+                  <h2 class="px-2 pt-1.5 text-sm font-medium">Checks</h2>
+                  <p class="px-2 pb-1 text-sm text-muted-foreground">{{ checksLabel(meta.checks) }}</p>
+                  <PRCheckList :checks="meta.checks" :pr-url="meta.html_url" class="px-2 text-sm" />
+                </PopoverContent>
+              </Popover>
+            </span>
             <div key="actions" class="flex shrink-0 items-center gap-2">
               <button
                 class="h-7 w-7 max-md:size-9 shrink-0 grid place-items-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
@@ -134,14 +138,5 @@ watch(
       </div>
     </div>
     <WindowControls />
-    <Dialog v-if="meta?.checks" v-model:open="checksOpen">
-      <DialogContent class="max-h-[calc(100vh-2rem)] grid-rows-[auto_minmax(0,1fr)]">
-        <DialogHeader>
-          <DialogTitle>Checks</DialogTitle>
-          <DialogDescription>{{ checksLabel(meta.checks) }}</DialogDescription>
-        </DialogHeader>
-        <PRCheckList :checks="meta.checks" :pr-url="meta.html_url" class="min-w-0 overflow-y-auto text-sm" />
-      </DialogContent>
-    </Dialog>
   </div>
 </template>

@@ -25,7 +25,7 @@ const { stack, error } = usePRStack(() => open.value, () => props.pr)
         <Badge variant="secondary"><Layers aria-hidden="true" /><span><span class="max-md:sr-only">Stack </span>{{ place.position }} of {{ place.size }}</span></Badge>
       </button>
     </DropdownMenuTrigger>
-    <DropdownMenuContent align="start" class="w-96 max-w-[calc(100vw-1rem)]">
+    <DropdownMenuContent align="start" :collision-padding="8" class="w-96 max-w-[calc(100vw-1rem)]">
       <DropdownMenuLabel>Stack into {{ place.base }}</DropdownMenuLabel>
       <p v-if="error" role="alert" class="px-2 py-1.5 text-sm text-danger">Could not load the stack: {{ error }}</p>
       <p v-else-if="!stack" role="status" class="px-2 py-1.5 text-sm text-muted-foreground">Loading the stack…</p>
