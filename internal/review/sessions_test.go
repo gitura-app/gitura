@@ -117,7 +117,7 @@ func TestSessionsWith_TwoPRsOpen_ActOnlyOnTheOneNamed(t *testing.T) {
 	require.NoError(t, s.With(prID(1), func(pr *Session) error {
 		pending, err := pr.SyncPendingReview()
 		assert.Equal(t, []string{"on one", "sha1"}, []string{pending.Comments[0].Body, pending.HeadSHA})
-		return errors.Join(err, pr.MergePR("squash", "sha1"))
+		return errors.Join(err, pr.MergePR("squash", "sha1", false))
 	}))
 
 	writes := f.written()
@@ -357,7 +357,7 @@ func TestSessions_Changes_AreReportedWithTheirPR(t *testing.T) {
 
 	require.NoError(t, s.With(prID(2), func(pr *Session) error {
 		_, err := pr.ReplyToComment(20, "ok")
-		return errors.Join(err, pr.MergePR("merge", "sha2"))
+		return errors.Join(err, pr.MergePR("merge", "sha2", false))
 	}))
 	assert.Equal(t, []string{"o/r#2", "o/r#2"}, changed)
 }

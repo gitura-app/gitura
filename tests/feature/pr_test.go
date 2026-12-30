@@ -44,7 +44,7 @@ func TestPR_ServerGuest_Returns401(t *testing.T) {
 	c := tests.New(t)
 
 	for _, path := range []string{
-		"/ui/prs", "/ui/prs/search?q=fix", pr + "/overview", pr + "/timeline", pr + "/files", pr + "/files/viewed",
+		"/ui/prs", "/ui/prs/search?q=fix", pr + "/overview", pr + "/timeline", pr + "/stack", pr + "/files", pr + "/files/viewed",
 		pr + "/files/head?path=a.go", pr + "/files/diff?path=a.go", pr + "/threads", pr + "/review/submodules",
 		"/__avatar?url=https://avatars.githubusercontent.com/u/1", "/__markdown-image?owner=o&repo=r&ref=main&path=a.png",
 	} {

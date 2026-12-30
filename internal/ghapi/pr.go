@@ -1,9 +1,13 @@
 package ghapi
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/google/go-github/v93/github"
 
@@ -42,6 +46,12 @@ func FetchPR(ctx context.Context, client *github.Client, owner, repo string, num
 		Owner:        owner,
 		Repo:         repo,
 	}
+	if stack := pr.GetStack(); stack != nil && stack.Base != nil {
+		summary.StackBase = stack.Base.Ref
+		summary.StackNumber = stack.GetNumber()
+		summary.StackPosition = stack.GetPosition()
+		summary.StackSize = stack.GetSize()
+	}
 	if pr.GetMerged() {
 		summary.State = "merged"
 	}
@@ -58,6 +68,78 @@ func MergePR(ctx context.Context, client *github.Client, owner, repo string, num
 		return fmt.Errorf("github: merge PR %s/%s#%d: %w", owner, repo, number, err)
 	}
 	return nil
+}
+
+const (
+	stackMergePoll = 2 * time.Second
+	// stackMergeWait must stay under the PR routes' timeout, so the user gets an answer.
+	stackMergeWait = 4 * time.Minute
+)
+
+// MergeStackedPR merges a pull request in a GitHub stack, and every open one below it, into the stack's base, and
+// waits for the outcome. GitHub refuses MergePR for these. method and headSHA are as for MergePR.
+func MergeStackedPR(ctx context.Context, client *github.Client, owner, repo string, number int, headSHA, method string) error {
+	fail := func(err error) error {
+		return fmt.Errorf("github: merge stacked PR %s/%s#%d: %w", owner, repo, number, err)
+	}
+	result, err := requestMerge(ctx, client, owner, repo, number, github.PullRequestMergeAsyncRequest{
+		SHA: &headSHA, MergeMethod: &method,
+		// The default would put the PR in a merge queue, where method is ignored and nothing is merged yet.
+		MergeAction: new("direct_merge"),
+	})
+	if err != nil {
+		return fail(err)
+	}
+	uuid := result.GetDetails().GetUUID()
+	for deadline := time.Now().Add(stackMergeWait); result.GetStatus() == "pending"; {
+		if time.Now().After(deadline) {
+			return fail(errors.New("GitHub is still merging. Refresh in a few minutes to see the result"))
+		}
+		select {
+		case <-ctx.Done():
+			return fail(ctx.Err())
+		case <-time.After(stackMergePoll):
+		}
+		if result, _, err = client.PullRequests.GetMergeAsyncResult(ctx, owner, repo, number, uuid); err != nil {
+			return fail(err)
+		}
+	}
+	if result.GetStatus() != "merged" {
+		return fail(errors.New(cmp.Or(result.GetDetails().GetMessage(), "GitHub answered "+result.GetStatus())))
+	}
+	return nil
+}
+
+// FetchStack returns the pull requests of a stack, bottom first. The error is prefixed with "notfound:" once the stack
+// is gone.
+func FetchStack(ctx context.Context, client *github.Client, owner, repo string, stack int) ([]model.StackedPR, error) {
+	details, resp, err := client.PullRequests.GetStack(ctx, owner, repo, stack)
+	if err != nil {
+		if resp != nil && resp.StatusCode == http.StatusNotFound {
+			return nil, fmt.Errorf("notfound: this stack is gone from %s/%s. Refresh to update the pull request", owner, repo)
+		}
+		return nil, fmt.Errorf("github: fetch stack %d of %s/%s: %w", stack, owner, repo, err)
+	}
+	prs := make([]model.StackedPR, 0, len(details.PullRequests))
+	for _, pr := range details.PullRequests {
+		state := pr.State
+		if pr.MergedAt != nil {
+			state = "merged"
+		}
+		prs = append(prs, model.StackedPR{Number: pr.Number, Title: pr.Title, State: state, IsDraft: pr.Draft, HTMLURL: pr.HTMLURL})
+	}
+	return prs, nil
+}
+
+// requestMerge asks GitHub to merge in the background. go-github returns the usual 202 answer as an error.
+func requestMerge(ctx context.Context, client *github.Client, owner, repo string, number int, body github.PullRequestMergeAsyncRequest) (*github.PullRequestMergeAsyncResult, error) {
+	result, _, err := client.PullRequests.MergeAsync(ctx, owner, repo, number, body)
+	var accepted *github.AcceptedError
+	if !errors.As(err, &accepted) {
+		return result, err
+	}
+	result = &github.PullRequestMergeAsyncResult{}
+	return result, json.Unmarshal(accepted.Raw, result)
 }
 
 // ClosePR closes the pull request without merging.

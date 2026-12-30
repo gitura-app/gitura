@@ -42,7 +42,8 @@ describe('review routes', () => {
     await api.LoadPR(pr)
     await api.GetPROverview(pr, true)
     await api.GetPRTimeline(pr)
-    await api.MergePR(pr, 'squash', 'abc')
+    await api.GetPRStack(pr)
+    await api.MergePR(pr, 'squash', 'abc', false)
     await api.ClosePR(pr)
     await api.PostImmediateComment(pr, comment)
     await api.CommitSuggestion(pr, 5, 'body', 'msg')
@@ -57,7 +58,7 @@ describe('review routes', () => {
     await api.SubmoduleDrafts(pr, true)
     await api.SubmitReview(pr, { verdict: 'COMMENT', body: '' })
     expect(calls()).toEqual(under('/prs/acme/web/7', [
-      'POST load', 'GET overview?include_resolved_reviews=true', 'GET timeline', 'POST merge', 'POST close', 'POST comments',
+      'POST load', 'GET overview?include_resolved_reviews=true', 'GET timeline', 'GET stack', 'POST merge', 'POST close', 'POST comments',
       'POST comments/5/suggestion', 'GET files/head?submodule=&path=a.go', 'GET threads?include_resolved=true', 'POST threads/reload',
       'POST threads/5/replies', 'POST threads/5/resolve', 'POST threads/5/unresolve', 'PUT bodies/review_comment/5',
       'DELETE bodies/issue_comment/5', 'GET review/submodules?retry=true', 'POST review/submit',

@@ -190,17 +190,40 @@ func (s *Session) findComment(id int64) (comment model.ReviewCommentDTO, path st
 	return model.ReviewCommentDTO{}, "", false
 }
 
+// GetPRStack returns the pull requests of the GitHub stack this one is in, bottom first; none when it is in no stack.
+// Error prefixes: as LoadPR's, which it calls first when needed; "notfound:" — the stack is gone.
+func (s *Session) GetPRStack() ([]model.StackedPR, error) {
+	if s.ghClient() == nil {
+		return nil, fmt.Errorf("auth: not authenticated")
+	}
+	if err := s.ensureLoaded(); err != nil {
+		return nil, err
+	}
+	s.dataMu.Lock()
+	stack := s.prCache.StackNumber
+	s.dataMu.Unlock()
+	if stack == 0 {
+		return []model.StackedPR{}, nil
+	}
+	return ghapi.FetchStack(s.ctx, s.api(), s.prOwner, s.prRepo, stack)
+}
+
 // MergePR merges the pull request with method "merge", "squash" or "rebase", at headSHA, the head the user looked
-// at: another tab or an agent may have loaded a later one since.
+// at: another tab or an agent may have loaded a later one since. stacked is whether they saw it in a stack, whose open
+// pull requests below it merge too; GitHub refuses a stacked one without it.
 // Error prefix: "auth:" — no client; "validation:" — no head; "github:" — API error, as when the head moved on.
-func (s *Session) MergePR(method, headSHA string) error {
+func (s *Session) MergePR(method, headSHA string, stacked bool) error {
 	if s.ghClient() == nil {
 		return fmt.Errorf("auth: not authenticated")
 	}
 	if headSHA == "" {
 		return fmt.Errorf("validation: name the head commit to merge")
 	}
-	if err := ghapi.MergePR(s.ctx, s.api(), s.prOwner, s.prRepo, s.prNumber, headSHA, method); err != nil {
+	merge := ghapi.MergePR
+	if stacked {
+		merge = ghapi.MergeStackedPR
+	}
+	if err := merge(s.ctx, s.api(), s.prOwner, s.prRepo, s.prNumber, headSHA, method); err != nil {
 		return err
 	}
 	s.changed()

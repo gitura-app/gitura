@@ -23,6 +23,7 @@ func PR(route *routing.Router) {
 		route.Post("/load", pr.Of(pr.Load))
 		route.Get("/overview", pr.Of(pr.Overview))
 		route.Get("/timeline", pr.Of(pr.Timeline))
+		route.Get("/stack", pr.Of(pr.Stack))
 		route.Post("/merge", pr.Of(pr.MergePR))
 		route.Post("/close", pr.Of(pr.ClosePR))
 		route.Post("/comments", pr.Of(pr.PostComment))

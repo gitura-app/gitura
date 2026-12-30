@@ -4,12 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"testing/synctest"
 
 	"app/internal/model"
 
+	"github.com/google/go-github/v93/github"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -171,6 +175,91 @@ func TestMergePR_HeadMoved_ReturnsGithubError(t *testing.T) {
 
 	err := MergePR(context.Background(), newTestClient(t, srv), "owner", "repo", 42, "abc", "merge")
 	require.ErrorContains(t, err, "github:")
+}
+
+func TestFetchPR_InStack_ReturnsItsPlaceInTheStack(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, `{"number":42,"base":{"ref":"feat1"},"stack":{"base":{"ref":"main"},"number":7,"position":2,"size":3}}`)
+	}))
+	defer srv.Close()
+
+	summary, err := FetchPR(t.Context(), newTestClient(t, srv), "owner", "repo", 42)
+	require.NoError(t, err)
+	assert.Equal(t, "main", summary.StackBase)
+	assert.Equal(t, []int{7, 2, 3}, []int{summary.StackNumber, summary.StackPosition, summary.StackSize})
+}
+
+func TestFetchStack_MixedStates_ReturnsAllBottomFirst(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/repos/owner/repo/stacks/7" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = fmt.Fprint(w, `{"number":7,"pull_requests":[
+			{"number":40,"title":"Merged","state":"closed","merged_at":"2026-12-29T15:50:07Z"},
+			{"number":41,"title":"Closed","state":"closed"},
+			{"number":42,"title":"Draft","state":"open","draft":true,"html_url":"https://github.com/owner/repo/pull/42"}]}`)
+	}))
+	defer srv.Close()
+	client := newTestClient(t, srv)
+
+	prs, err := FetchStack(t.Context(), client, "owner", "repo", 7)
+	require.NoError(t, err)
+	assert.Equal(t, []model.StackedPR{
+		{Number: 40, Title: "Merged", State: "merged"},
+		{Number: 41, Title: "Closed", State: "closed"},
+		{Number: 42, Title: "Draft", State: "open", IsDraft: true, HTMLURL: "https://github.com/owner/repo/pull/42"},
+	}, prs)
+
+	_, err = FetchStack(t.Context(), client, "owner", "repo", 8)
+	require.ErrorContains(t, err, "notfound:")
+}
+
+type roundTripper func(*http.Request) (*http.Response, error)
+
+func (f roundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestMergeStackedPR_Accepted_WaitsForTheOutcome(t *testing.T) {
+	const pending = `{"status":"pending","details":{"message":"Merging","uuid":"u1"}}`
+	for name, tc := range map[string]struct {
+		accept, outcome, wantErr string
+	}{
+		"merged":         {pending, `{"status":"merged","details":{"message":"Merged","sha":"def"}}`, ""},
+		"rule failure":   {pending, `{"status":"failed","details":{"message":"Review required"}}`, "github: merge stacked PR owner/repo#42: Review required"},
+		"never ends":     {pending, pending, "still merging"},
+		"already queued": {`{"status":"enqueued","details":{"message":"Already in the merge queue"}}`, "", "Already in the merge queue"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				polls := 0
+				answer := func(r *http.Request) (*http.Response, error) {
+					status, body := http.StatusAccepted, tc.accept
+					if r.Method == http.MethodPut {
+						assert.Equal(t, "/repos/owner/repo/pulls/42/merge-async", r.URL.Path)
+						sent, err := io.ReadAll(r.Body)
+						require.NoError(t, err)
+						assert.JSONEq(t, `{"sha":"abc","merge_method":"squash","merge_action":"direct_merge"}`, string(sent))
+					} else {
+						assert.Equal(t, "/repos/owner/repo/pulls/42/merge-async/u1", r.URL.Path)
+						status, body = http.StatusOK, pending
+						if polls++; polls > 1 {
+							body = tc.outcome
+						}
+					}
+					return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+				}
+				client, err := github.NewClient(github.WithHTTPClient(&http.Client{Transport: roundTripper(answer)}))
+				require.NoError(t, err)
+
+				err = MergeStackedPR(t.Context(), client, "owner", "repo", 42, "abc", "squash")
+				if tc.wantErr == "" {
+					require.NoError(t, err)
+				} else {
+					require.ErrorContains(t, err, tc.wantErr)
+				}
+			})
+		})
+	}
 }
 
 func TestClosePR_LoadedPR_PatchesStateClosed(t *testing.T) {

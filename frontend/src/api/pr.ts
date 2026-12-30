@@ -44,14 +44,19 @@ export function GetPRTimeline(pr: PRId): Promise<model.PRTimelineDTO> {
   return call('GET', route(pr, 'timeline'))
 }
 
+/** The PRs of the GitHub stack this one is in, bottom first; none outside a stack. */
+export function GetPRStack(pr: PRId): Promise<model.StackedPR[]> {
+  return call('GET', route(pr, 'stack'))
+}
+
 /** Commits the suggestion in review comment commentID to the PR branch; refused once the comment no longer reads body. */
 export function CommitSuggestion(pr: PRId, commentID: number, body: string, commitMessage: string): Promise<model.SuggestionCommitResult> {
   return call('POST', route(pr, `comments/${commentID}/suggestion`), { body, commit_message: commitMessage })
 }
 
-/** Merges the PR with method "merge", "squash" or "rebase", at headSHA, the head on screen: a later one is refused. */
-export function MergePR(pr: PRId, method: string, headSHA: string): Promise<void> {
-  return call('POST', route(pr, 'merge'), { method, head_sha: headSHA })
+/** Merges the PR with method "merge", "squash" or "rebase", at headSHA, the head on screen: a later one is refused. A stacked PR takes the open ones below it along. */
+export function MergePR(pr: PRId, method: string, headSHA: string, stacked: boolean): Promise<void> {
+  return call('POST', route(pr, 'merge'), { method, head_sha: headSHA, stacked })
 }
 
 /** Closes the PR without merging. */

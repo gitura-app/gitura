@@ -5,12 +5,13 @@ import DiffReviewView from '@/components/diff/DiffReviewView.vue'
 import CommentDetailPanel from '@/components/comment/CommentDetailPanel.vue'
 import RunPanel from '@/components/run/RunPanel.vue'
 import { useReviewTabs } from '@/composables/useReviewTabs'
-import { GetCommentThreads, GetPROverview, LoadPR, MergePR, PRStatuses, ReloadReviewActivity, ResolveThread } from '@/api/pr'
+import { GetCommentThreads, GetPROverview, GetPRStack, LoadPR, MergePR, PRStatuses, ReloadReviewActivity, ResolveThread } from '@/api/pr'
 import type * as model from '@/types/model'
 
 const api = vi.hoisted(() => ({ GetPRLocalPath: vi.fn(async (): Promise<string> => '') }))
 vi.mock('@/api/pr', () => ({
   MergePR: vi.fn(async () => {}),
+  GetPRStack: vi.fn(async () => []),
   LoadPR: vi.fn(async () => ({ title: 'Example', state: 'open', head_sha: 'abc' })),
   GetCommentThreads: vi.fn(async () => []),
   PRStatuses: vi.fn(async () => ({ prs: [], heads: [] })),
@@ -155,7 +156,7 @@ describe('PRReviewPage merge', () => {
     merged()
     await flushPromises()
     const pr = { owner: 'org', repo: 'repo', number: 1 }
-    expect(vi.mocked(MergePR).mock.calls).toEqual([[pr, 'merge', 'abc']])
+    expect(vi.mocked(MergePR).mock.calls).toEqual([[pr, 'merge', 'abc', false]])
     expect(vi.mocked(LoadPR).mock.calls).toEqual([[pr]])
     second.unmount()
   })
@@ -184,7 +185,65 @@ describe('PRReviewPage merge head', () => {
     await flushPromises()
     vi.mocked(MergePR).mockClear()
     await press('[role="dialog"] button')
-    expect(vi.mocked(MergePR).mock.calls).toEqual([[expect.anything(), 'merge', 'abc']])
+    expect(vi.mocked(MergePR).mock.calls).toEqual([[expect.anything(), 'merge', 'abc', false]])
+    wrapper.unmount()
+  })
+
+  async function askToMergeStacked() {
+    document.body.innerHTML = '<div id="title-strip-actions"></div><div id="title-strip-pr-actions"></div>'
+    vi.mocked(LoadPR).mockResolvedValueOnce({ title: 'Example', state: 'open', head_sha: 'abc', head_branch: 'feat2', base_branch: 'feat1', stack_base: 'main', stack_number: 7, stack_position: 2, stack_size: 4 } as model.PullRequestSummary)
+    const wrapper = mount(PRReviewPage, {
+      props: { prItem: { owner: 'org', repo: 'repo', number: 2, title: 'Example' } },
+      attachTo: document.body,
+      global: { stubs: { DiffReviewView: true, RunPanel: true, PROverviewPanel: true, CommentSummaryList: true, CommentDetailPanel: true } },
+    })
+    await flushPromises()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'M', ctrlKey: true, shiftKey: true }))
+    await flushPromises()
+    ;[...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((b) => b.textContent?.trim() === 'Merge')?.click()
+    await flushPromises()
+    vi.mocked(MergePR).mockClear()
+    return { wrapper, dialog: () => document.body.querySelector('[role="dialog"]'), button: (text: string) => [...document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent?.includes(text)) }
+  }
+  const stack = [
+    { number: 9, title: 'Merged already', state: 'merged', is_draft: false, html_url: 'u9' },
+    { number: 1, title: 'Below', state: 'open', is_draft: false, html_url: 'u1' },
+    { number: 2, title: 'Example', state: 'open', is_draft: false, html_url: 'u2' },
+    { number: 3, title: 'Above', state: 'open', is_draft: false, html_url: 'u3' },
+  ]
+
+  it('lists the stacked PRs a merge takes before it can be confirmed', async () => {
+    let listed!: (prs: model.StackedPR[]) => void
+    vi.mocked(GetPRStack).mockImplementationOnce(() => new Promise((resolve) => (listed = resolve)))
+    const { wrapper, dialog, button } = await askToMergeStacked()
+    expect(button('Merge')?.disabled).toBe(true)
+    listed(stack)
+    await flushPromises()
+    expect(dialog()?.textContent).toContain('Merge 2 stacked pull requests?')
+    expect([...document.body.querySelectorAll('[role="dialog"] li')].map((li) => li.textContent?.trim())).toEqual(['#1Below', '#2ExampleThis one'])
+    button('Merge')?.click()
+    await flushPromises()
+    expect(vi.mocked(MergePR).mock.calls).toEqual([[expect.anything(), 'merge', 'abc', true]])
+    wrapper.unmount()
+  })
+
+  it('opens a stacked PR clicked in the list instead of merging', async () => {
+    vi.mocked(GetPRStack).mockResolvedValueOnce(stack)
+    const { wrapper, dialog, button } = await askToMergeStacked()
+    button('Below')?.click()
+    await flushPromises()
+    expect(wrapper.emitted('open-review')).toEqual([[{ owner: 'org', repo: 'repo', number: 1, title: 'Below', state: 'open', is_draft: false, html_url: 'u1' }]])
+    expect(MergePR).not.toHaveBeenCalled()
+    expect(dialog()).toBeNull()
+    wrapper.unmount()
+  })
+
+  it('says the ones below merge too when the stack cannot be listed', async () => {
+    vi.mocked(GetPRStack).mockRejectedValueOnce(new Error('github: down'))
+    const { wrapper, dialog, button } = await askToMergeStacked()
+    expect(dialog()?.textContent).toContain('also merges every open one below it into main')
+    expect(dialog()?.textContent).toContain('github: down')
+    expect(button('Merge')?.disabled).toBe(false)
     wrapper.unmount()
   })
 })

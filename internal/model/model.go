@@ -15,6 +15,10 @@ type PullRequestSummary struct {
 	HeadOwner       string     `json:"head_owner"`
 	HeadRepo        string     `json:"head_repo"`
 	BaseBranch      string     `json:"base_branch"`
+	StackBase       string     `json:"stack_base,omitempty"`     // branch the PR's GitHub stack merges into; empty outside a stack
+	StackNumber     int        `json:"stack_number,omitempty"`   // names the stack in the repository
+	StackPosition   int        `json:"stack_position,omitempty"` // 1 is the bottom of the stack
+	StackSize       int        `json:"stack_size,omitempty"`
 	HeadSHA         string     `json:"head_sha"`
 	NodeID          string     `json:"node_id"`
 	HTMLURL         string     `json:"html_url"`
@@ -24,6 +28,15 @@ type PullRequestSummary struct {
 	CommentCount    int        `json:"comment_count"`
 	UnresolvedCount int        `json:"unresolved_count"`
 	Labels          []LabelDTO `json:"labels"`
+}
+
+// StackedPR is a pull request of a GitHub stack.
+type StackedPR struct {
+	Number  int    `json:"number"`
+	Title   string `json:"title"`
+	State   string `json:"state"` // "open", "closed" or "merged"
+	IsDraft bool   `json:"is_draft"`
+	HTMLURL string `json:"html_url"`
 }
 
 // LabelDTO is a PR label; Color is a 6-digit hex string without the leading "#".
