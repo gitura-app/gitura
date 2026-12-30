@@ -46,16 +46,17 @@ func strict(r *web.Request) bool {
 	return r.Method != http.MethodGet || r.URL.Path == "/ui/prs" || strings.HasPrefix(r.URL.Path, "/ui/prs/")
 }
 
-// ThrottleSignIn limits each IP address's requests to the GitHub and MCP sign-in routes to Guards.SignInPerMinute.
+// ThrottleSignIn limits the requests of each IPv4 address or IPv6 /64 network to the GitHub and MCP sign-in routes to
+// Guards.SignInPerMinute.
 type ThrottleSignIn struct{}
 
-// Handle counts r against its IP address's limit.
+// Handle counts r against its address's or network's limit.
 func (ThrottleSignIn) Handle(r *web.Request, next web.Next) *web.Response {
 	n := services.From(r).Guards.SignInPerMinute
 	if n <= 0 {
 		return next(r)
 	}
-	return middleware.ThrottlePerMinute(n).WithBucket("signin").WithKey("ip:"+r.IP()).Handle(r, next)
+	return middleware.ThrottlePerMinute(n).WithBucket("signin").WithKey("ip:"+r.IPNetwork()).Handle(r, next)
 }
 
 // SeenAt records when each GitHub user last used the app, which idle account deletion goes by.

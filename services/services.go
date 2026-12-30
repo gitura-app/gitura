@@ -37,7 +37,7 @@ type Guards struct {
 	PerMinute int
 	// StrictPerMinute is each user's requests a minute that write or call GitHub, counted on top of PerMinute.
 	StrictPerMinute int
-	// SignInPerMinute is each IP address's requests a minute to the GitHub sign-in routes.
+	// SignInPerMinute is the requests a minute of each IPv4 address or IPv6 /64 network to the sign-in routes.
 	SignInPerMinute int
 	// MaxUsers is how many users may use the app; GitHub users past it are put on the waitlist.
 	MaxUsers int

@@ -531,12 +531,8 @@ func (s *Store) List(ctx context.Context, f ListFilter) ([]imodel.InboxItem, err
 		return nil, err
 	}
 	rows, err := s.items().
-		When(f.Status != "", func(q *model.Builder[models.InboxItem]) *model.Builder[models.InboxItem] {
-			return q.WhereEq("status", f.Status)
-		}).
-		When(f.Source != "", func(q *model.Builder[models.InboxItem]) *model.Builder[models.InboxItem] {
-			return q.WhereEq("source", f.Source)
-		}).
+		WhereEqIf(f.Status != "", "status", f.Status).
+		WhereEqIf(f.Source != "", "source", f.Source).
 		When(repo != "", func(q *model.Builder[models.InboxItem]) *model.Builder[models.InboxItem] {
 			return q.WhereRaw("LOWER(repo) = ?", strings.ToLower(repo))
 		}).

@@ -46,7 +46,7 @@ func Options(spa fs.FS, landing []byte) laravel.Options {
 			removeInputRewrites(m)
 			// Unset keeps Laravel's own default, which trusts the calling proxy on Laravel Cloud.
 			if len(proxies) > 0 {
-				m.Proxies = proxies
+				m.TrustedProxies = proxies
 			}
 			m.Web.Append(auth.Session[models.User]{})
 		},

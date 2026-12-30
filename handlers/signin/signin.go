@@ -60,11 +60,11 @@ func State(r *web.Request) *web.Response {
 	return ui.Reply(ui.Workspace(r).GetAuthState())
 }
 
-// Logout signs the user out. The server build ends the session and keeps the GitHub token, which the user's
-// agents still use; the desktop forgets the token.
+// Logout signs the user out. The server build ends this browser's session only and keeps the GitHub token, which the
+// user's agents still use; the desktop forgets the token.
 func Logout(r *web.Request) *web.Response {
 	if r.User[models.User]().Local {
 		return ui.Done(ui.Workspace(r).Logout())
 	}
-	return ui.Done(auth.Logout(r))
+	return ui.Done(auth.LogoutCurrentDevice(r))
 }

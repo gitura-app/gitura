@@ -42,7 +42,7 @@ See the tree in README.md. [`docs/architecture.md`](docs/architecture.md) explai
 
 ## Skills
 
-Project skills live in `.agents/skills/` (`.claude/skills` links there). For backend work, load `writing-laravel-go-apps` first: it finds the framework docs that match the pinned version, and the other Laravel Go skills cover models and migrations, validation, auth, queues, testing and upgrades. The Laravel Go skills come from the `laravel/go` skeleton at the pinned version; refresh them from its matching tag when upgrading. Its `inertia-frontend` skill is left out because the frontend is Vue in `frontend/`, not Inertia.
+Project skills live in `.agents/skills/` (`.claude/skills` links there). For backend work, load `writing-laravel-go-apps` first: it finds the framework docs that match the pinned version, and the other Laravel Go skills cover models and migrations, validation, auth, queues, testing and upgrades. The Laravel Go skills come from the `laravel/go` skeleton at the pinned version; refresh them from its matching tag when upgrading. Two of its skills are left out: `inertia-frontend`, because the frontend is Vue in `frontend/`, not Inertia, and `ai-sdk`, because the app calls no AI models.
 
 ## Commands
 

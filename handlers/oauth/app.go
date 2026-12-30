@@ -1,7 +1,6 @@
 package oauth
 
 import (
-	"go.laravel.com/auth"
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
@@ -20,5 +19,5 @@ func AppUser(r *web.Request) (*models.User, error) {
 		return nil, err
 	}
 	user, err := model.Find[models.User](r, t.UserID)
-	return auth.Found(&user, err)
+	return &user, err
 }

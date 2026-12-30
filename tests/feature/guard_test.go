@@ -63,6 +63,15 @@ func TestThrottle_SignIn_CountsEachIPAddress(t *testing.T) {
 	gh.WithIP("203.0.113.7").Get("/auth/github/redirect").AssertRedirect("https://social.fake/github/authorize")
 }
 
+func TestThrottle_SignInOverIPv6_CountsTheNetwork(t *testing.T) {
+	c := withEnv(t, map[string]string{"GITURA_SIGNIN_RATE_PER_MINUTE": "1"})
+	body := map[string]any{"client_name": "Claude Code", "redirect_uris": []string{"http://127.0.0.1:33418/callback"}}
+
+	c.WithIP("2001:db8:0:1::1").PostJSON("/oauth/register", body).AssertCreated()
+	c.WithIP("2001:db8:0:1::2").PostJSON("/oauth/register", body).AssertTooManyRequests()
+	c.WithIP("2001:db8:0:2::1").PostJSON("/oauth/register", body).AssertCreated()
+}
+
 func TestThrottle_TrustedProxy_CountsTheVisitorBehindIt(t *testing.T) {
 	c := withEnv(t, map[string]string{"GITURA_SIGNIN_RATE_PER_MINUTE": "1", "TRUSTED_PROXIES": "192.0.2.51"})
 	body := map[string]any{"client_name": "Claude Code", "redirect_uris": []string{"http://127.0.0.1:33418/callback"}}
