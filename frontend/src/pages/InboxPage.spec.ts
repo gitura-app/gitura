@@ -169,6 +169,18 @@ describe('InboxPage', () => {
     expect(turns[1].get('strong').text()).toBe('shorter')
   })
 
+  it.each([
+    ['on the latest reply', ['posted', 'message'], 384],
+    ['at the top when a re-post is newer than the reply', ['posted', 'message', 'reposted'], 0],
+  ])('opens an item %s', async (_name, kinds, top) => {
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return { top: this.matches('[data-kind]') ? 400 : 0 } as DOMRect
+    })
+    const w = await open([item({ events: kinds.map((kind, i) => ({ seq: i + 1, item_id: 'a', kind, text: 'x', created_at: '' })) as model.InboxEvent[] })])
+    expect(w.get('article [data-vim-pane]').element.scrollTop).toBe(top)
+    rect.mockRestore()
+  })
+
   it('shows a failed reply command as an alert', async () => {
     const failed = item({
       events: [
@@ -177,7 +189,7 @@ describe('InboxPage', () => {
       ] as model.InboxEvent[],
     })
     const w = await open([failed])
-    expect(w.get('[role="alert"]').text()).toContain('didn’t get your response')
+    expect(w.get('[role="alert"]').text()).toContain('may not have your response')
     expect(w.get('article').text()).toContain('thread not found')
   })
 

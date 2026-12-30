@@ -65,14 +65,10 @@ export function eventLabel(e: model.InboxEvent): string {
   }
 }
 
-/**
- * The error of the item's latest reply command when it failed and nothing has happened since, else "". A command that
- * failed after its agent replied did deliver the response.
- */
+/** The error of the item's latest reply command when it failed and nothing has happened since, else "". */
 export function lastCommandError(it: model.InboxItem): string {
   const last = it.events.at(-1)
-  if (last?.kind !== 'command' || it.events.at(-2)?.kind === 'message') return ''
-  return last.error ?? ''
+  return last?.kind === 'command' && last.error ? last.error : ''
 }
 
 /** Whether the item waits on a reply command it started: a response after the last command result. */

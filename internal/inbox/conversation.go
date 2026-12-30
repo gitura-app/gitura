@@ -26,7 +26,6 @@ type AgentMessage struct {
 	Actions []imodel.InboxAction `json:"actions,omitzero" jsonschema:"buttons that replace the item's; omit to keep them, [] to remove them"`
 }
 
-// normalizeMessage trims and validates an agent's message, filling its defaults.
 func normalizeMessage(m AgentMessage) (AgentMessage, error) {
 	m.BodyMD, m.Summary = strings.TrimSpace(m.BodyMD), strings.TrimSpace(m.Summary)
 	if m.BodyMD == "" {
@@ -43,7 +42,6 @@ func normalizeMessage(m AgentMessage) (AgentMessage, error) {
 	return m, nil
 }
 
-// firstLine is the first line of md with text on it, without its commonest markup, cut to fit a summary.
 func firstLine(md string) string {
 	plain := strings.NewReplacer("**", "", "`", "")
 	for line := range strings.Lines(md) {
@@ -123,9 +121,10 @@ func (s *Store) addMessage(ctx context.Context, id string, m AgentMessage, now t
 }
 
 // agentSpokeLast reports whether the agent messaged or re-posted the item after the user's latest response, so
-// the item waits on the user again.
+// the item waits on the user again. The read locks because FinishReply reads its queue before it locks the item, and
+// MySQL would answer a plain read from that older snapshot, without a message sent in between.
 func (s *Store) agentSpokeLast(ctx context.Context, id string) (bool, error) {
-	e, err := s.events().WhereEq("item_id", id).WhereIn("kind", []string{KindResponse, KindMessage, KindReposted}).OrderByDesc("id").First(ctx)
+	e, err := s.events().WhereEq("item_id", id).WhereIn("kind", []string{KindResponse, KindMessage, KindReposted}).OrderByDesc("id").LockForUpdate().First(ctx)
 	if db.IsNotFound(err) {
 		return false, nil
 	}

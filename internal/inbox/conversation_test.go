@@ -156,6 +156,8 @@ func TestRunCLI_Reply_AddsMessageOrRefuses(t *testing.T) {
 	assert.Equal(t, "Revised", last(got).Text)
 	assert.Empty(t, got.Actions)
 
-	assert.Equal(t, 1, runCLI(t, s, `{"body":"x"}`, "reply", "k").code)
+	for _, bad := range []string{`{"body":"x"}`, `{"body_md":"x"}junk`, `{"body_md":"x"}{"actions":[]}`} {
+		assert.Equal(t, 1, runCLI(t, s, bad, "reply", "k").code, bad)
+	}
 	assert.Equal(t, 2, runCLI(t, s, `{"body_md":"x"}`, "reply").code)
 }

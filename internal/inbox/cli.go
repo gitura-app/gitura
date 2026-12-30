@@ -180,7 +180,6 @@ func cliReply(ctx context.Context, b Backend, args []string, stdin io.Reader, st
 	return err
 }
 
-// readJSON decodes the T on stdin, called what in errors, refusing fields it doesn't have.
 func readJSON[T any](stdin io.Reader, what string) (T, error) {
 	var v T
 	data, err := io.ReadAll(io.LimitReader(stdin, MaxPostBytes+1))
@@ -194,6 +193,9 @@ func readJSON[T any](stdin io.Reader, what string) (T, error) {
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&v); err != nil {
 		return v, fmt.Errorf("validation: the %s on stdin is not valid JSON: %w", what, err)
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return v, fmt.Errorf("validation: stdin has more than one JSON object; give only the %s", what)
 	}
 	return v, nil
 }

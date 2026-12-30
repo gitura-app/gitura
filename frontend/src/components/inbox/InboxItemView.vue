@@ -41,11 +41,12 @@ const postedAt = computed(() => props.item.events.findLast((e) => e.kind === 'po
 const conversation = computed(() => props.item.events.filter((e) => e.kind !== 'posted'))
 
 const scroller = useTemplateRef('scroller')
-// An item opens on the agent's latest message, which a long post would otherwise keep out of view.
+// An item opens on the agent's latest message, which a long post would otherwise keep out of view. After a re-post the
+// newest text is the post itself, on top.
 onMounted(() => {
   const el = scroller.value
-  const latest = [...(el?.querySelectorAll('[data-kind="message"]') ?? [])].at(-1)
-  if (el && latest) el.scrollTop += latest.getBoundingClientRect().top - el.getBoundingClientRect().top - 16
+  const latest = [...(el?.querySelectorAll('[data-kind="message"], [data-kind="reposted"]') ?? [])].at(-1)
+  if (el && latest?.matches('[data-kind="message"]')) el.scrollTop += latest.getBoundingClientRect().top - el.getBoundingClientRect().top - 16
 })
 
 const failure = computed(() => lastCommandError(props.item))
@@ -124,7 +125,7 @@ function onKeydown(e: KeyboardEvent): void {
             v-if="failure"
             role="alert"
             class="rounded-md bg-destructive/10 px-2 py-1.5 text-xs text-destructive animate-in fade-in-0 slide-in-from-bottom-1 animation-duration-base"
-          >The reply command failed, so the agent didn’t get your response. Its error is in the conversation above.</p>
+          >The reply command failed, so the agent may not have your response. Its error is in the conversation above.</p>
           <div v-else-if="waiting && item.reply_host" class="flex items-center gap-2">
             <p role="status" class="min-w-0 flex-1 text-xs text-muted-foreground">{{ replyStatus(item) }}</p>
             <Button v-if="item.reply_state !== 'stopping'" size="xs" variant="outline" :disabled="busy" @click="emit('stop')">
