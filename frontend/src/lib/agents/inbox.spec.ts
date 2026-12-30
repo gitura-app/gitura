@@ -58,6 +58,7 @@ describe('event labels and command state', () => {
     expect(awaitingCommand(bridged)).toBe(false)
     expect(lastCommandError(item([{ kind: 'response' }, { kind: 'command', error: 'boom' }]))).toBe('boom')
     expect(lastCommandError(item([{ kind: 'command', error: 'boom' }, { kind: 'response' }]))).toBe('')
+    expect(lastCommandError(item([{ kind: 'response' }, { kind: 'message' }, { kind: 'command', error: 'boom' }]))).toBe('')
   })
 })
 

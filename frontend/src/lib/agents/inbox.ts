@@ -42,13 +42,15 @@ export function shellQuote(argv: readonly string[]): string {
   return argv.map((a) => (/^[\w./:@=+,-]+$/.test(a) ? a : `'${a.replaceAll("'", `'\\''`)}'`)).join(' ')
 }
 
-/** What happened at an event, in the item's history. */
+/** What happened at an event, in the item's conversation. */
 export function eventLabel(e: model.InboxEvent): string {
   switch (e.kind) {
     case 'posted':
       return 'Posted'
     case 'reposted':
       return 'Updated by a new run'
+    case 'message':
+      return 'Agent replied'
     case 'response':
       if (!e.action_label) return 'You replied'
       return e.text ? `You chose “${e.action_label}” and replied` : `You chose “${e.action_label}”`
@@ -63,10 +65,14 @@ export function eventLabel(e: model.InboxEvent): string {
   }
 }
 
-/** The error of the item's latest reply command when it failed and nothing has happened since, else "". */
+/**
+ * The error of the item's latest reply command when it failed and nothing has happened since, else "". A command that
+ * failed after its agent replied did deliver the response.
+ */
 export function lastCommandError(it: model.InboxItem): string {
   const last = it.events.at(-1)
-  return last?.kind === 'command' && last.error ? last.error : ''
+  if (last?.kind !== 'command' || it.events.at(-2)?.kind === 'message') return ''
+  return last.error ?? ''
 }
 
 /** Whether the item waits on a reply command it started: a response after the last command result. */

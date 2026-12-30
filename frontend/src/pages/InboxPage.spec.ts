@@ -87,14 +87,14 @@ describe('InboxPage', () => {
     expect(w.findAll('[data-vim-item]').map((b) => b.text())).toContain('Old question')
   })
 
-  it('renders the whole Markdown body, the links, the history and the reply command', async () => {
+  it('renders the whole Markdown body, the links and the reply command', async () => {
     const w = await open()
     const article = w.get('article')
     expect(article.find('h2').text()).toBe('What went wrong')
     expect(article.find('table').text()).toContain('timed out')
     expect(article.text()).toContain('Best, Sam')
     expect(article.get('a[href="https://example.com/t/1"]').text()).toContain('Ticket #1')
-    expect(article.text()).toContain('Posted')
+    expect(article.text()).not.toContain('Conversation')
     expect(article.text()).toContain('Runs t3 when you respond')
     expect(article.get('details code.block').text()).toBe('t3 thread send thr_1 -')
   })
@@ -143,6 +143,30 @@ describe('InboxPage', () => {
     await reply()?.trigger('click')
     await flushPromises()
     expect(api.RespondInboxItem).toHaveBeenCalledWith('a', '', 'Make it friendlier')
+  })
+
+  it('keeps the post on top and shows the replies under it in order', async () => {
+    const at = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
+    const w = await open([
+      item({
+        created_at: at(5),
+        events: [
+          { seq: 1, item_id: 'a', kind: 'posted', created_at: at(50) },
+          { seq: 2, item_id: 'a', kind: 'response', action_label: 'Send reply', text: 'Shorter, *please*', created_at: at(20) },
+          { seq: 3, item_id: 'a', kind: 'message', text: 'Here is a **shorter** draft.', created_at: at(5) },
+          { seq: 4, item_id: 'a', kind: 'command', created_at: at(4) },
+        ] as model.InboxEvent[],
+      }),
+    ])
+    const article = w.get('article')
+    expect(article.text()).toContain('Best, Sam')
+    expect(article.get('time').text()).toBe('50 min ago')
+    const turns = article.findAll('ol > li[data-kind]')
+    expect(turns.map((t) => t.attributes('data-kind'))).toEqual(['response', 'message', 'command'])
+    expect(turns[0].text()).toContain('You chose “Send reply” and replied')
+    expect(turns[0].text()).toContain('Shorter, *please*')
+    expect(turns[1].text()).toContain('Agent replied')
+    expect(turns[1].get('strong').text()).toBe('shorter')
   })
 
   it('shows a failed reply command as an alert', async () => {
