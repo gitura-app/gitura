@@ -667,6 +667,22 @@ export class PullRequestSummary {
     "head_owner": string;
     "head_repo": string;
     "base_branch": string;
+
+    /**
+     * branch the PR's GitHub stack merges into; empty outside a stack
+     */
+    "stack_base"?: string;
+
+    /**
+     * names the stack in the repository
+     */
+    "stack_number"?: number;
+
+    /**
+     * 1 is the bottom of the stack
+     */
+    "stack_position"?: number;
+    "stack_size"?: number;
     "head_sha": string;
     "node_id": string;
     "html_url": string;
@@ -747,10 +763,10 @@ export class PullRequestSummary {
      * Creates a new PullRequestSummary instance from a string or object.
      */
     static createFrom($$source: any = {}): PullRequestSummary {
-        const $$createField19_0 = $$createType5;
+        const $$createField23_0 = $$createType5;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("labels" in $$parsedSource) {
-            $$parsedSource["labels"] = $$createField19_0($$parsedSource["labels"]);
+            $$parsedSource["labels"] = $$createField23_0($$parsedSource["labels"]);
         }
         return new PullRequestSummary($$parsedSource as Partial<PullRequestSummary>);
     }

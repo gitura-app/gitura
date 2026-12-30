@@ -105,6 +105,11 @@ func Timeline(_ *web.Request, s *review.Session) *web.Response {
 	return ui.Reply(s.GetPRTimeline())
 }
 
+// Stack returns the pull requests of the stack the PR is in.
+func Stack(_ *web.Request, s *review.Session) *web.Response {
+	return ui.Reply(s.GetPRStack())
+}
+
 // Suggestion is the commit message of an applied suggestion, and the comment holding it as the user saw it.
 type Suggestion struct {
 	Body          string `json:"body"`
@@ -129,6 +134,8 @@ type Merge struct {
 	Method string `json:"method"`
 	// HeadSHA is the head commit the user looked at, the only one merged.
 	HeadSHA string `json:"head_sha"`
+	// Stack is what the user agreed to merge with a stacked PR, itself included.
+	Stack []model.StackedPR `json:"stack"`
 }
 
 // MergePR merges the PR.
@@ -137,7 +144,7 @@ func MergePR(r *web.Request, s *review.Session) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return ui.Done(s.MergePR(in.Method, in.HeadSHA))
+	return ui.Done(s.MergePR(in.Method, in.HeadSHA, in.Stack))
 }
 
 // ClosePR closes the PR without merging.

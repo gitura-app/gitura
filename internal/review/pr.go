@@ -1,7 +1,9 @@
 package review
 
 import (
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"app/internal/ghapi"
@@ -190,20 +192,66 @@ func (s *Session) findComment(id int64) (comment model.ReviewCommentDTO, path st
 	return model.ReviewCommentDTO{}, "", false
 }
 
+// GetPRStack returns the pull requests of the GitHub stack this one is in, bottom first; none when it is in no stack.
+// Error prefixes: as LoadPR's, which it calls first when needed; "notfound:" — the stack is gone.
+func (s *Session) GetPRStack() ([]model.StackedPR, error) {
+	if s.ghClient() == nil {
+		return nil, fmt.Errorf("auth: not authenticated")
+	}
+	if err := s.ensureLoaded(); err != nil {
+		return nil, err
+	}
+	s.dataMu.Lock()
+	stack := s.prCache.StackNumber
+	s.dataMu.Unlock()
+	if stack == 0 {
+		return []model.StackedPR{}, nil
+	}
+	return ghapi.FetchStack(s.ctx, s.api(), s.prOwner, s.prRepo, stack)
+}
+
 // MergePR merges the pull request with method "merge", "squash" or "rebase", at headSHA, the head the user looked
-// at: another tab or an agent may have loaded a later one since.
-// Error prefix: "auth:" — no client; "validation:" — no head; "github:" — API error, as when the head moved on.
-func (s *Session) MergePR(method, headSHA string) error {
+// at: another tab or an agent may have loaded a later one since. stack is what the user agreed to merge with it, as
+// StackToMerge picks from GetPRStack: GitHub checks only this pull request's head, and refuses a stacked one without it.
+// Error prefix: "auth:" — no client; "validation:" — no head; "conflict:" — the stack changed since; "github:" — API
+// error, as when the head moved on.
+func (s *Session) MergePR(method, headSHA string, stack []model.StackedPR) error {
 	if s.ghClient() == nil {
 		return fmt.Errorf("auth: not authenticated")
 	}
 	if headSHA == "" {
 		return fmt.Errorf("validation: name the head commit to merge")
 	}
-	if err := ghapi.MergePR(s.ctx, s.api(), s.prOwner, s.prRepo, s.prNumber, headSHA, method); err != nil {
+	merge := ghapi.MergePR
+	if len(stack) > 0 {
+		if err := s.checkStack(stack); err != nil {
+			return err
+		}
+		merge = ghapi.MergeStackedPR
+	}
+	if err := merge(s.ctx, s.api(), s.prOwner, s.prRepo, s.prNumber, headSHA, method); err != nil {
 		return err
 	}
 	s.changed()
+	return nil
+}
+
+// StackToMerge returns those of a stack that GitHub merges with pull request number: the open ones up to it.
+func StackToMerge(stack []model.StackedPR, number int) []model.StackedPR {
+	at := slices.IndexFunc(stack, func(p model.StackedPR) bool { return p.Number == number })
+	return slices.DeleteFunc(slices.Clone(stack[:at+1]), func(p model.StackedPR) bool { return p.State != "open" })
+}
+
+// checkStack fails unless merging this pull request still merges exactly the agreed ones, at the heads they had.
+func (s *Session) checkStack(agreed []model.StackedPR) error {
+	stack, err := s.GetPRStack()
+	if err != nil {
+		return err
+	}
+	same := func(a, b model.StackedPR) bool { return a.Number == b.Number && a.HeadSHA == b.HeadSHA }
+	if !slices.EqualFunc(agreed, StackToMerge(stack, s.prNumber), same) {
+		return errors.New("conflict: this stack changed since it was listed. Close this and merge again to see what it holds")
+	}
 	return nil
 }
 

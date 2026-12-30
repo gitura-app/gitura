@@ -45,6 +45,7 @@
       :focused="focused !== false"
       :back-label="currentPage === 'guide' ? 'Back to guided reviews' : currentPage === 'grill' ? 'Back to design grills' : undefined"
       @open-pr="openPRInBrowser"
+      @open-review="handleOpenReview"
       @back="goBack"
     />
 
@@ -75,6 +76,7 @@
             :pr-item="selectedPRItem"
             :tab="openTab"
             @update-pr-meta="handleUpdatePRMeta"
+            @open-review="handleOpenReview"
             @close-review="focused ? quit() : handleCloseReview()"
           />
           <LocalReviewPage v-else-if="page === 'local'" :key="localPath" :class="cell" :path="localPath" />
@@ -86,6 +88,7 @@
             :class="cell"
             :guide-id="guideId"
             @close="openGuides()"
+            @open-review="handleOpenReview"
             @update-pr-meta="(m) => (guideMeta = m)"
             @title="(t) => (guideTitle = t)"
           />

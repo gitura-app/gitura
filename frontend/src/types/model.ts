@@ -578,6 +578,10 @@ export interface PullRequestSummary {
   head_owner: string;
   head_repo: string;
   base_branch: string;
+  stack_base?: string; // branch the PR's GitHub stack merges into; empty outside a stack
+  stack_number?: number /* int */; // names the stack in the repository
+  stack_position?: number /* int */; // 1 is the bottom of the stack
+  stack_size?: number /* int */;
   head_sha: string;
   node_id: string;
   html_url: string;
@@ -587,6 +591,17 @@ export interface PullRequestSummary {
   comment_count: number /* int */;
   unresolved_count: number /* int */;
   labels: LabelDTO[];
+}
+/**
+ * StackedPR is a pull request of a GitHub stack.
+ */
+export interface StackedPR {
+  number: number /* int */;
+  title: string;
+  state: string; // "open", "closed" or "merged"
+  head_sha: string;
+  is_draft: boolean;
+  html_url: string;
 }
 /**
  * LabelDTO is a PR label; Color is a 6-digit hex string without the leading "#".

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { errorMessage } from '@/lib/utils'
 import { serverBuild } from '@/lib/platform/serverBuild'
-import { nextTick, onMounted, reactive, ref, computed, watch, watchEffect, provide } from 'vue'
+import { nextTick, onMounted, reactive, ref, shallowRef, computed, watch, watchEffect, provide } from 'vue'
 import { RefreshCw, ChevronLeft, ChevronRight, FolderOpen, ChevronDown, GitMerge, TriangleAlert } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,7 +12,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import CommentSummaryList from '@/components/comment/CommentSummaryList.vue'
 import CommentDetailPanel from '@/components/comment/CommentDetailPanel.vue'
 import RunPanel from '@/components/run/RunPanel.vue'
@@ -20,7 +19,7 @@ import RunHistoryButton from '@/components/run/RunHistoryButton.vue'
 import DiffReviewView from '@/components/diff/DiffReviewView.vue'
 import PROverviewPanel from '@/components/pr/PROverviewPanel.vue'
 import { PageState, PageToolbar, SegmentedSwitch, ShortcutHint, SidePane, TitleActions } from '@/components/layout'
-import BusyLabel from '@/components/motion/BusyLabel.vue'
+import PRMergeDialog from '@/components/pr/PRMergeDialog.vue'
 import CountUp from '@/components/motion/CountUp.vue'
 import { confetti } from '@/components/motion/wow'
 import { collapse, collapseX, collapsible, collapsibleX } from '@/components/motion/motion'
@@ -74,6 +73,7 @@ const shown = computed(() => props.shown !== false)
 
 const emit = defineEmits<{
   (e: 'close-review'): void
+  (e: 'open-review', item: PRRef): void
   (e: 'update-pr-meta', meta: PRRef): void
   (e: 'sent', token: symbol, drafts: model.DraftCommentDTO[]): void
   (e: 'submitting', token: symbol): void
@@ -283,8 +283,8 @@ const prActionLabels: Record<PRAction, string> = { merge: 'Merge', squash: 'Squa
 const confirmingAction = ref<PRAction | null>(null)
 // Separate from confirmingAction so the dialog keeps its text while it animates out.
 const confirmOpen = ref(false)
-// The head on screen when the merge was asked for: a refresh behind the dialog can bring one the user hasn't seen.
-let askedHead = ''
+// The PR on screen when the merge was asked for: a refresh behind the dialog can bring a head or stack the user hasn't seen.
+const askedPR = shallowRef<model.PullRequestSummary | null>(null)
 const actionRunning = ref(false)
 const actionError = ref('')
 const actionFailures = ref(0)
@@ -300,23 +300,24 @@ useShortcuts({ merge: () => { mergeMenuOpen.value = true } }, { active: () => sh
 function askAction(action: PRAction): void {
   actionError.value = ''
   confirmingAction.value = action
-  askedHead = prSummary.value?.head_sha ?? ''
+  askedPR.value = prSummary.value
   confirmOpen.value = true
 }
 
-async function runAction(): Promise<void> {
+async function runAction(stack: model.StackedPR[]): Promise<void> {
   const action = confirmingAction.value
-  if (!action) return
+  const asked = askedPR.value
+  if (!action || !asked) return
   actionRunning.value = true
   try {
-    await (action === 'close' ? ClosePR(pr) : MergePR(pr, action, askedHead))
+    await (action === 'close' ? ClosePR(pr) : MergePR(pr, action, asked.head_sha, stack))
     confirmOpen.value = false
     if (action !== 'close') {
       confetti(mergeButton.value, 160)
       mergedStamp.value = true
       setTimeout(() => { mergedStamp.value = false }, STAMP_MS)
     }
-    toast.success(action === 'close' ? 'Pull request closed' : 'Pull request merged')
+    toast.success(action === 'close' ? 'Pull request closed' : stack.length > 1 ? `${stack.length} pull requests merged` : 'Pull request merged')
     await refreshPRView()
     if (action !== 'close' && toggles.value.return_after_merge) emit('close-review')
   } catch (err) {
@@ -430,6 +431,7 @@ watch(
       is_draft: draft ?? props.prItem.is_draft,
       html_url: summary?.html_url ?? props.prItem.html_url,
       checks: prChecks,
+      stack: summary?.stack_number ? { position: summary.stack_position ?? 0, size: summary.stack_size ?? 0, base: summary.stack_base ?? '' } : undefined,
     })
   },
   { immediate: true },
@@ -501,31 +503,18 @@ watch(
       </Transition>
     </TitleActions>
 
-    <Dialog :open="confirmOpen" @update:open="(open: boolean) => { if (!open && !actionRunning) confirmOpen = false }">
-      <DialogContent class="max-w-sm">
-        <DialogHeader>
-          <DialogTitle>{{ confirmingAction && prActionLabels[confirmingAction] }}?</DialogTitle>
-        </DialogHeader>
-        <div>
-          <p class="text-sm text-muted-foreground">
-            {{ confirmingAction === 'close'
-              ? `Close #${prSummary?.number} without merging.`
-              : `${confirmingAction && prActionLabels[confirmingAction]} ${prSummary?.head_branch} into ${prSummary?.base_branch}. Fails if new commits were pushed since this PR was loaded.` }}
-          </p>
-          <Transition v-bind="collapse">
-            <div v-if="actionError" :class="collapsible">
-              <div class="min-h-0"><p :key="actionFailures" class="pt-2 text-sm text-destructive wow-shake">{{ actionError }}</p></div>
-            </div>
-          </Transition>
-        </div>
-        <DialogFooter>
-          <Button variant="ghost" :disabled="actionRunning" @click="confirmOpen = false">Cancel</Button>
-          <Button :variant="confirmingAction === 'close' ? 'destructive' : 'default'" class="relative" :class="actionRunning && 'wow-glow'" :disabled="actionRunning" @click="runAction()">
-            <BusyLabel :busy="actionRunning">{{ confirmingAction && prActionLabels[confirmingAction] }}</BusyLabel>
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <PRMergeDialog
+      v-model:open="confirmOpen"
+      :pr="pr"
+      :asked="askedPR"
+      :action="confirmingAction"
+      :label="confirmingAction ? prActionLabels[confirmingAction] : ''"
+      :running="actionRunning"
+      :error="actionError"
+      :failures="actionFailures"
+      @confirm="runAction"
+      @open-review="(item) => emit('open-review', item)"
+    />
 
     <!-- Loader, error and content share one cell, so the loader fades out over what replaces it. -->
     <div class="grid min-h-0 flex-1 grid-cols-1 grid-rows-1">

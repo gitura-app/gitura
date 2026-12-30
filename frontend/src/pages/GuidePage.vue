@@ -55,6 +55,7 @@ import type { PRRef } from '@/types/pr'
 const props = defineProps<{ guideId: string }>()
 const emit = defineEmits<{
   (e: 'close'): void
+  (e: 'open-review', item: PRRef): void
   /** The PR the current stop shows, for the title strip and rail; null at the overview, summary or a local stop. */
   (e: 'update-pr-meta', meta: PRRef | null): void
   (e: 'title', title: string): void
@@ -613,6 +614,7 @@ onUnmounted(() => {
             :shown="!!stop"
             toolbar-target="#guide-diff-toolbar"
             @update-pr-meta="(m) => (prMeta = m)"
+            @open-review="(item) => emit('open-review', item)"
             @sent="reportSent"
             @submitting="(token) => sendingFrom.set(token, active?.id ?? '')"
             @draft-adding="(token) => addingFrom.set(token, active?.id ?? '')"

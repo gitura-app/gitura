@@ -4,6 +4,7 @@
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { ArrowLeft, ExternalLink } from '@lucide/vue'
 import PRStateBadge from '@/components/pr/PRStateBadge.vue'
+import PRStackMenu from '@/components/pr/PRStackMenu.vue'
 import PRChecks from '@/components/pr/PRChecks.vue'
 import PRCheckList from '@/components/pr/PRCheckList.vue'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -13,7 +14,7 @@ import { paneBack } from '@/composables/useMobile'
 import type { PRRef } from '@/types/pr'
 
 const props = defineProps<{ meta: PRRef | null; fallback: string; localLabel?: string; focused?: boolean; backLabel?: string }>()
-const emit = defineEmits<{ (e: 'open-pr'): void; (e: 'back'): void }>()
+const emit = defineEmits<{ (e: 'open-pr'): void; (e: 'open-review', item: PRRef): void; (e: 'back'): void }>()
 
 // A page's open detail pane on a phone takes the arrow first, so it leaves the innermost view.
 const back = computed(() =>
@@ -101,6 +102,9 @@ watch(
                 class="pointer-events-none relative col-start-1 row-start-1 rounded-full wow-ring"
                 aria-hidden="true"
               />
+            </span>
+            <span v-if="meta.stack" key="stack" class="shrink-0 animate-in fade-in-0" style="--wails-draggable: no-drag">
+              <PRStackMenu :pr="meta" :place="meta.stack" @open-review="(item) => emit('open-review', item)" />
             </span>
             <button
               v-if="meta.checks && meta.checks.state !== 'none'"
