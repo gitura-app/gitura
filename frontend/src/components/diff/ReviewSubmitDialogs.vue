@@ -420,3 +420,15 @@ function setSubmitOpen(to: boolean): void {
     <template v-else>This will delete what an unsettled earlier submit left pending on GitHub and cannot be undone.</template>
   </ConfirmDialog>
 </template>
+
+<style scoped>
+.send-off {
+  filter: drop-shadow(0 0 0.75rem var(--color-wow-2));
+  animation: send-off 900ms cubic-bezier(0.5, 0, 0.8, 0.5) both;
+}
+@keyframes send-off {
+  0% { opacity: 0; scale: 0.4; translate: -50% -50%; }
+  20% { opacity: 1; scale: 1.8; translate: calc(-50% - 1rem) calc(-50% + 1rem); }
+  100% { opacity: 0; scale: 0.6; translate: calc(-50% + 45vw) calc(-50% - 60vh); }
+}
+</style>
