@@ -42,13 +42,15 @@ export function shellQuote(argv: readonly string[]): string {
   return argv.map((a) => (/^[\w./:@=+,-]+$/.test(a) ? a : `'${a.replaceAll("'", `'\\''`)}'`)).join(' ')
 }
 
-/** What happened at an event, in the item's history. */
+/** What happened at an event, in the item's conversation. */
 export function eventLabel(e: model.InboxEvent): string {
   switch (e.kind) {
     case 'posted':
       return 'Posted'
     case 'reposted':
       return 'Updated by a new run'
+    case 'message':
+      return 'Agent replied'
     case 'response':
       if (!e.action_label) return 'You replied'
       return e.text ? `You chose “${e.action_label}” and replied` : `You chose “${e.action_label}”`

@@ -20,7 +20,7 @@ const (
 	maxLinks    = 20
 	maxArgv     = 64
 	maxURL      = 4096
-	// MaxPostBytes caps the JSON `gitura inbox post` reads.
+	// MaxPostBytes caps the JSON `gitura inbox post` and `reply` read.
 	MaxPostBytes = 1 << 20
 )
 
@@ -50,16 +50,20 @@ func normalize(p model.InboxPost) (model.InboxPost, error) {
 	if p.Actions == nil {
 		p.Actions = []model.InboxAction{}
 	}
-	for i := range p.Actions {
-		if p.Actions[i].Style == "" {
-			p.Actions[i].Style = "default"
-		}
-	}
+	defaultStyles(p.Actions)
 	if p.AllowReply == nil {
 		yes := true
 		p.AllowReply = &yes
 	}
 	return p, nil
+}
+
+func defaultStyles(actions []model.InboxAction) {
+	for i := range actions {
+		if actions[i].Style == "" {
+			actions[i].Style = "default"
+		}
+	}
 }
 
 func checkLinks(links []model.InboxLink) error {

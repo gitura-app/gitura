@@ -33,6 +33,7 @@ const (
 const (
 	KindPosted    = "posted"
 	KindReposted  = "reposted"
+	KindMessage   = "message"
 	KindResponse  = "response"
 	KindCommand   = "command"
 	KindClosed    = "closed"
@@ -61,7 +62,7 @@ type Store struct {
 	OnChange func(itemID string)
 	// Limits caps the items not done and the size of an item's body.
 	Limits agentstore.Limits
-	// OnNotice, when set, is called for each item posted, outside any lock.
+	// OnNotice, when set, is called for each item posted and each agent message, outside any lock.
 	OnNotice func(imodel.Notice)
 	// following is set by Follow, whose poll then reports every post, this process's too.
 	following atomic.Bool
@@ -115,7 +116,7 @@ func (s *Store) Post(ctx context.Context, p imodel.InboxPost) (imodel.InboxItem,
 	return it, seq, err
 }
 
-// noticeNew reports a new item this store posted, unless Follow's poll will.
+// noticeNew reports an item this store posted or messaged on, unless Follow's poll will.
 func (s *Store) noticeNew(it imodel.InboxItem) {
 	if !s.following.Load() {
 		s.notice(it)
@@ -128,10 +129,10 @@ func (s *Store) notice(it imodel.InboxItem) {
 	}
 }
 
-// noticePosted reports the items rows posted after b; a following store learns of posts only through here.
+// noticePosted reports the items rows posted or messaged on after b; a following store learns of posts only through here.
 func (s *Store) noticePosted(ctx context.Context, rows []models.InboxEvent, b agentstore.Startup) {
 	for _, r := range rows {
-		if r.Kind != KindPosted || s.OnNotice == nil || b.Before(r.ID, r.CreatedAt) {
+		if (r.Kind != KindPosted && r.Kind != KindMessage) || s.OnNotice == nil || b.Before(r.ID, r.CreatedAt) {
 			continue
 		}
 		it, err := s.item(ctx, r.ItemID)
@@ -295,7 +296,8 @@ func reached(it imodel.InboxItem) string {
 }
 
 // RecordCommand logs how an item's reply command ended. Success moves the item to actioned, or done when
-// it was posted with done_on_response; a failure leaves it as it was, with the error in its log.
+// it was posted with done_on_response, unless the agent already answered in the item, which then waits on the
+// user. A failure leaves it as it was, with the error in its log.
 func (s *Store) RecordCommand(ctx context.Context, id string, r imodel.RunResult) error {
 	err := db.Transaction(ctx, func(ctx context.Context) error { return s.recordCommand(ctx, id, r) })
 	if err == nil {
@@ -321,7 +323,11 @@ func (s *Store) recordCommand(ctx context.Context, id string, r imodel.RunResult
 	if _, err := s.appendEvent(ctx, id, KindCommand, d, now); err != nil {
 		return err
 	}
-	if failed || row.Status == StatusDone {
+	answered, err := s.agentSpokeLast(ctx, id)
+	if err != nil {
+		return err
+	}
+	if failed || answered || row.Status == StatusDone {
 		return s.touch(ctx, id, now)
 	}
 	return s.setStatus(ctx, id, reached(toItem(row)), now)

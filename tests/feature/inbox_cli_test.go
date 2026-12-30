@@ -70,6 +70,9 @@ func session(ctx context.Context, b inbox.Backend) []cliRun {
 		{`{"source":"Triage","title":"Merge it?","repo":"Acme/API","session":{"app":"t3","id":"thr_1","url":"https://t3.example/thr_1"}}`, []string{"post"}},
 		{"", []string{"list", "--json", "--repo", "acme/api"}},
 		{"", []string{"list", "--repo", "api"}},
+		{`{"body_md":"A revised plan","actions":[]}`, []string{"reply", "nightly:1"}},
+		{`{"body_md":"x"}`, []string{"reply", "nope"}},
+		{"", []string{"list", "--json", "--status", "open", "--source", "Nightly"}},
 	}
 	out := make([]cliRun, len(steps))
 	for i, s := range steps {
@@ -102,6 +105,10 @@ func TestInboxCLI_Server_SameOutputAndExitCodesAsLocal(t *testing.T) {
 	assert.Contains(t, want[13].stdout, `"repo": "Acme/API"`)
 	assert.Contains(t, want[13].stdout, `"id": "thr_1"`)
 	assert.Equal(t, 1, want[14].code)
+	assert.Equal(t, 0, want[15].code, want[15].stderr)
+	assert.Equal(t, 1, want[16].code)
+	assert.Contains(t, want[17].stdout, `"summary": "A revised plan"`)
+	assert.Contains(t, want[17].stdout, `"actions": []`)
 	n, err := model.Query[models.InboxItem]().WhereEq("user_id", onServer.ID).Count(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, 3, n, "the server build's commands reached the server")

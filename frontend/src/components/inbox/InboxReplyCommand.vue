@@ -27,7 +27,7 @@ defineProps<{ item: model.InboxItem }>()
       </summary>
       <div class="mt-2 space-y-1 rounded-md bg-muted p-2 animate-in fade-in-0 slide-in-from-top-1 animation-duration-fast">
         <div class="font-mono break-all">{{ item.reply_host }}</div>
-        <p class="text-muted-foreground">That machine keeps the command, so gitura never sees it. Your response goes to its standard input, and the result shows in the history below.</p>
+        <p class="text-muted-foreground">That machine keeps the command, so gitura never sees it. Your response goes to its standard input, and the result shows in the conversation above.</p>
       </div>
     </details>
     <p v-else class="flex items-center gap-1.5 text-muted-foreground">

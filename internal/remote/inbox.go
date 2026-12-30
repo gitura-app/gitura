@@ -61,6 +61,19 @@ func (i *Inbox) PostItem(ctx context.Context, p model.InboxPost) (string, error)
 	return resultID(res)
 }
 
+// ReplyItem adds m to the conversation of the item with id or key ref and returns the item's id.
+func (i *Inbox) ReplyItem(ctx context.Context, ref string, m inbox.AgentMessage) (string, error) {
+	// Like close_inbox_item, reply_to_inbox_item looks ref up as an id or a key, whichever field carries it.
+	res, err := i.call(ctx, "reply_to_inbox_item", struct {
+		ID string `json:"id"`
+		inbox.AgentMessage
+	}{ref, m})
+	if err != nil {
+		return "", err
+	}
+	return resultID(res)
+}
+
 // CloseItem marks the item with id or key ref done, with note, and returns its id.
 func (i *Inbox) CloseItem(ctx context.Context, ref, note string) (string, error) {
 	// close_inbox_item looks ref up as an id or a key, whichever field carries it.

@@ -53,12 +53,12 @@ type InboxPost struct {
 type InboxEvent struct {
 	Seq    int64  `json:"seq"`
 	ItemID string `json:"item_id"`
-	// Kind is posted, reposted, response, command, closed or dismissed.
-	Kind string `json:"kind" jsonschema:"posted, reposted, response, command, closed or dismissed"`
+	// Kind is posted, reposted, message, response, command, closed or dismissed.
+	Kind string `json:"kind" jsonschema:"posted, reposted, message, response, command, closed or dismissed"`
 	// ActionID and ActionLabel are the button a response used, "" for a reply alone.
 	ActionID    string `json:"action_id,omitempty"`
 	ActionLabel string `json:"action_label,omitempty"`
-	// Text is a response's free text or a close's note.
+	// Text is an agent message's markdown, a response's free text or a close's note.
 	Text string `json:"text,omitempty"`
 	// Message is the plain text a response sends to the agent: on the reply command's stdin, or for pulling.
 	Message string `json:"message,omitempty"`
@@ -92,7 +92,8 @@ type InboxItem struct {
 	// or stopping; "" when none is waiting. ReplyStartedAt is when it started running. Only Get fills them.
 	ReplyState     string `json:"reply_state,omitempty" jsonschema:"queued, running or stopping"`
 	ReplyStartedAt string `json:"reply_started_at,omitempty"`
-	// Status is open, actioned (the response reached the agent) or done; CreatedAt moves to a re-post's time.
+	// Status is open, actioned (the response reached the agent) or done; CreatedAt moves to
+	// the time of the agent's latest re-post or message.
 	Status    string       `json:"status" jsonschema:"open, actioned or done"`
 	CreatedAt string       `json:"created_at"`
 	UpdatedAt string       `json:"updated_at"`

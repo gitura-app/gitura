@@ -14,6 +14,7 @@ import (
 )
 
 const cliUsage = `Usage: gitura inbox [--server URL | --local] post   < item.json   (prints the item's id)
+       gitura inbox [--server URL | --local] reply <id|key>   < message.json
        gitura inbox [--server URL | --local] close <id|key> [--note text]
        gitura inbox [--server URL | --local] list [--json] [--status open|actioned|done] [--source name]
                                                         [--repo owner/repo]
@@ -21,6 +22,9 @@ const cliUsage = `Usage: gitura inbox [--server URL | --local] post   < item.jso
 post reads one item as JSON on stdin: {"source", "title", "body_md", "key", "summary", "links",
 "repo", "session": {"app", "id", "url"}, "actions", "allow_reply", "reply_command": {"argv", "cwd"},
 "done_on_response"}. A key whose item is not done updates that item.
+
+reply answers the user's response in the item, keeping the conversation so far, and opens it again. It
+reads {"body_md", "summary", "actions"} on stdin; without "actions" the item keeps its buttons.
 
 The commands work on this machine's gitura database and never open a window: a running gitura
 shows the item within a second, a closed one the next time it opens.
@@ -39,6 +43,8 @@ const ServerEnv = "GITURA_SERVER"
 type Backend interface {
 	// PostItem posts p and returns the item's id.
 	PostItem(ctx context.Context, p model.InboxPost) (string, error)
+	// ReplyItem adds m to the conversation of the item with id or key ref and returns the item's id.
+	ReplyItem(ctx context.Context, ref string, m AgentMessage) (string, error)
 	// CloseItem marks the item with id or key ref done, with note, and returns its id.
 	CloseItem(ctx context.Context, ref, note string) (string, error)
 	// ListItems lists the items f matches, newest first.
@@ -53,6 +59,12 @@ type local struct{ s *Store }
 // PostItem posts p to the store.
 func (l local) PostItem(ctx context.Context, p model.InboxPost) (string, error) {
 	it, _, err := l.s.Post(ctx, p)
+	return it.ID, err
+}
+
+// ReplyItem adds m to the store's item ref.
+func (l local) ReplyItem(ctx context.Context, ref string, m AgentMessage) (string, error) {
+	it, err := l.s.AddMessage(ctx, ref, m)
 	return it.ID, err
 }
 
@@ -109,6 +121,8 @@ func RunCLI(ctx context.Context, b Backend, args []string, stdin io.Reader, stdo
 	switch args[0] {
 	case "post":
 		err = cliPost(ctx, b, args[1:], stdin, stdout)
+	case "reply":
+		err = cliReply(ctx, b, args[1:], stdin, stdout)
 	case "close":
 		err = cliClose(ctx, b, args[1:], stdout)
 	case "list":
@@ -138,18 +152,9 @@ func cliPost(ctx context.Context, b Backend, args []string, stdin io.Reader, std
 	if len(args) > 0 {
 		return usageError("post takes no arguments; pass the item as JSON on stdin")
 	}
-	data, err := io.ReadAll(io.LimitReader(stdin, MaxPostBytes+1))
+	p, err := readJSON[model.InboxPost](stdin, "item")
 	if err != nil {
 		return err
-	}
-	if len(data) > MaxPostBytes {
-		return fmt.Errorf("validation: the item is larger than %d bytes", MaxPostBytes)
-	}
-	var p model.InboxPost
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&p); err != nil {
-		return fmt.Errorf("validation: the item on stdin is not valid JSON: %w", err)
 	}
 	id, err := b.PostItem(ctx, p)
 	if err != nil {
@@ -157,6 +162,42 @@ func cliPost(ctx context.Context, b Backend, args []string, stdin io.Reader, std
 	}
 	_, err = fmt.Fprintln(stdout, id)
 	return err
+}
+
+func cliReply(ctx context.Context, b Backend, args []string, stdin io.Reader, stdout io.Writer) error {
+	if len(args) != 1 {
+		return usageError("reply takes one item id or key; pass the message as JSON on stdin")
+	}
+	m, err := readJSON[AgentMessage](stdin, "message")
+	if err != nil {
+		return err
+	}
+	id, err := b.ReplyItem(ctx, args[0], m)
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(stdout, id)
+	return err
+}
+
+func readJSON[T any](stdin io.Reader, what string) (T, error) {
+	var v T
+	data, err := io.ReadAll(io.LimitReader(stdin, MaxPostBytes+1))
+	if err != nil {
+		return v, err
+	}
+	if len(data) > MaxPostBytes {
+		return v, fmt.Errorf("validation: the %s is larger than %d bytes", what, MaxPostBytes)
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&v); err != nil {
+		return v, fmt.Errorf("validation: the %s on stdin is not valid JSON: %w", what, err)
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return v, fmt.Errorf("validation: stdin has more than one JSON object; give only the %s", what)
+	}
+	return v, nil
 }
 
 func cliClose(ctx context.Context, b Backend, args []string, stdout io.Writer) error {

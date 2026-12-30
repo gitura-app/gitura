@@ -469,7 +469,7 @@ export interface InboxEvent {
   seq: number /* int64 */;
   item_id: string;
   /**
-   * Kind is posted, reposted, response, command, closed or dismissed.
+   * Kind is posted, reposted, message, response, command, closed or dismissed.
    */
   kind: string;
   /**
@@ -478,7 +478,7 @@ export interface InboxEvent {
   action_id?: string;
   action_label?: string;
   /**
-   * Text is a response's free text or a close's note.
+   * Text is an agent message's markdown, a response's free text or a close's note.
    */
   text?: string;
   /**
@@ -525,7 +525,8 @@ export interface InboxItem {
   reply_state?: string;
   reply_started_at?: string;
   /**
-   * Status is open, actioned (the response reached the agent) or done; CreatedAt moves to a re-post's time.
+   * Status is open, actioned (the response reached the agent) or done; CreatedAt moves to
+   * the time of the agent's latest re-post or message.
    */
   status: string;
   created_at: string;
