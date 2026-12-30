@@ -42,6 +42,7 @@ func (f File) Set(_, acct, pwd string) error {
 	if err := os.MkdirAll(f.Dir, 0o700); err != nil {
 		return err
 	}
+	// #nosec G302 -- a directory needs its search bit; 0700 is owner-only.
 	if err := os.Chmod(f.Dir, 0o700); err != nil {
 		return err
 	}

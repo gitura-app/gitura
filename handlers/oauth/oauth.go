@@ -34,8 +34,8 @@ const (
 // The token exchange (RFC 8693) a desktop app makes to sign the bridge on its machine in, trading its own
 // access token for an agent's sign-in.
 const (
-	TokenExchangeGrant = "urn:ietf:params:oauth:grant-type:token-exchange"
-	AccessTokenType    = "urn:ietf:params:oauth:token-type:access_token" // #nosec G101 -- a URN, not a credential.
+	TokenExchangeGrant = "urn:ietf:params:oauth:grant-type:token-exchange" // #nosec G101 -- a URN, not a credential.
+	AccessTokenType    = "urn:ietf:params:oauth:token-type:access_token"   // #nosec G101 -- a URN, not a credential.
 )
 
 // PastedRedirectURI is the redirect URI of a sign-in from a terminal the browser can't reach, such as one over
