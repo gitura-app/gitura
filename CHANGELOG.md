@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.15.1](https://github.com/gitura-app/gitura/compare/v2.15.0...v2.15.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **server:** count sign-in requests per IPv6 network ([c34e839](https://github.com/gitura-app/gitura/commit/c34e8396e7f3cccbc37559312649f53c9a968e5e))
+* **server:** keep other browsers signed in when signing out of one ([dae25a4](https://github.com/gitura-app/gitura/commit/dae25a4d45d42b063055bb4aa1a5c8a60a9136ad))
+
 ## [2.15.0](https://github.com/gitura-app/gitura/compare/v2.14.0...v2.15.0) (2026-12-30)
 
 
