@@ -70,7 +70,7 @@ export function usePush() {
       // App drops a subscription that belongs to another account.
       subscription.value = answer.subscribed ? existing : null
     } catch (e: unknown) {
-      toast.error('Couldn’t check push notifications: ' + errorMessage(e))
+      toast.error('Could not check push notifications: ' + errorMessage(e))
     }
   })
 
@@ -100,7 +100,7 @@ export function usePush() {
     } catch (e: unknown) {
       // A subscription the server never saved would leave the switch off but the browser subscribed.
       await created?.unsubscribe().catch(() => false)
-      toast.error('Couldn’t turn on push notifications: ' + errorMessage(e))
+      toast.error('Could not turn on push notifications: ' + errorMessage(e))
     }
   }
 
@@ -110,7 +110,7 @@ export function usePush() {
       await turnOffPushHere()
       subscription.value = null
     } catch (e: unknown) {
-      toast.error('Couldn’t turn off push notifications: ' + errorMessage(e))
+      toast.error('Could not turn off push notifications: ' + errorMessage(e))
     }
   }
 

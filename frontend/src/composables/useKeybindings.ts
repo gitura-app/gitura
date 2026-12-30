@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 import { GetKeybindings, SetKeybindings } from '@/api/preferences'
 import { errorMessage } from '@/lib/utils'
-import { keyLabel } from '@/lib/keyLabel'
+import { keyLabel, keyTitle } from '@/lib/keyLabel'
 
 /**
  * Every rebindable action, those of one view before those that work anywhere: the first wins a key they share. A
@@ -52,7 +52,7 @@ export const DEFAULT_KEYBINDINGS = Object.fromEntries(KEYBINDING_ACTIONS.map((a)
 const bindings = ref<Keybindings>({ ...DEFAULT_KEYBINDINGS })
 let loaded: Promise<void> | null = null
 
-export { keyLabel }
+export { keyLabel, keyTitle }
 
 const isHeld = (event: KeyboardEvent): boolean => event.ctrlKey || event.metaKey || event.altKey
 

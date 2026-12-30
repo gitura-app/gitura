@@ -79,7 +79,7 @@ watch(
           ><ArrowLeft class="h-4 w-4 transition-transform duration-slow ease-spring group-hover:-translate-x-1 group-active:scale-75" /></button>
           <template v-if="meta">
             <span :key="shown" :class="['text-sm truncate min-w-[4rem]', ownRow]" :title="`${meta.owner}/${meta.repo}#${meta.number} ${meta.title}`">
-              <span class="text-muted-foreground">{{ meta.repo }} #{{ meta.number }}</span>
+              <span class="text-muted-foreground">{{ meta.repo }}#{{ meta.number }}</span>
               <span class="font-medium ml-1.5" data-vt-title>{{ meta.title }}</span>
             </span>
             <span key="state" class="grid shrink-0">

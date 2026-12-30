@@ -208,7 +208,7 @@ describe('PRListPage ignored pull requests', () => {
     const wrapper = mount(PRListPage, { attachTo: document.body })
     await flushPromises()
 
-    expect(wrapper.findAll('[role="list"] > li').map((r) => r.text())).toEqual([expect.stringContaining('other/x #4')])
+    expect(wrapper.findAll('[role="list"] > li').map((r) => r.text())).toEqual([expect.stringContaining('other/x#4')])
   })
 
   it("ignores a row's repository from its menu and saves it", async () => {

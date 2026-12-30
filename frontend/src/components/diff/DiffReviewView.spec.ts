@@ -49,12 +49,14 @@ function mountView(headSha = '', extra: { threads?: model.CommentThreadDTO[] } =
   })
 }
 
-async function openDialog(label = 'Finish review') {
+const failure = () => document.body.querySelector('[role="dialog"] [role="alert"]')?.textContent
+
+async function openDialog(label = 'Submit review') {
   const wrapper = mountView()
   await flushPromises()
   await wrapper.findAll('button').find((b) => b.text().includes(label))?.trigger('click')
   await flushPromises()
-  const submit = () => [...document.body.querySelectorAll('button')].find((b) => b.textContent?.includes('Submit'))
+  const submit = () => [...document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent?.includes('Submit'))
   return { wrapper, submit }
 }
 
@@ -76,7 +78,7 @@ describe('DiffReviewView submit dialog', () => {
 
     fail(new Error('github: 502'))
     await flushPromises()
-    expect(document.body.querySelector('[role="alert"]')?.textContent).toContain('github: 502')
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toContain('GitHub: 502')
     expect(submit()?.disabled).toBe(true)
 
     const retry = [...document.body.querySelectorAll<HTMLButtonElement>('[role="alert"] button')].find((b) => b.textContent?.includes('Retry'))
@@ -141,7 +143,7 @@ describe('DiffReviewView submit dialog', () => {
 
     submit()?.click()
     await flushPromises()
-    expect(toastError).toHaveBeenCalledWith('Could not submit the review: ' + changed, {})
+    expect(failure()).toBe('Could not submit the review: ' + changed.replace('conflict: ', ''))
     expect(document.body.textContent).toContain('1 pending comment')
     wrapper.unmount()
   })
@@ -154,7 +156,7 @@ describe('DiffReviewView submit dialog', () => {
 
     submit()?.click()
     await flushPromises()
-    expect(toastError).toHaveBeenCalledWith('Could not submit the review: ' + changed, { description: expect.stringContaining('already posted') })
+    expect(failure()).toContain('already posted')
     wrapper.unmount()
   })
 
@@ -170,7 +172,7 @@ describe('DiffReviewView submit dialog', () => {
     }))
     // Read after the reload: the submodule drafts all went, so there is nothing left to look up.
     expect(api.SubmoduleDrafts).toHaveBeenCalledTimes(1)
-    expect(toastError).toHaveBeenCalledWith('Could not submit the review: github: 422', { description: expect.stringContaining('already posted') })
+    expect(failure()).toMatch(/^Could not submit the review: GitHub: 422\. .*already posted/)
     expect(document.body.textContent).toContain('1 pending comment')
     expect(document.body.textContent).not.toContain('Comments on submodule files')
     wrapper.unmount()
@@ -251,7 +253,7 @@ describe('DiffReviewView submit dialog', () => {
     expect(api.GetPRFiles).toHaveBeenCalledTimes(2)
 
     api.SubmoduleDrafts.mockResolvedValueOnce([{ ...subDrafts[0], pr: undefined, pr_unknown: true }])
-    await wrapper.findAll('button').find((b) => b.text().includes('Finish review'))?.trigger('click')
+    await wrapper.findAll('button').find((b) => b.text().includes('Submit review'))?.trigger('click')
     await flushPromises()
     expect(api.GetPRFiles).toHaveBeenCalledTimes(2)
     wrapper.unmount()
@@ -613,9 +615,9 @@ describe('DiffReviewView submitted head', () => {
     api.GetFileDiff.mockRejectedValueOnce(new Error('github: 502'))
     await wrapper.setProps({ headSha: 'new' })
     await wrapper.vm.reload().catch(() => {})
-    await wrapper.findAll('button').find((b) => b.text().includes('Finish review'))?.trigger('click')
+    await wrapper.findAll('button').find((b) => b.text().includes('Submit review'))?.trigger('click')
     await flushPromises()
-    ;[...document.body.querySelectorAll('button')].find((b) => b.textContent?.includes('Submit'))?.click()
+    ;[...document.body.querySelectorAll<HTMLElement>('[role="dialog"] button')].find((b) => b.textContent?.includes('Submit'))?.click()
     await flushPromises()
     expect(api.SubmitReview).toHaveBeenCalledWith(pr, expect.objectContaining({ head_sha: 'old' }))
     wrapper.unmount()
@@ -694,7 +696,7 @@ describe('DiffReviewView sending local comments', () => {
   ])('keeps the comments when the command %s', async (_, arrange, reason) => {
     arrange()
     const wrapper = await send()
-    expect(toastError).toHaveBeenCalledWith(expect.stringContaining(reason))
+    expect(failure()).toContain(reason)
     expect(api.DiscardPendingReview).not.toHaveBeenCalled()
     expect(wrapper.emitted('sent')).toBeUndefined()
     wrapper.unmount()

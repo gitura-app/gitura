@@ -102,7 +102,7 @@ function handleKeydown(event: KeyboardEvent): void {
 
       <span class="grid min-w-0 justify-items-end">
         <Transition v-bind="crossfade">
-          <p v-if="inlineError" :key="inlineError" class="[grid-area:1/1] max-w-full text-xs text-destructive truncate wow-shake">
+          <p v-if="inlineError" :key="inlineError" class="[grid-area:1/1] max-w-full text-xs text-danger truncate wow-shake" :title="inlineError">
             {{ inlineError }}
           </p>
           <ShortcutHint v-else class="[grid-area:1/1] max-md:hidden" keys="Ctrl+Enter">to submit</ShortcutHint>

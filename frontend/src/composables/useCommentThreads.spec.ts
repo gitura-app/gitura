@@ -54,7 +54,7 @@ describe('useCommentThreads refresh', () => {
     const review = useCommentThreads(pr)
     LoadPR.mockRejectedValueOnce('github: 502')
     expect(await review.loadPR()).toBe(false)
-    expect(review.error.value).toBe('github: 502')
+    expect(review.error.value).toBe('GitHub: 502')
 
     expect(await review.loadPR()).toBe(true)
     expect(review.error.value).toBe('')

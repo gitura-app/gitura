@@ -226,7 +226,7 @@ function statusVariant(status: string): 'default' | 'secondary' | 'destructive' 
         <!-- Both labels share one cell, so the button keeps its width when they swap. -->
         <span v-else class="grid text-center @max-3xl:sr-only">
           <span
-            v-for="(label, pending) in ['Review changes', 'Finish review']"
+            v-for="(label, pending) in ['Review changes', 'Submit review']"
             :key="label"
             class="[grid-area:1/1] transition-[opacity,visibility] duration-fast"
             :class="{ 'invisible opacity-0': (pendingCount > 0) !== !!pending }"

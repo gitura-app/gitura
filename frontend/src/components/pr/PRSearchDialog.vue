@@ -8,6 +8,7 @@ import PRStateBadge from './PRStateBadge.vue'
 import { SearchPRs } from '@/api/pr'
 import type * as model from '@/types/model'
 import { myOpenPRs, parsePRNumber } from '@/lib/pr/prQuery'
+import { searchErrorText } from '@/lib/pr/searchError'
 import { errorMessage } from '@/lib/utils'
 import { useAuth } from '@/composables/useAuth'
 import type { PRRef } from '@/types/pr'
@@ -103,7 +104,7 @@ watchDebounced(
       const res = await SearchPRs(text)
       if (id !== requestId) return
       remote.value = res.items ?? []
-      searchError.value = res.error ?? ''
+      searchError.value = searchErrorText(res.error ?? '', res.rate_limit_reset)
       if (!res.error) searched.set(key, { items: remote.value, at: Date.now() })
     } catch (e) {
       if (id === requestId) searchError.value = errorMessage(e)
@@ -128,7 +129,7 @@ function choose(entry: Entry) {
 
 <template>
   <Dialog v-model:open="open">
-    <DialogContent class="top-[15%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl max-md:top-0 max-md:max-w-none max-md:rounded-none max-md:border-x-0 max-md:border-t-0" :show-close-button="false" :aria-describedby="undefined">
+    <DialogContent class="top-[15%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl max-md:top-0 max-md:w-full max-md:max-w-none max-md:rounded-none max-md:border-x-0 max-md:border-t-0" :show-close-button="false" :aria-describedby="undefined">
       <DialogTitle class="sr-only">Open a pull request</DialogTitle>
       <ListboxRoot highlight-on-hover class="min-w-0">
         <div class="flex items-center gap-2 border-b border-border px-3">
@@ -157,10 +158,10 @@ function choose(entry: Entry) {
                 <span class="min-w-0 flex-1 truncate">{{ e.pr.title || `Open #${e.pr.number}` }}</span>
                 <span class="shrink-0 truncate text-xs text-muted-foreground tabular-nums">{{ e.repo }}#{{ e.pr.number }}</span>
               </span>
-              <PRStateBadge v-if="g.label === 'GitHub'" :state="e.pr.state" :is-draft="e.pr.is_draft" />
+              <PRStateBadge v-if="g.label === 'GitHub' || e.pr.is_draft" :state="e.pr.state" :is-draft="e.pr.is_draft" />
             </ListboxItem>
           </ListboxGroup>
-          <p v-if="searchError" class="px-2 py-1.5 text-xs text-destructive">{{ searchError }}</p>
+          <p v-if="searchError" class="px-2 py-1.5 text-xs text-danger">{{ searchError }}</p>
           <p v-else-if="!groups.length && !searching" class="px-2 py-6 text-center text-sm text-muted-foreground">
             {{ query.trim() ? 'No pull requests found' : 'No open pull requests' }}
           </p>

@@ -223,6 +223,27 @@ describe('InboxPage', () => {
     expect(w.text()).toContain('gitura inbox post')
   })
 
+  it('offers Retry when the first load fails, and keeps the list when a refresh fails', async () => {
+    api.ListInboxItems.mockRejectedValueOnce(new Error('offline'))
+    const w = mount(InboxPage, { attachTo: document.body, global: { stubs: { RunPanel: true } } })
+    await flushPromises()
+    expect(w.get('[role="alert"]').text()).toContain('Could not load the inbox')
+    expect(w.text()).toContain('offline')
+    expect(w.text()).not.toContain('No decisions waiting.')
+
+    api.ListInboxItems.mockResolvedValueOnce([other])
+    api.GetInboxItem.mockResolvedValue(other)
+    await w.findAll('button').find((b) => b.text() === 'Retry')?.trigger('click')
+    await flushPromises()
+    expect(w.findAll('[data-vim-item]').map((b) => b.text())).toEqual(['main is red'])
+
+    api.ListInboxItems.mockRejectedValueOnce(new Error('offline'))
+    events.handlers.get('inbox:updated')?.({ data: { item_id: 'x' } })
+    await flushPromises()
+    expect(w.findAll('[data-vim-item]').map((b) => b.text())).toEqual(['main is red'])
+    expect(w.find('[role="alert"]').exists()).toBe(false)
+  })
+
   it('starts on the list on a phone, opens a tapped item, and the back arrow returns to the list', async () => {
     phone.mobile.value = true
     const w = await open()

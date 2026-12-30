@@ -1,9 +1,13 @@
+import { marked, type Token, type Tokens } from 'marked'
+
 /**
- * parseCodeBlocks — splits a markdown comment body into alternating text and
+ * parseCodeBlocks splits a markdown comment body into alternating text and
  * fenced code block segments.
  *
  * Rules:
- *  - Any fenced block (``` or ~~~) produces a segment with type='code'.
+ *  - A fenced block (``` or ~~~) that nothing encloses produces a segment with type='code'.
+ *  - One inside a list, quote or HTML element, or tagged "mermaid", stays in the text: cutting it out would
+ *    break what encloses it, and MarkdownBody draws the diagrams.
  *  - Blocks with the language tag "run" (e.g. ```run) set isRun=true.
  *  - All other content is returned as type='text' segments.
  */
@@ -23,80 +27,53 @@ export interface CodeSegment {
 
 export type BodySegment = TextSegment | CodeSegment
 
+const isFence = (token: Token): token is Tokens.Code =>
+  token.type === 'code' && token.codeBlockStyle !== 'indented' && token.lang?.toLowerCase() !== 'mermaid'
+
+const isDef = (token: Token): token is Tokens.Def => token.type === 'def'
+
+/** The indexes of the fences no HTML element encloses, such as a <details> opened in one token and closed in a later one. */
+function unenclosedFences(tokens: Token[]): Set<number> {
+  const marks = tokens.map((token, i): Token =>
+    isFence(token) ? { type: 'html', raw: '', text: `<hr data-fence="${i}">`, block: true, pre: false } : token,
+  )
+  const doc = new DOMParser().parseFromString(marked.parser(marks), 'text/html')
+  return new Set(Array.from(doc.querySelectorAll<HTMLElement>('body > hr[data-fence]'), (hr) => Number(hr.dataset.fence)))
+}
+
 /**
  * Splits a markdown string into text and code-fence segments.
  * Preserves original whitespace within each segment.
  */
 export function parseCodeBlocks(markdown: string): BodySegment[] {
+  const tokens = marked.lexer(markdown)
+  const split = unenclosedFences(tokens)
+  // Each text segment is rendered alone, so each needs the link definitions of the whole body.
+  let defs = ''
+  marked.walkTokens(tokens, (token) => {
+    if (isDef(token)) defs += token.raw.trimEnd() + '\n'
+  })
   const segments: BodySegment[] = []
-  // Matches opening fences of the form ``` or ~~~ with an optional language tag.
-  // Captures: [1] fence char repeated ≥3 times, [2] optional language tag
-  const fenceOpen = /^(`{3,}|~{3,})([^\n]*)\n/
+  let text = ''
+  let shows = false
 
-  let remaining = markdown
-  let textBuffer = ''
-
-  while (remaining.length > 0) {
-    const match = fenceOpen.exec(remaining)
-    if (!match || match.index === undefined) {
-      // No more fences — rest is plain text.
-      textBuffer += remaining
-      remaining = ''
-      break
-    }
-
-    // Everything before this fence is text.
-    textBuffer += remaining.slice(0, match.index)
-
-    const fenceChars = match[1]   // e.g. "```" or "~~~"
-    const langTag   = match[2].trim() // e.g. "ts", "run", ""
-    const afterOpen = remaining.slice(match.index + match[0].length)
-
-    // Find the matching closing fence (same number of chars, optional trailing spaces).
-    const closeRe = new RegExp(`^${escapeRegExp(fenceChars)}[ \\t]*$`, 'm')
-    const closeMatch = closeRe.exec(afterOpen)
-
-    if (!closeMatch) {
-      // Unclosed fence — treat remainder as text.
-      textBuffer += match[0] + afterOpen
-      remaining = ''
-      break
-    }
-
-    const fenceEnd = afterOpen.slice(closeMatch.index + closeMatch[0].length)
-    if (langTag.toLowerCase() === 'mermaid') {
-      // Left in the text so MarkdownBody draws it as a diagram.
-      textBuffer += match[0] + afterOpen.slice(0, closeMatch.index + closeMatch[0].length)
-      remaining = fenceEnd
-      continue
-    }
-
-    // Flush text buffer.
-    if (textBuffer) {
-      segments.push({ type: 'text', content: textBuffer })
-      textBuffer = ''
-    }
-
-    const codeContent = afterOpen.slice(0, closeMatch.index)
-    segments.push({
-      type: 'code',
-      lang: langTag,
-      content: codeContent.replace(/\n$/, ''), // strip single trailing newline
-      isRun: langTag.toLowerCase() === 'run',
-    })
-
-    remaining = fenceEnd
-    // Consume the newline after the closing fence if present.
-    if (remaining.startsWith('\n')) remaining = remaining.slice(1)
+  const flush = () => {
+    if (shows) segments.push({ type: 'text', content: defs ? `${defs}\n${text}` : text })
+    text = ''
+    shows = false
   }
 
-  if (textBuffer) {
-    segments.push({ type: 'text', content: textBuffer })
-  }
+  tokens.forEach((token, i) => {
+    if (isFence(token) && split.has(i)) {
+      flush()
+      const lang = token.lang ?? ''
+      segments.push({ type: 'code', lang, content: token.text, isRun: lang.toLowerCase() === 'run' })
+    } else {
+      text += token.raw
+      shows ||= !isDef(token) && token.type !== 'space'
+    }
+  })
+  flush()
 
   return segments
-}
-
-function escapeRegExp(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }

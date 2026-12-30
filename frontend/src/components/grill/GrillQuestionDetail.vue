@@ -4,13 +4,14 @@ import { Check, Clock, PenLine } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Textarea } from '@/components/ui/textarea'
+import { ShortcutHint } from '@/components/layout'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import { collapse, collapsible, scaleIn } from '@/components/motion/motion'
 import { StageGrillAction, UnstageGrillAction } from '@/api/grill'
 import type * as model from '@/types/model'
 import { LEVELS, closed, deferShown, isRec, level, ownText, pickAnswer, picked, shownAnswer, stagedFor } from '@/lib/agents/grill'
 import GrillDiscussion from './GrillDiscussion.vue'
-import { act, onEnter, pending } from './act'
+import { act, onCtrlEnter, pending } from './act'
 
 const props = defineProps<{ grill: model.GrillSession; question: model.GrillQuestion; busy: boolean }>()
 
@@ -144,9 +145,12 @@ const mark = (on: boolean, dashed = false) =>
                   aria-label="Your answer"
                   placeholder="e.g. Web app first, native once we have 1,000 users"
                   rows="2"
-                  @keydown.enter.exact="onEnter($event, useOwn)"
+                  @keydown="onCtrlEnter($event, useOwn)"
                 />
-                <Button v-if="ownDraft[q.id]?.trim()" size="sm" variant="secondary" @click="useOwn"><BusyLabel :busy="using">Use this answer</BusyLabel></Button>
+                <div v-if="ownDraft[q.id]?.trim()" class="flex items-center gap-2">
+                  <Button size="sm" variant="secondary" @click="useOwn"><BusyLabel :busy="using">Use this answer</BusyLabel></Button>
+                  <ShortcutHint keys="Ctrl+Enter" class="max-md:hidden">to use it</ShortcutHint>
+                </div>
               </div>
             </div>
           </div>

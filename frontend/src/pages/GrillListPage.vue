@@ -4,7 +4,8 @@ import { MessageCircleQuestion, Trash2 } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { EmptyNote, IndexPage } from '@/components/layout'
+import { EmptyNote, IndexPage, PageState } from '@/components/layout'
+import ConfirmDialog from '@/components/shell/ConfirmDialog.vue'
 import { DeleteGrill, ListGrills } from '@/api/grill'
 import type * as model from '@/types/model'
 import { onEvent } from '@/lib/platform/events'
@@ -20,6 +21,7 @@ import { formatDateTime } from '@/lib/time'
 const emit = defineEmits<{ (e: 'open', id: string): void }>()
 
 const grills = ref<model.GrillSummary[] | null>(null)
+const loadError = ref('')
 
 // Refreshes can overlap; only the latest one's answer counts, so an older list can't bring back a deleted grill.
 let latest = 0
@@ -35,22 +37,29 @@ async function load(): Promise<void> {
       setTimeout(() => (arriving.value = false), 1400)
     }
     grills.value = list
+    loadError.value = ''
   } catch (err) {
     if (seq !== latest) return
-    grills.value ??= []
-    toast.error('Could not load design grills: ' + errorMessage(err))
+    // A failed refresh keeps the list on screen.
+    if (grills.value) toast.error('Could not refresh design grills: ' + errorMessage(err))
+    else loadError.value = errorMessage(err)
   }
 }
 
-async function remove(g: model.GrillSummary): Promise<void> {
-  try {
-    await DeleteGrill(g.id)
-    toast(`Deleted “${g.topic}”`)
-  } catch (err) {
-    toast.error('Could not delete: ' + errorMessage(err))
-  }
+// Kept while the dialog fades out, so its text stays.
+const deleting = ref<model.GrillSummary | null>(null)
+const confirmOpen = ref(false)
+function askRemove(g: model.GrillSummary): void {
+  deleting.value = g
+  confirmOpen.value = true
 }
 
+async function remove(): Promise<void> {
+  const g = deleting.value
+  if (!g) return
+  await DeleteGrill(g.id)
+  toast(`Deleted “${g.topic}”`)
+}
 
 const off = onEvent('grill:updated', () => void load())
 useRefreshKey(load)
@@ -79,7 +88,7 @@ onUnmounted(off)
                 class="text-muted-foreground opacity-0 group-hover:opacity-100 max-md:opacity-100 focus-visible:opacity-100 hover:text-destructive"
                 :aria-label="`Delete ${g.topic}`"
                 title="Delete"
-                @click="remove(g)"
+                @click="askRemove(g)"
               ><Trash2 class="size-3.5" /></Button>
             </div>
           </div>
@@ -94,5 +103,9 @@ onUnmounted(off)
         install the <code class="rounded bg-muted px-1 font-mono text-xs">gitura-design-grill</code> skill, then ask your agent to grill you about a design.
       </p>
     </EmptyNote>
+    <PageState v-else-if="loadError" title="Could not load design grills" :error="loadError" @retry="load" />
+    <ConfirmDialog v-model:open="confirmOpen" :title="`Delete “${deleting?.topic}”?`" confirm="Delete" :action="remove">
+      This deletes its questions, your answers and the discussion. You can’t undo this.
+    </ConfirmDialog>
   </IndexPage>
 </template>

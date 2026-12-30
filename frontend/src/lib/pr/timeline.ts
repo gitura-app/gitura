@@ -1,3 +1,4 @@
+import type { StopVerdict } from '@/lib/agents/guide'
 import type * as model from '@/types/model'
 
 export type TimelineEntry =
@@ -5,6 +6,16 @@ export type TimelineEntry =
   | { kind: 'review'; at: string; review: model.ReviewDTO; number: number }
   | { kind: 'comment'; at: string; comment: model.IssueCommentDTO }
   | { kind: 'thread'; at: string; thread: model.CommentThreadDTO; comment: model.ReviewCommentDTO; reply: boolean }
+
+/** How a review's state reads: as a label, as what its author did, and the guide verdict whose icon it shares. */
+const REVIEW_STATES: Record<string, { label: string; verb: string; verdict?: StopVerdict }> = {
+  APPROVED: { label: 'Approved', verb: 'approved', verdict: 'approve' },
+  CHANGES_REQUESTED: { label: 'Changes requested', verb: 'requested changes', verdict: 'request_changes' },
+  COMMENTED: { label: 'Commented', verb: 'reviewed', verdict: 'comment' },
+  DISMISSED: { label: 'Dismissed', verb: 'reviewed (dismissed)', verdict: 'skip' },
+  PENDING: { label: 'Pending', verb: 'started a review' },
+}
+export const reviewState = (state: string) => REVIEW_STATES[state] ?? { label: 'Reviewed', verb: 'reviewed' }
 
 /** Interleaves commits, reviews, general comments and every thread comment, oldest first. */
 export function buildTimeline(data: model.PRTimelineDTO, threads: model.CommentThreadDTO[]): TimelineEntry[] {

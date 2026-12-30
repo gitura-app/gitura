@@ -4,7 +4,7 @@ import { GitPullRequest, GitPullRequestDraft, CornerDownRight, EyeOff, MessageSq
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import PRChecks from '@/components/pr/PRChecks.vue'
-import { formatAge } from '@/lib/time'
+import { formatAge, formatDateTime } from '@/lib/time'
 import { prKey } from '@/lib/pr/prKey'
 import type * as model from '@/types/model'
 
@@ -83,11 +83,11 @@ const proposalsLabel = computed(() => `${props.proposals} proposed ${props.propo
             </span>
           </div>
           <div class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground min-w-0">
-            <span class="truncate max-w-full" :title="`${pr.owner}/${pr.repo} #${pr.number}`">{{ pr.owner }}/{{ pr.repo }} #{{ pr.number }}</span>
+            <span class="truncate max-w-full" :title="prKey(pr)">{{ prKey(pr) }}</span>
             <span aria-hidden="true">·</span>
             <span class="truncate max-w-full">{{ pr.author_login }}</span>
             <span aria-hidden="true">·</span>
-            <time :datetime="pr.updated_at" :title="new Date(pr.updated_at).toLocaleString()">
+            <time :datetime="pr.updated_at" :title="formatDateTime(pr.updated_at)">
               updated {{ formatAge(pr.updated_at) }}
             </time>
           </div>

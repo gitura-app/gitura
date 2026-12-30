@@ -1,7 +1,7 @@
 <script lang="ts">
 import { computed, markRaw, reactive, ref, watch, type Ref } from 'vue'
 import { toast } from 'vue-sonner'
-import { errorMessage } from '@/lib/utils'
+import { errorMessage, hasErrorCode } from '@/lib/utils'
 import { confetti, reducedMotion } from '@/components/motion/wow'
 import ReviewSubmittedNote from './ReviewSubmittedNote.vue'
 import type { Verdict } from './VerdictPicker.vue'
@@ -47,7 +47,6 @@ export function useReviewSubmit(review: DiffReview, opts: {
   // A dialog is still fading out while the review empties: it lists a snapshot taken when it opens, and resets on the next open.
   const dialog = reactive({ comments: [] as model.DraftCommentDTO[], staleSha: '' })
   let submitted = false
-  let discarded = false
   function snapshotReview(): void {
     dialog.comments = pendingReview.value?.comments ?? []
     dialog.staleSha = opts.draftsStale.value ? pendingReview.value?.head_sha.slice(0, 7) ?? '' : ''
@@ -57,6 +56,7 @@ export function useReviewSubmit(review: DiffReview, opts: {
   const verdict = ref<Verdict>('COMMENT')
   const reviewBody = ref('')
   const submitLoading = ref(false)
+  const submitError = ref('')
   /** Whether the review is on its way: leaving before it is settled would lose its `sent`. */
   const sending = ref(false)
   const submoduleDrafts = ref<model.SubmoduleDraftsDTO[]>([])
@@ -64,7 +64,6 @@ export function useReviewSubmit(review: DiffReview, opts: {
   const submoduleDraftsLoading = ref(false)
   const submoduleDraftsError = ref('')
   const discardDialogOpen = ref(false)
-  const discardLoading = ref(false)
   watch(() => pendingReview.value?.in_flight_review, (r) => {
     const held = inFlightReview(r)
     if (held) [verdict.value, reviewBody.value] = [held.verdict, held.body]
@@ -85,6 +84,7 @@ export function useReviewSubmit(review: DiffReview, opts: {
       submoduleChoices.value = {}
     }
     snapshotReview()
+    submitError.value = ''
     submitPanelOpen.value = true
     if ('local' in target()) return
     // Opened before the first sync of the pending review: its drafts, and the choices they need, are still on the way.
@@ -120,7 +120,6 @@ export function useReviewSubmit(review: DiffReview, opts: {
   }
 
   function openDiscardDialog(): void {
-    if (discarded) discarded = discardLoading.value = false
     snapshotReview()
     discardDialogOpen.value = true
   }
@@ -157,7 +156,7 @@ export function useReviewSubmit(review: DiffReview, opts: {
       // Drafts already posted to a submodule PR before the failure leave the pending review; a submodule PR found
       // closed or moved on no longer takes comments or Viewed marks, which the file list shows too.
       const synced = await loadPendingReview()
-      await Promise.all([loadSubmoduleDrafts(), errorMessage(err).includes('conflict:') && loadFiles()])
+      await Promise.all([loadSubmoduleDrafts(), hasErrorCode(err, 'conflict') && loadFiles()])
       snapshotReview()
       // A pending review that changed on GitHub was merged into the drafts on this PR's files, so those it lost
       // there weren't posted; drafts on submodule files can still have been.
@@ -165,7 +164,7 @@ export function useReviewSubmit(review: DiffReview, opts: {
       const left = new Set((pendingReview.value?.comments ?? []).map(draftIdentity))
       const posted = synced ? drafts.filter((d) => !left.has(draftIdentity(d)) && (!merged || !!d.submodule)) : []
       if (posted.length) events.sent(token, posted)
-      toast.error('Could not submit the review: ' + errorMessage(err), posted.length ? { description: 'Some comments were already posted and are no longer pending.' } : {})
+      submitError.value = `Could not submit the review: ${errorMessage(err)}` + (posted.length ? '. Some comments were already posted and are no longer pending.' : '')
       submitLoading.value = false
     } finally {
       sending.value = false
@@ -227,7 +226,7 @@ export function useReviewSubmit(review: DiffReview, opts: {
       events.ran()
     } catch (err) {
       if (leftBehind(err)) return
-      toast.error('Could not run the command: ' + errorMessage(err))
+      submitError.value = 'Could not run the command: ' + errorMessage(err)
       submitLoading.value = false
     } finally {
       sending.value = false
@@ -235,23 +234,18 @@ export function useReviewSubmit(review: DiffReview, opts: {
   }
 
   async function handleDiscardReview(): Promise<void> {
-    discardLoading.value = true
     try {
       await discardPendingReview()
-      discarded = true
-      discardDialogOpen.value = false
       toast('Review discarded')
     } catch (err) {
-      if (leftBehind(err)) return
-      toast.error('Could not discard the review: ' + errorMessage(err))
-      discardLoading.value = false
+      if (!leftBehind(err)) throw err
     }
   }
 
   return {
-    pendingReview, pendingCount, canDiscard, dialog, submitPanelOpen, verdict, reviewBody, submitLoading, sending,
+    pendingReview, pendingCount, canDiscard, dialog, submitPanelOpen, verdict, reviewBody, submitLoading, submitError, sending,
     submoduleDrafts, submoduleChoices, submoduleDraftsLoading, submoduleDraftsError, submitBlocked, canSubmit,
-    discardDialogOpen, discardLoading, flight, commands, commandName,
+    discardDialogOpen, flight, commands, commandName,
     openSubmitPanel, openLocalPanel, openDiscardDialog, loadSubmoduleDrafts, handleSubmitReview,
     copyLocalReview, sendLocalReview, handleDiscardReview,
   }
@@ -266,6 +260,7 @@ import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import ConfirmDialog from '@/components/shell/ConfirmDialog.vue'
 import VerdictPicker from './VerdictPicker.vue'
 import SubmoduleReviewChoices from './SubmoduleReviewChoices.vue'
 import { draftFileKey } from '@/lib/diff/fileTree'
@@ -278,10 +273,15 @@ const props = defineProps<{
   changedKeys: Set<string>
 }>()
 const {
-  pendingReview, dialog, submitPanelOpen, verdict, reviewBody, submitLoading, submoduleDrafts, submoduleChoices,
-  submoduleDraftsLoading, submoduleDraftsError, submitBlocked, canSubmit, discardDialogOpen, discardLoading, flight,
+  pendingReview, dialog, submitPanelOpen, verdict, reviewBody, submitLoading, submitError, submoduleDrafts, submoduleChoices,
+  submoduleDraftsLoading, submoduleDraftsError, submitBlocked, canSubmit, discardDialogOpen, flight,
   commands, commandName, loadSubmoduleDrafts, handleSubmitReview, copyLocalReview, sendLocalReview, handleDiscardReview,
 } = props.state
+
+// Closing it mid-request would look like a cancel, while the comments still go out.
+function setSubmitOpen(to: boolean): void {
+  if (to || !submitLoading.value) submitPanelOpen.value = to
+}
 </script>
 
 <template>
@@ -298,7 +298,7 @@ const {
   </Teleport>
 
   <!-- ── Local review panel ─────────────────────────────────────────────── -->
-  <Dialog v-if="local" :open="submitPanelOpen" @update:open="submitPanelOpen = $event">
+  <Dialog v-if="local" :open="submitPanelOpen" @update:open="setSubmitOpen">
     <DialogContent class="max-w-md max-h-[calc(100vh-2rem)] overflow-y-auto">
       <DialogHeader>
         <DialogTitle>Send comments</DialogTitle>
@@ -336,8 +336,10 @@ const {
       </div>
       <p v-else class="text-xs text-muted-foreground">Add a command in Settings to send comments straight to a tool such as a coding agent.</p>
 
+      <p v-if="submitError" role="alert" class="text-sm text-danger">{{ submitError }}</p>
+
       <DialogFooter>
-        <Button variant="ghost" @click="submitPanelOpen = false">Cancel</Button>
+        <Button variant="ghost" :disabled="submitLoading" @click="submitPanelOpen = false">Cancel</Button>
         <Button variant="outline" class="gap-1.5" @click="copyLocalReview">
           <Copy class="h-3.5 w-3.5" /> Copy as markdown
         </Button>
@@ -349,7 +351,7 @@ const {
   </Dialog>
 
   <!-- ── Submit review panel ────────────────────────────────────────────── -->
-  <Dialog v-else :open="submitPanelOpen" @update:open="submitPanelOpen = $event">
+  <Dialog v-else :open="submitPanelOpen" @update:open="setSubmitOpen">
     <DialogContent class="max-w-md max-h-[calc(100vh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 p-0">
       <DialogHeader class="p-6 pb-4">
         <DialogTitle>Submit review</DialogTitle>
@@ -369,7 +371,7 @@ const {
 
         <SubmoduleReviewChoices v-model:choices="submoduleChoices" :drafts="submoduleDrafts" @retry="loadSubmoduleDrafts(true)" />
         <p v-if="submoduleDraftsLoading" class="text-xs text-muted-foreground">Checking the comments on submodule files…</p>
-        <div v-else-if="submoduleDraftsError" role="alert" class="flex items-center gap-2 text-xs text-destructive">
+        <div v-else-if="submoduleDraftsError" role="alert" class="flex items-center gap-2 text-xs text-danger">
           <span class="min-w-0 flex-1">Couldn't check where the comments on submodule files go: {{ submoduleDraftsError }}</span>
           <Button variant="outline" size="xs" class="shrink-0" @click="loadSubmoduleDrafts(true)">Retry</Button>
         </div>
@@ -396,11 +398,12 @@ const {
             </li>
           </ul>
         </div>
+        <p v-if="submitError" role="alert" class="text-sm text-danger">{{ submitError }}</p>
       </div>
 
       <DialogFooter class="border-t border-border px-6 py-4">
         <p v-if="submitBlocked && !submoduleDraftsLoading && !submoduleDraftsError" class="min-w-0 flex-1 self-center text-xs text-muted-foreground">{{ submitBlocked }}</p>
-        <Button variant="ghost" @click="submitPanelOpen = false">Cancel</Button>
+        <Button variant="ghost" :disabled="submitLoading" @click="submitPanelOpen = false">Cancel</Button>
         <Button :disabled="!canSubmit" @click="handleSubmitReview">
           {{ submitLoading ? 'Submitting…' : 'Submit review' }}
         </Button>
@@ -409,26 +412,13 @@ const {
   </Dialog>
 
   <!-- ── Discard confirmation ───────────────────────────────────────────── -->
-  <Dialog :open="discardDialogOpen" @update:open="discardDialogOpen = $event">
-    <DialogContent class="max-w-sm">
-      <DialogHeader>
-        <DialogTitle>Discard pending review?</DialogTitle>
-      </DialogHeader>
-      <p class="text-sm text-muted-foreground">
-        <template v-if="dialog.comments.length">
-          This will delete all {{ dialog.comments.length }} pending
-          comment{{ dialog.comments.length !== 1 ? 's' : '' }} and cannot be undone.
-        </template>
-        <template v-else>This will delete what an unsettled earlier submit left pending on GitHub and cannot be undone.</template>
-      </p>
-      <DialogFooter>
-        <Button variant="ghost" @click="discardDialogOpen = false">Keep review</Button>
-        <Button variant="destructive" :disabled="discardLoading" @click="handleDiscardReview">
-          {{ discardLoading ? 'Discarding…' : 'Discard review' }}
-        </Button>
-      </DialogFooter>
-    </DialogContent>
-  </Dialog>
+  <ConfirmDialog v-model:open="discardDialogOpen" title="Discard pending review?" cancel="Keep review" confirm="Discard review" :action="handleDiscardReview">
+    <template v-if="dialog.comments.length">
+      This will delete all {{ dialog.comments.length }} pending
+      comment{{ dialog.comments.length !== 1 ? 's' : '' }} and cannot be undone.
+    </template>
+    <template v-else>This will delete what an unsettled earlier submit left pending on GitHub and cannot be undone.</template>
+  </ConfirmDialog>
 </template>
 
 <style scoped>

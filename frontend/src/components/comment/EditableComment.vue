@@ -12,12 +12,12 @@ import { computed, inject, ref, type Ref } from 'vue'
 import { Pencil, Trash2 } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DeleteComment, UpdateBodyIfUnchanged } from '@/api/pr'
 import type { TaskSource } from '@/lib/markdown/taskList'
+import ConfirmDialog from '@/components/shell/ConfirmDialog.vue'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import SwapBox from '@/components/motion/SwapBox.vue'
-import { collapse, collapsible, crossfade } from '@/components/motion/motion'
+import { crossfade } from '@/components/motion/motion'
 import { ShortcutHint } from '@/components/layout'
 import { requirePR, useReviewTarget } from '@/composables/useReviewTarget'
 import { prKey } from '@/lib/pr/prKey'
@@ -44,25 +44,13 @@ const edit = computed(() => edits[key.value])
 const error = ref('')
 const onDeleted = inject<() => Promise<void> | void>('commentDeleted', () => {})
 const confirmingDelete = ref(false)
-const deleting = ref(false)
-const deleteError = ref('')
 
 async function remove(): Promise<void> {
-  if (props.kind === 'review' || deleting.value) return
-  deleting.value = true
-  try {
-    if (props.remove) {
-      await props.remove()
-    } else {
-      await DeleteComment(requirePR(target()), props.kind, props.id)
-      confirmingDelete.value = false
-      await onDeleted()
-    }
-  } catch (err) {
-    deleteError.value = errorMessage(err)
-  } finally {
-    deleting.value = false
-  }
+  if (props.kind === 'review') return
+  if (props.remove) return props.remove()
+  await DeleteComment(requirePR(target()), props.kind, props.id)
+  confirmingDelete.value = false
+  await onDeleted()
 }
 
 function start(): void {
@@ -118,7 +106,7 @@ function onKeydown(event: KeyboardEvent): void {
           class="hover:text-destructive"
           aria-label="Delete comment"
           title="Delete comment"
-          @click="confirmingDelete = true; deleteError = ''"
+          @click="confirmingDelete = true"
         >
           <Trash2 class="h-3.5 w-3.5" />
         </Button>
@@ -136,7 +124,7 @@ function onKeydown(event: KeyboardEvent): void {
         <div class="flex flex-wrap items-center gap-2">
           <span class="grid min-w-0">
             <Transition v-bind="crossfade">
-              <p v-if="error" :key="error" class="[grid-area:1/1] truncate text-xs text-destructive wow-shake" :title="error">{{ error }}</p>
+              <p v-if="error" :key="error" class="[grid-area:1/1] truncate text-xs text-danger wow-shake" :title="error">{{ error }}</p>
               <span v-else class="[grid-area:1/1] text-xs text-muted-foreground max-md:hidden"><ShortcutHint keys="Ctrl+Enter">to save</ShortcutHint> · <ShortcutHint keys="Escape">to cancel</ShortcutHint></span>
             </Transition>
           </span>
@@ -153,28 +141,8 @@ function onKeydown(event: KeyboardEvent): void {
       </div>
     </SwapBox>
 
-    <Dialog :open="confirmingDelete" @update:open="confirmingDelete = deleting || $event">
-      <DialogContent class="max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Delete comment?</DialogTitle>
-        </DialogHeader>
-        <div>
-          <p class="text-sm text-muted-foreground">
-            {{ kind === 'draft' ? 'This removes the comment from your pending review.' : 'This deletes the comment on GitHub and cannot be undone.' }}
-          </p>
-          <Transition v-bind="collapse">
-            <div v-if="deleteError" :class="collapsible">
-              <div class="min-h-0"><p class="pt-2 text-sm text-destructive wow-shake">{{ deleteError }}</p></div>
-            </div>
-          </Transition>
-        </div>
-        <DialogFooter>
-          <Button variant="ghost" :disabled="deleting" @click="confirmingDelete = false">Cancel</Button>
-          <Button variant="destructive" :disabled="deleting" @click="remove">
-            <BusyLabel :busy="deleting">Delete</BusyLabel>
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog v-model:open="confirmingDelete" title="Delete comment?" confirm="Delete" :action="remove">
+      {{ kind === 'draft' ? 'This removes the comment from your pending review.' : 'This deletes the comment on GitHub and cannot be undone.' }}
+    </ConfirmDialog>
   </div>
 </template>

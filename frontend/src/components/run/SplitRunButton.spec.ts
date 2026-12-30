@@ -18,7 +18,7 @@ describe('SplitRunButton', () => {
     })
     await w.get('button[aria-busy]').trigger('click')
     await flushPromises()
-    expect(toastError).toHaveBeenCalledWith('Could not run the command: github: 502')
+    expect(toastError).toHaveBeenCalledWith('Could not run the command: GitHub: 502')
     expect(w.emitted('ran')).toBeUndefined()
 
     await w.get('button[aria-busy]').trigger('click')

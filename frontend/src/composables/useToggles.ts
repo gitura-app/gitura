@@ -27,7 +27,7 @@ interface ToggleDef {
 export const TOGGLES = [
   { id: 'close_to_tray', section: 'window', label: 'Close to tray', hint: 'Closing the window keeps gitura running in the tray. To quit, use the tray icon’s menu.', default: false },
   { id: 'return_after_merge', section: 'review', label: 'Leave the review after merging', hint: 'Go back to the pull request list. A --focus window closes instead.', default: false },
-  { id: 'show_resolved_reviews', section: 'review', label: 'Include fully resolved reviews', hint: 'Starting value of the switch in Overview.', default: false },
+  { id: 'show_resolved_reviews', section: 'review', label: 'Include fully resolved reviews', hint: 'Overview starts on All instead of Unresolved.', default: false },
   { id: 'wrap_lines', section: 'diff', label: 'Wrap lines', hint: 'Wrap long lines instead of scrolling sideways.', default: true, legacyKey: 'gitura.diffWrapLines' },
   { id: 'hide_whitespace', section: 'diff', label: 'Hide whitespace changes', hint: 'Show lines that only changed indentation or spacing as unchanged.', default: false },
   { id: 'show_comments', section: 'diff', label: 'Show comments', hint: 'Starting value of Show comments in Display options.', default: true },

@@ -21,7 +21,7 @@ and hand a comment straight to your coding agent — without a browser tab in si
 
 ## Screenshots
 
-| Pull requests | Files changed |
+| Pull requests | Files |
 | ------------- | ------------- |
 | ![Pull request list as a tree of stacked PRs](press/screenshots/stack-tree-dark.png) | ![Side-by-side diff with connectors](press/screenshots/review-dark.png) |
 | Filter by involvement, repository, organisation, author, or date, and nest stacked PRs as a tree | Split diff with syntax highlighting, connectors between changed blocks, and changed words marked |
@@ -65,9 +65,9 @@ in gitura, obviously.
 - **Pull request list** — everything you author, are assigned, or are asked to review, filtered by repository, organisation, author, or last-updated date, as a flat list or as a tree that nests each stacked PR under the PR whose branch it is based on
 - **Quick open** — Ctrl+K (rebind it in Settings → Keybindings) or the search button on the rail opens any PR: filter your open PRs, search all of GitHub (qualifiers like `repo:` and `is:merged` work), or type a number, `owner/repo#123` or a PR URL
 - **Side rail and title strip** — a frameless window with a slim rail for the PR list, Overview, Conversation and Files views (badged with open reviews, unresolved threads and unviewed files), and a title strip with the PR's state, Refresh and Open on GitHub; on Linux its window buttons follow the window manager's button layout, so a WM that asks for none gets none
-- **Overview** — base ← head branches (click either to copy it), description, labels, general comments and reviews; reviews with open conversations come first. Switch to Timeline to see commits, reviews, comments and thread replies in the order they happened, with resolved and outdated threads marked
+- **Overview** — base ← head branches (click either to copy it), description, labels, general comments and reviews; reviews with open threads come first. Switch to Timeline to see commits, reviews, comments and thread replies in the order they happened, with resolved and outdated threads marked
 - **Conversation view** — step through review comments one at a time with diff hunk context and thread replies; on an outdated thread, switch to the code as it is now at the PR head
-- **Files changed view** — JetBrains-style side-by-side diff with curved connectors mapping each changed block, and the words that changed marked within similar lines; added and deleted files open as a single full-width panel, and moved or renamed files say so
+- **Files view** — JetBrains-style side-by-side diff with curved connectors mapping each changed block, and the words that changed marked within similar lines; added and deleted files open as a single full-width panel, and moved or renamed files say so
 - **Submodule changes** — a bumped submodule's own changed files are listed in Files under a group of their own, with its commit range and a warning when the bump moves backwards; in a PR, on submit you pick per submodule whether its comments go to the submodule's open PR as a review or as single comments, or into your review's text (where they always go when it has none); Viewed marks go to that PR when it has one, else stay in gitura. When a change turns a folder into a submodule, a path in both is listed twice, each row with its own diff, comments and Viewed mark
 - **Viewed files** — tick files as viewed (synced with GitHub), jump to the next one, and hide viewed or test files from the list
 - **Diff view options** — show or hide inline comments and toggle line wrapping; collapse the strip of comments outside the visible diff to make more room for code. Outdated threads start collapsed and show only the last four lines of context when expanded; Conversation keeps the full hunk. Vue and Svelte files are highlighted per template, script and style block

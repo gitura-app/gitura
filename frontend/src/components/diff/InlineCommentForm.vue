@@ -3,6 +3,7 @@ import { ref, computed, inject, reactive } from 'vue'
 import type { ComputedRef } from 'vue'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { ShortcutHint } from '@/components/layout'
 import SplitRunButton from '@/components/run/SplitRunButton.vue'
 import { commands } from '@/composables/useCommands'
 import { useToggles } from '@/composables/useToggles'
@@ -98,6 +99,7 @@ function handleKeydown(event: KeyboardEvent): void {
         <span v-else-if="draftsStale" class="text-xs text-muted-foreground">
           Your pending review was started on an earlier commit. Submit or discard it to add review comments here.
         </span>
+        <ShortcutHint v-else class="max-md:hidden" keys="Ctrl+Enter">to submit</ShortcutHint>
       </div>
       <Button
         variant="ghost"

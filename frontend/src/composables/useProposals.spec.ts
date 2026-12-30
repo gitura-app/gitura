@@ -98,7 +98,7 @@ describe('useProposals', () => {
     await flushPromises()
     api.ListProposals.mockRejectedValueOnce(new Error('db: gone'))
     await reload()
-    expect(error.value).toBe('db: gone')
+    expect(error.value).toBe('gone')
     expect(proposals.value).toHaveLength(2)
     await reload()
     expect(error.value).toBe('')

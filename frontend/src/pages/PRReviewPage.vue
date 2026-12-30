@@ -2,9 +2,8 @@
 import { errorMessage } from '@/lib/utils'
 import { serverBuild } from '@/lib/platform/serverBuild'
 import { nextTick, onMounted, reactive, ref, shallowRef, computed, watch, watchEffect, provide } from 'vue'
-import { RefreshCw, ChevronLeft, ChevronRight, FolderOpen, ChevronDown, GitMerge, TriangleAlert } from '@lucide/vue'
+import { RefreshCw, ChevronLeft, ChevronRight, GitMerge, TriangleAlert } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,6 +14,7 @@ import {
 import CommentSummaryList from '@/components/comment/CommentSummaryList.vue'
 import CommentDetailPanel from '@/components/comment/CommentDetailPanel.vue'
 import RunPanel from '@/components/run/RunPanel.vue'
+import RunInPicker from '@/components/run/RunInPicker.vue'
 import RunHistoryButton from '@/components/run/RunHistoryButton.vue'
 import DiffReviewView from '@/components/diff/DiffReviewView.vue'
 import PROverviewPanel from '@/components/pr/PROverviewPanel.vue'
@@ -40,7 +40,7 @@ import { toast } from 'vue-sonner'
 import { useReviewTabs, type ReviewTab } from '@/composables/useReviewTabs'
 import { useRefreshKey } from '@/composables/useRefreshKey'
 import { useShortcuts } from '@/composables/useShortcuts'
-import { useKeybindings, keyLabel } from '@/composables/useKeybindings'
+import { useKeybindings, keyLabel, keyTitle } from '@/composables/useKeybindings'
 import { useEventListener } from '@vueuse/core'
 import { usePaneBack } from '@/composables/useMobile'
 import type { UnsentComments } from '@/lib/diff/diffLayout'
@@ -181,16 +181,14 @@ function handleReplySent(comment: model.ReviewCommentDTO): void {
 }
 function handleSuggestionCommitted(): void {}
 
-const runIn = ref<HTMLElement | null>(null)
-const runInFlash = ref(0)
+const runIn = ref<InstanceType<typeof RunInPicker> | null>(null)
 
 async function handleRan(): Promise<void> {
   runPanelOpen.value = true
   if (localPath.value) return
   // With no path the command runs in gitura's own working directory, so point at where to set it.
-  runInFlash.value++
   await nextTick()
-  runIn.value?.querySelector('button')?.focus()
+  void runIn.value?.point()
 }
 
 /** Reads the reviews and comments again. The description stays as the user reads it: only loading the PR changes it. */
@@ -199,11 +197,16 @@ async function readOverview(): Promise<void> {
   overview.value = { ...next, summary: overview.value?.summary ?? next.summary }
 }
 
-async function refreshOverview(): Promise<void> {
+const overviewError = ref('')
+/** Reads the overview, with the description GitHub holds now when `summary` is set; a failure keeps the one on screen. */
+async function refreshOverview(summary = false): Promise<void> {
   try {
-    await readOverview()
+    if (summary) overview.value = await GetPROverview(pr, showResolvedReviews.value)
+    else await readOverview()
+    overviewError.value = ''
   } catch (err) {
-    toast.error('Could not load overview: ' + errorMessage(err))
+    if (overview.value) toast.error('Could not refresh the overview: ' + errorMessage(err))
+    else overviewError.value = errorMessage(err)
   }
 }
 
@@ -270,7 +273,7 @@ async function refreshPRView(): Promise<void> {
   try {
     if (await load()) await diffReviewRef.value?.reload()
   } catch (err) {
-    toast.error('Could not refresh PR data: ' + errorMessage(err))
+    toast.error('Could not refresh the pull request: ' + errorMessage(err))
   } finally {
     refreshing.value = false
   }
@@ -317,7 +320,7 @@ async function runAction(stack: model.StackedPR[]): Promise<void> {
       mergedStamp.value = true
       setTimeout(() => { mergedStamp.value = false }, STAMP_MS)
     }
-    toast.success(action === 'close' ? 'Pull request closed' : stack.length > 1 ? `${stack.length} pull requests merged` : 'Pull request merged')
+    toast(action === 'close' ? 'Pull request closed' : stack.length > 1 ? `${stack.length} pull requests merged` : 'Pull request merged')
     await refreshPRView()
     if (action !== 'close' && toggles.value.return_after_merge) emit('close-review')
   } catch (err) {
@@ -351,42 +354,17 @@ async function saveLocalPath(path: string): Promise<void> {
   }
 }
 
-async function browseForPath(): Promise<void> {
-  try {
-    const selected = await (await desktop()).OpenFolderPicker(
-      'Select local repository folder',
-      localPath.value || '',
-    )
-    if (selected) {
-      await saveLocalPath(selected)
-    }
-  } catch (err) {
-    toast.error('Could not open folder picker: ' + errorMessage(err))
-  }
-}
-
 onMounted(() => {
   // After the PR loads, so a found clone can prefer the worktree on its head branch.
   void loadPR().then(loadLocalPath)
   void loadCommands()
 })
 
-watch(showResolvedReviews, async () => {
-  if (loading.value || !prSummary.value) return
-  try {
-    await readOverview()
-  } catch (err) {
-    toast.error('Could not update overview: ' + errorMessage(err))
-  }
+watch(showResolvedReviews, () => {
+  if (!loading.value && prSummary.value) void refreshOverview()
 })
-
-watch(prSummary, async (summary) => {
-  if (!summary) return
-  try {
-    overview.value = await GetPROverview(pr, showResolvedReviews.value)
-  } catch (err) {
-    toast.error('Could not load overview: ' + errorMessage(err))
-  }
+watch(prSummary, (summary) => {
+  if (summary) void refreshOverview(true)
 })
 
 defineExpose({
@@ -408,13 +386,19 @@ defineExpose({
 
 // Fetched once the timeline is first shown, then kept in step with the overview, which every review activity refreshes.
 const timeline = ref<model.PRTimelineDTO | null>(null)
-watch([() => reviewTab.value === 'overview' && overviewMode.value === 'timeline', overview], async ([open], [, before]) => {
-  if (!open || !overview.value || (timeline.value && overview.value === before)) return
+const timelineError = ref('')
+async function loadTimeline(): Promise<void> {
   try {
     timeline.value = await GetPRTimeline(pr)
+    timelineError.value = ''
   } catch (err) {
-    toast.error('Could not load timeline: ' + errorMessage(err))
+    if (timeline.value) toast.error('Could not refresh the timeline: ' + errorMessage(err))
+    else timelineError.value = errorMessage(err)
   }
+}
+watch([() => reviewTab.value === 'overview' && overviewMode.value === 'timeline', overview], ([open], [, before]) => {
+  if (!open || !overview.value || (timeline.value && overview.value === before)) return
+  void loadTimeline()
 })
 // A refresh reloads the PR, which refetches its commits.
 watch(prSummary, () => { timeline.value = null })
@@ -453,7 +437,7 @@ watch(
           : 'border-transparent text-muted-foreground hover:text-foreground'"
         :disabled="loading || refreshing"
         :aria-label="refreshing ? 'Refreshing pull request' : outdated ? undefined : 'Refresh pull request'"
-        :title="refreshing ? 'Refreshing…' : 'Refresh pull request'"
+        :title="refreshing ? 'Refreshing…' : keyTitle('Refresh pull request', bindings.refresh)"
         @click="refreshPRView()"
       >
         <RefreshCw :class="['h-3.5 w-3.5', (loading || refreshing) && 'animate-spin']" />
@@ -598,10 +582,14 @@ watch(
               v-model:mode="overviewMode"
               :overview="overview"
               :timeline="timeline"
+              :error="overviewError"
+              :timeline-error="timelineError"
               :threads="threads"
               :checks="checks"
               class="min-h-0 min-w-0 [grid-area:1/1]"
               @ran="handleRan"
+              @retry="refreshOverview(true)"
+              @retry-timeline="loadTimeline"
             />
           </Transition>
 
@@ -650,39 +638,7 @@ watch(
         @close="runPanelOpen = false"
       >
         <template #run-in>
-          <span ref="runIn" class="relative flex min-w-0">
-            <span v-if="runInFlash" :key="runInFlash" aria-hidden="true" class="pointer-events-none absolute inset-0 rounded-md wow-ring" />
-            <DropdownMenu>
-              <DropdownMenuTrigger as-child>
-                <Button variant="ghost" size="xs" class="min-w-0 shrink gap-1.5" aria-label="Local checkout for commands">
-                  <FolderOpen class="h-3.5 w-3.5 shrink-0" />
-                  <span class="text-muted-foreground shrink-0">Run in</span>
-                  <span class="font-mono truncate" :class="!localPath && 'text-muted-foreground italic font-sans'">{{ localPath || 'not set' }}</span>
-                  <ChevronDown class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" class="w-80 p-2">
-                <div class="flex items-center gap-2">
-                  <Input
-                    :value="localPath"
-                    placeholder="Local repo path..."
-                    class="h-8 text-xs font-mono"
-                    aria-label="Local repository path"
-                    @change="(e: Event) => saveLocalPath((e.target as HTMLInputElement).value)"
-                  />
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    class="shrink-0"
-                    aria-label="Browse for local repository folder"
-                    @click="browseForPath()"
-                  >
-                    Browse
-                  </Button>
-                </div>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </span>
+          <RunInPicker ref="runIn" :model-value="localPath" @update:model-value="saveLocalPath" />
         </template>
       </RunPanel>
     </template>

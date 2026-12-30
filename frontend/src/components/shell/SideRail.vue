@@ -32,7 +32,7 @@ const emit = defineEmits<{ (e: 'home'): void; (e: 'inbox'): void; (e: 'guides'):
 const VIEWS = [
   { value: 'overview', label: 'Overview', icon: LayoutList, counted: 'unresolved reviews' },
   { value: 'conversation', label: 'Conversation', icon: MessagesSquare, counted: 'unresolved threads' },
-  { value: 'files', label: 'Files changed', icon: FileDiff, counted: 'files not viewed' },
+  { value: 'files', label: 'Files', icon: FileDiff, counted: 'files not viewed' },
 ] as const
 
 function viewLabel(v: (typeof VIEWS)[number]): string {

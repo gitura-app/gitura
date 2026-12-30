@@ -45,7 +45,8 @@ describe('GuideSummary', () => {
       props: { review: review([{ verdict: 'approve' }], ['https://github.com/acme/api/pull/1#pullrequestreview-9']), busy: false },
     })
     expect(w.text()).not.toContain('Post verdicts to GitHub')
-    expect(w.text()).toContain('acme/api/pull/1')
+    const link = w.get('a[href="https://github.com/acme/api/pull/1#pullrequestreview-9"]')
+    expect(link.text()).toBe('acme/api#1')
   })
 
   it('keeps an edited body and the ticked PRs when the summary is opened again', async () => {
@@ -63,7 +64,7 @@ describe('GuideSummary', () => {
   it('shows and posts the comment GitHub receives for an approval on your own PR', async () => {
     const w = mount(GuideSummary, { props: { review: review([{ pr: 'acme/mine#1', verdict: 'approve' }]), busy: false } })
     await flushPromises()
-    expect(w.text()).toContain("Comment — GitHub doesn't let you approve or request changes on your own PR")
+    expect(w.text()).toContain("Comment: GitHub doesn’t let you approve or request changes on your own PR")
     await w.find('button[role=checkbox]').trigger('click')
     expect(w.text()).toContain('needs a comment to comment')
 
@@ -80,6 +81,6 @@ describe('GuideSummary', () => {
     await w.findAll('button').find((b) => b.text() === 'Retry')?.trigger('click')
     await flushPromises()
     expect(w.text()).not.toContain('offline')
-    expect(w.text()).toContain("Comment — GitHub doesn't let you approve")
+    expect(w.text()).toContain("Comment: GitHub doesn’t let you approve")
   })
 })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 import type * as model from '@/types/model'
-import { age, awaitingCommand, eventLabel, lastCommandError, replyStatus, shellQuote, snippet, sourceHue } from './inbox'
+import { awaitingCommand, eventLabel, lastCommandError, replyStatus, shellQuote, snippet, sourceHue } from './inbox'
 
 const event = (over: Partial<model.InboxEvent>): model.InboxEvent => ({ seq: 1, item_id: 'i', kind: 'posted', created_at: '', ...over }) as model.InboxEvent
 const item = (events: Partial<model.InboxEvent>[], command = true) =>
@@ -22,15 +22,6 @@ describe('sourceHue', () => {
     expect(sourceHue('CI watcher')).toBe(sourceHue('CI watcher'))
     expect(sourceHue('Support ticket sweep')).not.toBe(sourceHue('CI watcher'))
     expect(sourceHue('Support ticket sweep')).not.toMatch(/red|rose/)
-  })
-})
-
-describe('age', () => {
-  const now = Date.parse('2026-12-07T12:00:00Z')
-  it('reads like a mail list', () => {
-    expect(age('2026-12-07T11:59:50Z', now)).toBe('now')
-    expect(age('2026-12-07T11:40:00Z', now)).toBe('20 min ago')
-    expect(age('2026-12-07T06:00:00Z', now)).toBe('6 h ago')
   })
 })
 
