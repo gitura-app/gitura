@@ -11,7 +11,6 @@ import { formatDateTime } from '@/lib/time'
 const props = defineProps<{
   timeline: model.PRTimelineDTO | null
   threads: model.CommentThreadDTO[]
-  /** Why the timeline could not be loaded. */
   error?: string
 }>()
 const emit = defineEmits<{ (e: 'retry'): void }>()

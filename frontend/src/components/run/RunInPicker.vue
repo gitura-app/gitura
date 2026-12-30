@@ -8,7 +8,6 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { desktop } from '@/lib/platform/desktop'
 import { errorMessage } from '@/lib/utils'
 
-/** Picks the checkout a pull request's commands run in. */
 const path = defineModel<string>({ required: true })
 
 const root = ref<HTMLElement | null>(null)
@@ -23,7 +22,6 @@ async function browse(): Promise<void> {
   }
 }
 
-/** Draws the eye and the focus here. */
 async function point(): Promise<void> {
   flash.value++
   await nextTick()

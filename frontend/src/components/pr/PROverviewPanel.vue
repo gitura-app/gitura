@@ -33,9 +33,7 @@ const props = defineProps<{
   timeline: model.PRTimelineDTO | null
   threads: model.CommentThreadDTO[]
   checks?: model.PRChecks
-  /** Why there is no overview. */
   error?: string
-  /** Why there is no timeline. */
   timelineError?: string
 }>()
 const emit = defineEmits<{

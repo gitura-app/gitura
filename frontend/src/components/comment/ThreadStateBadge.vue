@@ -2,7 +2,6 @@
 import { Badge } from '@/components/ui/badge'
 import DrawnCheck from './DrawnCheck.vue'
 
-/** Marks a review thread as resolved or outdated. */
 defineProps<{ state: 'resolved' | 'outdated' }>()
 </script>
 
