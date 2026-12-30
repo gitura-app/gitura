@@ -3,7 +3,7 @@ import { computed, reactive } from 'vue'
 import { Bot, Columns2, Loader2, MessageCircleQuestion } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { Composer } from '@/components/layout'
+import { Composer, ShortcutHint } from '@/components/layout'
 import GuideMessageList from '@/components/guide/GuideMessageList.vue'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import GlideList from '@/components/motion/GlideList.vue'
@@ -12,7 +12,7 @@ import { AskGrill, ExploreGrill, StageGrillAction, UnstageGrillAction } from '@/
 import type * as model from '@/types/model'
 import { closed, replying, stagedFor } from '@/lib/agents/grill'
 import GrillStagedNote from './GrillStagedNote.vue'
-import { act, onEnter, pending } from './act'
+import { act, onCtrlEnter, pending } from './act'
 
 const props = defineProps<{ grill: model.GrillSession; question: model.GrillQuestion; busy: boolean }>()
 
@@ -108,7 +108,7 @@ const { busy: comparing, start: explore } = pending(() => act(() => ExploreGrill
       placeholder="e.g. What breaks if we pick B?"
       aria-label="Ask the agent about this question"
       rows="2"
-      @keydown.enter.exact="onEnter($event, addToSend)"
+      @keydown="onCtrlEnter($event, addToSend)"
     />
     <template #start>
       <Button v-if="canExplore" size="sm" variant="outline" :disabled="busy" @click="explore">
@@ -119,6 +119,7 @@ const { busy: comparing, start: explore } = pending(() => act(() => ExploreGrill
       </span>
     </template>
     <template #end>
+      <ShortcutHint v-if="draft" keys="Ctrl+Enter" class="max-md:hidden">to add</ShortcutHint>
       <Button size="sm" variant="ghost" :disabled="!draft" @click="addToSend"><BusyLabel :busy="adding">Add to next send</BusyLabel></Button>
       <Button size="sm" variant="secondary" :disabled="!draft || busy" @click="askNow">
         <MessageCircleQuestion class="size-4 max-md:hidden" aria-hidden="true" /> <BusyLabel :busy="asking">Ask now</BusyLabel>

@@ -1,4 +1,5 @@
 import { ref, readonly } from 'vue'
+import { toast } from 'vue-sonner'
 import { desktop } from '@/lib/platform/desktop'
 import { GetAuthState, Logout } from '@/api/auth'
 import { onEvent } from '@/lib/platform/events'
@@ -68,6 +69,13 @@ async function enterApp() {
   }
 }
 
+/** Ends a device flow whose code expired, reported by both the poll result and the backend's event. */
+function expireDeviceFlow() {
+  stopPolling()
+  deviceFlowInfo.value = null
+  error.value = 'Your sign-in code expired. Sign in again to get a new one.'
+}
+
 /** Poll once for a device-flow token. Rescheduled automatically on slow_down. */
 async function pollDeviceFlow() {
   try {
@@ -75,9 +83,11 @@ async function pollDeviceFlow() {
 
     if (result.status === 'complete') {
       await enterApp()
-    } else if (result.status === 'expired' || result.status === 'error') {
+    } else if (result.status === 'expired') {
+      expireDeviceFlow()
+    } else if (result.status === 'error') {
       stopPolling()
-      error.value = result.error ?? `Device flow ${result.status}`
+      error.value = result.error || 'GitHub could not finish the sign-in. Sign in again to get a new code.'
     } else if (result.interval) {
       // GitHub sent slow_down: increase interval permanently and reschedule.
       pollIntervalMs += result.interval * 1000
@@ -103,13 +113,7 @@ function listenForDeviceFlow() {
   if (listening) return
   listening = true
   onEvent('auth:device-flow-complete', () => void enterApp())
-  // Stops polling and surfaces an expired message so the UI can prompt the user to restart the device flow.
-  onEvent('auth:device-flow-expired', () => {
-    stopPolling()
-    deviceFlowInfo.value = null
-    error.value =
-      'auth:device-flow-expired — the authorization code expired. Please start the sign-in flow again.'
-  })
+  onEvent('auth:device-flow-expired', expireDeviceFlow)
 }
 
 /**
@@ -159,7 +163,7 @@ export function useAuth() {
       deviceFlowInfo.value = null
       stopPolling()
     } catch (e) {
-      error.value = errorMessage(e)
+      toast.error('Could not sign out: ' + errorMessage(e))
     }
   }
 

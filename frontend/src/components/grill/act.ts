@@ -13,9 +13,9 @@ export async function act(run: () => Promise<unknown>, what: string): Promise<bo
   }
 }
 
-/** Runs run for Enter in a note box, except while an input method is still composing the text. */
-export function onEnter(e: KeyboardEvent, run: () => unknown): void {
-  if (e.isComposing) return
+/** Runs run for Ctrl+Enter (⌘ on a Mac) in a note box, where Enter alone starts a new line; not while an input method is composing. */
+export function onCtrlEnter(e: KeyboardEvent, run: () => unknown): void {
+  if (e.isComposing || e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return
   e.preventDefault()
   void run()
 }

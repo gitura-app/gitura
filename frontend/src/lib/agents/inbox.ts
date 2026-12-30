@@ -28,15 +28,6 @@ export function snippet(it: Pick<model.InboxItem, 'summary' | 'body_md'>): strin
     .slice(0, 300)
 }
 
-/** A short age for a list row: "now", "20 min ago", "6 h ago", then the date. */
-export function age(at: string, now = Date.now()): string {
-  const min = Math.round((now - new Date(at).getTime()) / 60_000)
-  if (min < 1) return 'now'
-  if (min < 60) return `${min} min ago`
-  if (min < 24 * 60) return `${Math.round(min / 60)} h ago`
-  return new Date(at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-}
-
 /** argv as one line a person can read and paste into a POSIX shell. */
 export function shellQuote(argv: readonly string[]): string {
   return argv.map((a) => (/^[\w./:@=+,-]+$/.test(a) ? a : `'${a.replaceAll("'", `'\\''`)}'`)).join(' ')

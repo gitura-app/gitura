@@ -8,6 +8,7 @@ import { useRuns } from '@/composables/useRuns'
 import { useAvatarFallback } from '@/composables/useAvatarFallback'
 import { collapseX, collapsibleX, scaleIn } from '@/components/motion/motion'
 import DrawnCheck from './DrawnCheck.vue'
+import ThreadStateBadge from './ThreadStateBadge.vue'
 import { ROW_PAD, rowTone } from '@/lib/listRow'
 
 const props = defineProps<{
@@ -131,7 +132,7 @@ function handleKeydown(event: KeyboardEvent): void {
           <Transition v-bind="collapseX('-ml-2!')">
             <span v-if="thread.resolved" class="shrink-0" :class="collapsibleX">
               <span class="flex min-w-0">
-                <Badge variant="outline" class="text-muted-foreground border-muted-foreground/40"><DrawnCheck /> Resolved</Badge>
+                <ThreadStateBadge state="resolved" />
               </span>
             </span>
           </Transition>
@@ -139,7 +140,7 @@ function handleKeydown(event: KeyboardEvent): void {
         <!-- Here and not with the badges above: a third badge there squeezes out the author name. -->
         <div class="flex items-center gap-1.5 text-xs text-muted-foreground min-w-0">
           <span class="truncate">{{ thread.path }}<span v-if="thread.line" class="text-muted-foreground/70">:{{ thread.line }}</span></span>
-          <span v-if="thread.outdated" class="shrink-0 rounded border border-muted-foreground/40 px-1 text-[0.625rem] leading-3.5">Outdated</span>
+          <ThreadStateBadge v-if="thread.outdated" state="outdated" />
           <Transition v-bind="scaleIn">
             <span v-if="proposed" class="shrink-0 rounded border border-info/40 px-1 text-[0.625rem] leading-3.5 text-info">Proposed reply</span>
           </Transition>

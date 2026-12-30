@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, provide, ref, watch } from 'vue'
-import { ChevronRight, CheckCircle2, MessageSquare } from '@lucide/vue'
+import { ChevronRight, MessageSquare } from '@lucide/vue'
 import type * as model from '@/types/model'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -9,6 +9,7 @@ import ReplyComposer from '@/components/comment/ReplyComposer.vue'
 import EditableComment from '@/components/comment/EditableComment.vue'
 import CommentDiffHunk from '@/components/comment/CommentDiffHunk.vue'
 import ProposedReply from '@/components/comment/ProposedReply.vue'
+import ThreadStateBadge from '@/components/comment/ThreadStateBadge.vue'
 import { useAvatarFallback } from '@/composables/useAvatarFallback'
 import { taskToggler } from '@/lib/markdown/taskList'
 import { markdownPreview } from '@/lib/markdown/markdown'
@@ -18,7 +19,7 @@ import SplitRunButton from '@/components/run/SplitRunButton.vue'
 import DiffDraftComment from './DiffDraftComment.vue'
 import { commands } from '@/composables/useCommands'
 import { threadInput } from '@/lib/runInput'
-import { formatShortTimestamp } from '@/lib/time'
+import { formatDateTime } from '@/lib/time'
 import { useReviewPR } from '@/composables/useReviewTarget'
 import { PROPOSAL_POSTED, useProposals } from '@/composables/useProposals'
 import { collapse, collapsible } from '@/components/motion/motion'
@@ -88,11 +89,9 @@ function toggleResolved(): void {
       <Reveal axis="x" :open="!!proposal" class="shrink-0" :class="{ '-ml-2': !proposal }">
         <Badge variant="outline" class="border-info/40 text-info" size="sm">Proposed reply</Badge>
       </Reveal>
-      <Badge v-if="thread.outdated" variant="secondary" class="shrink-0" size="sm">Outdated</Badge>
+      <ThreadStateBadge v-if="thread.outdated" state="outdated" />
       <Reveal axis="x" :open="thread.resolved" class="shrink-0" :class="{ '-ml-2': !thread.resolved }">
-        <Badge variant="secondary" class="gap-1" size="sm">
-          <CheckCircle2 class="h-3 w-3" /> Resolved
-        </Badge>
+        <ThreadStateBadge state="resolved" />
       </Reveal>
     </button>
 
@@ -122,7 +121,7 @@ function toggleResolved(): void {
                       aria-hidden="true"
                     >{{ avatarInitial(comment.author_login) }}</span>
                     <span class="font-medium">{{ comment.author_login }}</span>
-                    <span class="text-muted-foreground">{{ formatShortTimestamp(comment.created_at) }}</span>
+                    <span class="text-muted-foreground">{{ formatDateTime(comment.created_at) }}</span>
                   </div>
                   <!-- Stays visible while its own menu is open, when the pointer has left the comment. -->
                   <div
@@ -165,7 +164,7 @@ function toggleResolved(): void {
               <!-- Both labels share one cell, so the button keeps its width when they swap. -->
               <span class="grid text-center">
                 <span
-                  v-for="(label, resolved) in ['Resolve conversation', 'Unresolve']"
+                  v-for="(label, resolved) in ['Resolve', 'Unresolve']"
                   :key="label"
                   class="[grid-area:1/1] transition-[opacity,visibility] duration-fast"
                   :class="{ 'invisible opacity-0': thread.resolved !== !!resolved }"

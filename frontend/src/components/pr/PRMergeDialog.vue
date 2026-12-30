@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import { collapse, collapsible } from '@/components/motion/motion'
 import PRStackRow from '@/components/pr/PRStackRow.vue'
@@ -65,7 +65,7 @@ function openPR(item: model.StackedPR): void {
         <DialogTitle>{{ title }}</DialogTitle>
       </DialogHeader>
       <div class="min-w-0">
-        <p class="text-sm text-muted-foreground">{{ text }}</p>
+        <DialogDescription>{{ text }}</DialogDescription>
         <p v-if="stacked && !stack && !stackError" role="status" class="pt-3 text-sm text-muted-foreground">Loading the stack…</p>
         <p v-else-if="stacked && stackProblem" role="alert" class="pt-3 text-sm text-danger">{{ stackProblem }}</p>
         <Transition v-bind="collapse">
@@ -88,7 +88,7 @@ function openPR(item: model.StackedPR): void {
         </Transition>
         <Transition v-bind="collapse">
           <div v-if="error" :class="collapsible">
-            <div class="min-h-0"><p :key="failures" class="pt-2 text-sm text-destructive wow-shake">{{ error }}</p></div>
+            <div class="min-h-0"><p :key="failures" class="pt-2 text-sm text-danger wow-shake">{{ error }}</p></div>
           </div>
         </Transition>
       </div>

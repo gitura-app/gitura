@@ -18,6 +18,8 @@ import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import { PageState, PageToolbar, SectionHeading, SidePane } from '@/components/layout'
 import { SWAP } from '@/components/motion/motion'
+import ConfirmDialog from '@/components/shell/ConfirmDialog.vue'
+import UnsentCommentsDialog from '@/components/shell/UnsentCommentsDialog.vue'
 import PaneResizer from '@/components/shell/PaneResizer.vue'
 import GuideMessageList from '@/components/guide/GuideMessageList.vue'
 import GuideStopPanel from '@/components/guide/GuideStopPanel.vue'
@@ -47,7 +49,7 @@ import { usePaneWidth } from '@/composables/usePaneWidth'
 import { useMobile, usePaneBack } from '@/composables/useMobile'
 import { useReviewTabs } from '@/composables/useReviewTabs'
 import { currentChoice, draftIdentity, draftsFor, forgetGuide, groupStops, moveDraft, parsePRRef, postedThisSession, readOrder, saveChain, sentByStop, targetKey, withPosted, writtenOn, type StopVerdict, type UnsavedComment } from '@/lib/agents/guide'
-import { errorMessage } from '@/lib/utils'
+import { errorMessage, hasErrorCode } from '@/lib/utils'
 import { openExternal } from '@/lib/platform/openExternal'
 import { serverBuild } from '@/lib/platform/serverBuild'
 import type { PRRef } from '@/types/pr'
@@ -92,6 +94,10 @@ async function load(): Promise<void> {
     emit('title', review.value.title)
     void openSavedStop()
   } catch (err) {
+    if (review.value && hasErrorCode(err, 'notfound')) {
+      if (!deleted) emit('close')
+      return
+    }
     // A failed refresh keeps the review on screen, with the stop's unsent comments.
     if (review.value) toast.error('Could not refresh the review: ' + errorMessage(err))
     else loadError.value = errorMessage(err)
@@ -148,7 +154,7 @@ async function chooseCheckout(): Promise<void> {
   try {
     const path = await (await desktop()).OpenFolderPicker(`Choose the checkout for “${s.title}”`, localPaths.value.get(s.id) ?? '')
     if (!path) return
-    guarded(await unsentLeaving(s, path), () => {
+    await guarded(replaces(s, path), () => {
       localPaths.value.set(s.id, path)
       active.value = s
     })
@@ -158,32 +164,23 @@ async function chooseCheckout(): Promise<void> {
 }
 
 // ── Leaving a PR or checkout with unsent comments ───────────────────────────
-const guard = ref<{ count: number; pr: boolean; proceed: () => void } | null>(null)
-const guardOpen = ref(false)
-const discarding = ref(false)
+const unsentDialog = ref<InstanceType<typeof UnsentCommentsDialog> | null>(null)
 
-/** What would be lost by replacing the mounted PR or checkout with `next`'s. */
-async function unsentLeaving(next: model.GuideStop | undefined, path = next && localPaths.value.get(next.id)): Promise<number> {
-  const moving = next && active.value && targetKey(next, path) !== targetKey(active.value, activePath.value)
-  return moving ? unsentNow() : 0
+/** Whether showing `next` replaces the mounted PR or checkout. */
+function replaces(next: model.GuideStop | undefined, path = next && localPaths.value.get(next.id)): boolean {
+  return !!next && !!active.value && targetKey(next, path) !== targetKey(active.value, activePath.value)
 }
-// A draft still being added counts neither as sent nor as unsent, so wait for it to land first.
-async function unsentNow(): Promise<number> {
-  await pane.value?.draftsSettled()
-  return pane.value?.unsentCount() ?? 0
-}
-
-function guarded(count: number, then: () => void): void {
-  if (!count) return then()
-  guard.value = { count, pr: !!active.value?.pr, proceed: then }
-  guardOpen.value = true
+/** Runs `then`, asking first when `leaving` drops the mounted PR's or checkout's unsent comments. */
+async function guarded(leaving: boolean, then: () => void): Promise<void> {
+  if (leaving) await unsentDialog.value?.guard(pane.value, then)
+  else then()
 }
 
 async function go(to: number): Promise<void> {
   if (!review.value || to < -1 || to > lastStep.value) return
   const next = stops.value[to]
   if (next) await resolveLocal(next)
-  guarded(await unsentLeaving(next), () => arrive(next ?? (to < 0 ? 'overview' : 'summary')))
+  await guarded(replaces(next), () => arrive(next ?? (to < 0 ? 'overview' : 'summary')))
 }
 
 // Takes the stop itself, not its index: an agent may insert stops while the checkout resolves or the guard waits.
@@ -217,29 +214,14 @@ async function moveFocus(next: model.GuideStop): Promise<void> {
 let leaveOffer: string | number | undefined
 const dropLeaveOffer = () => leaveOffer !== undefined && toast.dismiss(leaveOffer)
 async function leave(then: () => void): Promise<void> {
+  if (deleted) return then()
   dropLeaveOffer()
   await saves.settled()
-  const go = async () => guarded(await unsentNow(), then)
+  const go = () => guarded(true, then)
   if (!saveFailed()) return go()
   leaveOffer = toast.error("A stop's verdict or comment did not save. Leaving drops it.", { action: { label: 'Leave anyway', onClick: () => void go() }, duration: Infinity })
 }
 defineExpose({ leave })
-
-async function discardAndGo(): Promise<void> {
-  const then = guard.value?.proceed
-  if (!then) return
-  discarding.value = true
-  try {
-    // A PR's pending review outlives its page: what is dropped there is text not added to it yet.
-    if (pane.value && 'discardPendingReview' in pane.value) await pane.value.discardPendingReview()
-    guardOpen.value = false
-    then()
-  } catch (err) {
-    toast.error('Could not discard the review: ' + errorMessage(err))
-  } finally {
-    discarding.value = false
-  }
-}
 
 const { bindings } = useKeybindings()
 useShortcuts({ nextStop: () => go(step.value + 1), prevStop: () => go(step.value - 1) })
@@ -457,14 +439,22 @@ async function download(): Promise<void> {
   toast(`Downloaded ${file.name}`)
 }
 
+const deleteOpen = ref(false)
+const unsentAtDelete = ref(0)
+// Set once the user deleted it here: what leaving would ask about is gone with it.
+let deleted = false
+async function askRemove(): Promise<void> {
+  await pane.value?.draftsSettled()
+  unsentAtDelete.value = pane.value?.unsentCount() ?? 0
+  deleteOpen.value = true
+}
+
 async function remove(): Promise<void> {
-  try {
-    await DeleteGuide(props.guideId)
-    forgetGuide(props.guideId)
-    emit('close')
-  } catch (err) {
-    toast.error('Could not delete: ' + errorMessage(err))
-  }
+  await DeleteGuide(props.guideId)
+  deleted = true
+  forgetGuide(props.guideId)
+  toast(`Deleted “${review.value?.title}”`)
+  emit('close')
 }
 
 const panelOpen = useLocalStorage('gitura.guidePanel', true)
@@ -548,16 +538,16 @@ onUnmounted(() => {
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" class="max-h-[70vh] w-80 overflow-y-auto">
-            <DropdownMenuItem @select="go(-1)">Overview</DropdownMenuItem>
+            <DropdownMenuItem :aria-current="step < 0 || undefined" @select="go(-1)">Overview<span v-if="step < 0" class="ml-auto text-xs text-muted-foreground">This one</span></DropdownMenuItem>
             <template v-for="g in groupStops(stops)" :key="g.group">
               <DropdownMenuSeparator />
               <DropdownMenuLabel v-if="g.group" class="text-xs text-muted-foreground">{{ g.group }}</DropdownMenuLabel>
-              <DropdownMenuItem v-for="{ stop: s, index } in g.stops" :key="s.id" class="gap-2" @select="go(index)">
-                <GuideVerdictIcon :verdict="s.verdict" /><span class="truncate">{{ index + 1 }}. {{ s.title }}</span>
+              <DropdownMenuItem v-for="{ stop: s, index } in g.stops" :key="s.id" class="gap-2" :aria-current="index === step || undefined" @select="go(index)">
+                <GuideVerdictIcon :verdict="s.verdict" /><span class="truncate">{{ index + 1 }}. {{ s.title }}</span><span v-if="index === step" class="ml-auto shrink-0 text-xs text-muted-foreground">This one</span>
               </DropdownMenuItem>
             </template>
             <DropdownMenuSeparator />
-            <DropdownMenuItem @select="go(lastStep)">Summary</DropdownMenuItem>
+            <DropdownMenuItem :aria-current="step >= lastStep || undefined" @select="go(lastStep)">Summary<span v-if="step >= lastStep" class="ml-auto text-xs text-muted-foreground">This one</span></DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
         <Button variant="ghost" size="icon-xs" :disabled="step >= lastStep" aria-label="Next stop" :title="`Next stop (${keyLabel(bindings.nextStop)})`" @click="go(step + 1)">
@@ -565,11 +555,11 @@ onUnmounted(() => {
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
-            <Button variant="ghost" size="icon-xs" class="ml-auto text-muted-foreground" aria-label="Guided review actions"><Ellipsis class="size-4" /></Button>
+            <Button variant="ghost" size="icon-xs" class="ml-auto text-muted-foreground" aria-label="Guided review actions" title="Guided review actions"><Ellipsis class="size-4" /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem class="gap-2" @select="saveOpen = true"><Save class="size-4" />Save tour…</DropdownMenuItem>
-            <DropdownMenuItem variant="destructive" @select="remove"><Trash2 />Delete review</DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" @select="askRemove"><Trash2 />Delete review</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -596,7 +586,6 @@ onUnmounted(() => {
             @comment="saveComment"
             @message="message"
             @focus="showFocus"
-            @open-pr="activePR && openExternal(`https://github.com/${activePR.owner}/${activePR.repo}/pull/${activePR.number}`)"
             @pick-folder="chooseCheckout"
           />
         </SidePane>
@@ -651,7 +640,7 @@ onUnmounted(() => {
             <div class="mx-auto flex max-w-3xl flex-col gap-6 p-6">
               <header>
                 <h1 class="text-lg font-semibold">{{ review.title }}</h1>
-                <p class="text-sm text-muted-foreground">{{ stops.length }} stops<template v-if="review.agent"> · prepared by an agent</template></p>
+                <p class="text-sm text-muted-foreground">{{ stops.length }} stop{{ stops.length === 1 ? '' : 's' }}<template v-if="review.agent"> · prepared by an agent</template></p>
               </header>
               <PlainMarkdownBody v-if="review.intro_md" :content="review.intro_md" />
               <GuideStopTable :stops="stops" @select="go" />
@@ -669,25 +658,11 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <Dialog v-model:open="guardOpen">
-      <DialogContent class="max-w-sm">
-        <DialogHeader>
-          <DialogTitle>Unsent comments</DialogTitle>
-          <DialogDescription v-if="guard?.pr">
-            {{ guard.count }} comment{{ guard.count === 1 ? " isn't" : "s aren't" }} in your review yet. Leaving this pull request
-            drops them. Stay to add them, or discard them.
-          </DialogDescription>
-          <DialogDescription v-else>
-            {{ guard?.count }} comment{{ guard?.count === 1 ? ' is' : 's are' }} still pending here. The next stop opens another
-            change, which drops them. Stay to submit them from Files, or discard them.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="ghost" :disabled="discarding" @click="guardOpen = false">Stay</Button>
-          <Button variant="destructive" :disabled="discarding" @click="discardAndGo"><BusyLabel :busy="discarding">Discard and continue</BusyLabel></Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <UnsentCommentsDialog ref="unsentDialog" />
+    <ConfirmDialog v-model:open="deleteOpen" :title="`Delete “${review?.title}”?`" confirm="Delete review" :action="remove">
+      This deletes its verdicts, comments and conversation. Reviews already posted on GitHub stay. You can’t undo this.
+      <span v-if="unsentAtDelete" class="text-warning">{{ unsentAtDelete }} unsent comment{{ unsentAtDelete === 1 ? ' goes' : 's go' }} with it.</span>
+    </ConfirmDialog>
 
     <Dialog :open="!!retry" @update:open="(open: boolean) => !open && (retry = null)">
       <DialogContent class="max-w-md">

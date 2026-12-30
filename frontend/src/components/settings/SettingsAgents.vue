@@ -19,12 +19,14 @@ export function useSettingsAgents() {
   }
 
   async function handleRevokeSignIn(id: number): Promise<void> {
+    let failure = ''
     try {
       await RevokeMCPSignIn(id)
     } catch (e: unknown) {
-      signInError.value = errorMessage(e)
+      failure = 'Could not sign out the agent: ' + errorMessage(e)
     }
     await loadSignIns()
+    if (failure) signInError.value = failure
   }
 
   return { signIns, signInError, loadSignIns, handleRevokeSignIn }
@@ -74,6 +76,7 @@ const origin = window.location.origin
               size="icon-2xs"
               class="text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 max-md:opacity-100 focus-visible:opacity-100"
               :aria-label="`Sign out ${s.client_name}`"
+              title="Sign out"
               @click="handleRevokeSignIn(s.id)"
             >
               <Trash2 class="size-3.5" aria-hidden="true" />
@@ -84,6 +87,6 @@ const origin = window.location.origin
     </TransitionGroup>
   </div>
   <Transition v-bind="alarm">
-    <p v-if="signInError" class="text-xs text-destructive" role="alert">{{ signInError }}</p>
+    <p v-if="signInError" class="text-xs text-danger" role="alert">{{ signInError }}</p>
   </Transition>
 </template>

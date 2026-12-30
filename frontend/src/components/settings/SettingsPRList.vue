@@ -2,7 +2,7 @@
 import { Button } from '@/components/ui/button'
 import { PageState } from '@/components/layout'
 import { unignorePR, useIgnoredPRs } from '@/composables/useIgnoredPRs'
-import { EyeOff, Trash2 } from '@lucide/vue'
+import { Eye, EyeOff } from '@lucide/vue'
 import SettingsToggles from './SettingsToggles.vue'
 import { card, row, rowDelay, rows } from './styles'
 
@@ -30,11 +30,12 @@ const { ignoredPRs } = useIgnoredPRs()
           <Button
             variant="ghost"
             size="icon-2xs"
-            class="text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 max-md:opacity-100 focus-visible:opacity-100"
+            class="text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 max-md:opacity-100 focus-visible:opacity-100"
             :aria-label="`Show ${entry} in the list again`"
+            title="Show in the list again"
             @click="unignorePR(entry)"
           >
-            <Trash2 class="size-3.5" aria-hidden="true" />
+            <Eye class="size-3.5" aria-hidden="true" />
           </Button>
         </div>
       </div>

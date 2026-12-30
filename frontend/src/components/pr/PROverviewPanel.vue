@@ -8,14 +8,14 @@ import { toast } from 'vue-sonner'
 import { ArrowLeft, ChevronRight, Copy } from '@lucide/vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Switch } from '@/components/ui/switch'
 import { Card, CardContent } from '@/components/ui/card'
 import { useAvatarFallback } from '@/composables/useAvatarFallback'
 import { taskToggler } from '@/lib/markdown/taskList'
 import { collapse, collapsible, crossfade } from '@/components/motion/motion'
 import CountUp from '@/components/motion/CountUp.vue'
-import { EmptyNote, SegmentedSwitch } from '@/components/layout'
+import { EmptyNote, PageState, SegmentedSwitch } from '@/components/layout'
 import DrawnCheck from '@/components/comment/DrawnCheck.vue'
+import GuideVerdictIcon from '@/components/guide/GuideVerdictIcon.vue'
 import PRTimelinePanel from '@/components/pr/PRTimelinePanel.vue'
 import PRChecks from '@/components/pr/PRChecks.vue'
 import PRCheckList from '@/components/pr/PRCheckList.vue'
@@ -23,8 +23,9 @@ import Reveal from '@/components/motion/Reveal.vue'
 import SplitRunButton from '@/components/run/SplitRunButton.vue'
 import { commands } from '@/composables/useCommands'
 import { prInput, reviewInput } from '@/lib/runInput'
-import { formatTimestamp } from '@/lib/time'
+import { formatDateTime } from '@/lib/time'
 import { checksLabel } from '@/lib/pr/checks'
+import { reviewState } from '@/lib/pr/timeline'
 import { useReviewPR } from '@/composables/useReviewTarget'
 
 const props = defineProps<{
@@ -32,8 +33,16 @@ const props = defineProps<{
   timeline: model.PRTimelineDTO | null
   threads: model.CommentThreadDTO[]
   checks?: model.PRChecks
+  /** Why there is no overview. */
+  error?: string
+  /** Why there is no timeline. */
+  timelineError?: string
 }>()
-const emit = defineEmits<{ (e: 'ran'): void }>()
+const emit = defineEmits<{
+  (e: 'ran'): void
+  (e: 'retry'): void
+  (e: 'retry-timeline'): void
+}>()
 const pr = useReviewPR()
 const cmds = computed(() => commands.value ?? [])
 // Stays visible while its own menu is open, when the pointer has left the card.
@@ -41,6 +50,7 @@ const hoverRunClass = 'opacity-0 transition-opacity duration-faster group-hover/
 const showResolvedReviews = defineModel<boolean>('showResolvedReviews', { default: false })
 const mode = defineModel<'details' | 'timeline'>('mode', { default: 'details' })
 const MODES = [{ value: 'details', label: 'Details' }, { value: 'timeline', label: 'Timeline' }] as const
+const REVIEW_FILTERS = [{ value: false, label: 'Unresolved' }, { value: true, label: 'All' }]
 
 const { avatarSrc, handleAvatarError, avatarInitial } = useAvatarFallback()
 
@@ -102,10 +112,6 @@ function reviewLabel(review: model.ReviewDTO): string {
   return number ? `Review ${number}` : 'Review'
 }
 
-function reviewStateLabel(review: model.ReviewDTO): string {
-  return review.state.replaceAll('_', ' ').toLowerCase()
-}
-
 function avatarKey(prefix: string, id: number): string {
   return `${prefix}:${id}`
 }
@@ -145,12 +151,14 @@ async function copyBranch(name: string): Promise<void> {
       leave-active-class="transition-opacity duration-base"
       leave-to-class="opacity-0"
     >
-      <div v-if="!overview" class="[grid-area:1/1] grid place-items-center">
-        <!-- Delayed so the message does not flash while the overview is still loading. -->
-        <span class="text-sm text-muted-foreground animate-in fade-in-0 animation-duration-base delay-200 fill-mode-backwards">
-          No overview data available.
-        </span>
-      </div>
+      <PageState
+        v-if="!overview"
+        class="[grid-area:1/1]"
+        title="Could not load the overview"
+        :error="error"
+        loading="Loading overview…"
+        @retry="emit('retry')"
+      />
 
       <div v-else class="[grid-area:1/1] min-h-0 overflow-y-auto" @animationstart.once="cascadeStarted">
         <!-- The two sections trade places when the last open conversation is resolved; they glide instead of jumping. -->
@@ -240,7 +248,7 @@ async function copyBranch(name: string): Promise<void> {
             <SegmentedSwitch v-model="mode" :options="MODES" class="ml-auto" aria-label="Activity layout" />
           </div>
 
-          <PRTimelinePanel v-if="mode === 'timeline'" key="timeline" :timeline="timeline" :threads="threads" class="animate-in fade-in-0 animation-duration-base" />
+          <PRTimelinePanel v-if="mode === 'timeline'" key="timeline" :timeline="timeline" :threads="threads" :error="timelineError" class="animate-in fade-in-0 animation-duration-base" @retry="emit('retry-timeline')" />
 
           <template v-for="section in (mode === 'details' ? sectionOrder : [])" :key="section">
             <section v-if="section === 'general'">
@@ -276,7 +284,7 @@ async function copyBranch(name: string): Promise<void> {
                             </span>
                             <div class="min-w-0">
                               <div class="text-sm font-medium truncate">{{ comment.author_login }}</div>
-                              <div class="text-xs text-muted-foreground">{{ formatTimestamp(comment.created_at) }}</div>
+                              <div class="text-xs text-muted-foreground">{{ formatDateTime(comment.created_at) }}</div>
                             </div>
                           </div>
                           <div v-if="cmds.length" :class="hoverRunClass">
@@ -298,14 +306,11 @@ async function copyBranch(name: string): Promise<void> {
                 <h2 class="text-sm font-semibold">
                   Reviews
                   <Transition v-bind="crossfade">
-                    <span v-if="hasOpenReview" class="ml-1 font-normal text-xs text-muted-foreground">· open conversations</span>
+                    <span v-if="hasOpenReview" class="ml-1 font-normal text-xs text-muted-foreground">· open threads</span>
                   </Transition>
                 </h2>
                 <div class="flex items-center gap-3">
-                  <label class="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer select-none">
-                    <Switch v-model="showResolvedReviews" />
-                    Include fully resolved
-                  </label>
+                  <SegmentedSwitch v-model="showResolvedReviews" :options="REVIEW_FILTERS" aria-label="Review filter" />
                   <!-- The pseudo-element reserves the widest count, so the switch beside it never moves under the pointer. -->
                   <span
                     class="grid justify-items-end text-xs text-muted-foreground tabular-nums after:invisible after:h-0 after:content-[attr(data-widest)] after:[grid-area:1/1]"
@@ -347,10 +352,10 @@ async function copyBranch(name: string): Promise<void> {
                                 <span class="text-sm font-medium truncate">{{ review.author_login }}</span>
                                 <Badge variant="secondary" class="font-normal shrink-0" size="sm">{{ reviewLabel(review) }}</Badge>
                                 <span data-burst class="relative inline-flex shrink-0 rounded-full" :class="cascade && 'pop-late'">
-                                  <Badge variant="outline" class="uppercase" size="sm">{{ reviewStateLabel(review) }}</Badge>
+                                  <Badge variant="outline" size="sm"><GuideVerdictIcon :verdict="reviewState(review.state).verdict" class="size-3! *:size-3!" aria-hidden="true" /> {{ reviewState(review.state).label }}</Badge>
                                 </span>
                               </div>
-                              <div class="text-xs text-muted-foreground">{{ formatTimestamp(review.submitted_at) }}</div>
+                              <div class="text-xs text-muted-foreground">{{ formatDateTime(review.submitted_at) }}</div>
                             </div>
                           </div>
                           <!-- The explicit duration lets the ring finish: left to itself the enter ends with the shorter pop. -->
@@ -361,7 +366,7 @@ async function copyBranch(name: string): Promise<void> {
                             :duration="{ enter: 700, leave: 80 }"
                           >
                             <span v-if="review.all_threads_resolved" class="relative inline-flex shrink-0 self-start rounded-full">
-                              <Badge variant="secondary" size="sm"><DrawnCheck /> All conversations resolved</Badge>
+                              <Badge variant="secondary" size="sm"><DrawnCheck /> All threads resolved</Badge>
                             </span>
                           </Transition>
                           <div v-if="cmds.length" class="self-start" :class="hoverRunClass">
@@ -381,7 +386,7 @@ async function copyBranch(name: string): Promise<void> {
                           <div v-else class="text-sm text-muted-foreground">No review body.</div>
 
                           <div v-if="review.has_threads" class="text-xs text-muted-foreground">
-                            <CountUp :value="review.resolved_thread_count" />/{{ review.total_thread_count }} linked conversation{{ review.total_thread_count !== 1 ? 's' : '' }} resolved
+                            <CountUp :value="review.resolved_thread_count" /> of {{ review.total_thread_count }} thread{{ review.total_thread_count !== 1 ? 's' : '' }} resolved
                           </div>
                         </div>
                       </EditableComment>

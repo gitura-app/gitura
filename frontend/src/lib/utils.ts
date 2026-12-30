@@ -9,7 +9,20 @@ export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs))
 }
 
-/** The message of a rejected binding call or other thrown value. */
+const rawMessage = (e: unknown) => (e instanceof Error ? e.message : String(e))
+
+/**
+ * What went wrong, to show the user: the message of a rejected call or other thrown value, without the code the backend
+ * puts in front of it. Match on that code with hasErrorCode.
+ */
 export function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e)
+  return rawMessage(e)
+    .replace(/^notfound:(\S.*)$/s, '$1 not found')
+    .replace(/^github:\s*/, 'GitHub: ')
+    .replace(/^(?:auth|conflict|db|keyring|notfound|runner|server|validation):\s*/, '')
+}
+
+/** Whether the backend marked e with a code, such as "conflict: …". */
+export function hasErrorCode(e: unknown, code: 'conflict' | 'notfound' | 'validation'): boolean {
+  return rawMessage(e).includes(`${code}:`)
 }

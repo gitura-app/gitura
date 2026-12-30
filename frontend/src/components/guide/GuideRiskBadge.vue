@@ -11,5 +11,5 @@ const TONE: Record<string, string> = {
 </script>
 
 <template>
-  <Badge v-if="risk" variant="outline" :class="TONE[risk]">{{ risk }} risk</Badge>
+  <Badge v-if="risk" variant="outline" :class="TONE[risk]">{{ risk.charAt(0).toUpperCase() + risk.slice(1) }} risk</Badge>
 </template>

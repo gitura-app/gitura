@@ -40,4 +40,16 @@ describe('SuggestionBlock', () => {
     await w.get('[aria-label="Confirm and commit suggestion"]').trigger('click')
     expect(commit).toHaveBeenLastCalledWith(pr, 5, body('edited()'), 'Apply suggestion from review')
   })
+
+  it.each([
+    ['github:conflict — the file has changed', 'Conflict: the file has changed since this suggestion was made. Review the latest version.'],
+    ['validation: not a suggestion', 'not a suggestion'],
+  ])('says why a commit failed: %s', async (raw, shown) => {
+    commit.mockRejectedValueOnce(new Error(raw))
+    const w = open()
+    await w.get('[aria-label="Accept suggestion and commit"]').trigger('click')
+    await w.get('[aria-label="Confirm and commit suggestion"]').trigger('click')
+    await flushPromises()
+    expect(w.get('[role="alert"]').text()).toBe(shown)
+  })
 })

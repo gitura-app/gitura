@@ -40,7 +40,7 @@ const emit = defineEmits<{ (e: 'retry'): void }>()
       <!-- Dims while the retry runs; a different message cross-fades in the same cell. -->
       <div class="grid w-full transition-opacity" :class="busy && 'opacity-50 delay-200'">
         <Transition v-bind="TEXT_SWAP">
-          <p :key="error" class="wow-shake [grid-area:1/1]" :class="wait ? 'text-warning' : 'text-destructive'">{{ error }}</p>
+          <p :key="error" class="wow-shake [grid-area:1/1]" :class="wait ? 'text-warning' : 'text-danger'">{{ error }}</p>
         </Transition>
       </div>
       <Button variant="outline" size="sm" :disabled="busy || !!wait" @click="emit('retry')"><BusyLabel :busy="!!busy">{{ wait ? `Retry in ${wait}` : 'Retry' }}</BusyLabel></Button>

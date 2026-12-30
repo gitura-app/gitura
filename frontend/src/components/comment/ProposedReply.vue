@@ -92,7 +92,7 @@ async function setEditing(on: boolean): Promise<void> {
   if (el instanceof HTMLElement) el.focus()
 }
 const localError = ref('')
-const error = computed(() => (busy.value ? '' : localError.value || props.proposal.error || ''))
+const error = computed(() => (busy.value ? '' : localError.value || errorMessage(props.proposal.error ?? '')))
 
 /** Shows why handling the reply failed: on the card, or in a toast when that is gone. */
 function failed(err: unknown): void {
@@ -186,7 +186,7 @@ function onKeydown(event: KeyboardEvent): void {
     <div class="mt-2 flex flex-wrap items-center gap-2">
       <label v-if="thread && !thread.resolved" class="flex cursor-pointer items-center gap-2 text-xs select-none max-md:min-h-9">
         <Checkbox :model-value="resolve" :disabled="busy" @update:model-value="(v) => change({ resolve: v === true })" />
-        Resolve conversation
+        Resolve thread
       </label>
       <ShortcutHint v-if="editing && thread" keys="Ctrl+Enter" class="max-md:hidden">to post</ShortcutHint>
       <span class="ml-auto flex items-center gap-2">

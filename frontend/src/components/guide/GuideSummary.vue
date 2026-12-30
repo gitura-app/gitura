@@ -12,7 +12,7 @@ import type * as model from '@/types/model'
 import { GuideEffectiveVerdict } from '@/api/guide'
 import { effectiveVerdict, isPublished, learnEffectiveVerdict, publishChoices, type SummaryChoice } from '@/lib/agents/guide'
 import { errorMessage } from '@/lib/utils'
-import { openExternal } from '@/lib/platform/openExternal'
+import { prLabel } from '@/lib/diff/submodules'
 import GuideStopTable from './GuideStopTable.vue'
 
 const props = withDefaults(defineProps<{ review: model.GuideReview; busy: boolean; kept?: Map<string, SummaryChoice> }>(), {
@@ -110,12 +110,12 @@ const undecided = computed(() => props.review.stops.filter((s) => !s.verdict).le
         </label>
         <Transition v-bind="collapse">
           <div v-if="shown(c) !== c.verdict" :class="collapsible">
-            <p class="min-h-0 text-xs text-muted-foreground">{{ REVIEW_LABELS[shown(c)] }} — GitHub doesn't let you approve or request changes on your own PR</p>
+            <p class="min-h-0 text-xs text-muted-foreground">{{ REVIEW_LABELS[shown(c)] }}: GitHub doesn’t let you approve or request changes on your own PR</p>
           </div>
         </Transition>
         <Transition v-bind="collapse">
           <div v-if="lookupErrors.has(lookupKey(c.pr, c.verdict))" :class="collapsible">
-            <p class="flex min-h-0 items-center gap-2 text-xs text-destructive">
+            <p class="flex min-h-0 items-center gap-2 text-xs text-danger">
               Could not check what GitHub would receive: {{ lookupErrors.get(lookupKey(c.pr, c.verdict)) }}
               <Button variant="outline" size="xs" @click="ask(c.pr, c.verdict)">Retry</Button>
             </p>
@@ -129,7 +129,7 @@ const undecided = computed(() => props.review.stops.filter((s) => !s.verdict).le
       </div>
       <Transition v-bind="collapse">
         <div v-if="blocked" :class="collapsible">
-          <p class="min-h-0 text-xs text-destructive">{{ blocked.pr }} needs a comment to {{ REVIEW_LABELS[shown(blocked)].toLowerCase() }}.</p>
+          <p class="min-h-0 text-xs text-danger">{{ blocked.pr }} needs a comment to {{ REVIEW_LABELS[shown(blocked)].toLowerCase() }}.</p>
         </div>
       </Transition>
       <Button size="sm" class="gap-1.5" :disabled="busy || !toPost.length || !!blocked" @click="publish">
@@ -142,9 +142,9 @@ const undecided = computed(() => props.review.stops.filter((s) => !s.verdict).le
         <h3 class="text-sm font-medium">Posted</h3>
         <ul class="space-y-0.5 text-sm">
           <li v-for="url in review.published" :key="url">
-            <button type="button" class="flex items-center gap-1 text-info hover:underline" @click="openExternal(url)">
-              {{ url.replace('https://github.com/', '') }}<ExternalLink class="size-3" aria-hidden="true" />
-            </button>
+            <a :href="url" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-info hover:underline">
+              {{ prLabel(url) }}<ExternalLink class="size-3" aria-hidden="true" />
+            </a>
           </li>
         </ul>
       </section>

@@ -9,6 +9,7 @@ import EditableComment from './EditableComment.vue'
 import SuggestionBlock from './SuggestionBlock.vue'
 import ProposedReply from './ProposedReply.vue'
 import DrawnCheck from './DrawnCheck.vue'
+import ThreadStateBadge from './ThreadStateBadge.vue'
 import SplitRunButton from '@/components/run/SplitRunButton.vue'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -18,13 +19,13 @@ import { CheckCircle, Circle, FileCode, History } from '@lucide/vue'
 import SwapBox from '@/components/motion/SwapBox.vue'
 import { GetFileAtHead } from '@/api/pr'
 import { currentCode, type CurrentCode } from '@/lib/diff/currentCode'
-import { errorMessage } from '@/lib/utils'
+import { errorMessage, hasErrorCode } from '@/lib/utils'
 import { scrollToNext } from '@/lib/scrollJump'
 import { langFromPath } from '@/lib/diff/highlight'
 import { useAvatarFallback } from '@/composables/useAvatarFallback'
 import { taskToggler } from '@/lib/markdown/taskList'
 import { collapse, collapsible, crossfade } from '@/components/motion/motion'
-import { formatTimestamp } from '@/lib/time'
+import { formatDateTime } from '@/lib/time'
 import { useReviewPR } from '@/composables/useReviewTarget'
 import { useProposals } from '@/composables/useProposals'
 
@@ -84,8 +85,7 @@ watch([() => props.thread, () => showCurrent.value && canShowCurrent.value], asy
   try {
     next = { thread, code: currentCode(await GetFileAtHead(pr, '', thread.path), hunk, thread.line) }
   } catch (err) {
-    const msg = errorMessage(err)
-    next = { thread, error: msg.startsWith('notfound:') ? 'This file is no longer at this path; it was deleted or renamed.' : `Could not load the file: ${msg}` }
+    next = { thread, error: hasErrorCode(err, 'notfound') ? 'This file is no longer at this path; it was deleted or renamed.' : `Could not load the file: ${errorMessage(err)}` }
   }
   if (props.thread === thread) current.value = next
 }, { immediate: true })
@@ -137,10 +137,10 @@ defineExpose({ jumpComment, toggleResolved, focusReply: () => composer.value?.fo
       >
         <template v-if="allResolved">
           <span class="relative grid size-24 place-items-center rounded-full text-wow-2 wow-pop wow-ring"><DrawnCheck ring class="size-20" /></span>
-          <p class="relative text-xl font-semibold text-foreground wow-focus-in">All conversations resolved</p>
+          <p class="relative text-xl font-semibold text-foreground wow-focus-in">All threads resolved</p>
           <p class="relative wow-rise [--i:6]">Nothing on this pull request is waiting for an answer.</p>
         </template>
-        <template v-else>Select a comment to begin.</template>
+        <template v-else>Select a thread to begin.</template>
       </PageState>
 
       <!-- Keyed so each thread comes in on its own and starts at the top. -->
@@ -149,7 +149,7 @@ defineExpose({ jumpComment, toggleResolved, focusReply: () => composer.value?.fo
           <!-- Fixed height: the badge is taller than the path and must not push the thread down. -->
           <div class="flex h-6 items-center gap-2 text-xs text-muted-foreground">
             <span class="font-mono truncate">{{ thread.path }}<span v-if="thread.line">:{{ thread.line }}</span></span>
-            <Badge v-if="thread.outdated" variant="outline" class="shrink-0">Outdated</Badge>
+            <ThreadStateBadge v-if="thread.outdated" state="outdated" />
             <!-- The explicit duration lets the ring finish: left to itself the enter ends with the shorter pop. -->
             <Transition
               enter-active-class="wow-pop wow-ring"
@@ -158,7 +158,7 @@ defineExpose({ jumpComment, toggleResolved, focusReply: () => composer.value?.fo
               :duration="{ enter: 700, leave: 80 }"
             >
               <span v-if="thread.resolved" class="relative inline-flex shrink-0 rounded-full">
-                <Badge variant="secondary" class="opacity-70"><DrawnCheck /> Resolved</Badge>
+                <ThreadStateBadge state="resolved" />
               </span>
             </Transition>
             <Button
@@ -193,7 +193,7 @@ defineExpose({ jumpComment, toggleResolved, focusReply: () => composer.value?.fo
                 {{ avatarInitial(rootComment.author_login) }}
               </span>
               <span class="text-sm font-medium">{{ rootComment.author_login }}</span>
-              <span class="text-xs text-muted-foreground">{{ formatTimestamp(rootComment.created_at) }}</span>
+              <span class="text-xs text-muted-foreground">{{ formatDateTime(rootComment.created_at) }}</span>
               <Badge v-if="rootComment.is_suggestion" variant="outline">
                 Suggestion
               </Badge>
@@ -228,7 +228,7 @@ defineExpose({ jumpComment, toggleResolved, focusReply: () => composer.value?.fo
             <SwapBox v-if="rootComment.diff_hunk">
               <div v-if="showCurrent && canShowCurrent" :key="shownCurrent ? 'current' : 'loading'">
                 <p v-if="!shownCurrent" class="px-1 py-2 text-xs text-muted-foreground">Loading the current code…</p>
-                <p v-else-if="shownCurrent.error" class="px-1 py-2 text-xs text-destructive">{{ shownCurrent.error }}</p>
+                <p v-else-if="shownCurrent.error" class="px-1 py-2 text-xs text-danger">{{ shownCurrent.error }}</p>
                 <template v-else-if="shownCurrent.code">
                   <p v-if="!shownCurrent.code.markedLine" class="px-1 pb-1 text-xs text-muted-foreground">
                     The commented line is no longer in the file; showing the code around where it was.
@@ -277,7 +277,7 @@ defineExpose({ jumpComment, toggleResolved, focusReply: () => composer.value?.fo
                     {{ avatarInitial(reply.author_login) }}
                   </span>
                   <span class="text-sm font-medium">{{ reply.author_login }}</span>
-                  <span class="text-xs text-muted-foreground">{{ formatTimestamp(reply.created_at) }}</span>
+                  <span class="text-xs text-muted-foreground">{{ formatDateTime(reply.created_at) }}</span>
                 </template>
                 <div class="relative rounded-md bg-muted/30 px-3 py-2" :class="reply.id === freshReplyId && 'fresh-reply wow-glow'">
                   <MarkdownBody :content="reply.body" :toggle-task="taskToggler(pr, 'review_comment', reply.id, reply)" />

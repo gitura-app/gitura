@@ -12,13 +12,12 @@ export function useSettingsServer() {
   const serverError = ref('')
   const connecting = ref(false)
   const disconnecting = ref(false)
-  const withoutPrefix = (e: unknown) => errorMessage(e).replace(/^(validation|server|keyring):\s*/, '')
 
   async function loadServerLink(): Promise<void> {
     try {
       serverLink.value = await (await desktop()).GetServerLink()
     } catch (e: unknown) {
-      serverError.value = withoutPrefix(e)
+      serverError.value = errorMessage(e)
     }
   }
 
@@ -35,7 +34,7 @@ export function useSettingsServer() {
       serverURL.value = ''
       toast('Server connected.')
     } catch (e: unknown) {
-      serverError.value = withoutPrefix(e)
+      serverError.value = errorMessage(e)
     } finally {
       connecting.value = false
     }
@@ -48,7 +47,7 @@ export function useSettingsServer() {
     try {
       await (await desktop()).DisconnectServer()
     } catch (e: unknown) {
-      serverError.value = withoutPrefix(e)
+      serverError.value = errorMessage(e)
     }
     await loadServerLink()
     disconnecting.value = false
@@ -112,6 +111,6 @@ const serverExample = 'e.g. https://gitura.example.com'
     </p>
   </Transition>
   <Transition v-bind="alarm">
-    <p v-if="serverError" class="text-xs text-destructive" role="alert">{{ serverError }}</p>
+    <p v-if="serverError" class="text-xs text-danger" role="alert">{{ serverError }}</p>
   </Transition>
 </template>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { errorMessage } from '@/lib/utils'
+import { errorMessage, hasErrorCode } from '@/lib/utils'
 import { onMounted, computed, nextTick, provide, ref, watch, watchEffect } from 'vue'
 import { PageState } from '@/components/layout'
 import { SWAP } from '@/components/motion/motion'
@@ -253,9 +253,8 @@ async function postComment(comment: model.DraftCommentDTO, mode: 'draft' | 'imme
     return true
   } catch (err) {
     if (leftBehind(err)) return false
-    const message = errorMessage(err)
-    const moved = message.includes('conflict:') && !!comment.head_sha && comment.head_sha !== props.headSha
-    toast.error(moved ? 'The code changed since this comment was placed. Your text is kept: place the comment again on the current diff.' : 'Could not post the comment: ' + message)
+    const moved = hasErrorCode(err, 'conflict') && !!comment.head_sha && comment.head_sha !== props.headSha
+    toast.error(moved ? 'The code changed since this comment was placed. Your text is kept: place the comment again on the current diff.' : 'Could not post the comment: ' + errorMessage(err))
     return false
   }
 }
@@ -265,7 +264,7 @@ async function reload(): Promise<void> {
   reloading.value = true
   try {
     await Promise.all([
-      loadFiles(),
+      loadFiles(true),
       loadPendingReview(),
     ])
 

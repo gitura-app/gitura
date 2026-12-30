@@ -2,12 +2,13 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ArrowLeft, ChevronDown, Eye, FileText, Loader2, RotateCcw, Send } from '@lucide/vue'
 import { useEventListener, useIntervalFn, useNow } from '@vueuse/core'
+import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import { PageState, PageToolbar, TitleActions } from '@/components/layout'
+import { Switch } from '@/components/ui/switch'
+import { PageState, PageToolbar, ShortcutHint, TitleActions } from '@/components/layout'
 import GrillQuestionDetail from '@/components/grill/GrillQuestionDetail.vue'
 import GrillQuestionList from '@/components/grill/GrillQuestionList.vue'
 import GrillVisual from '@/components/grill/GrillVisual.vue'
@@ -19,7 +20,7 @@ import { GetGrill, SendGrill, SetGrillSubagent, VisualizeGrill } from '@/api/gri
 import type * as model from '@/types/model'
 import { onEvent } from '@/lib/platform/events'
 import { busy as agentBusy, finishAsked, isOpen, listening, mainAction, sortQuestions, unsettled, type GrillMain, type GrillMenu } from '@/lib/agents/grill'
-import { errorMessage } from '@/lib/utils'
+import { errorMessage, hasErrorCode } from '@/lib/utils'
 import { serverBuild } from '@/lib/platform/serverBuild'
 import { useRefreshKey } from '@/composables/useRefreshKey'
 import { useMobile, usePaneBack } from '@/composables/useMobile'
@@ -42,7 +43,9 @@ async function load(): Promise<void> {
     emit('title', g.topic)
   } catch (err) {
     if (seq !== latest) return
-    if (errorMessage(err).startsWith('notfound:') && grill.value) emit('close')
+    if (grill.value && hasErrorCode(err, 'notfound')) emit('close')
+    // A failed refresh keeps the grill on screen.
+    else if (grill.value) toast.error('Could not refresh the grill: ' + errorMessage(err))
     else loadError.value = errorMessage(err)
   }
 }
@@ -89,20 +92,6 @@ const action = computed(() =>
 const { busy: sending, start: send } = pending(() => act(() => SendGrill(props.grillId, false), 'send'))
 const openDoc = () => act(async () => (await desktop()).OpenGrillDoc(props.grillId), 'open the design doc')
 const askFinish = () => (confirming.value = true)
-// Opened from the menu, the dialog would return focus to the menu item, which is gone by then.
-const moreActions = ref<{ $el: HTMLElement } | null>(null)
-let refocus: HTMLElement | null = null
-const askFinishFromMenu = () => {
-  refocus = moreActions.value?.$el ?? null
-  askFinish()
-}
-function restoreFocus(e: Event) {
-  const el = refocus
-  refocus = null
-  if (!el?.isConnected) return
-  e.preventDefault()
-  el.focus()
-}
 
 // The dialog stays up until the send answers, so a failed one can be retried from it.
 const { busy: finishing, start: finish } = pending(async () => {
@@ -126,8 +115,8 @@ const MAIN: Record<GrillMain, { label: () => string; short: () => string; icon: 
   askMore: { label: () => 'Ask for more questions', short: () => 'More questions', icon: Send, run: send },
 }
 const MENU: Record<Exclude<GrillMenu, null>, { label: string; run: () => unknown }> = {
-  sendAndFinish: { label: 'Send and finish grill', run: askFinishFromMenu },
-  finishNow: { label: 'Finish grill now', run: askFinishFromMenu },
+  sendAndFinish: { label: 'Send and finish grill', run: askFinish },
+  finishNow: { label: 'Finish grill now', run: askFinish },
   sendOnly: { label: 'Send only', run: send },
   askMore: { label: 'Ask for more questions', run: send },
 }
@@ -168,6 +157,7 @@ onUnmounted(off)
   <PageState v-if="loadError && !grill" class="h-full" :error="loadError" @retry="load" />
   <div v-else-if="grill" class="flex h-full flex-col">
     <TitleActions>
+      <ShortcutHint v-if="action.main === 'send'" keys="Ctrl+Enter" class="max-md:hidden">to send</ShortcutHint>
       <div class="ml-1 flex justify-end">
         <Button size="xs" :variant="main.run ? 'default' : 'secondary'" :class="menu && 'rounded-r-none'" :disabled="!main.run" @click="main.run?.()">
           <component :is="main.icon" class="size-3.5" :class="action.main === 'working' && 'animate-spin'" aria-hidden="true" />
@@ -175,7 +165,7 @@ onUnmounted(off)
         </Button>
         <DropdownMenu v-if="menu">
           <DropdownMenuTrigger as-child>
-            <Button ref="moreActions" size="xs" :variant="main.run ? 'default' : 'secondary'" class="rounded-l-none border-l border-background/20 px-2" aria-label="More actions">
+            <Button size="xs" :variant="main.run ? 'default' : 'secondary'" class="rounded-l-none border-l border-background/20 px-2" aria-label="More actions">
               <ChevronDown class="size-3.5" />
             </Button>
           </DropdownMenuTrigger>
@@ -186,7 +176,7 @@ onUnmounted(off)
       </div>
     </TitleActions>
     <Dialog :open="confirming" @update:open="confirming = finishing || $event">
-      <DialogContent class="max-w-sm" @close-auto-focus="restoreFocus">
+      <DialogContent class="max-w-sm">
         <DialogHeader>
           <DialogTitle>Finish the grill?</DialogTitle>
           <DialogDescription>
@@ -216,8 +206,8 @@ onUnmounted(off)
         </Button>
       </template>
       <span v-if="nobodyListens" role="img" class="size-2 shrink-0 rounded-full bg-warning animate-in fade-in-0" title="No agent is listening. Sends wait until one resumes." aria-label="No agent is listening. Sends wait until one resumes." />
-      <label v-if="!finished" class="flex items-center gap-1.5 text-muted-foreground" title="The agent runs drawing and research in a subagent, which keeps the interview’s context small.">
-        <Checkbox :model-value="grill.use_subagent" @update:model-value="(v) => setSubagent(v === true)" /> <span class="max-md:hidden">Use subagent</span><span class="md:hidden">Subagent</span>
+      <label v-if="!finished" class="flex shrink-0 items-center gap-2 text-muted-foreground" title="The agent runs drawing and research in a subagent, which keeps the interview’s context small.">
+        <span class="max-md:hidden">Use subagent</span><span class="md:hidden">Subagent</span> <Switch :model-value="grill.use_subagent" @update:model-value="setSubagent" />
       </label>
       <Button v-if="!finished || visual?.version" :variant="showVisual ? 'secondary' : 'outline'" size="xs" :disabled="!showVisual && visual?.drawing && !hasVisual" @click="toggleVisual">
         <ArrowLeft v-if="showVisual" class="size-3.5" aria-hidden="true" />
@@ -245,4 +235,5 @@ onUnmounted(off)
       </Transition>
     </div>
   </div>
+  <PageState v-else class="h-full" loading="Loading design grill…" />
 </template>

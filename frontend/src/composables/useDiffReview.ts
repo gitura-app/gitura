@@ -4,7 +4,7 @@ import { AddDraftComment, DeleteDraftComment, DiscardPendingReview, GetFileDiff,
 import type * as model from '@/types/model'
 import type { ReviewTarget } from '@/types/pr'
 import { requirePR } from '@/composables/useReviewTarget'
-import { errorMessage } from '@/lib/utils'
+import { errorMessage, hasErrorCode } from '@/lib/utils'
 import { toast } from 'vue-sonner'
 import { toggleRef } from '@/composables/useToggles'
 import { checkoutClosed } from '@/lib/pr/localReview'
@@ -91,8 +91,11 @@ export function useDiffReview(target: () => ReviewTarget, onClosed: (session: nu
 
   // ── Actions ────────────────────────────────────────────────────────────────
 
-  /** An earlier error stays until this load answers, so a retry does not blank the message first. */
-  async function loadFiles(): Promise<void> {
+  /**
+   * An earlier error stays until this load answers, so a retry does not blank the message first. A caller that reports
+   * filesError itself passes `quiet`.
+   */
+  async function loadFiles(quiet = false): Promise<void> {
     filesLoading.value = true
     const at = target()
     try {
@@ -110,7 +113,7 @@ export function useDiffReview(target: () => ReviewTarget, onClosed: (session: nu
       if (closed(at, err)) return
       filesError.value = errorMessage(err)
       // The error screen only shows when there are no files, so a failed refresh needs its own notice.
-      if (files.value.length) toast.error('Could not refresh files: ' + filesError.value)
+      if (files.value.length && !quiet) toast.error('Could not refresh files: ' + filesError.value)
     } finally {
       filesLoading.value = false
     }
@@ -229,11 +232,7 @@ export function useDiffReview(target: () => ReviewTarget, onClosed: (session: nu
   }
 
   async function addDraftComment(comment: model.DraftCommentDTO): Promise<void> {
-    try {
-      await draftWrite((at) => AddDraftComment(at, comment))
-    } catch (err) {
-      throw new Error(errorMessage(err))
-    }
+    await draftWrite((at) => AddDraftComment(at, comment))
   }
 
   async function postImmediateComment(comment: model.DraftCommentDTO): Promise<model.ReviewCommentDTO> {
@@ -289,8 +288,7 @@ export function useDiffReview(target: () => ReviewTarget, onClosed: (session: nu
     } catch (err) {
       if (closed(at, err)) return false
       pendingReview.value = null
-      const message = errorMessage(err)
-      if (message.includes('conflict:')) toast.error('Could not load the pending review: ' + message)
+      if (hasErrorCode(err, 'conflict')) toast.error('Could not load the pending review: ' + errorMessage(err))
       return false
     }
   }

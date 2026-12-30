@@ -83,7 +83,7 @@ describe('ProposedReply', () => {
     await button(w, 'Post reply')?.trigger('click')
     await flushPromises()
     await w.setProps({ proposal: { ...proposal, body: 'My words', error: 'github: 502', created_at: '2026-01-01T01:00:00Z' } })
-    expect(w.get('[role="alert"]').text()).toBe('github: 502')
+    expect(w.get('[role="alert"]').text()).toBe('GitHub: 502')
     expect(w.get('textarea').element.value).toBe('My words')
     expect(w.find('[role="status"]').exists()).toBe(false)
     expect(posted).not.toHaveBeenCalled()

@@ -46,12 +46,14 @@ vi.mock('@wailsio/runtime', () => ({
   Events: { On: (...args: unknown[]) => onEvent(...args) },
 }))
 
+const unsent = vi.hoisted(() => ({ count: 0 }))
 // Stands in for the review view reporting the PR's state after a merge.
 vi.mock('@/pages/PRReviewPage.vue', () => ({
   default: defineComponent({
     props: { prItem: { type: Object, required: true }, tab: String },
     emits: ['update-pr-meta', 'close-review'],
-    setup(props, { emit }) {
+    setup(props, { emit, expose }) {
+      expose({ draftsSettled: async () => {}, unsentCount: () => unsent.count })
       emit('update-pr-meta', { ...props.prItem, state: 'merged' })
       return () => h('button', { id: 'close-review', 'data-tab': props.tab, onClick: () => emit('close-review') }, 'review')
     },
@@ -180,6 +182,31 @@ describe('App leaving a review after merge', () => {
     await flushPromises()
 
     expect(quit).toHaveBeenCalledOnce()
+  })
+})
+
+describe('App leaving a review', () => {
+  it('asks before it drops comments that are not in the review yet', async () => {
+    unsent.count = 2
+    listOpenPRs.mockResolvedValue({ items: [pr(1)] })
+    const TitleStrip = defineComponent({ emits: ['back'], setup: (_, { emit }) => () => h('button', { id: 'back', onClick: () => emit('back') }) })
+    const wrapper = mount(App, { global: { stubs: { SideRail: true, TitleStrip } } })
+    await flushPromises()
+    await wrapper.get('[role="list"] > li button').trigger('click')
+    await flushPromises()
+    const answer = async (label: string) => {
+      await wrapper.get('#back').trigger('click')
+      await flushPromises()
+      expect(document.body.querySelector('[role="dialog"]')?.textContent).toContain('2 comments aren’t in your review yet')
+      ;[...document.body.querySelectorAll<HTMLElement>('[role="dialog"] button')].find((b) => b.textContent === label)?.click()
+      await flushPromises()
+    }
+
+    await answer('Stay')
+    expect(wrapper.find('#close-review').exists()).toBe(true)
+    await answer('Discard and continue')
+    expect(wrapper.find('#close-review').exists()).toBe(false)
+    unsent.count = 0
   })
 })
 

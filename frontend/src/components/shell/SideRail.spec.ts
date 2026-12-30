@@ -22,7 +22,7 @@ describe('SideRail view badges', () => {
     expect(conversation.attributes('aria-label')).toBe('Conversation (3 unresolved threads)')
     expect(conversation.get('span').text()).toBe('3')
 
-    expect(wrapper.get('[aria-label^="Files changed"]').get('span').text()).toBe('99+')
+    expect(wrapper.get('[aria-label^="Files"]').get('span').text()).toBe('99+')
   })
 })
 

@@ -180,11 +180,11 @@ export function useCommentThreads(pr: PRId, keep: (rootId: number) => boolean = 
   }
 
   function resolveThread(rootId: number): Promise<void> {
-    return setResolved(rootId, true, () => ResolveThread(pr, rootId), 'Could not resolve conversation')
+    return setResolved(rootId, true, () => ResolveThread(pr, rootId), 'Could not resolve the thread')
   }
 
   function unresolveThread(rootId: number): Promise<void> {
-    return setResolved(rootId, false, () => UnresolveThread(pr, rootId), 'Could not unresolve conversation')
+    return setResolved(rootId, false, () => UnresolveThread(pr, rootId), 'Could not unresolve the thread')
   }
 
   /** Shows thread rootId resolved, for one the backend has resolved already. */

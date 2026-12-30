@@ -14,11 +14,13 @@ import type * as model from '@/types/model'
 import { onEvent } from '@/lib/platform/events'
 import { useRefreshKey } from '@/composables/useRefreshKey'
 import { useMobile, usePaneBack } from '@/composables/useMobile'
-import { age, snippet, sourceHue } from '@/lib/agents/inbox'
+import { snippet, sourceHue } from '@/lib/agents/inbox'
+import { formatAge } from '@/lib/time'
 import { ROW_PAD, rowTone } from '@/lib/listRow'
 import { errorMessage } from '@/lib/utils'
 
 const items = ref<model.InboxItem[] | null>(null)
+const loadError = ref('')
 const showDone = ref(false)
 const source = ref<string>()
 const selectedId = ref<string>()
@@ -41,12 +43,14 @@ async function load(): Promise<void> {
     const list = await ListInboxItems()
     if (seq !== latestList) return
     items.value = list
+    loadError.value = ''
     // A phone starts on the list, and goes back to it when the open item goes away.
     if (!selectedId.value || !list.some((i) => i.id === selectedId.value)) selectedId.value = mobile.value ? undefined : list.find((i) => i.status !== 'done')?.id
   } catch (err) {
     if (seq !== latestList) return
-    items.value ??= []
-    toast.error('Could not load the inbox: ' + errorMessage(err))
+    // A failed refresh keeps the list on screen.
+    if (items.value) toast.error('Could not refresh the inbox: ' + errorMessage(err))
+    else loadError.value = errorMessage(err)
   }
 }
 
@@ -130,7 +134,8 @@ onUnmounted(off)
 </script>
 
 <template>
-  <div class="grid h-full grid-cols-[20rem_minmax(0,1fr)] max-md:grid-cols-[minmax(0,1fr)]">
+  <PageState v-if="loadError && !items" class="h-full" title="Could not load the inbox" :error="loadError" @retry="load" />
+  <div v-else class="grid h-full grid-cols-[20rem_minmax(0,1fr)] max-md:grid-cols-[minmax(0,1fr)]">
     <SidePane aria-label="Inbox items" :mobile-hidden="selectedId !== undefined || items?.length === 0">
       <template #header>
         <InboxSourceChip v-if="source" :source="source" :hue="sourceHue(source)" active clearable @pick="filter(undefined)" />
@@ -156,14 +161,15 @@ onUnmounted(off)
                     class="relative z-10 min-w-0"
                     @pick="filter(i.source)"
                   />
-                  <span class="ml-auto grid shrink-0 justify-items-end [grid-template-areas:'slot']">
-                    <span class="tabular-nums [grid-area:slot]" :class="i.status !== 'done' && 'group-hover:invisible group-has-focus-visible:invisible'">
-                      {{ i.status === 'actioned' ? 'Sent' : age(i.created_at) }}
+                  <!-- The age and Dismiss swap on hover; a phone has none, so it shows both side by side. -->
+                  <span class="ml-auto grid shrink-0 justify-items-end [grid-template-areas:'slot'] max-md:flex max-md:items-center max-md:gap-2">
+                    <span class="tabular-nums [grid-area:slot]" :class="i.status !== 'done' && 'md:group-hover:invisible md:group-has-focus-visible:invisible'">
+                      {{ i.status === 'actioned' ? 'Sent' : formatAge(i.created_at) }}
                     </span>
                     <button
                       v-if="i.status !== 'done'"
                       type="button"
-                      class="invisible relative z-10 inline-flex items-center gap-1 rounded-md border border-border bg-background px-1.5 py-px text-xs text-foreground [grid-area:slot] transition-colors duration-fast hover:bg-accent focus-visible:visible group-hover:visible group-has-focus-visible:visible"
+                      class="invisible relative z-10 inline-flex items-center gap-1 rounded-md border border-border bg-background px-1.5 py-px text-xs text-foreground [grid-area:slot] transition-colors duration-fast hover:bg-accent focus-visible:visible group-hover:visible group-has-focus-visible:visible max-md:visible max-md:after:absolute max-md:after:-inset-2"
                       :aria-label="`Dismiss ${i.title}`"
                       @click="dismiss(i)"
                     ><Check class="size-3" aria-hidden="true" />Dismiss</button>

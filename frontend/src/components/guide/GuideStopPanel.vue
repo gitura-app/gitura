@@ -9,7 +9,7 @@ import BusyLabel from '@/components/motion/BusyLabel.vue'
 import { collapse, collapsible } from '@/components/motion/motion'
 import { reducedMotion } from '@/components/motion/wow'
 import type * as model from '@/types/model'
-import { nextRevision, VERDICT_LABELS, type StopVerdict, type UnsavedComment } from '@/lib/agents/guide'
+import { nextRevision, parsePRRef, VERDICT_LABELS, type StopVerdict, type UnsavedComment } from '@/lib/agents/guide'
 import { serverBuild } from '@/lib/platform/serverBuild'
 import GuideMessageList from './GuideMessageList.vue'
 import GuideRiskBadge from './GuideRiskBadge.vue'
@@ -37,7 +37,6 @@ const emit = defineEmits<{
   (e: 'comment', stopId: string, comment: string, revision: number): void
   (e: 'message', body: string, done: (sent: boolean) => void): void
   (e: 'focus', focus: model.GuideFocus): void
-  (e: 'open-pr'): void
   (e: 'pick-folder'): void
   (e: 'update:draft', text: string): void
 }>()
@@ -102,6 +101,10 @@ function pinBottom(e: TransitionEvent): void {
 }
 
 const lines = (f: model.GuideFocus) => (f.start_line ? `:${f.start_line}${f.end_line && f.end_line !== f.start_line ? `–${f.end_line}` : ''}` : '')
+const prURL = computed(() => {
+  const pr = parsePRRef(props.stop.pr ?? '')
+  return pr ? `https://github.com/${pr.owner}/${pr.repo}/pull/${pr.number}` : undefined
+})
 const target = computed(() => props.stop.pr || props.localPath || props.stop.local?.repo || props.stop.local?.path || '')
 </script>
 
@@ -116,9 +119,9 @@ const target = computed(() => props.stop.pr || props.localPath || props.stop.loc
         </div>
         <div class="flex items-center gap-1 text-xs text-muted-foreground">
           <span v-if="stop.group" class="shrink-0">{{ stop.group }} ·</span>
-          <button v-if="stop.pr" type="button" class="flex min-w-0 items-center gap-1 font-mono hover:text-foreground" @click="emit('open-pr')">
+          <a v-if="stop.pr" :href="prURL" target="_blank" rel="noopener noreferrer" class="flex min-w-0 items-center gap-1 font-mono hover:text-foreground">
             <span class="truncate">{{ target }}</span><ExternalLink class="size-3 shrink-0" aria-hidden="true" />
-          </button>
+          </a>
           <template v-else>
             <span class="min-w-0 truncate font-mono" :title="target">{{ target }}</span>
             <span class="shrink-0">({{ stop.local?.base === 'HEAD' ? 'uncommitted' : 'branch changes' }})</span>

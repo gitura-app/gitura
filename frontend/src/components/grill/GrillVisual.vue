@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { Button } from '@/components/ui/button'
-import { Composer, PageState } from '@/components/layout'
+import { Composer, PageState, ShortcutHint } from '@/components/layout'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Textarea } from '@/components/ui/textarea'
 import GuideMessageList from '@/components/guide/GuideMessageList.vue'
@@ -12,7 +12,7 @@ import { StageGrillAction, UnstageGrillAction } from '@/api/grill'
 import type * as model from '@/types/model'
 import { closed } from '@/lib/agents/grill'
 import GrillStagedNote from './GrillStagedNote.vue'
-import { act, onEnter, pending } from './act'
+import { act, onCtrlEnter, pending } from './act'
 
 const props = defineProps<{ grill: model.GrillSession }>()
 
@@ -49,8 +49,9 @@ const unstage = (a: model.GrillAction) => act(() => UnstageGrillAction(props.gri
           </div>
         </Transition>
         <Composer v-if="!closed(grill)" class="-mx-4 px-4">
-          <Textarea v-model="draft" aria-label="Feedback on the visual" placeholder="e.g. Put the streak count on the left" rows="2" @keydown.enter.exact="onEnter($event, addFeedback)" />
+          <Textarea v-model="draft" aria-label="Feedback on the visual" placeholder="e.g. Put the streak count on the left" rows="2" @keydown="onCtrlEnter($event, addFeedback)" />
           <template #end>
+            <ShortcutHint v-if="draft.trim()" keys="Ctrl+Enter" class="max-md:hidden">to add</ShortcutHint>
             <Button size="sm" variant="secondary" :disabled="!draft.trim()" @click="addFeedback"><BusyLabel :busy="adding">Add feedback</BusyLabel></Button>
           </template>
         </Composer>

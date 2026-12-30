@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { errorMessage } from '@/lib/utils'
+import { errorMessage, hasErrorCode } from '@/lib/utils'
 import { computed, ref } from 'vue'
 import type * as model from '@/types/model'
 import { CommitSuggestion } from '@/api/pr'
@@ -69,17 +69,14 @@ async function handleCommit() {
     showInput.value = false
     emit('committed', result)
   } catch (e: unknown) {
-    const msg = errorMessage(e)
-    if (msg.includes('github:conflict')) {
-      error.value = 'Conflict: the file has changed since this suggestion was made. Please re-review the latest version.'
-    } else if (msg.startsWith('validation:')) {
-      error.value = msg.replace('validation:', '').trim()
-    } else if (msg.startsWith('conflict:')) {
+    if (String(e).includes('github:conflict')) {
+      error.value = 'Conflict: the file has changed since this suggestion was made. Review the latest version.'
+    } else if (hasErrorCode(e, 'conflict')) {
       const shown = chosenBody !== props.comment.body
       error.value = shown ? 'This suggestion was edited. Check the new version above, then commit it.' : 'This suggestion was edited. Refresh to see the latest version.'
       chosenBody = props.comment.body
     } else {
-      error.value = msg.replace('github:', '').trim() || 'Failed to commit suggestion.'
+      error.value = errorMessage(e) || 'Could not commit the suggestion.'
     }
   } finally {
     submitting.value = false
@@ -127,7 +124,7 @@ async function handleCommit() {
           @click="openInput"
         >
           <GitCommit class="h-4 w-4" aria-hidden="true" />
-          Accept Suggestion
+          Accept suggestion
         </Button>
       </div>
 
@@ -143,27 +140,25 @@ async function handleCommit() {
           />
           <Button
             size="sm"
-           
-            :disabled="submitting || !commitMessage.trim()"
-            aria-label="Confirm and commit suggestion"
-            @click="handleCommit"
-          >
-            <BusyLabel :busy="submitting">Commit</BusyLabel>
-          </Button>
-          <Button
-            size="sm"
             variant="ghost"
-           
             :disabled="submitting"
             aria-label="Cancel committing suggestion"
             @click="showInput = false; error = ''"
           >
             Cancel
           </Button>
+          <Button
+            size="sm"
+            :disabled="submitting || !commitMessage.trim()"
+            aria-label="Confirm and commit suggestion"
+            @click="handleCommit"
+          >
+            <BusyLabel :busy="submitting">Commit</BusyLabel>
+          </Button>
         </div>
         <Transition v-bind="collapse">
           <div v-if="error" :class="collapsible">
-            <div class="min-h-0"><p class="pt-2 text-xs text-destructive" role="alert">{{ error }}</p></div>
+            <div class="min-h-0"><p class="pt-2 text-xs text-danger" role="alert">{{ error }}</p></div>
           </div>
         </Transition>
       </div>

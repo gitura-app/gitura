@@ -40,7 +40,7 @@
     <div class="flex-1 min-w-0 flex flex-col overflow-hidden">
     <TitleStrip
       :meta="authState.is_authenticated ? navMeta : null"
-      :fallback="!authState.is_authenticated ? 'gitura' : currentPage === 'guide' ? guideTitle : currentPage === 'guides' ? 'Guided reviews' : currentPage === 'grill' ? grillTitle : currentPage === 'grills' ? 'Design grills' : currentPage === 'inbox' ? 'Inbox' : !focused ? 'Pull Requests' : 'gitura'"
+      :fallback="!authState.is_authenticated ? 'gitura' : currentPage === 'guide' ? guideTitle : currentPage === 'guides' ? 'Guided reviews' : currentPage === 'grill' ? grillTitle : currentPage === 'grills' ? 'Design grills' : currentPage === 'inbox' ? 'Inbox' : !focused ? 'Pull requests' : 'gitura'"
       :local-label="authState.is_authenticated && currentPage === 'local' ? localLabel : undefined"
       :focused="focused !== false"
       :back-label="currentPage === 'guide' ? 'Back to guided reviews' : currentPage === 'grill' ? 'Back to design grills' : undefined"
@@ -71,6 +71,7 @@
           />
           <PRReviewPage
             v-else-if="page === 'review' && selectedPRItem"
+            ref="reviewPage"
             :key="prKey(selectedPRItem)"
             :class="cell"
             :pr-item="selectedPRItem"
@@ -79,7 +80,7 @@
             @open-review="handleOpenReview"
             @close-review="focused ? quit() : handleCloseReview()"
           />
-          <LocalReviewPage v-else-if="page === 'local'" :key="localPath" :class="cell" :path="localPath" />
+          <LocalReviewPage v-else-if="page === 'local'" ref="localPage" :key="localPath" :class="cell" :path="localPath" />
           <GuideListPage v-else-if="page === 'guides' && focused === false" :class="cell" @open="openGuide" />
           <GuidePage
             v-else-if="page === 'guide' && guideId"
@@ -125,7 +126,7 @@
     />
 
     <Dialog :open="settingsDialogOpen" @update:open="settingsDialogOpen = $event">
-      <DialogContent class="flex h-[min(34rem,85vh)] gap-0 overflow-hidden p-0 border border-border sm:max-w-3xl *:data-[slot=dialog-close]:top-3 max-md:h-dvh max-md:max-w-none max-md:rounded-none max-md:border-0" :aria-describedby="undefined">
+      <DialogContent class="flex h-[min(34rem,85vh)] gap-0 overflow-hidden p-0 border border-border sm:max-w-3xl *:data-[slot=dialog-close]:top-3 max-md:h-dvh max-md:w-full max-md:max-w-none max-md:rounded-none max-md:border-0" :aria-describedby="undefined">
         <SettingsPage />
       </DialogContent>
     </Dialog>
@@ -134,6 +135,7 @@
     <PRSearchDialog v-if="railLayout && focused === false" v-model:open="searchOpen" :current="reviewNavMeta" @open-review="openFromSearch" />
 
     <ImageZoom />
+    <UnsentCommentsDialog ref="unsentDialog" />
     </div>
     <!-- The rim of the circle the app is revealed through: a quarter of its final size, scaled up with it. -->
     <div
@@ -175,6 +177,7 @@ import { dropForeignPushSubscription, turnOffPushHere } from '@/composables/useP
 import SideRail from '@/components/shell/SideRail.vue'
 import BottomNav from '@/components/shell/BottomNav.vue'
 import TitleStrip from '@/components/shell/TitleStrip.vue'
+import UnsentCommentsDialog from '@/components/shell/UnsentCommentsDialog.vue'
 import ImageZoom from '@/components/shell/ImageZoom.vue'
 import { morphing } from '@/components/shell/morph'
 import '@/components/shell/viewTransitions.css'
@@ -223,13 +226,18 @@ const cell = 'col-start-1 row-start-1 min-h-0 min-w-0'
 const { pageMotion, pageScroll, morphPage } = usePageMotion(page)
 
 const guidePage = ref<InstanceType<typeof GuidePage> | null>(null)
+const reviewPage = ref<InstanceType<typeof PRReviewPage> | null>(null)
+const localPage = ref<InstanceType<typeof LocalReviewPage> | null>(null)
+const unsentDialog = ref<InstanceType<typeof UnsentCommentsDialog> | null>(null)
 
 /**
  * Changes the page as the view transition `page`; `pr` is the pull request whose title flies between its row and the
- * title strip. Leaving a guided review first asks about the unsent drafts of the PR or checkout it has open.
+ * title strip. Leaving a review first asks about the comments it would drop.
  */
 async function turnPage(back: boolean, pr: PRRef | null, change: () => void) {
   if (currentPage.value === 'guide' && guidePage.value) return guidePage.value.leave(() => void morphPage(back, pr, change))
+  const open = currentPage.value === 'review' ? reviewPage.value : currentPage.value === 'local' ? localPage.value : null
+  if (open) return unsentDialog.value?.guard(open, () => void morphPage(back, pr, change))
   return morphPage(back, pr, change)
 }
 
@@ -376,7 +384,9 @@ useVimKeys({
 const openTab = ref<ReviewTab>('overview')
 
 function handleOpenReview(item: PRRef, tab: ReviewTab = 'overview') {
-  void turnPage(false, item, () => {
+  // Already open: the page stays, and its comments with it.
+  const stays = currentPage.value === 'review' && !!selectedPRItem.value && samePR(selectedPRItem.value, item)
+  void (stays ? morphPage : turnPage)(false, item, () => {
     openTab.value = tab
     selectedPRItem.value = item
     reviewNavMeta.value = { ...item }
@@ -391,7 +401,8 @@ function openProposals(pr: PRRef) {
 }
 
 function handleOpenLocal(path: string) {
-  void turnPage(false, null, () => {
+  const stays = currentPage.value === 'local' && localPath.value === path
+  void (stays ? morphPage : turnPage)(false, null, () => {
     localPath.value = path
     currentPage.value = 'local'
   })

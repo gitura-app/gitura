@@ -242,7 +242,7 @@ describe('PRReviewPage merge head', () => {
   it('does not merge a stack it cannot list', async () => {
     vi.mocked(GetPRStack).mockRejectedValueOnce(new Error('github: down'))
     const { wrapper, dialog, button } = await askToMergeStacked()
-    expect(dialog()?.textContent).toContain('github: down')
+    expect(dialog()?.textContent).toContain('GitHub: down')
     expect(button('Merge')?.disabled).toBe(true)
     wrapper.unmount()
   })

@@ -160,7 +160,7 @@ describe('GuidePage leaving a change with unsent comments', () => {
 
   it("leaves a PR's pending review alone and drops only what is not in it yet", async () => {
     const { asked, shown } = await leave({ pr: 'o/r#1' })
-    expect(asked).toContain("1 comment isn't in your review yet")
+    expect(asked).toContain('1 comment isn’t in your review yet')
     expect(discard).not.toHaveBeenCalled()
     expect(shown).toBe('b')
   })

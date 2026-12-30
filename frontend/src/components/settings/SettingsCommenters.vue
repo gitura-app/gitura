@@ -11,7 +11,7 @@ export function useSettingsCommenters() {
 
   const composingCommenter = ref(false)
   const newLogin = ref('')
-  const addError = ref('')
+  const commenterError = ref('')
   const adding = ref(false)
 
   async function load(): Promise<void> {
@@ -25,14 +25,14 @@ export function useSettingsCommenters() {
   function closeCommenterInput(): void {
     composingCommenter.value = false
     newLogin.value = ''
-    addError.value = ''
+    commenterError.value = ''
   }
 
   async function handleAdd() {
     const login = newLogin.value.trim()
     if (adding.value) return
     if (!login) {
-      addError.value = 'Enter a GitHub username.'
+      commenterError.value = 'Enter a GitHub username.'
       return
     }
     adding.value = true
@@ -41,8 +41,7 @@ export function useSettingsCommenters() {
       commenters.value = await GetIgnoredCommenters()
       closeCommenterInput()
     } catch (e: unknown) {
-      const msg = errorMessage(e)
-      addError.value = msg.replace('validation:', '').trim() || 'Failed to add commenter.'
+      commenterError.value = errorMessage(e)
     } finally {
       adding.value = false
     }
@@ -51,13 +50,14 @@ export function useSettingsCommenters() {
   async function handleRemove(login: string) {
     try {
       await RemoveIgnoredCommenter(login)
-      commenters.value = await GetIgnoredCommenters()
-    } catch {
-      // ignore — list will be stale at worst
+      commenters.value = (commenters.value ?? []).filter((c) => c.login !== login)
+      commenterError.value = ''
+    } catch (e: unknown) {
+      commenterError.value = 'Could not remove the commenter: ' + errorMessage(e)
     }
   }
 
-  return { commenters, loadError, composingCommenter, newLogin, addError, adding, load, closeCommenterInput, handleAdd, handleRemove }
+  return { commenters, loadError, composingCommenter, newLogin, commenterError, adding, load, closeCommenterInput, handleAdd, handleRemove }
 }
 
 export type SettingsCommentersState = ReturnType<typeof useSettingsCommenters>
@@ -71,7 +71,7 @@ import { Trash2, UserX } from '@lucide/vue'
 import { alarm, box, row, rowDelay, rows } from './styles'
 
 const props = defineProps<{ state: SettingsCommentersState }>()
-const { commenters, loadError, composingCommenter, newLogin, addError, adding, closeCommenterInput, handleAdd, handleRemove } = props.state
+const { commenters, loadError, composingCommenter, newLogin, commenterError, adding, closeCommenterInput, handleAdd, handleRemove } = props.state
 const vFocus = { mounted: (el: HTMLElement) => el.focus() }
 </script>
 
@@ -103,7 +103,7 @@ const vFocus = { mounted: (el: HTMLElement) => el.focus() }
     <TransitionGroup tag="ul" v-bind="rows" class="divide-y divide-border" aria-label="Ignored commenters list">
       <li v-if="loadError" key="error" class="grid" role="alert">
         <div class="min-h-0 overflow-hidden">
-          <p class="px-4 py-3 text-xs text-destructive">{{ loadError }}</p>
+          <p class="px-4 py-3 text-xs text-danger">{{ loadError }}</p>
         </div>
       </li>
       <li v-else-if="commenters?.length === 0" key="empty" class="grid">
@@ -120,6 +120,7 @@ const vFocus = { mounted: (el: HTMLElement) => el.focus() }
               size="icon-2xs"
               class="text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 max-md:opacity-100 focus-visible:opacity-100"
               :aria-label="`Remove ${item.login} from ignored commenters`"
+              title="Remove"
               @click="handleRemove(item.login)"
             >
               <Trash2 class="size-3.5" aria-hidden="true" />
@@ -130,6 +131,6 @@ const vFocus = { mounted: (el: HTMLElement) => el.focus() }
     </TransitionGroup>
   </div>
   <Transition v-bind="alarm">
-    <p v-if="addError" class="text-xs text-destructive" role="alert">{{ addError }}</p>
+    <p v-if="commenterError" class="text-xs text-danger" role="alert">{{ commenterError }}</p>
   </Transition>
 </template>

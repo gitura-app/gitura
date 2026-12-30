@@ -28,7 +28,18 @@ vi.mock('@/composables/useMobile', async (importOriginal) => {
   const { ref } = await import('vue')
   return { ...(await importOriginal<object>()), useMobile: () => ref(phone.on) }
 })
-vi.mock('@wailsio/runtime', async (importOriginal) => ({ ...(await importOriginal<object>()), Events: { On: () => () => {} } }))
+const events = vi.hoisted(() => ({ handlers: new Map<string, (e: { data: unknown }) => void>() }))
+vi.mock('@wailsio/runtime', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  Events: {
+    On: (name: string, fn: (e: { data: unknown }) => void) => {
+      events.handlers.set(name, fn)
+      return () => events.handlers.delete(name)
+    },
+  },
+}))
+const toastError = vi.hoisted(() => vi.fn())
+vi.mock('vue-sonner', () => ({ toast: { error: toastError } }))
 
 function session(over: Partial<model.GrillSession> = {}): model.GrillSession {
   const q = (id: string, status: string, answer: model.GrillAnswer | null = null) => ({
@@ -100,6 +111,22 @@ describe('GrillPage', () => {
     expect(w.find('h2').exists()).toBe(false)
     await w.findAll('nav button').find((b) => b.text() === 'Question q2')?.trigger('click')
     expect(w.find('h2').text()).toBe('Question q2')
+    w.unmount()
+  })
+
+  it('keeps a loaded grill on screen when a refresh fails, and closes once the grill is gone', async () => {
+    const w = await open(session())
+    api.GetGrill.mockRejectedValueOnce(new Error('offline'))
+    events.handlers.get('grill:updated')?.({ data: { session_id: 'g' } })
+    await flushPromises()
+    expect(toastError).toHaveBeenCalledWith('Could not refresh the grill: offline')
+    expect(w.find('h2').text()).toBe('Question q1')
+    expect(w.emitted('close')).toBeUndefined()
+
+    api.GetGrill.mockRejectedValueOnce(new Error('notfound: no such design grill or question'))
+    events.handlers.get('grill:updated')?.({ data: { session_id: 'g' } })
+    await flushPromises()
+    expect(w.emitted('close')).toHaveLength(1)
     w.unmount()
   })
 
@@ -184,6 +211,8 @@ describe('GrillPage', () => {
     expect(box.element.closest('footer')).toBe(w.get('aside[aria-label="Feedback on the visual"] [data-slot="scroll-area-viewport"] footer').element)
     await box.setValue('Move the streak left')
     await box.trigger('keydown', { key: 'Enter' })
+    expect(api.StageGrillAction).not.toHaveBeenCalled()
+    await box.trigger('keydown', { key: 'Enter', ctrlKey: true })
     expect(api.StageGrillAction).toHaveBeenCalledWith('g', expect.objectContaining({ type: 'visual_feedback', text: 'Move the streak left' }))
     w.unmount()
   })

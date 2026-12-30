@@ -7,11 +7,11 @@ import { Composer, SectionHeading } from '@/components/layout'
 import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
 import BusyLabel from '@/components/motion/BusyLabel.vue'
 import type * as model from '@/types/model'
-import { age, awaitingCommand, lastCommandError, replyStatus, sourceHue } from '@/lib/agents/inbox'
+import { awaitingCommand, lastCommandError, replyStatus, sourceHue } from '@/lib/agents/inbox'
 import InboxSourceChip from './InboxSourceChip.vue'
 import InboxConversation from './InboxConversation.vue'
 import InboxReplyCommand from './InboxReplyCommand.vue'
-import { formatDateTime } from '@/lib/time'
+import { formatAge, formatDateTime } from '@/lib/time'
 
 /** One inbox item in the reading pane: its body in full, links, the conversation under it, and the response composer at its end. */
 const props = defineProps<{
@@ -78,7 +78,7 @@ function onKeydown(e: KeyboardEvent): void {
       <div class="mx-auto max-w-3xl px-6 py-5 max-md:px-4">
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
           <InboxSourceChip :source="item.source" :hue="sourceHue(item.source)" @pick="emit('filter', item.source)" />
-          <time :datetime="postedAt" :title="formatDateTime(postedAt)">{{ age(postedAt) }}</time>
+          <time :datetime="postedAt" :title="formatDateTime(postedAt)">{{ formatAge(postedAt) }}</time>
           <span v-if="item.repo" class="max-w-full truncate" :title="item.repo">{{ item.repo }}</span>
         </div>
         <h1 class="mt-1 text-lg font-semibold break-words">{{ item.title }}</h1>
@@ -124,7 +124,7 @@ function onKeydown(e: KeyboardEvent): void {
           <p
             v-if="failure"
             role="alert"
-            class="rounded-md bg-destructive/10 px-2 py-1.5 text-xs text-destructive animate-in fade-in-0 slide-in-from-bottom-1 animation-duration-base"
+            class="rounded-md bg-destructive/10 px-2 py-1.5 text-xs text-danger animate-in fade-in-0 slide-in-from-bottom-1 animation-duration-base"
           >The reply command failed, so the agent may not have your response. Its error is in the conversation above.</p>
           <div v-else-if="waiting && item.reply_host" class="flex items-center gap-2">
             <p role="status" class="min-w-0 flex-1 text-xs text-muted-foreground">{{ replyStatus(item) }}</p>

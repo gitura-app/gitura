@@ -25,6 +25,18 @@ const emits = defineEmits<DialogContentEmits>()
 const delegatedProps = reactiveOmit(props, "class")
 
 const forwarded = useForwardPropsEmits(delegatedProps, emits)
+
+// Opened from a menu item, which is gone by the time the dialog closes: focus goes back to the menu's button instead.
+let opener: HTMLElement | null = null
+function rememberOpener() {
+  const menu = document.activeElement?.closest('[role="menu"]')
+  opener = menu ? document.getElementById(menu.getAttribute('aria-labelledby') ?? '') : null
+}
+function returnFocus(e: Event) {
+  if (e.defaultPrevented || !opener?.isConnected) return
+  e.preventDefault()
+  opener.focus()
+}
 </script>
 
 <template>
@@ -33,9 +45,11 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits)
     <DialogContent
       data-slot="dialog-content"
       v-bind="{ ...$attrs, ...forwarded }"
+      @open-auto-focus="rememberOpener"
+      @close-auto-focus="returnFocus"
       :class="
         cn(
-          'bg-background ease-out ui-dialog-in data-[state=closed]:animate-out data-[state=closed]:animation-duration-base data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-[min(32rem,calc(100%-2rem))] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border p-6 shadow-lg',
+          'bg-background ease-out ui-dialog-in data-[state=closed]:animate-out data-[state=closed]:animation-duration-base data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 fixed top-[50%] left-[50%] z-50 grid w-[calc(100%-2rem)] max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border p-6 shadow-lg',
           props.class,
         )"
     >

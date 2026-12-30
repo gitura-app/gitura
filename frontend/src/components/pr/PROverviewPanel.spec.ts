@@ -87,6 +87,33 @@ describe('PROverviewPanel activity layout', () => {
   })
 })
 
+describe('PROverviewPanel load failures', () => {
+  const retry = async (props: { overview: model.PROverviewDTO | null; error?: string; timelineError?: string; mode?: 'timeline' }) => {
+    const wrapper = mount(PROverviewPanel, { props: { timeline: null, threads: [], ...props }, global })
+    const alert = wrapper.get('[role="alert"]')
+    await alert.get('button').trigger('click')
+    return { text: alert.text(), emitted: wrapper.emitted() }
+  }
+
+  it('says why the overview is missing and offers Retry', async () => {
+    const { text, emitted } = await retry({ overview: null, error: 'GitHub: 502' })
+    expect(text).toContain('Could not load the overview')
+    expect(text).toContain('GitHub: 502')
+    expect(emitted.retry).toHaveLength(1)
+  })
+
+  it('says why the timeline is missing and offers Retry', async () => {
+    const { text, emitted } = await retry({ overview: overview({}), timelineError: 'GitHub: 502', mode: 'timeline' })
+    expect(text).toContain('Could not load the timeline')
+    expect(text).toContain('GitHub: 502')
+    expect(emitted['retry-timeline']).toHaveLength(1)
+  })
+
+  it('shows that the overview is loading while there is no error', () => {
+    expect(mount(PROverviewPanel, { props: { overview: null, timeline: null, threads: [] }, global }).get('[role="status"]').text()).toBe('Loading overview…')
+  })
+})
+
 describe('PROverviewPanel review numbers', () => {
   it('labels reviews with the PR-wide number, not their position in the filtered list', () => {
     const o = overview({ review_id: 22 })

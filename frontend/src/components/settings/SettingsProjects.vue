@@ -72,6 +72,7 @@ const { projectDirs, projectError, saveProjectDirs } = props.state
               size="icon-2xs"
               class="text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 max-md:opacity-100 focus-visible:opacity-100"
               :aria-label="`Remove ${dir} from project folders`"
+              title="Remove"
               @click="saveProjectDirs((projectDirs ?? []).filter((d) => d !== dir))"
             >
               <Trash2 class="size-3.5" aria-hidden="true" />
@@ -82,6 +83,6 @@ const { projectDirs, projectError, saveProjectDirs } = props.state
     </TransitionGroup>
   </div>
   <Transition v-bind="alarm">
-    <p v-if="projectError" class="text-xs text-destructive" role="alert">{{ projectError }}</p>
+    <p v-if="projectError" class="text-xs text-danger" role="alert">{{ projectError }}</p>
   </Transition>
 </template>

@@ -60,7 +60,7 @@ describe('EditableComment', () => {
     await flushPromises()
 
     expect((w.find('textarea').element as HTMLTextAreaElement).value).toBe('new')
-    expect(w.text()).toContain('conflict')
+    expect(w.get('p').text()).toBe('this comment changed on GitHub')
   })
 
   it('deletes after confirmation and tells the page to reload', async () => {

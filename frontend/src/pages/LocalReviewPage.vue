@@ -5,17 +5,17 @@ import { useLocalStorage } from '@vueuse/core'
 import { FolderX, RefreshCw } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { Button } from '@/components/ui/button'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import DiffReviewView from '@/components/diff/DiffReviewView.vue'
 import RunPanel from '@/components/run/RunPanel.vue'
 import RunHistoryButton from '@/components/run/RunHistoryButton.vue'
-import { PageState, TitleActions } from '@/components/layout'
+import { PageState, SegmentedSwitch, TitleActions } from '@/components/layout'
 import { reducedMotion } from '@/components/motion/wow'
 import type { UnsentComments } from '@/lib/diff/diffLayout'
 import { desktop } from '@/lib/platform/desktop'
 import { onEvent } from '@/lib/platform/events'
 import type * as model from '@/types/model'
 import { loadCommands } from '@/composables/useCommands'
+import { keyTitle, useKeybindings } from '@/composables/useKeybindings'
 import { useRefreshKey } from '@/composables/useRefreshKey'
 import { provideReviewTarget } from '@/composables/useReviewTarget'
 
@@ -39,6 +39,7 @@ const emit = defineEmits<{
   (e: 'draft-edited', from: model.DraftCommentDTO, to: model.DraftCommentDTO): void
 }>()
 
+const BASES = [{ value: 'merge-base', label: 'Branch changes' }, { value: 'HEAD', label: 'Uncommitted' }] as const
 const savedBase = useLocalStorage<'merge-base' | 'HEAD'>('gitura.localBase', 'merge-base')
 // A guided stop's base applies to that stop only, so it doesn't change the saved choice.
 const stopBase = ref(props.base)
@@ -122,6 +123,7 @@ function reload(): Promise<void> {
   })()
   return refresh
 }
+const { bindings } = useKeybindings()
 useRefreshKey(reload, () => props.shown !== false)
 
 /** The other scope's changes spring in from the side that scope sits on: uncommitted from the right, the branch from the left. */
@@ -181,21 +183,13 @@ onUnmounted(() => {
 <template>
   <div class="flex flex-col h-full">
     <TitleActions v-if="shown !== false">
-      <Select v-model="base">
-        <SelectTrigger class="h-7 w-40 text-xs" aria-label="Changes to review">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="merge-base">Branch changes</SelectItem>
-          <SelectItem value="HEAD">Uncommitted</SelectItem>
-        </SelectContent>
-      </Select>
+      <SegmentedSwitch v-model="base" :options="BASES" class="mr-1" aria-label="Changes to review" />
       <Button
         variant="ghost"
         size="icon-xs"
         class="text-muted-foreground hover:text-foreground"
         aria-label="Refresh local changes"
-        title="Refresh local changes"
+        :title="keyTitle('Refresh local changes', bindings.refresh)"
         @click="reload()"
       >
         <RefreshCw :class="['h-3.5 w-3.5', refreshing && 'animate-spin delay-200']" />

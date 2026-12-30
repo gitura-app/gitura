@@ -20,7 +20,7 @@
         class="group/refresh text-muted-foreground hover:text-foreground"
         :disabled="refreshBlocked"
         aria-label="Refresh pull request list"
-        title="Refresh pull requests"
+        :title="keyTitle('Refresh pull requests', bindings.refresh)"
         @click="refresh()"
       >
         <RefreshCw :class="[refreshIcon, 'size-3.5', spinning && 'animate-spin']" @animationiteration="onSpinTurn" />
@@ -188,6 +188,7 @@ import { reducedMotion } from '@/components/motion/wow'
 import PRListFilters from '@/components/pr/PRListFilters.vue'
 import PRListRow from '@/components/pr/PRListRow.vue'
 import { usePRFilters } from '@/composables/usePRFilters'
+import { keyTitle, useKeybindings } from '@/composables/useKeybindings'
 import { useRefreshKey } from '@/composables/useRefreshKey'
 import { useRowMotion } from '@/composables/useRowMotion'
 import { useRowStatuses } from '@/composables/useRowStatuses'
@@ -200,6 +201,7 @@ import type { PRRef } from '@/types/pr'
 import { myOpenPRs } from '@/lib/pr/prQuery'
 import { prKey, prMapKey } from '@/lib/pr/prKey'
 import { prTree, type PRTreeRow } from '@/lib/pr/prTree'
+import { searchErrorText } from '@/lib/pr/searchError'
 
 const props = defineProps<{
   /** Latest PR data seen in the review view, by prMapKey; overrides search results until search catches up. */
@@ -225,11 +227,7 @@ const rateLimitReset = ref<string | null>(null)
 
 /** Raw unfiltered result from the backend (involves: query). */
 const rawResult = ref<model.PRListResult | null>(null)
-const errorText = computed<string>(() => {
-  if (rateLimitReset.value) return `GitHub rate limit reached. Resets at ${formatReset(rateLimitReset.value)}.`
-  if (errorMsg.value?.toLowerCase().includes('github service unavailable')) return 'GitHub is temporarily unavailable. This is usually transient.'
-  return errorMsg.value ?? ''
-})
+const errorText = computed(() => searchErrorText(errorMsg.value ?? '', rateLimitReset.value))
 
 // The client refuses calls until the reset anyway, so a refresh before it would only repeat the error.
 const now = ref(Date.now())
@@ -268,6 +266,7 @@ let attached = true
 function refresh(): void {
   void fetchPRs(false, true)
 }
+const { bindings } = useKeybindings()
 useRefreshKey(() => { if (!refreshBlocked.value) refresh() }, () => attached)
 
 const refreshIcon = 'transition-[rotate,scale] duration-slower ease-spring group-hover/refresh:rotate-180 group-active/refresh:scale-75'
@@ -419,10 +418,6 @@ function restoreFocus(): void {
 // Undo is offered once the ignore is saved: undoing a refused one would remove an entry another window saved.
 async function ignore(entry: string): Promise<void> {
   if (await ignorePR(entry)) toast(`${entry} is hidden from the list.`, { action: { label: 'Undo', onClick: () => void unignorePR(entry) } })
-}
-
-function formatReset(reset: string): string {
-  return new Date(reset).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 }
 
 // ── Lifecycle ─────────────────────────────────────────────────────────────────

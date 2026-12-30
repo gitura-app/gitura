@@ -11,7 +11,7 @@ export function useSettingsCommands(burst: (key: string) => void) {
 
   const composingCmd = ref(false)
   const editingCmd = ref<model.CommandDTO | null>(null)
-  const addCmdError = ref('')
+  const cmdError = ref('')
   // Bumped whenever the composer opens or closes, so a slow save only closes the session that started it.
   let composerSession = 0
 
@@ -19,14 +19,14 @@ export function useSettingsCommands(burst: (key: string) => void) {
     composerSession++
     editingCmd.value = cmd
     composingCmd.value = true
-    addCmdError.value = ''
+    cmdError.value = ''
   }
 
   function closeComposer(): void {
     composerSession++
     composingCmd.value = false
     editingCmd.value = null
-    addCmdError.value = ''
+    cmdError.value = ''
   }
 
   const overrideCount = computed(() => RUN_KINDS.filter((k) => defaultCommands.value[k.id]).length)
@@ -63,18 +63,18 @@ export function useSettingsCommands(burst: (key: string) => void) {
       if (session === composerSession) closeComposer()
     } catch (e: unknown) {
       if (session !== composerSession) return
-      const msg = errorMessage(e)
-      addCmdError.value = msg.replace(/^(validation|not_found):/, '').trim() || 'Failed to save command.'
+      cmdError.value = errorMessage(e)
     }
   }
 
   async function handleRemoveCommand(name: string) {
     try {
       commands.value = await (await desktop()).RemoveCommand(name)
+      cmdError.value = ''
       if (editingCmd.value?.name === name) closeComposer()
       void loadDefaultCommands()
-    } catch {
-      // ignore
+    } catch (e: unknown) {
+      cmdError.value = 'Could not remove the command: ' + errorMessage(e)
     }
   }
 
@@ -82,7 +82,7 @@ export function useSettingsCommands(burst: (key: string) => void) {
     loadCmdError,
     composingCmd,
     editingCmd,
-    addCmdError,
+    cmdError,
     overrideCount,
     perKindOpen,
     load,
@@ -116,7 +116,7 @@ const {
   loadCmdError,
   composingCmd,
   editingCmd,
-  addCmdError,
+  cmdError,
   overrideCount,
   perKindOpen,
   openComposer,
@@ -155,7 +155,7 @@ const [DefineDefaultRow, ReuseDefaultRow] = createReusableTemplate<{ kind: 'all'
     <TransitionGroup tag="ul" v-bind="rows" class="divide-y divide-border" aria-label="Commands list">
       <li v-if="loadCmdError" key="error" class="grid" role="alert">
         <div class="min-h-0 overflow-hidden">
-          <p class="px-4 py-3 text-xs text-destructive">{{ loadCmdError }}</p>
+          <p class="px-4 py-3 text-xs text-danger">{{ loadCmdError }}</p>
         </div>
       </li>
       <li v-else-if="commands?.length === 0" key="empty" class="grid">
@@ -185,6 +185,7 @@ const [DefineDefaultRow, ReuseDefaultRow] = createReusableTemplate<{ kind: 'all'
               size="icon-2xs"
               class="shrink-0 text-destructive opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 max-md:opacity-100 focus-visible:opacity-100"
               :aria-label="`Remove command ${cmd.name}`"
+              title="Remove"
               @click="handleRemoveCommand(cmd.name)"
             >
               <Trash2 class="size-3.5" aria-hidden="true" />
@@ -195,7 +196,7 @@ const [DefineDefaultRow, ReuseDefaultRow] = createReusableTemplate<{ kind: 'all'
     </TransitionGroup>
   </div>
   <Transition v-bind="alarm">
-    <p v-if="addCmdError" class="text-xs text-destructive" role="alert">{{ addCmdError }}</p>
+    <p v-if="cmdError" class="text-xs text-danger" role="alert">{{ cmdError }}</p>
   </Transition>
   <DefineDefaultRow v-slot="{ kind, label, hint }">
     <div :class="cn(row, kind !== 'all' && 'py-2')">

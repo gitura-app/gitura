@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { X, ChevronDown, Loader2, XCircle, Terminal, Trash2, Square } from '@lucide/vue'
+import { X, ChevronDown, Loader2, XCircle, Terminal, Trash2, Square, MinusCircle } from '@lucide/vue'
 import { Button } from '@/components/ui/button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Badge } from '@/components/ui/badge'
@@ -116,7 +116,7 @@ const swapLeave = 'animate-out fade-out-0 animation-duration-fast'
       leave-to-class="translate-y-full"
       @after-leave="rendered = false"
     >
-      <div v-if="open" class="relative isolate flex h-[260px] flex-col overflow-hidden border-t border-border bg-background">
+      <div v-if="open" data-vim-pane class="relative isolate flex h-[260px] flex-col overflow-hidden border-t border-border bg-background">
         <PageToolbar class="run-header relative" :class="{ 'wow-glow': busy }">
           <Terminal class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span class="shrink-0 font-medium">Run history</span>
@@ -156,6 +156,7 @@ const swapLeave = 'animate-out fade-out-0 animation-duration-fast'
             variant="ghost"
             size="icon-xs"
             aria-label="Close run history"
+            title="Close run history"
             @click="emit('close')"
           >
             <X class="h-3.5 w-3.5" />
@@ -178,6 +179,7 @@ const swapLeave = 'animate-out fade-out-0 animation-duration-fast'
                 <div v-for="run in displayedRuns" :key="run.run_id">
                   <!-- Run summary row -->
                   <button
+                    data-vim-item
                     class="relative w-full flex items-center gap-3 text-left transition-colors duration-faster hover:duration-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                     :class="[ROW_PAD, rowTone(), { 'wow-sheen': ended(run, 'success'), 'run-flash': ended(run, 'error') }]"
                     :aria-expanded="expandedRunID === run.run_id"
@@ -200,7 +202,7 @@ const swapLeave = 'animate-out fade-out-0 animation-duration-fast'
                             <path d="m9 12 2 2 4-4" pathLength="1" class="wow-draw delay-200" />
                           </svg>
                         </span>
-                        <Square
+                        <MinusCircle
                           v-else-if="statusIcon(run) === 'cancelled'"
                           key="cancelled"
                           class="h-4 w-4 text-muted-foreground"
@@ -220,7 +222,7 @@ const swapLeave = 'animate-out fade-out-0 animation-duration-fast'
                         class="shrink-0"
                         :class="run.cancelled && 'text-muted-foreground'"
                       >
-                        {{ run.cancelled ? 'cancelled' : `exit ${run.exit_code}` }}
+                        {{ run.cancelled ? 'Cancelled' : `Exit ${run.exit_code}` }}
                       </Badge>
                     </Transition>
 
