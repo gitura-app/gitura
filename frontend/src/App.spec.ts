@@ -186,6 +186,20 @@ describe('App leaving a review after merge', () => {
 })
 
 describe('App leaving a review', () => {
+  it('keeps the page when the open pull request is opened under another spelling of its name', async () => {
+    listOpenPRs.mockResolvedValue({ items: [pr(1)] })
+    const wrapper = mount(App, { global: { stubs: { SideRail: true, TitleStrip: true } } })
+    await flushPromises()
+    await wrapper.get('[role="list"] > li button').trigger('click')
+    await flushPromises()
+    const page = wrapper.get('#close-review').element
+    takeLaunch.mockResolvedValueOnce({ pr: { ...pr(1), owner: 'O', repo: 'R' } })
+    onEvent.mock.calls.findLast(([name]) => name === 'launch')?.[1]({ data: null })
+    await flushPromises()
+    expect(takeLaunch).toHaveBeenCalled()
+    expect(wrapper.get('#close-review').element).toBe(page)
+  })
+
   it('asks before it drops comments that are not in the review yet', async () => {
     unsent.count = 2
     listOpenPRs.mockResolvedValue({ items: [pr(1)] })

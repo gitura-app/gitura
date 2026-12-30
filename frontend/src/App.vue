@@ -72,7 +72,7 @@
           <PRReviewPage
             v-else-if="page === 'review' && selectedPRItem"
             ref="reviewPage"
-            :key="prKey(selectedPRItem)"
+            :key="prMapKey(selectedPRItem)"
             :class="cell"
             :pr-item="selectedPRItem"
             :tab="openTab"
@@ -183,7 +183,7 @@ import { morphing } from '@/components/shell/morph'
 import '@/components/shell/viewTransitions.css'
 import PRSearchDialog from '@/components/pr/PRSearchDialog.vue'
 import { myOpenPRs } from '@/lib/pr/prQuery'
-import { prKey, prMapKey, samePR } from '@/lib/pr/prKey'
+import { prMapKey, samePR } from '@/lib/pr/prKey'
 import { prParam } from '@/lib/pr/prParam'
 import { clearIgnoredPRs } from '@/composables/useIgnoredPRs'
 import { forgetProposalEdits } from '@/composables/useProposals'
