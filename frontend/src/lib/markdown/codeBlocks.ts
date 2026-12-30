@@ -49,13 +49,18 @@ export function parseCodeBlocks(markdown: string): BodySegment[] {
   const tokens = marked.lexer(markdown)
   const split = unenclosedFences(tokens)
   // Each text segment is rendered alone, so each needs the link definitions of the whole body.
-  const defs = tokens.filter(isDef).map((token) => token.raw.trimEnd() + '\n').join('')
+  let defs = ''
+  marked.walkTokens(tokens, (token) => {
+    if (isDef(token)) defs += token.raw.trimEnd() + '\n'
+  })
   const segments: BodySegment[] = []
   let text = ''
+  let shows = false
 
   const flush = () => {
-    if (text.trim()) segments.push({ type: 'text', content: defs ? `${defs}\n${text}` : text })
+    if (shows) segments.push({ type: 'text', content: defs ? `${defs}\n${text}` : text })
     text = ''
+    shows = false
   }
 
   tokens.forEach((token, i) => {
@@ -63,8 +68,9 @@ export function parseCodeBlocks(markdown: string): BodySegment[] {
       flush()
       const lang = token.lang ?? ''
       segments.push({ type: 'code', lang, content: token.text, isRun: lang.toLowerCase() === 'run' })
-    } else if (!isDef(token)) {
+    } else {
       text += token.raw
+      shows ||= !isDef(token) && token.type !== 'space'
     }
   })
   flush()

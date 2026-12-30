@@ -20,10 +20,11 @@ const emit = defineEmits<{
 
 useRuns()
 
-// Longer than any run of tildes in the code, which would close it early. Unlike backticks, tildes allow any language tag.
+// Longer than any run of tildes in the code, which would close it early. Unlike backticks, tildes allow any language tag;
+// the space keeps one that starts with a tilde out of the fence.
 const fenced = computed(() => {
   const fence = '~'.repeat(Math.max(3, ...Array.from(props.content.matchAll(/~+/g), ([run]) => run.length + 1)))
-  return `${fence}${props.lang}\n${props.content}\n${fence}`
+  return `${fence} ${props.lang}\n${props.content}\n${fence}`
 })
 </script>
 

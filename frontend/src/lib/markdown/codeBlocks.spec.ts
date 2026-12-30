@@ -52,7 +52,14 @@ describe('parseCodeBlocks', () => {
     expect(parseCodeBlocks(`See [docs].\n\n${FENCE}\n\nand [docs]\n\n[docs]: https://example.com`)).toEqual([
       text('[docs]: https://example.com\n\nSee [docs].\n\n'),
       code,
-      text('[docs]: https://example.com\n\n\n\nand [docs]\n\n'),
+      text('[docs]: https://example.com\n\n\n\nand [docs]\n\n[docs]: https://example.com'),
     ])
+    expect(parseCodeBlocks(`> [docs]: https://example.com\n\n${FENCE}\n\nsee [docs]`)[2]).toEqual(text('[docs]: https://example.com\n\n\n\nsee [docs]'))
+  })
+
+  it('keeps a definition where it separates two lists, and shows no text for definitions alone', () => {
+    const lists = '1. first\n\n[docs]: https://example.com\n\n1. second'
+    expect(parseCodeBlocks(lists)).toEqual([text(`[docs]: https://example.com\n\n${lists}`)])
+    expect(parseCodeBlocks(`${FENCE}\n\n[docs]: https://example.com\n`)).toEqual([code])
   })
 })

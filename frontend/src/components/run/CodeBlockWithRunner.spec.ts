@@ -5,6 +5,14 @@ import CodeBlockWithRunner from './CodeBlockWithRunner.vue'
 
 vi.mock('@/bindings/app/internal/app/desktop', () => ({ RunCommands: vi.fn() }))
 
+it('keeps a language tag that starts with a tilde out of the fence', () => {
+  const w = mount(CodeBlockWithRunner, {
+    props: { lang: '~~~', content: 'hello', isRun: false, commands: [] },
+    global: { provide: { [REVIEW_TARGET]: () => ({ local: 4, path: '/repo' }) } },
+  })
+  expect(w.get('pre code').text()).toBe('hello')
+})
+
 it('highlights the code, whatever fences it holds, with a copy button and one run menu', async () => {
   const content = 'const a = `x`\n~~~\n```'
   const w = mount(CodeBlockWithRunner, {
