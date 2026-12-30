@@ -198,7 +198,7 @@ func TestFetchStack_MixedStates_ReturnsAllBottomFirst(t *testing.T) {
 		_, _ = fmt.Fprint(w, `{"number":7,"pull_requests":[
 			{"number":40,"title":"Merged","state":"closed","merged_at":"2026-12-29T15:50:07Z"},
 			{"number":41,"title":"Closed","state":"closed"},
-			{"number":42,"title":"Draft","state":"open","draft":true,"html_url":"https://github.com/owner/repo/pull/42"}]}`)
+			{"number":42,"title":"Draft","state":"open","draft":true,"head":{"sha":"abc"},"html_url":"https://github.com/owner/repo/pull/42"}]}`)
 	}))
 	defer srv.Close()
 	client := newTestClient(t, srv)
@@ -208,7 +208,7 @@ func TestFetchStack_MixedStates_ReturnsAllBottomFirst(t *testing.T) {
 	assert.Equal(t, []model.StackedPR{
 		{Number: 40, Title: "Merged", State: "merged"},
 		{Number: 41, Title: "Closed", State: "closed"},
-		{Number: 42, Title: "Draft", State: "open", IsDraft: true, HTMLURL: "https://github.com/owner/repo/pull/42"},
+		{Number: 42, Title: "Draft", State: "open", HeadSHA: "abc", IsDraft: true, HTMLURL: "https://github.com/owner/repo/pull/42"},
 	}, prs)
 
 	_, err = FetchStack(t.Context(), client, "owner", "repo", 8)

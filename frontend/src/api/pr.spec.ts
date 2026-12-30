@@ -43,7 +43,7 @@ describe('review routes', () => {
     await api.GetPROverview(pr, true)
     await api.GetPRTimeline(pr)
     await api.GetPRStack(pr)
-    await api.MergePR(pr, 'squash', 'abc', false)
+    await api.MergePR(pr, 'squash', 'abc', [])
     await api.ClosePR(pr)
     await api.PostImmediateComment(pr, comment)
     await api.CommitSuggestion(pr, 5, 'body', 'msg')

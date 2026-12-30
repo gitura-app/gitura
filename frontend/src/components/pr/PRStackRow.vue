@@ -1,5 +1,4 @@
 <script setup lang="ts">
-// What a row of a stack shows; the list it is in supplies the element around it.
 import PRStateBadge from '@/components/pr/PRStateBadge.vue'
 import type * as model from '@/types/model'
 

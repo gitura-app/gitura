@@ -54,9 +54,9 @@ export function CommitSuggestion(pr: PRId, commentID: number, body: string, comm
   return call('POST', route(pr, `comments/${commentID}/suggestion`), { body, commit_message: commitMessage })
 }
 
-/** Merges the PR with method "merge", "squash" or "rebase", at headSHA, the head on screen: a later one is refused. A stacked PR takes the open ones below it along. */
-export function MergePR(pr: PRId, method: string, headSHA: string, stacked: boolean): Promise<void> {
-  return call('POST', route(pr, 'merge'), { method, head_sha: headSHA, stacked })
+/** Merges the PR with method "merge", "squash" or "rebase", at headSHA, the head on screen: a later one is refused. For a stacked PR, stack is what merges with it, itself included: refused if that changed. */
+export function MergePR(pr: PRId, method: string, headSHA: string, stack: model.StackedPR[]): Promise<void> {
+  return call('POST', route(pr, 'merge'), { method, head_sha: headSHA, stack })
 }
 
 /** Closes the PR without merging. */

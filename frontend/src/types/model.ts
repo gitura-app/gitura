@@ -599,6 +599,7 @@ export interface StackedPR {
   number: number /* int */;
   title: string;
   state: string; // "open", "closed" or "merged"
+  head_sha: string;
   is_draft: boolean;
   html_url: string;
 }

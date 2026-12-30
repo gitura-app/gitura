@@ -14,7 +14,6 @@ const props = defineProps<{
   /** The PR as it was on screen when the action was asked for. */
   asked: model.PullRequestSummary | null
   action: 'merge' | 'squash' | 'rebase' | 'close' | null
-  /** The action's name, on the title and the button. */
   label: string
   running: boolean
   error: string
@@ -23,8 +22,8 @@ const props = defineProps<{
 }>()
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{
-  /** count is how many pull requests the action takes. */
-  (e: 'confirm', count: number): void
+  /** stack is what merges with a stacked PR, itself included; empty for any other. */
+  (e: 'confirm', stack: model.StackedPR[]): void
   (e: 'open-review', item: PRRef): void
 }>()
 
@@ -36,7 +35,10 @@ const merging = computed(() => {
   const at = all.findIndex((p) => p.number === props.pr.number)
   return at < 0 ? null : all.slice(0, at + 1).filter((p) => p.state === 'open')
 })
-const loadingStack = computed(() => stacked.value && !stack.value && !stackError.value)
+const stackProblem = computed(() => {
+  if (stackError.value) return `Could not list the stack’s pull requests: ${stackError.value}`
+  return stack.value && !merging.value ? 'This pull request is no longer in its stack. Refresh it, then merge again.' : ''
+})
 const count = computed(() => (stacked.value && merging.value?.length) || 1)
 
 const title = computed(() => (count.value > 1 ? `${props.label} ${count.value} stacked pull requests?` : `${props.label}?`))
@@ -64,8 +66,8 @@ function openPR(item: model.StackedPR): void {
       </DialogHeader>
       <div class="min-w-0">
         <p class="text-sm text-muted-foreground">{{ text }}</p>
-        <p v-if="loadingStack" role="status" class="pt-3 text-sm text-muted-foreground">Loading the stack…</p>
-        <p v-else-if="stacked && stackError" class="pt-3 text-sm text-danger">Could not list the stack’s pull requests: {{ stackError }}</p>
+        <p v-if="stacked && !stack && !stackError" role="status" class="pt-3 text-sm text-muted-foreground">Loading the stack…</p>
+        <p v-else-if="stacked && stackProblem" role="alert" class="pt-3 text-sm text-danger">{{ stackProblem }}</p>
         <Transition v-bind="collapse">
           <div v-if="count > 1" :class="collapsible">
             <ul class="-mx-2 max-h-60 min-h-0 overflow-y-auto pt-2" aria-label="Pull requests that will merge">
@@ -92,7 +94,7 @@ function openPR(item: model.StackedPR): void {
       </div>
       <DialogFooter>
         <Button variant="ghost" :disabled="running" @click="open = false">Cancel</Button>
-        <Button :variant="action === 'close' ? 'destructive' : 'default'" class="relative" :class="running && 'wow-glow'" :disabled="running || loadingStack" @click="emit('confirm', count)">
+        <Button :variant="action === 'close' ? 'destructive' : 'default'" class="relative" :class="running && 'wow-glow'" :disabled="running || (stacked && !merging)" @click="emit('confirm', (stacked && merging) || [])">
           <BusyLabel :busy="running">{{ label }}</BusyLabel>
         </Button>
       </DialogFooter>

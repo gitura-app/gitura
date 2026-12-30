@@ -117,7 +117,7 @@ func TestSessionsWith_TwoPRsOpen_ActOnlyOnTheOneNamed(t *testing.T) {
 	require.NoError(t, s.With(prID(1), func(pr *Session) error {
 		pending, err := pr.SyncPendingReview()
 		assert.Equal(t, []string{"on one", "sha1"}, []string{pending.Comments[0].Body, pending.HeadSHA})
-		return errors.Join(err, pr.MergePR("squash", "sha1", false))
+		return errors.Join(err, pr.MergePR("squash", "sha1", nil))
 	}))
 
 	writes := f.written()
@@ -357,7 +357,7 @@ func TestSessions_Changes_AreReportedWithTheirPR(t *testing.T) {
 
 	require.NoError(t, s.With(prID(2), func(pr *Session) error {
 		_, err := pr.ReplyToComment(20, "ok")
-		return errors.Join(err, pr.MergePR("merge", "sha2", false))
+		return errors.Join(err, pr.MergePR("merge", "sha2", nil))
 	}))
 	assert.Equal(t, []string{"o/r#2", "o/r#2"}, changed)
 }
@@ -371,4 +371,38 @@ func TestLocal_NothingOpen_SaysSo(t *testing.T) {
 	assert.ErrorIs(t, err, errNoLocal)
 	_, err = local.AddDraftComment(model.DraftCommentDTO{Path: "a", Line: 1, Side: "RIGHT", Body: "x"})
 	assert.ErrorIs(t, err, errNoLocal)
+}
+
+func TestSessionMergePR_Stacked_MergesOnlyWhatWasAgreed(t *testing.T) {
+	below := `{"number":1,"state":"open","head":{"sha":"sha1"}}`
+	f := &fakePRs{before: func(w http.ResponseWriter, r *http.Request) bool {
+		switch r.URL.Path {
+		case "/repos/o/r/pulls/2":
+			_, _ = w.Write([]byte(`{"number":2,"state":"open","head":{"sha":"sha2"},"base":{"ref":"feat1"},"stack":{"number":7,"position":2,"size":3,"base":{"ref":"main"}}}`))
+		case "/repos/o/r/stacks/7":
+			_, _ = fmt.Fprintf(w, `{"number":7,"pull_requests":[{"number":9,"state":"closed"},%s,{"number":2,"state":"open","head":{"sha":"sha2"}},{"number":3,"state":"open"}]}`, below)
+		case "/repos/o/r/pulls/2/merge-async":
+			_, _ = w.Write([]byte(`{"status":"merged","details":{"message":"Merged"}}`))
+		default:
+			return false
+		}
+		return true
+	}}
+	s := sessionsOn(t, f)
+	require.NoError(t, s.With(prID(2), func(pr *Session) error {
+		stack, err := pr.GetPRStack()
+		require.NoError(t, err)
+		agreed := StackToMerge(stack, 2)
+		assert.Len(t, agreed, 2)
+		require.NoError(t, pr.MergePR("squash", "sha2", agreed))
+
+		for name, now := range map[string]string{
+			"another below": below + `,{"number":4,"state":"open","head":{"sha":"sha4"}}`,
+			"pushed below":  `{"number":1,"state":"open","head":{"sha":"later"}}`,
+		} {
+			below = now
+			require.ErrorContains(t, pr.MergePR("squash", "sha2", agreed), "conflict:", name)
+		}
+		return nil
+	}))
 }

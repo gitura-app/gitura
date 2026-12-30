@@ -304,20 +304,20 @@ function askAction(action: PRAction): void {
   confirmOpen.value = true
 }
 
-async function runAction(count: number): Promise<void> {
+async function runAction(stack: model.StackedPR[]): Promise<void> {
   const action = confirmingAction.value
   const asked = askedPR.value
   if (!action || !asked) return
   actionRunning.value = true
   try {
-    await (action === 'close' ? ClosePR(pr) : MergePR(pr, action, asked.head_sha, !!asked.stack_number))
+    await (action === 'close' ? ClosePR(pr) : MergePR(pr, action, asked.head_sha, stack))
     confirmOpen.value = false
     if (action !== 'close') {
       confetti(mergeButton.value, 160)
       mergedStamp.value = true
       setTimeout(() => { mergedStamp.value = false }, STAMP_MS)
     }
-    toast.success(action === 'close' ? 'Pull request closed' : count > 1 ? `${count} pull requests merged` : 'Pull request merged')
+    toast.success(action === 'close' ? 'Pull request closed' : stack.length > 1 ? `${stack.length} pull requests merged` : 'Pull request merged')
     await refreshPRView()
     if (action !== 'close' && toggles.value.return_after_merge) emit('close-review')
   } catch (err) {

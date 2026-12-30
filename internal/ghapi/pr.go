@@ -79,7 +79,12 @@ const (
 // MergeStackedPR merges a pull request in a GitHub stack, and every open one below it, into the stack's base, and
 // waits for the outcome. GitHub refuses MergePR for these. method and headSHA are as for MergePR.
 func MergeStackedPR(ctx context.Context, client *github.Client, owner, repo string, number int, headSHA, method string) error {
+	ctx, cancel := context.WithTimeout(ctx, stackMergeWait)
+	defer cancel()
 	fail := func(err error) error {
+		if errors.Is(err, context.DeadlineExceeded) {
+			err = errors.New("GitHub is still merging. Refresh to check the result")
+		}
 		return fmt.Errorf("github: merge stacked PR %s/%s#%d: %w", owner, repo, number, err)
 	}
 	result, err := requestMerge(ctx, client, owner, repo, number, github.PullRequestMergeAsyncRequest{
@@ -91,10 +96,7 @@ func MergeStackedPR(ctx context.Context, client *github.Client, owner, repo stri
 		return fail(err)
 	}
 	uuid := result.GetDetails().GetUUID()
-	for deadline := time.Now().Add(stackMergeWait); result.GetStatus() == "pending"; {
-		if time.Now().After(deadline) {
-			return fail(errors.New("GitHub is still merging. Refresh in a few minutes to see the result"))
-		}
+	for result.GetStatus() == "pending" {
 		select {
 		case <-ctx.Done():
 			return fail(ctx.Err())
@@ -126,7 +128,7 @@ func FetchStack(ctx context.Context, client *github.Client, owner, repo string, 
 		if pr.MergedAt != nil {
 			state = "merged"
 		}
-		prs = append(prs, model.StackedPR{Number: pr.Number, Title: pr.Title, State: state, IsDraft: pr.Draft, HTMLURL: pr.HTMLURL})
+		prs = append(prs, model.StackedPR{Number: pr.Number, Title: pr.Title, State: state, HeadSHA: pr.Head.GetSHA(), IsDraft: pr.Draft, HTMLURL: pr.HTMLURL})
 	}
 	return prs, nil
 }

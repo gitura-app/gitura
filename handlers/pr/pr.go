@@ -134,8 +134,8 @@ type Merge struct {
 	Method string `json:"method"`
 	// HeadSHA is the head commit the user looked at, the only one merged.
 	HeadSHA string `json:"head_sha"`
-	// Stacked is whether the user saw the PR in a stack, so agreed to merge the open PRs below it too.
-	Stacked bool `json:"stacked"`
+	// Stack is what the user agreed to merge with a stacked PR, itself included.
+	Stack []model.StackedPR `json:"stack"`
 }
 
 // MergePR merges the PR.
@@ -144,7 +144,7 @@ func MergePR(r *web.Request, s *review.Session) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	return ui.Done(s.MergePR(in.Method, in.HeadSHA, in.Stacked))
+	return ui.Done(s.MergePR(in.Method, in.HeadSHA, in.Stack))
 }
 
 // ClosePR closes the PR without merging.

@@ -35,6 +35,7 @@ type StackedPR struct {
 	Number  int    `json:"number"`
 	Title   string `json:"title"`
 	State   string `json:"state"` // "open", "closed" or "merged"
+	HeadSHA string `json:"head_sha"`
 	IsDraft bool   `json:"is_draft"`
 	HTMLURL string `json:"html_url"`
 }

@@ -156,7 +156,7 @@ describe('PRReviewPage merge', () => {
     merged()
     await flushPromises()
     const pr = { owner: 'org', repo: 'repo', number: 1 }
-    expect(vi.mocked(MergePR).mock.calls).toEqual([[pr, 'merge', 'abc', false]])
+    expect(vi.mocked(MergePR).mock.calls).toEqual([[pr, 'merge', 'abc', []]])
     expect(vi.mocked(LoadPR).mock.calls).toEqual([[pr]])
     second.unmount()
   })
@@ -185,7 +185,7 @@ describe('PRReviewPage merge head', () => {
     await flushPromises()
     vi.mocked(MergePR).mockClear()
     await press('[role="dialog"] button')
-    expect(vi.mocked(MergePR).mock.calls).toEqual([[expect.anything(), 'merge', 'abc', false]])
+    expect(vi.mocked(MergePR).mock.calls).toEqual([[expect.anything(), 'merge', 'abc', []]])
     wrapper.unmount()
   })
 
@@ -206,10 +206,10 @@ describe('PRReviewPage merge head', () => {
     return { wrapper, dialog: () => document.body.querySelector('[role="dialog"]'), button: (text: string) => [...document.body.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent?.includes(text)) }
   }
   const stack = [
-    { number: 9, title: 'Merged already', state: 'merged', is_draft: false, html_url: 'u9' },
-    { number: 1, title: 'Below', state: 'open', is_draft: false, html_url: 'u1' },
-    { number: 2, title: 'Example', state: 'open', is_draft: false, html_url: 'u2' },
-    { number: 3, title: 'Above', state: 'open', is_draft: false, html_url: 'u3' },
+    { number: 9, title: 'Merged already', state: 'merged', head_sha: 'h', is_draft: false, html_url: 'u9' },
+    { number: 1, title: 'Below', state: 'open', head_sha: 'h', is_draft: false, html_url: 'u1' },
+    { number: 2, title: 'Example', state: 'open', head_sha: 'h', is_draft: false, html_url: 'u2' },
+    { number: 3, title: 'Above', state: 'open', head_sha: 'h', is_draft: false, html_url: 'u3' },
   ]
 
   it('lists the stacked PRs a merge takes before it can be confirmed', async () => {
@@ -224,7 +224,7 @@ describe('PRReviewPage merge head', () => {
     expect([...document.body.querySelectorAll('[role="dialog"] li')].map((li) => li.textContent?.trim())).toEqual(['#1Below', '#2ExampleThis one'])
     button('Merge')?.click()
     await flushPromises()
-    expect(vi.mocked(MergePR).mock.calls).toEqual([[expect.anything(), 'merge', 'abc', true]])
+    expect(vi.mocked(MergePR).mock.calls).toEqual([[expect.anything(), 'merge', 'abc', stack.slice(1, 3)]])
     wrapper.unmount()
   })
 
@@ -239,12 +239,11 @@ describe('PRReviewPage merge head', () => {
     wrapper.unmount()
   })
 
-  it('says the ones below merge too when the stack cannot be listed', async () => {
+  it('does not merge a stack it cannot list', async () => {
     vi.mocked(GetPRStack).mockRejectedValueOnce(new Error('github: down'))
     const { wrapper, dialog, button } = await askToMergeStacked()
-    expect(dialog()?.textContent).toContain('also merges every open one below it into main')
     expect(dialog()?.textContent).toContain('github: down')
-    expect(button('Merge')?.disabled).toBe(false)
+    expect(button('Merge')?.disabled).toBe(true)
     wrapper.unmount()
   })
 })
