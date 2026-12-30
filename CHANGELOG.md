@@ -1,5 +1,34 @@
 # Changelog
 
+## [2.15.0](https://github.com/gitura-app/gitura/compare/v2.14.0...v2.15.0) (2026-12-30)
+
+
+### Features
+
+* **inbox:** keep the whole conversation when an agent answers your reply ([#246](https://github.com/gitura-app/gitura/issues/246)) ([63b687f](https://github.com/gitura-app/gitura/commit/63b687f05a4053f5eb50d244d625621a609e6ba1))
+* **inbox:** let agents reply in an item instead of replacing it ([7b7023e](https://github.com/gitura-app/gitura/commit/7b7023e21953db64c5b9d2baf63972eff0016b7d))
+* **inbox:** show an item's responses and replies as a conversation ([30fdd7d](https://github.com/gitura-app/gitura/commit/30fdd7dd7c4b63224662587b64f9dd39ca20438f))
+* **pr:** show a pull request's stack from the title strip ([84e342a](https://github.com/gitura-app/gitura/commit/84e342ad093be0e85c0baea77674dfb1fdcb395e))
+
+
+### Bug Fixes
+
+* **comments:** find code blocks the way the comment renders them ([a43da14](https://github.com/gitura-app/gitura/commit/a43da148dde39a81f3ef1e7e574ab8bec0176a2d))
+* **comments:** keep link definitions in place and tilde tags out of the fence ([871ea87](https://github.com/gitura-app/gitura/commit/871ea870c8f54989204d15699f5d96b0888c39a1))
+* **inbox:** open re-posted items on their new text, and tighten replies ([03d6844](https://github.com/gitura-app/gitura/commit/03d6844bd88d2f78a3ec7ea44dc738c1c818c865))
+* **inbox:** stop an agent from replying endlessly without a response ([ff46314](https://github.com/gitura-app/gitura/commit/ff46314c87631b890e4c3f5ff5dfe497789a876e))
+* **pr:** merge a stack only as the user saw it ([e6ae5a8](https://github.com/gitura-app/gitura/commit/e6ae5a838261f0e48402622889a84b68ee49a200))
+* **pr:** merge pull requests that are in a GitHub stack ([8d83779](https://github.com/gitura-app/gitura/commit/8d8377943e5c815d6fb2dca303b7821cc3ff2633))
+* **pr:** merge pull requests that are in a GitHub stack, and show the stack ([#247](https://github.com/gitura-app/gitura/issues/247)) ([43f4911](https://github.com/gitura-app/gitura/commit/43f491196a4cbdc8d54a2b046c6201c0b7b0f1ba))
+* **pr:** open the checks beside their icon, as the stack does ([f2bfe39](https://github.com/gitura-app/gitura/commit/f2bfe3952e5082fd4f1c29f9bca81432d6cfda0e))
+* **pr:** open the checks beside their icon, as the stack does ([#248](https://github.com/gitura-app/gitura/issues/248)) ([fc39fec](https://github.com/gitura-app/gitura/commit/fc39fece0ad6c992e41cdba7b82fadc090afee6d))
+* **pr:** say how long to wait after a search rate limit ([4c3cea2](https://github.com/gitura-app/gitura/commit/4c3cea2e2fae04adbd05cd24cd923d1a0da080b2))
+* **ui:** ask before losing work and give each surface one look ([2f89115](https://github.com/gitura-app/gitura/commit/2f89115e528ac90bc718fc94787a5f99ad1bb213))
+* **ui:** ask before losing work, and make errors, dialogs and review states consistent ([#251](https://github.com/gitura-app/gitura/issues/251)) ([c4cf781](https://github.com/gitura-app/gitura/commit/c4cf781cc9efcc450c2af655eb49fafe952aaaea))
+* **ui:** bring back the send-off of a submitted review ([bfcee4a](https://github.com/gitura-app/gitura/commit/bfcee4a17ac5d0a747f38c41c098bc3b93de9fff))
+* **ui:** keep a review open when its pull request is reopened in another spelling ([2738f07](https://github.com/gitura-app/gitura/commit/2738f0798fb066d949ad7f81bda996f72a47b916))
+* **ui:** strip the settings, io and not_found codes from errors ([b6a67ce](https://github.com/gitura-app/gitura/commit/b6a67ceaa8ab84ede138e956e71de859c9ea68ed))
+
 ## [2.14.0](https://github.com/gitura-app/gitura/compare/v2.13.0...v2.14.0) (2026-12-28)
 
 
