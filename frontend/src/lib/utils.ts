@@ -18,8 +18,9 @@ const rawMessage = (e: unknown) => (e instanceof Error ? e.message : String(e))
 export function errorMessage(e: unknown): string {
   return rawMessage(e)
     .replace(/^notfound:(\S.*)$/s, '$1 not found')
+    .replace(/^not_found:\s*(command .*)$/s, '$1 not found')
     .replace(/^github:\s*/, 'GitHub: ')
-    .replace(/^(?:auth|conflict|db|keyring|notfound|runner|server|validation):\s*/, '')
+    .replace(/^(?:auth|conflict|db|io|keyring|not_?found|runner|server|settings|validation):\s*/, '')
 }
 
 /** Whether the backend marked e with a code, such as "conflict: …". */
