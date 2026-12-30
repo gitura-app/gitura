@@ -13,12 +13,13 @@ const meta = (number: number) => ({
 })
 
 describe('TitleStrip checks', () => {
-  it('lists the checks in a dialog, which closes when another pull request opens', async () => {
+  it('lists the checks beside their icon, as a pane of its own, and closes when another pull request opens', async () => {
     const wrapper = mount(TitleStrip, { props: { meta: meta(1), fallback: '' }, global: { stubs: { WindowControls: true } }, attachTo: document.body })
     const dialog = () => document.querySelector('[role="dialog"][data-state="open"]')
     expect(dialog()).toBeNull()
     await wrapper.get('[aria-haspopup="dialog"]').trigger('click')
     expect(dialog()?.textContent).toContain('build')
+    expect(dialog()?.hasAttribute('data-vim-pane')).toBe(true)
     await wrapper.setProps({ meta: meta(2) })
     expect(dialog()).toBeNull()
   })
