@@ -30,12 +30,7 @@ const containerRef = ref<HTMLElement | null>(null)
 keepDetailsOpen(containerRef)
 renderMermaid(containerRef)
 function closeOpenDropdowns(): void {
-  const container = containerRef.value
-  if (!container) return
-
-  container.querySelectorAll<HTMLElement>('.run-dropdown.open').forEach((dropdown) => {
-    dropdown.classList.remove('open')
-  })
+  containerRef.value?.querySelectorAll('.run-btn-chevron').forEach((button) => button.setAttribute('aria-expanded', 'false'))
 }
 
 function handleDocumentClick(event: MouseEvent): void {
@@ -121,10 +116,14 @@ async function attachCopyButtons(): Promise<void> {
         const chevronBtn = document.createElement('button')
         chevronBtn.className = 'run-btn run-btn-chevron'
         chevronBtn.setAttribute('aria-label', 'Run with a different command')
+        chevronBtn.setAttribute('aria-haspopup', 'menu')
+        chevronBtn.setAttribute('aria-expanded', 'false')
         chevronBtn.innerHTML = CHEVRON_SVG
 
         const dropdown = document.createElement('div')
         dropdown.className = 'run-dropdown'
+        dropdown.setAttribute('role', 'menu')
+        dropdown.setAttribute('aria-label', 'Run with a different command')
 
         const label = document.createElement('div')
         label.className = 'run-dropdown-label'
@@ -134,10 +133,12 @@ async function attachCopyButtons(): Promise<void> {
         commands.forEach((cmd) => {
           const item = document.createElement('button')
           item.className = 'run-dropdown-item'
+          item.setAttribute('role', 'menuitem')
           item.innerHTML = `<span class="run-dropdown-name">${cmd.name}</span><span class="run-dropdown-cmd">${cmd.command}</span>`
           item.addEventListener('click', (e) => {
             e.stopPropagation()
-            dropdown.classList.remove('open')
+            closeOpenDropdowns()
+            chevronBtn.focus()
             const text = pre.querySelector('code')?.innerText ?? pre.innerText
             onRunCode(cmd.name, text, props.threadRootId ?? 0, props.commentId ?? 0)
           })
@@ -146,7 +147,26 @@ async function attachCopyButtons(): Promise<void> {
 
         chevronBtn.addEventListener('click', (e) => {
           e.stopPropagation()
-          dropdown.classList.toggle('open')
+          const open = chevronBtn.getAttribute('aria-expanded') === 'true'
+          closeOpenDropdowns()
+          chevronBtn.setAttribute('aria-expanded', String(!open))
+          // WebKit on macOS doesn't focus a clicked button, and the keys below need focus here.
+          chevronBtn.focus()
+        })
+
+        splitWrap.addEventListener('keydown', (e) => {
+          if (chevronBtn.getAttribute('aria-expanded') !== 'true') return
+          const items = Array.from(dropdown.querySelectorAll<HTMLElement>('.run-dropdown-item'))
+          const at = items.findIndex((item) => item === document.activeElement)
+          if (e.key === 'Escape') {
+            closeOpenDropdowns()
+            chevronBtn.focus()
+          } else if (e.key === 'ArrowDown') items[(at + 1) % items.length].focus()
+          else if (e.key === 'ArrowUp') items[at > 0 ? at - 1 : items.length - 1].focus()
+          else return
+          e.preventDefault()
+          // Escape would also close the dialog or panel around the comment.
+          e.stopPropagation()
         })
 
         splitWrap.appendChild(chevronBtn)
@@ -293,6 +313,12 @@ onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick)
   opacity: 1;
   transition-duration: 0s;
 }
+@media (width < 48rem) {
+  .markdown-body :deep(.copy-btn),
+  .markdown-body :deep(.run-split) {
+    opacity: 1;
+  }
+}
 .markdown-body :deep(.run-btn) {
   display: flex;
   align-items: center;
@@ -341,7 +367,7 @@ onBeforeUnmount(() => document.removeEventListener('click', handleDocumentClick)
   box-shadow: 0 4px 12px rgba(0,0,0,0.15);
   padding: 4px 0;
 }
-.markdown-body :deep(.run-dropdown.open) {
+.markdown-body :deep(.run-btn-chevron[aria-expanded='true'] + .run-dropdown) {
   visibility: visible;
   opacity: 1;
   transform: none;

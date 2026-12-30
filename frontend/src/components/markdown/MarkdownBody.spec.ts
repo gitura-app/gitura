@@ -70,4 +70,37 @@ describe('MarkdownBody', () => {
 
     expect(copyText).toHaveBeenCalledOnce()
   })
+
+  it('opens the run menu of a block, moves with the arrows and closes on Escape', async () => {
+    const onRunCode = vi.fn()
+    const wrapper = mount(MarkdownBody, {
+      attachTo: document.body,
+      props: {
+        content: '- step\n\n  ```sh\n  ls\n  ```',
+        runCommands: [{ name: 'a', command: 'a' }, { name: 'b', command: 'b' }],
+        onRunCode,
+      },
+    })
+    await wrapper.vm.$nextTick()
+    const chevron = wrapper.get('.run-btn-chevron')
+    const items = wrapper.findAll('[role="menuitem"]')
+    expect(chevron.attributes('aria-expanded')).toBe('false')
+
+    await chevron.trigger('click')
+    expect(chevron.attributes('aria-expanded')).toBe('true')
+    await chevron.trigger('keydown', { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(items[0].element)
+    await items[0].trigger('keydown', { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(items[1].element)
+
+    await items[1].trigger('keydown', { key: 'Escape' })
+    expect(chevron.attributes('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(chevron.element)
+
+    await chevron.trigger('click')
+    await items[1].trigger('click')
+    expect(chevron.attributes('aria-expanded')).toBe('false')
+    expect(onRunCode.mock.calls[0][0]).toBe('b')
+    wrapper.unmount()
+  })
 })
