@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.16.0](https://github.com/gitura-app/gitura/compare/v2.15.1...v2.16.0) (2026-12-31)
+
+
+### Features
+
+* **grill:** let grills settle any topic, not just designs ([9329138](https://github.com/gitura-app/gitura/commit/9329138f2b76fbb51be6f461099cd7818e7aa689))
+* **grill:** let grills settle any topic, not just designs ([#255](https://github.com/gitura-app/gitura/issues/255)) ([49aef5d](https://github.com/gitura-app/gitura/commit/49aef5de11d6bca86adc085f94d6ca2cfb5e858e))
+* **guide:** keep guided review stops short enough to decide on ([b29ef53](https://github.com/gitura-app/gitura/commit/b29ef5359fd5eb9a8fdae3716eb430e604d76aac))
+* **guide:** make guided reviews of large changes light enough to finish ([#257](https://github.com/gitura-app/gitura/issues/257)) ([0a12229](https://github.com/gitura-app/gitura/commit/0a12229f7d78d91862a3540604c47c98d262eb00))
+
 ## [2.15.1](https://github.com/gitura-app/gitura/compare/v2.15.0...v2.15.1) (2026-12-30)
 
 
