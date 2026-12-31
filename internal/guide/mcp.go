@@ -123,14 +123,13 @@ var (
 	commentPattern    = regexp.MustCompile(`(?s)<!--.*?-->`)
 )
 
-// shownWords counts the words of notes outside its folds and comments.
 func shownWords(notes string) int {
 	return len(strings.Fields(foldPattern.ReplaceAllString(commentPattern.ReplaceAllString(maskCode(notes), ""), " $1 ")))
 }
 
 // maskCode escapes the tags inside code, which Markdown shows as text, so they neither start nor end a fold.
 //
-// ponytail: follows fences and indented code, not ones inside quotes or lists; those only miscount, and need a parser.
+// ponytail: follows fences and indented code, not ones inside quotes, lists or comments; those only miscount, and need a parser.
 func maskCode(notes string) string {
 	mask := func(s string) string { return strings.ReplaceAll(s, "<", "&lt;") }
 	lines := strings.Split(notes, "\n")
