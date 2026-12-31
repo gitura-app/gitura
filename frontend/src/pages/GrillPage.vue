@@ -90,7 +90,7 @@ const action = computed(() =>
 )
 
 const { busy: sending, start: send } = pending(() => act(() => SendGrill(props.grillId, false), 'send'))
-const openDoc = () => act(async () => (await desktop()).OpenGrillDoc(props.grillId), 'open the design doc')
+const openDoc = () => act(async () => (await desktop()).OpenGrillDoc(props.grillId), 'open the doc')
 const askFinish = () => (confirming.value = true)
 
 // The dialog stays up until the send answers, so a failed one can be retried from it.
@@ -104,8 +104,8 @@ const { busy: finishing, start: finish } = pending(async () => {
 const MAIN: Record<GrillMain, { label: () => string; short: () => string; icon: typeof Send; run?: () => unknown }> = {
   // The server build can't read the agent's project, where the doc is written.
   openDoc: serverBuild()
-    ? { label: () => 'Design doc written', short: () => 'Doc written', icon: FileText }
-    : { label: () => 'Open design doc', short: () => 'Open doc', icon: FileText, run: openDoc },
+    ? { label: () => 'Doc written', short: () => 'Doc written', icon: FileText }
+    : { label: () => 'Open doc', short: () => 'Open doc', icon: FileText, run: openDoc },
   working: { label: () => `Working… ${workingFor.value}s`, short: () => `${workingFor.value}s`, icon: Loader2 },
   docAsked: { label: () => 'Finishing grill…', short: () => 'Finishing…', icon: FileText },
   send: { label: () => `Send ${grill.value?.staged.length ?? 0} to agent`, short: () => `Send ${grill.value?.staged.length ?? 0}`, icon: Send, run: send },
@@ -135,7 +135,7 @@ const { busy: opening, start: toggleVisual } = pending(async () => {
 const { busy: redrawing, start: redraw } = pending(() => act(() => VisualizeGrill(props.grillId), 'ask for a redraw'))
 const setSubagent = (on: boolean) => act(() => SetGrillSubagent(props.grillId, on), 'change the setting')
 
-// ⌘/Ctrl+Enter only ever sends: writing the design doc always goes through the confirm step.
+// ⌘/Ctrl+Enter only ever sends: writing the doc always goes through the confirm step.
 useEventListener(window, 'keydown', (e: KeyboardEvent) => {
   if (e.key !== 'Enter' || !(e.metaKey || e.ctrlKey) || e.repeat || sending.value || confirming.value) return
   const t = e.target
@@ -235,5 +235,5 @@ onUnmounted(off)
       </Transition>
     </div>
   </div>
-  <PageState v-else class="h-full" loading="Loading design grill…" />
+  <PageState v-else class="h-full" loading="Loading grill…" />
 </template>

@@ -41,7 +41,7 @@ export const TOGGLES = [
   { id: 'pr_list_tree', section: 'prList', label: 'Tree layout', hint: 'Nest each pull request under the one whose branch it is based on. Same as the List / Tree switch above the list.', default: false },
   { id: 'notify_inbox', section: 'notifications', label: 'Inbox items', hint: 'When an agent posts something to your inbox.', default: true },
   { id: 'notify_review', section: 'notifications', label: 'Guided reviews', hint: 'When an agent starts a review, adds stops or replies to you.', default: true },
-  { id: 'notify_grill', section: 'notifications', label: 'Design grills', hint: 'When an agent asks you questions or replies to you.', default: true },
+  { id: 'notify_grill', section: 'notifications', label: 'Grills', hint: 'When an agent asks you questions or replies to you.', default: true },
   { id: 'notify_proposal', section: 'notifications', label: 'Proposed replies', hint: 'When an agent drafts replies for you to post.', default: true },
   { id: 'notify_run', section: 'notifications', label: 'Finished commands', hint: 'When a command you ran finishes.', default: true },
   { id: 'remove_draft_after_run', section: 'commands', label: 'Remove comments you run', hint: 'A pending comment sent to a command is taken out of your review, and one you are writing is discarded.', default: false },

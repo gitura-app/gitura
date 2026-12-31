@@ -27,8 +27,8 @@
   S.prep = async (d) => {
     d.caption(''); d.step(''); d.unring(); d.progress(0);
     // Run before starting the take's agents: earlier takes' tours and grills would sit next to theirs.
-    // Guided reviews and Design grills show in the rail only once one exists.
-    for (const view of ['Guided reviews', 'Design grills']) {
+    // Guided reviews and Grills show in the rail only once one exists.
+    for (const view of ['Guided reviews', 'Grills']) {
       const b = document.querySelector(`nav[aria-label="App navigation"] button[aria-label="${view}"]`); if (!b) continue;
       b.click(); await d.sleep(1500);
       for (const x of [...document.querySelectorAll('button[aria-label^="Delete "]')]) { x.click(); await d.sleep(600); }
@@ -69,7 +69,7 @@
 
   S.intro = async (d) => {
     d.intro('Code review for <em>the agent era</em>', 'A desktop app for GitHub reviews',
-      [['bot', 'Guided reviews'], ['list-tree', 'Stacks'], ['message-circle-question', 'Design grills'], ['inbox', 'Inbox']]);
+      [['bot', 'Guided reviews'], ['list-tree', 'Stacks'], ['message-circle-question', 'Grills'], ['inbox', 'Inbox']]);
     await d.sleep(700); await d.say('intro'); await d.sleep(400); d.hideStage(); await d.sleep(500);
   };
 
@@ -194,8 +194,8 @@
   // Needs `press/videos/agent.py grill` running: it answers the send and writes the doc on Finish.
   S.grill = async (d, L) => {
     d.caption(''); await d.key('q'); await until(d, () => document.querySelector('[data-pr-key]'), 'PR list'); await d.sleep(600);
-    d.step('Design grills', 7); d.progress(7 / N);
-    await d.click(rail('Design grills')); await d.need('Offline trip sync'); await d.sleep(600);
+    d.step('Grills', 7); d.progress(7 / N);
+    await d.click(rail('Grills')); await d.need('Offline trip sync'); await d.sleep(600);
     await d.click('text=Offline trip sync'); await d.need('When should cached trips refresh?'); await d.sleep(900);
     await d.caption('Get grilled on the design', 'A recommendation and its trade-offs on every question', 'message-circle-question');
     const v = d.say('grill');
@@ -208,7 +208,7 @@
     await d.click(q('How long do we keep cached trips?')); await d.click(pick('30 days since last opened'));
     await d.click(must(d.btn('Send 3 to agent'), 'Send 3 to agent')); await d.need('That settles it');
     await d.click(must(d.btn('Finish grill'), 'Finish grill')); await d.click(must(d.btn('Finish grill', await until(d, () => d.dialog(), 'confirmation')), 'Finish grill to confirm'));
-    await d.need('Design doc written');
+    await d.need('Doc written');
     await hold(d, v, 1200); L('grill');
   };
 

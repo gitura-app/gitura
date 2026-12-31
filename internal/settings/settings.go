@@ -43,7 +43,7 @@ type Config struct {
 	// ProjectDirs are the folders searched for a PR's local clone when it has no path set.
 	ProjectDirs []string `toml:"project_dirs"`
 	// Server is the gitura server this machine follows, such as https://gitura.example.com: the app shows its
-	// inbox, guided reviews and design grills, and `gitura mcp` and `gitura inbox` relay to it. "" keeps them
+	// inbox, guided reviews and grills, and `gitura mcp` and `gitura inbox` relay to it. "" keeps them
 	// in this machine's database.
 	Server string `toml:"server,omitempty"`
 }

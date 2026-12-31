@@ -128,15 +128,15 @@ type App struct {
 	guides *guide.Store
 	// guideOpen is the guided review to show next; see TakeGuideOpen.
 	guideOpen atomic.Pointer[string]
-	// grills stores the user's design grills; nil when the local user could not be loaded.
+	// grills stores the user's grills; nil when the local user could not be loaded.
 	grills *grill.Store
 	// proposals stores the replies agents propose to review threads; nil when the local user could not be loaded.
 	proposals *proposal.Store
-	// grillOpen is the design grill to show next; see TakeGrillOpen.
+	// grillOpen is the grill to show next; see TakeGrillOpen.
 	grillOpen atomic.Pointer[string]
 	// inbox stores the decisions agents ask the user for; nil when the state database could not be opened.
 	inbox *inbox.Store
-	// followed is the gitura server the desktop follows, whose inbox, guided reviews and design grills the app
+	// followed is the gitura server the desktop follows, whose inbox, guided reviews and grills the app
 	// shows instead of its own; nil when it follows none, and always on the server build.
 	followed atomic.Pointer[followed]
 	// serverMu serializes connecting and disconnecting, so the server setting, the server followed and the

@@ -1,5 +1,5 @@
-// Package grill stores design grills: an agent interviews the user about a design through questions with
-// recommended answers, the user answers them in gitura, and the agent writes the settled design to a doc.
+// Package grill stores grills: an agent interviews the user about a topic through questions with
+// recommended answers, the user answers them in gitura, and the agent writes what was decided to a doc.
 package grill
 
 import (

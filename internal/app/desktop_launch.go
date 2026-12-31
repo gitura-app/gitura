@@ -20,7 +20,7 @@ import (
 type launchTarget struct {
 	dir, repo, ref string
 	local, tour    bool
-	// guideID and grillID are a stored guided review or design grill to show.
+	// guideID and grillID are a stored guided review or grill to show.
 	guideID, grillID string
 	// inbox shows the inbox.
 	inbox bool
@@ -29,7 +29,7 @@ type launchTarget struct {
 }
 
 // Launch is what the command line asked to open: a PR, local changes at LocalPath, the guided review
-// GuideID (imported from a tour.json file or started by an agent), the design grill GrillID, or the inbox.
+// GuideID (imported from a tour.json file or started by an agent), the grill GrillID, or the inbox.
 // Proposals opens the PR on its conversation.
 type Launch struct {
 	PR        *model.PullRequestSummary `json:"pr,omitempty"`
@@ -58,7 +58,7 @@ func parseArgs(args []string, dir string, usage io.Writer) (launchArgs, error) {
 	local := fs.Bool("local", false, "review the local changes of the repository at `path` (default: the current directory)")
 	tour := fs.String("tour", "", "open the guided review in tour.json `file`")
 	openGuide := fs.String("open-guide", "", "show the stored guided review `id` (gitura mcp uses it while the app is closed)")
-	openGrill := fs.String("open-grill", "", "show the stored design grill `id` (gitura mcp uses it while the app is closed)")
+	openGrill := fs.String("open-grill", "", "show the stored grill `id` (gitura mcp uses it while the app is closed)")
 	fs.Usage = func() {
 		if _, err := fmt.Fprintln(fs.Output(), "Usage: gitura [--new-window | --focus] [--repo owner/repo] [PR number | branch]\n       gitura [--new-window | --focus] --local [path]\n       gitura [--new-window | --focus] --tour file\n       gitura mcp [--server URL]   (MCP server for agents, on stdio; --server relays to a gitura server)\n       gitura inbox post|close|list   (the inbox, for scripts; gitura inbox --help)\n       gitura embed [--ancestors origins] [--idle 30s]   (the UI on a local port, for a page in another program)"); err == nil {
 			fs.PrintDefaults()
@@ -97,7 +97,7 @@ func pickTarget(fs *flag.FlagSet, dir, repo, tour string, local bool) (*launchTa
 	return nil, nil
 }
 
-// pickLaunch is pickTarget, or the stored guided review or design grill --open-guide or --open-grill asks to
+// pickLaunch is pickTarget, or the stored guided review or grill --open-guide or --open-grill asks to
 // show, which can't be combined with anything else.
 func pickLaunch(fs *flag.FlagSet, dir, repo, tour string, local bool, guideID, grillID string) (*launchTarget, error) {
 	if guideID == "" && grillID == "" {

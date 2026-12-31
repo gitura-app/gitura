@@ -188,12 +188,12 @@ button[value=allow]{background:#059669;border-color:#059669;color:#fff}
 </style></head>
 <body><main>
 {{if .App}}<h1>Allow {{.Client}} to answer for you as {{.Login}}?</h1>
-<p>{{.Client}} can then read your inbox, guided reviews and design grills, answer them as you do here, and post your guided reviews and the replies you approve to GitHub. Agents on that computer can also use gitura through <code>gitura mcp</code>, without signing in again, and read your pull requests and their comments, private repositories included. Only allow the gitura app on your own computer, never an agent.</p>
+<p>{{.Client}} can then read your inbox, guided reviews and grills, answer them as you do here, and post your guided reviews and the replies you approve to GitHub. Agents on that computer can also use gitura through <code>gitura mcp</code>, without signing in again, and read your pull requests and their comments, private repositories included. Only allow the gitura app on your own computer, never an agent.</p>
 {{if .Pasted}}<p>After you allow it, you’ll get a code to paste in the terminal where you ran <code>gitura connect</code>. If you didn’t run it, or someone sent you this link, choose Deny. You can sign the app out in Settings.</p>
 {{else}}<p>After you choose, gitura sends you back to <strong>{{.Host}}</strong>. You can sign the app out in Settings.</p>
 {{end}}
 {{else}}<h1>Allow {{.Client}} to use gitura as {{.Login}}?</h1>
-<p>{{.Client}} can then post to your inbox and start guided reviews and design grills, and read what you answer in them.</p>
+<p>{{.Client}} can then post to your inbox and start guided reviews and grills, and read what you answer in them.</p>
 <p>It can also read your pull requests and their comments, private repositories included, and propose replies. It can't post to GitHub: you post its replies, or discard them.</p>
 {{if .Pasted}}<p>After you allow it, you’ll get a code to paste in the terminal where you started this sign-in. If you didn’t start it, or someone sent you this link, choose Deny. You can sign the agent out in Settings.</p>
 {{else}}<p>After you choose, gitura sends you back to <strong>{{.Host}}</strong>. You can sign the agent out in Settings.</p>

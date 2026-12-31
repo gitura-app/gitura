@@ -146,7 +146,7 @@ func TestQuota_Grills_RefusesPastTheOpenLimitAndTheVisualSize(t *testing.T) {
 	g, err := grills.Create(c.Context(), start)
 	require.NoError(t, err)
 	_, err = grills.Create(c.Context(), start)
-	require.ErrorContains(t, err, "validation: you have 1 design grills that aren't finished")
+	require.ErrorContains(t, err, "validation: you have 1 grills that aren't finished")
 	require.EqualError(t, grills.SetVisual(c.Context(), g.ID, "diagram", "<p>"+strings.Repeat("x", 20)+"</p>", ""),
 		"validation: html is 27 bytes, over the limit of 20 bytes")
 }

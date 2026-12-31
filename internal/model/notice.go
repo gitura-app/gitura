@@ -18,7 +18,7 @@ type Notice struct {
 	Kind  string `json:"kind"`
 	Title string `json:"title"`
 	Body  string `json:"body,omitempty"`
-	// ID is the inbox item, guided review or design grill a click opens, or the pull request ("owner/repo#12") of reply proposals; "" opens nothing in particular.
+	// ID is the inbox item, guided review or grill a click opens, or the pull request ("owner/repo#12") of reply proposals; "" opens nothing in particular.
 	ID string `json:"id,omitempty"`
 }
 

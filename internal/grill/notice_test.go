@@ -26,5 +26,5 @@ func TestStoreNotices_AgentStartsAsksAndReplies_Noticed(t *testing.T) {
 	note := "Round two."
 	require.NoError(t, s.Update(ctx, g.ID, Update{Note: &note}))
 
-	assert.Equal(t, []string{"An agent started a design grill.", "Questions are waiting for your answers.", "An agent replied.", "Questions are waiting for your answers."}, got)
+	assert.Equal(t, []string{"An agent started a grill.", "Questions are waiting for your answers.", "An agent replied.", "Questions are waiting for your answers."}, got)
 }

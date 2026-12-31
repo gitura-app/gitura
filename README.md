@@ -86,7 +86,7 @@ in gitura, obviously.
 - **Preferences in one place** — theme, line wrapping, hiding viewed or test files, and the PR list's default filters live in Settings and `settings.toml`; the quick toggles in the app use the same values. Settings → Review → Leave the review after merging goes back to the PR list once you merge from the review (a `--focus` window closes instead)
 - **Open a PR from the command line** — `gitura 123` or `gitura my-branch` opens that PR straight away; the repository comes from the current directory's `origin` remote, or pass `--repo owner/repo`. A running window is reused unless you pass `--new-window`. `--focus` opens it in its own window with only that review: no PR list, nothing to navigate away to, and the main window is left alone. `gitura --local [path]` reviews the local changes of a checkout instead (default: the current directory), and `gitura --tour file.json` opens a shared guided review
 - **Guided reviews** — an AI agent (or a `tour.json` someone shared) walks you through several PRs and local changes, across repositories, in the order it sets: at each stop you see its notes and questions and the diff at the lines that matter, record a verdict and comment, and can ask the agent why. The summary can post each PR's verdict to GitHub, and the agent gets your verdicts back. See [Agent-guided reviews](#agent-guided-reviews)
-- **Design grills**: an AI agent interviews you about a design before anyone builds it. Its questions come in rounds, each with lettered options rated on a few axes and the agent's recommendation; you answer in any order, ask the agent about any question, compare the options' pros and cons, and send your answers in batches. The agent can draw a prototype or diagram of the design as it stands, and writes the settled design to a doc at the end. Based on Jason Ku's [grill-with-ui](https://github.com/jasonku09/grill-with-ui). See [Design grills](#design-grills)
+- **Grills**: an AI agent interviews you about a plan, a decision, an idea or a design before anyone acts on it. Its questions come in rounds, each with lettered options rated on a few axes and the agent's recommendation; you answer in any order, ask the agent about any question, compare the options' pros and cons, and send your answers in batches. The agent can draw a prototype or diagram of the topic as it stands, and writes what you decided to a doc at the end. Based on Jason Ku's [grill-with-ui](https://github.com/jasonku09/grill-with-ui). See [Grills](#grills)
 - **Reply proposals** — an agent that worked through a pull request's review comments proposes a reply to each. You see it under its thread and post it, edited or not, or discard it; nothing reaches GitHub until you do. See [Pull requests for agents](#pull-requests-for-agents)
 - **Checks**: Overview lists every check of a pull request, failed ones first, then running, passed and skipped, each linking to its run; the icon beside the title opens the same list from any view
 - **Stacked pull requests** — a badge by the title shows a pull request's place in its GitHub stack and opens the others; merging it takes the open ones below it along, which the confirmation lists first
@@ -113,9 +113,9 @@ or in an MCP config file:
 
 To teach an agent in any project how to build a good review (merge order, hotspots, review questions) and keep the review going, install the [`gitura-guided-review`](skills/gitura-guided-review/SKILL.md) skill: copy `skills/gitura-guided-review/` into `~/.claude/skills/`, or into a project's `.claude/skills/`. Then ask the agent to walk you through a set of PRs. It calls `start_review` with the stops in order, `wait_for_events` to see your verdicts and questions, `send_message` to answer, and `add_stops` when something else needs a look; `get_review` and `list_reviews` let it pick a review back up. A running gitura serves agents from its main window only, on a socket in a directory only you can open.
 
-### Design grills
+### Grills
 
-A design grill runs over the same `gitura mcp` server. Install the [`gitura-design-grill`](skills/gitura-design-grill/SKILL.md) skill the same way (copy `skills/gitura-design-grill/` into `~/.claude/skills/` or a project's `.claude/skills/`), then ask the agent to grill you about a design. It calls `start_grill` with the first round of questions, which opens it in gitura's **Design grills** page, and `wait_for_grill_events` for your sends; `update_grill` brings replies and the next round, `set_visual` the prototype or diagram, and `finish_grill` the design doc. `get_grill` and `list_grills` let it pick a grill back up, including what you sent while no agent was listening. The skill adapts Jason Ku's [grill-with-ui](https://github.com/jasonku09/grill-with-ui) (MIT).
+A grill runs over the same `gitura mcp` server. Install the [`gitura-grill`](skills/gitura-grill/SKILL.md) skill the same way (copy `skills/gitura-grill/` into `~/.claude/skills/` or a project's `.claude/skills/`), then ask the agent to grill you about a plan, a decision, an idea or a design. The skill was called `gitura-design-grill` before; delete that copy when you install this one. It calls `start_grill` with the first round of questions, which opens it in gitura's **Grills** page, and `wait_for_grill_events` for your sends; `update_grill` brings replies and the next round, `set_visual` the prototype or diagram, and `finish_grill` the doc. `get_grill` and `list_grills` let it pick a grill back up, including what you sent while no agent was listening. The skill adapts Jason Ku's [grill-with-ui](https://github.com/jasonku09/grill-with-ui) (MIT).
 
 ### Pull requests for agents
 
@@ -287,7 +287,7 @@ Open sign-up has limits, each set by an environment variable (0 turns a limit of
 | `GITURA_SIGNIN_RATE_PER_MINUTE` | 10 | GitHub and MCP sign-in requests a minute per IPv4 address or IPv6 /64 network |
 | `GITURA_MAX_OPEN_INBOX_ITEMS` | 200 | Inbox items per user that aren't done |
 | `GITURA_MAX_OPEN_GUIDES` | 50 | Guided reviews per user that aren't finished |
-| `GITURA_MAX_OPEN_GRILLS` | 20 | Design grills per user that aren't finished |
+| `GITURA_MAX_OPEN_GRILLS` | 20 | Grills per user that aren't finished |
 | `GITURA_MAX_INBOX_BODY_BYTES` | 65536 | Size of an inbox item's body |
 | `GITURA_MAX_TOUR_BYTES` | 262144 | Size of a guided review's tour, or of the stops an agent adds at once |
 | `GITURA_MAX_VISUAL_BYTES` | 1048576 | Size of a grill's visual HTML |
@@ -330,7 +330,7 @@ nix profile install github:gitura-app/gitura#bridge
 
 ### Desktop app on a server
 
-If you move between computers, have the desktop app follow your gitura server: open Settings → **Server**, enter the server's URL and connect (or run `gitura connect <url>`; a running app picks it up when it restarts). Over SSH, or with `gitura connect --code <url>`, you open the link on any computer and paste the code it shows into the terminal. Otherwise gitura opens the server's sign-in page in your browser, where you allow "gitura app on <host>". From then on the app shows the server's inbox, guided reviews and design grills instead of this computer's, updates live as they change, and answers through the server, so every computer you connect sees the same items. The address is kept as `server` in `settings.toml`, and on that computer `gitura mcp` and `gitura inbox` relay to it without `--server`, already signed in: the app trades its own token for the bridge's (an OAuth token exchange), so you allow it once per computer. A `gitura mcp` that was already signed in to the server keeps its own sign-in; disconnect and connect again to sign it in as the app's account. Restart agents' MCP connections after you connect or disconnect, since a running `gitura mcp` keeps the destination it started with. When an agent there starts a review or grill while the app is closed, the bridge starts the app to show it.
+If you move between computers, have the desktop app follow your gitura server: open Settings → **Server**, enter the server's URL and connect (or run `gitura connect <url>`; a running app picks it up when it restarts). Over SSH, or with `gitura connect --code <url>`, you open the link on any computer and paste the code it shows into the terminal. Otherwise gitura opens the server's sign-in page in your browser, where you allow "gitura app on <host>". From then on the app shows the server's inbox, guided reviews and grills instead of this computer's, updates live as they change, and answers through the server, so every computer you connect sees the same items. The address is kept as `server` in `settings.toml`, and on that computer `gitura mcp` and `gitura inbox` relay to it without `--server`, already signed in: the app trades its own token for the bridge's (an OAuth token exchange), so you allow it once per computer. A `gitura mcp` that was already signed in to the server keeps its own sign-in; disconnect and connect again to sign it in as the app's account. Restart agents' MCP connections after you connect or disconnect, since a running `gitura mcp` keeps the destination it started with. When an agent there starts a review or grill while the app is closed, the bridge starts the app to show it.
 
 The app's sign-in can only read and answer what agents post, through the server's `/api` routes, and an agent's token can't reach them, so an agent can't answer its own questions. A local review stop opens a checkout on the computer you're on: the path the tour names when it holds that repository, else a clone gitura knows, else the folder you pick. A reply command still runs on the computer whose bridge posted the item, once that bridge collects your response. Disconnect in the same place (or run `gitura disconnect`) to go back to this computer's own items, which stay where they were. That signs out both the app and `gitura mcp` on this computer; you can also sign either out under the server's Settings → **Agents**.
 
@@ -415,7 +415,7 @@ just check         # the checks CI runs: Go tests, lint and vets, then the front
 │   ├── fsutil/             # Small file helpers: directory checks and atomic private writes
 │   ├── ghapi/              # GitHub REST + GraphQL API client
 │   ├── gitlocal/           # Local git working-tree diffs
-│   ├── grill/              # Design grills: question validation, store and MCP tools
+│   ├── grill/              # Grills: question validation, store and MCP tools
 │   ├── guide/              # Guided reviews: tour.json format, store and the MCP server
 │   ├── inbox/              # Inbox: item validation, store, MCP tools and the `gitura inbox` command
 │   ├── keyring/            # OS keychain: the desktop's APP_KEY and the remote bridge's sign-ins (go-keyring, or a file on headless hosts)
@@ -433,7 +433,7 @@ just check         # the checks CI runs: Go tests, lint and vets, then the front
 │   ├── testdb/             # Migrated databases for package tests (SQLite, or MySQL with TEST_DATABASE_URL)
 │   ├── testgithub/         # Fake api.github.com for tests
 │   └── unidiff/            # Unified-diff hunk parser
-├── skills/                 # Agent skills published for other projects (gitura-guided-review, gitura-design-grill, gitura-inbox, gitura-review-replies)
+├── skills/                 # Agent skills published for other projects (gitura-guided-review, gitura-grill, gitura-inbox, gitura-review-replies)
 ├── landing/                # Submodule of the website (gitura-app.github.io), whose landing page the server build shows guests
 ├── press/                  # Media kit: brand assets, screenshots, demo-video sources and the sample-repo seed
 ├── docs/                   # architecture.md: how the builds, the bridge and a followed server fit together
@@ -450,7 +450,7 @@ just check         # the checks CI runs: Go tests, lint and vets, then the front
 
 ## Credits
 
-Design grills are based on [grill-with-ui](https://github.com/jasonku09/grill-with-ui) by Jason Ku, MIT licensed: its interview method, question levels, ratings, option comparison, visuals and design doc. The adapted skill and its license notice are in [`skills/gitura-design-grill`](skills/gitura-design-grill/).
+Grills are based on [grill-with-ui](https://github.com/jasonku09/grill-with-ui) by Jason Ku, MIT licensed: its interview method, question levels, ratings, option comparison, visuals and design doc. The adapted skill and its license notice are in [`skills/gitura-grill`](skills/gitura-grill/).
 
 ## License
 

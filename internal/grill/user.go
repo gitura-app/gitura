@@ -153,7 +153,7 @@ func (s *Store) saveStaged(ctx context.Context, id string, staged []model.GrillA
 	return s.setSession(ctx, id, db.Values{"staged": db.JSON[[]model.GrillAction]{V: staged}})
 }
 
-// Send sends every staged action to the agent, followed by a request to write the design doc and end the
+// Send sends every staged action to the agent, followed by a request to write the doc and end the
 // grill when finish is set.
 func (s *Store) Send(ctx context.Context, id string, finish bool) error {
 	return s.inputTx(ctx, id, func(ctx context.Context, r models.GrillSession) error {

@@ -1,4 +1,4 @@
-// Package grill answers the frontend's design grill calls.
+// Package grill answers the frontend's grill calls.
 package grill
 
 import (
@@ -8,12 +8,12 @@ import (
 	"app/internal/model"
 )
 
-// TakeOpen returns the design grill an agent asked to show, once; "" when none.
+// TakeOpen returns the grill an agent asked to show, once; "" when none.
 func TakeOpen(r *web.Request) *web.Response {
 	return web.JSON(ui.Workspace(r).TakeGrillOpen())
 }
 
-// Index lists the design grills, most recently changed first.
+// Index lists the grills, most recently changed first.
 func Index(r *web.Request) *web.Response {
 	return ui.Reply(ui.Workspace(r).ListGrills())
 }
@@ -47,7 +47,7 @@ func Discard(r *web.Request) *web.Response {
 	return ui.Done(ui.Workspace(r).DiscardGrillQuestion(r.PathValue("grill"), r.PathValue("question")))
 }
 
-// SendIn is what Send takes: whether to ask the agent to write the design doc and end the grill.
+// SendIn is what Send takes: whether to ask the agent to write the doc and end the grill.
 type SendIn struct {
 	Finish bool `json:"finish"`
 }

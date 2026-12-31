@@ -10,7 +10,7 @@ import type { AppPage } from '@/composables/usePageMotion'
 
 /**
  * What agents do while the app runs, as the shell sees it: the inbox badge, whether the rail shows guided reviews and
- * design grills, and opening the guided review or design grill an agent starts. A --focus window (`focused` not false)
+ * grills, and opening the guided review or grill an agent starts. A --focus window (`focused` not false)
  * leaves all but the badge to the main window.
  */
 export function useAgentActivity(
@@ -47,12 +47,12 @@ export function useAgentActivity(
   watch([() => authState.value.is_authenticated, focused], openAgentGuide)
   onEvent('guide:open', () => void openAgentGuide())
 
-  // An agent started a design grill. Work in progress is not swapped out from under the user: they get a toast instead.
+  // An agent started a grill. Work in progress is not swapped out from under the user: they get a toast instead.
   async function openAgentGrill() {
     if (!authState.value.is_authenticated || focused.value !== false) return
     const id = await TakeGrillOpen()
     if (!id) return
-    if (currentPage.value === 'review' || currentPage.value === 'local' || currentPage.value === 'guide' || currentPage.value === 'grill') toast('An agent started a design grill', { action: { label: 'Open', onClick: () => open.grill(id) } })
+    if (currentPage.value === 'review' || currentPage.value === 'local' || currentPage.value === 'guide' || currentPage.value === 'grill') toast('An agent started a grill', { action: { label: 'Open', onClick: () => open.grill(id) } })
     else open.grill(id)
   }
   watch([() => authState.value.is_authenticated, focused], openAgentGrill)

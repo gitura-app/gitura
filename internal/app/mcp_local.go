@@ -12,7 +12,7 @@ import (
 
 // ServeLocalMCP serves the agents' MCP server on in and out straight over the state database, for when no app
 // is listening on the socket: posting to the inbox then never starts the app, while starting a guided review
-// or design grill launches it showing that one (launch gets the app's flags). The app follows what this writes
+// or grill launches it showing that one (launch gets the app's flags). The app follows what this writes
 // like another window's changes.
 func ServeLocalMCP(ctx context.Context, web *laravel.App, in io.ReadCloser, out io.WriteCloser, launch func(args ...string) error) error {
 	a := New("")

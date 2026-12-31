@@ -4,7 +4,7 @@
 // source: grill.go
 
 /**
- * GrillQuestionSpec is a design grill question as the agent writes it.
+ * GrillQuestionSpec is a grill question as the agent writes it.
  */
 export interface GrillQuestionSpec {
   id: string;
@@ -154,14 +154,14 @@ export interface GrillVisual {
   messages: GrillMessage[];
 }
 /**
- * GrillSession is a design grill: the agent's questions, the user's answers and what waits to be sent.
+ * GrillSession is a grill: the agent's questions, the user's answers and what waits to be sent.
  */
 export interface GrillSession {
   id: string;
   topic: string;
   intent: string;
   /**
-   * Doc is the design doc's path relative to Project.
+   * Doc is the path, relative to Project, of the doc the agent writes at the end.
    */
   doc: string;
   project: string;
@@ -174,7 +174,7 @@ export interface GrillSession {
    */
   note: string;
   /**
-   * Settled is the agent's call that the design doc is next; new questions clear it.
+   * Settled is the agent's call that the doc is next; new questions clear it.
    */
   settled: boolean;
   use_subagent: boolean;
@@ -205,7 +205,7 @@ export interface GrillSession {
   updated_at: string;
 }
 /**
- * GrillSummary is a design grill as the list of grills shows it.
+ * GrillSummary is a grill as the list of grills shows it.
  */
 export interface GrillSummary {
   id: string;
@@ -1218,7 +1218,7 @@ export interface Notice {
   title: string;
   body?: string;
   /**
-   * ID is the inbox item, guided review or design grill a click opens, or the pull request ("owner/repo#12") of reply proposals; "" opens nothing in particular.
+   * ID is the inbox item, guided review or grill a click opens, or the pull request ("owner/repo#12") of reply proposals; "" opens nothing in particular.
    */
   id?: string;
 }

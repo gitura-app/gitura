@@ -16,7 +16,7 @@ func inboxRoutes(route *routing.Router) {
 	route.Post("/inbox/items/{item}/stop", inbox.Stop)
 }
 
-// agentRoutes registers the routes of what agents ask the user: the inbox, guided reviews and design grills. The
+// agentRoutes registers the routes of what agents ask the user: the inbox, guided reviews and grills. The
 // server build serves them under /ui to its tabs and under /api to desktop apps that follow it; a desktop app
 // that follows a server forwards its own /ui ones there.
 func agentRoutes(route *routing.Router) {

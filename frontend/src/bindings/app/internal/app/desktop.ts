@@ -135,7 +135,7 @@ export function OpenFolderPicker(title: string, defaultDir: string): $Cancellabl
 }
 
 /**
- * OpenGrillDoc opens a grill's design doc in the system's default app.
+ * OpenGrillDoc opens a grill's doc in the system's default app.
  */
 export function OpenGrillDoc(id: string): $CancellablePromise<void> {
     return $Call.ByID(86656062, id);

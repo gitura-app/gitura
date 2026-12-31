@@ -13,21 +13,21 @@ import (
 	"app/internal/model"
 )
 
-// openGrill brings the window forward and asks the frontend to show design grill id.
+// openGrill brings the window forward and asks the frontend to show grill id.
 func (a *App) openGrill(id string) {
 	a.grillOpen.Store(&id)
 	raiseWindow()
 	a.emit("grill:open")
 }
 
-// openGrills opens user's design grills as the ones a serves.
+// openGrills opens user's grills as the ones a serves.
 func (a *App) openGrills(user int64) {
 	a.grills = grill.NewStore(user)
 	a.grills.OnChange = func(id string) { a.emit("grill:updated", model.GrillUpdate{SessionID: id}) }
 	a.grills.OnNotice = a.agentNotice
 }
 
-// grillStore returns the design grill store, or a "db:" error when the state database is unavailable.
+// grillStore returns the grill store, or a "db:" error when the state database is unavailable.
 func (a *App) grillStore() (*grill.Store, error) {
 	if a.grills == nil {
 		return nil, fmt.Errorf("db: state database is not available")
@@ -35,7 +35,7 @@ func (a *App) grillStore() (*grill.Store, error) {
 	return a.grills, nil
 }
 
-// TakeGrillOpen returns the design grill an agent asked to show, once; "" when none. "grill:open" is
+// TakeGrillOpen returns the grill an agent asked to show, once; "" when none. "grill:open" is
 // emitted when one is queued.
 func (a *App) TakeGrillOpen() string {
 	if id := a.grillOpen.Swap(nil); id != nil {
@@ -44,7 +44,7 @@ func (a *App) TakeGrillOpen() string {
 	return ""
 }
 
-// ListGrills returns every design grill, most recently changed first.
+// ListGrills returns every grill, most recently changed first.
 //
 // Error prefix: "db:".
 func (a *App) ListGrills() ([]model.GrillSummary, error) {
@@ -55,7 +55,7 @@ func (a *App) ListGrills() ([]model.GrillSummary, error) {
 	return s.List(a.ctx)
 }
 
-// GetGrill returns a design grill with its questions, discussions, visual and staged changes.
+// GetGrill returns a grill with its questions, discussions, visual and staged changes.
 //
 // Error prefixes: "db:", "notfound:".
 func (a *App) GetGrill(id string) (model.GrillSession, error) {
@@ -66,7 +66,7 @@ func (a *App) GetGrill(id string) (model.GrillSession, error) {
 	return s.Get(a.ctx, id)
 }
 
-// DeleteGrill removes a design grill.
+// DeleteGrill removes a grill.
 //
 // Error prefix: "db:".
 func (a *App) DeleteGrill(id string) error {
@@ -111,7 +111,7 @@ func (a *App) DiscardGrillQuestion(id, questionID string) error {
 	return s.Discard(a.ctx, id, questionID)
 }
 
-// SendGrill sends the staged changes to the agent; finish adds a request to write the design doc and end
+// SendGrill sends the staged changes to the agent; finish adds a request to write the doc and end
 // the grill.
 //
 // Error prefixes: "db:", "notfound:", "validation:".
@@ -167,7 +167,7 @@ func (a *App) SetGrillSubagent(id string, on bool) error {
 	return s.SetUseSubagent(a.ctx, id, on)
 }
 
-// OpenGrillDoc opens a grill's design doc in the system's default app.
+// OpenGrillDoc opens a grill's doc in the system's default app.
 //
 // Error prefixes: "db:", "notfound:", "io:".
 func (a *App) OpenGrillDoc(id string) error {

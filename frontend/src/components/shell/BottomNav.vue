@@ -46,7 +46,7 @@ const sections = computed(() => [
   { key: 'home', label: 'PRs', name: 'Pull requests', icon: GitPullRequest, current: home.value, badge: 0 },
   { key: 'inbox', label: 'Inbox', name: props.inboxCount ? `Inbox (${props.inboxCount} open)` : 'Inbox', icon: Inbox, current: !!props.inbox, badge: props.inboxCount ?? 0 },
   { key: 'guides', label: 'Reviews', name: 'Guided reviews', icon: Route, current: !!props.guides, badge: 0 },
-  { key: 'grills', label: 'Grills', name: 'Design grills', icon: MessageCircleQuestion, current: !!props.grills, badge: 0 },
+  { key: 'grills', label: 'Grills', name: 'Grills', icon: MessageCircleQuestion, current: !!props.grills, badge: 0 },
 ] as const)
 
 function go(key: (typeof sections.value)[number]['key']) {

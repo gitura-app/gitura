@@ -1,11 +1,11 @@
 ---
-name: gitura-design-grill
-description: Grill the user about a design in the gitura desktop app instead of the terminal, as rounds of questions with lettered options, ratings and your recommendation, answered in any order and sent back in batches, ending in a design doc. Use when the user asks for a design grill, to grill them in gitura or with a UI, or to resume a grill.
+name: gitura-grill
+description: Grill the user about a plan, decision, idea or design in the gitura desktop app instead of the terminal, as rounds of questions with lettered options, ratings and your recommendation, answered in any order and sent back in batches, ending in a doc of what was decided. Use when the user asks to be grilled in gitura or with a UI, for a design grill, or to resume a grill.
 ---
 
-# Design grill in gitura
+# Grill in gitura
 
-A **design grill** is an interview that settles a design before anyone builds it. You ask questions in **rounds**; each has lettered options, ratings on a few **axes**, and your **recommendation** with why. The user answers in gitura in any order, discusses any question with you, and **sends** their changes in batches. You can draw a **visual** (a prototype or a diagram) of the design as it stands. At the end you write the **design doc**.
+A **grill** is an interview that settles a **topic** before anyone acts on it: a plan, a decision, an idea, a process, a piece of writing, or the design of something to build. You ask questions in **rounds**; each has lettered options, ratings on a few **axes**, and your **recommendation** with why. The user answers in gitura in any order, discusses any question with you, and **sends** their changes in batches. You can draw a **visual** (a prototype or a diagram) of the topic as it stands. At the end you write the **doc**, which records what was decided.
 
 Adapted from Jason Ku's [grill-with-ui](https://github.com/jasonku09/grill-with-ui) (MIT, see `LICENSE`).
 
@@ -37,11 +37,11 @@ There is no offline branch: a grill needs the live loop.
 
 ### 2. Start
 
-Explore the codebase and docs first: anything they answer is a fact, not a question. Then call `start_grill`:
+Explore the topic's sources first (the codebase and docs, the draft or plan being grilled, the web, whatever the topic rests on): anything they answer is a fact, not a question. Then call `start_grill`:
 
 - `topic`: the title. `intent`: the user's goal in their words, 1 to 2 sentences, from the message that asked for the grill.
-- `project`: the absolute project directory. `doc`: where the design doc goes, relative to it, e.g. `docs/<slug>-design.md` (default `docs/design.md`).
-- `axes` only when the default four (below) clearly don't fit the topic. They are fixed for the whole grill.
+- `project`: the absolute project directory, or your working directory when the topic belongs to no project. `doc`: where the doc goes, relative to it, named for the topic: `docs/<slug>-design.md` for a design, `docs/<slug>-plan.md` for a plan, `docs/<slug>.md` otherwise (default `docs/grill.md`).
+- `axes`: leave out for software, which the [default four](#interview-method) fit. For any other topic pass three to five, each a `key` and a `name`, that its options really differ on: a hiring plan might use `speed`, `quality`, `risk` and `cost`. They are fixed for the whole grill.
 - `questions`: round 1, written by the [interview method](#interview-method). Add `terms` as vocabulary settles.
 
 gitura opens the grill in front of the user. Tell the user in one line how many questions wait and where the doc will go, then go to step 3 with the `last_seq` it returned.
@@ -72,7 +72,7 @@ A send carries `actions`, in order, and `subagent`, the user's **Use subagent** 
 Then, for the whole send:
 
 1. Give every still-open question whose recommendation an answer changed its new `rec`. gitura marks it updated for the user.
-2. Add the next round: the questions now on the **frontier**. When the tree is walked, add none, set `settled: true` and set `note` to one sentence saying every branch is settled and the design doc is next. `settled` decides the user's main button: until it is set, the button asks you for another round and finishing sits in its menu. New questions clear it.
+2. Add the next round: the questions now on the **frontier**. When the tree is walked, add none, set `settled: true` and set `note` to one sentence saying every branch is settled and the doc is next. `settled` decides the user's main button: until it is set, the button asks you for another round and finishing sits in its menu. New questions clear it.
 3. Leave the visual alone. gitura marks it out of date when answers change; the user redraws when ready. Only `visualize`, `visual_feedback` and Finish draw.
 4. Call `update_grill` **once** with all of it, covering every send the wait returned: `questions` (new ones, and new versions of known ones by id), `reopen`, `answers` (only for answers given outside gitura), `replies` (`question_id`, or none for the visual's discussion), `explore`, `terms`, `note`, and `after_seq` set to the wait's `last_seq`, which lets the user send again at once. One call is one atomic change the user sees at once.
 5. Print one terminal line, e.g. `grill: handled send #12 (q2 → B, reply on q4); round 4 has 2 questions`, and go back to step 3 with the send's seq as `after_seq`.
@@ -84,7 +84,7 @@ Then, for the whole send:
 On a `finish` action, or when the user says finish in the terminal:
 
 1. Reconcile the visual, if there is one (`visual.version` above 0 in `get_grill`): when it is out of date, or a draw is in flight, let that draw land or draw once more with every answered question ([Visualize](#visualize), honoring the send's `subagent`), before step 3.
-2. Write the design doc at the grill's `doc` path, exhaustive and self-contained, so a reader with no access to the grill can build from it. In order:
+2. Write the doc at the grill's `doc` path, exhaustive and self-contained, so a reader with no access to the grill can act on it: build the design, carry out the plan, defend the decision. In order:
    - A one-paragraph **summary**, linking the visual when there is one.
    - **Terms**, each with its avoid list.
    - **Why**: the problem, in the user's words.
@@ -96,7 +96,7 @@ On a `finish` action, or when the user says finish in the terminal:
    - **Open threads**: discussion points that ended without a decision.
 
    Levels stay out of the doc.
-3. Call `finish_grill` (pass `doc` only if the user moved it). gitura shows the user **Open design doc**.
+3. Call `finish_grill` (pass `doc` only if the user moved it). gitura shows the user **Open doc**.
 4. Print one line with the doc path, and the visual's. End.
 
 Text the user types in the terminal answers a question when that is unambiguous (one open question, or the text names one): record it with `update_grill` `answers` (`kind` `text`, or `option` for a letter), then go on as from step 4's "Then, for the whole send". Otherwise ask which question it answers, in one line. The user can also move the doc this way; write there and pass the path to `finish_grill`.
@@ -107,18 +107,18 @@ To pick a grill back up, call `list_grills`, then `get_grill` on the one the use
 
 ## Interview method
 
-Interview the user relentlessly about every aspect of the topic until you share an understanding, walking each branch of the design tree and settling dependencies in order.
+Interview the user relentlessly about every aspect of the topic until you share an understanding, walking each branch of the decision tree and settling dependencies in order.
 
 - **Frontier.** Ask a question only once its prerequisites are answered. Each round is the whole frontier: every question whose prerequisites are answered and that assumes no answer to another question in the same round. A question that would assume such an answer waits for the next round. `round` is 1 for the first round, then one more per round. `deps` lists the ids it depends on; they must already exist or come in the same call.
-- **Shape.** `id` like `q7` (case-sensitive, unique). `title` is the question, short. `body` is 2 to 3 sentences of context: what hangs on the answer, and anything you found in the code. Write prose; inline markdown at most.
-- **Options.** Four when the design has four real alternatives, which it usually does: look for the middle ground, the do-nothing and the bolder variant before settling for fewer. Two or three only when no fourth would be a real choice; never pad with a strawman. `key` `A`, `B`, `C`…, each with `text` and a one-sentence `detail` on what picking it means. A question with no sensible options has none, and `rec.text` holds your answer.
+- **Shape.** `id` like `q7` (case-sensitive, unique). `title` is the question, short. `body` is 2 to 3 sentences of context: what hangs on the answer, and anything you found in the sources. Write prose; inline markdown at most.
+- **Options.** Four when the question has four real alternatives, which it usually does: look for the middle ground, the do-nothing and the bolder variant before settling for fewer. Two or three only when no fourth would be a real choice; never pad with a strawman. `key` `A`, `B`, `C`…, each with `text` and a one-sentence `detail` on what picking it means. A question with no sensible options has none, and `rec.text` holds your answer.
 - **Recommendation.** One per question: `rec.option` (single choice), `rec.options` (multi) or `rec.text` (no options), with `why`, one paragraph naming the trade-off.
 - **Level** and `level_reason`, both required: how much of the user's attention the question deserves, from **stakes** (how costly a wrong pick is: hard to reverse, far-reaching) and **closeness** (how near the call is):
   - `skim`: low stakes, whatever the closeness (`low stakes`).
   - `check`: high stakes, clear answer; the user reads the why and confirms (`high stakes, clear answer`).
   - `careful`: high stakes, close call; this is where their time goes (`high stakes, close call`).
   - `yours`: pure preference you cannot judge (naming, wording, taste). gitura shows your pick as **My lean**. No ratings.
-- **Ratings.** Rate every option of every question except `yours` ones on each axis: `ratings: { "<axis key>": "good" | "mixed" | "poor" | "na" }`. The default axes:
+- **Ratings.** Rate every option of every question except `yours` ones on each axis: `ratings: { "<axis key>": "good" | "mixed" | "poor" | "na" }`. The default axes, for software:
   - `ux`: how it feels to the person using it.
   - `correct`: works as intended, fits the system, no burden to maintain.
   - `risk`: what can go wrong and how badly, including lock-in.
@@ -131,13 +131,13 @@ Interview the user relentlessly about every aspect of the topic until you share 
 
 ## Explore
 
-For an `explore` action, give that question one row per option, in the options' order: `{ "option": "A", "pros": [...], "cons": [...] }`, two to four of each. Make them specific to this topic and to what you found in the codebase, and as honest about the recommended option's cons as about the others'. If writing them changes your mind, send a new `rec` for the question in the same `update_grill`.
+For an `explore` action, give that question one row per option, in the options' order: `{ "option": "A", "pros": [...], "cons": [...] }`, two to four of each. Make them specific to this topic and to what you found in its sources, and as honest about the recommended option's cons as about the others'. If writing them changes your mind, send a new `rec` for the question in the same `update_grill`.
 
 With `subagent: true`, research the rows in a subagent so its reading stays out of this session; with `false`, do it inline.
 
 ## Visualize
 
-The **visual** is one HTML page for the whole grill: a **prototype** when the topic is a user interface (a page, a panel, a flow to click through), a **diagram** otherwise (architecture, data flow, sequence, state). Pick from the topic and the questions; switch when feedback asks. The questions are the source of truth; the visual is derived from them.
+The **visual** is one HTML page for the whole grill: a **prototype** when the topic is a user interface (a page, a panel, a flow to click through), a **diagram** otherwise (architecture, data flow, sequence, state, timeline, process, decision tree). Pick from the topic and the questions; switch when feedback asks. The questions are the source of truth; the visual is derived from them.
 
 gitura shows the user "Drawing…" from the moment they ask until you publish a version or report a failed draw. Keep the file at `docs/<slug>-visual.html` beside the doc, so it survives a resume and is already in place for Finish.
 
@@ -152,7 +152,7 @@ gitura shows the user "Drawing…" from the moment they ask until you publish a 
 
 ### Visual brief
 
-A subagent gets this brief: "Draw the visual for a design grill in gitura. Kind: prototype | diagram. Context: a change to an existing app landing in `<route, page or component>` | a new UI | a diagram of existing code in `<modules>` | a diagram of a new system. First cut | Redraw of `<file>`, changing only: `<one bullet per answer or feedback>`. Write `<absolute path>`." followed by every rule below, and the questions: titles, options, answers, recommendations and terms, from `get_grill` (its `html` is left out; read the file for a redraw). Inline, follow the same rules.
+A subagent gets this brief: "Draw the visual for a grill in gitura. Kind: prototype | diagram. Context: a change to an existing app landing in `<route, page or component>` | a new UI | a diagram of existing code in `<modules>` | a diagram of a new system | a diagram of `<the plan, process or decision>`. First cut | Redraw of `<file>`, changing only: `<one bullet per answer or feedback>`. Write `<absolute path>`." followed by every rule below, and the questions: titles, options, answers, recommendations and terms, from `get_grill` (its `html` is left out; read the file for a redraw). Inline, follow the same rules.
 
 - **Source of truth.** Draw answered questions as decided, plainly. Draw open, reopened and deferred ones as their recommended option, and mark that region **assumed · qN open** (a dashed outline or a corner tag), so the visual maps what is settled. Never draw what the questions contradict.
 - **One self-contained file.** Inline CSS and JS, system fonts, no network requests and no external assets; `grep -n '://' <file>` finds nothing but a Mermaid script tag (below). gitura shows it in a sandboxed frame.
