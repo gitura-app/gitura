@@ -41,10 +41,10 @@ If the user would rather not, use the **offline** branch: build the same tour (s
   "title": "Pagination stack",
   "intro_md": "Merge order: api, then web.",
   "stops": [
-    { "id": "api", "title": "Cursor pagination", "risk": "high", "pr": "acme/api#120",
+    { "id": "api", "title": "Lists page by cursor, not offset", "risk": "high", "pr": "acme/api#120",
       "focus": [{ "path": "internal/page/cursor.go", "start_line": 40, "end_line": 88 }],
-      "questions": ["Is the cursor stable when two rows share a timestamp?"] },
-    { "id": "web", "title": "Use the cursor in the list", "local": { "repo": "acme/web", "base": "merge-base" } }
+      "questions": ["A cursor older than 7 days now returns an error. Should it restart from page 1 instead?"] },
+    { "id": "web", "title": "The web list keeps its place on refresh", "local": { "repo": "acme/web", "base": "merge-base" } }
   ]
 }
 ```
@@ -61,28 +61,53 @@ For every PR and local change in scope, gather what a reviewer needs before read
 - **Hotspots:** `gh pr diff <n> -R owner/repo`. For a local change, diff what gitura shows: the working tree against `git -C <path> merge-base HEAD origin/HEAD` (falling back to `origin/main`, `origin/master`, `main`, `master`) for `base: "merge-base"`, or against `HEAD` for `base: "HEAD"`, so `git -C <path> diff <that-commit>`, plus the untracked files from `git -C <path> ls-files --others --exclude-standard`. Note the files and the new-side line ranges where the risky logic sits.
 - **Tests:** which tests cover each change, and whether any are missing.
 - **Setup:** how to run it, and failures that already happen on the base branch, so the user doesn't blame the PR for them.
+- **Decisions:** the behaviours the user has to accept or reject. Settle what the code and tests can answer yourself; a question is for what depends on what the user wants.
 
-The step is complete when every PR and local change has a place in the order, a risk rating, and at least one hotspot or a reason it has none, and you have the full list of its changed files.
+The step is complete when every PR and local change has a place in the order, a risk rating, its list of decisions, and at least one hotspot or a reason it has none, and you have the full list of its changed files.
 
 ### 3. Build the stops
 
-Make one stop per PR, or per concern when a PR mixes unrelated changes. Order them so dependencies come first.
+Make each stop **one decision**: one behaviour the user can accept or reject after reading one to three places in the diff. Start from one stop per PR or local change, and add another only for a separate behaviour that is medium or high risk, or when a stop can't fit its limits (below). Questions about the same behaviour share a stop while they fit its limits. The diff stays open between stops on the same PR, and the user can post one GitHub review per PR, built from its decided stops. Order stops so dependencies come first, then by risk.
+
+The user reads your text beside the code, so a stop shows **at most 100 words**, `notes_md` and `questions` together, and **at most 3 questions**. `start_review` and `add_stops` refuse inline stops over either limit; keep to them in a tour file too, where nothing checks. When a stop doesn't fit, cut repetition and fold what only supports the decision. If what is left could all change the verdict, split the stop by case ("A retry after 24 hours charges again", "A declined card is retried forever") so that none of it is dropped. A folded stop:
+
+```md
+For 24 hours, a retried payment reuses the first attempt's key, so a timeout can't charge twice. No test covers a declined card.
+
+<details><summary>What I checked</summary>
+
+`RetryTest` covers a timeout. The provider forgets a key after 24 hours.
+
+</details>
+```
+
+with the question "A retry after 24 hours charges again. Should it be refused?" Keep the blank lines around the folded text, or its markdown doesn't render. Start `<details>` on its own line, not nested or indented, or gitura may count the folded text as shown. The `<summary>` always shows, so its words count.
+
+The user may never open a fold. A defect you found, a risky path no test covers, and anything else that could change the verdict stay visible.
 
 | Field | What to put there |
 | --- | --- |
 | `id` | Short and stable (`api-pagination`); letters, digits, `.`, `_`, `-`. |
-| `title` | What the change does, in the user's terms. |
-| `group` | The track, such as one merge order of a stack. Stops are listed under their group. |
+| `title` | The behaviour that changes, in the user's terms and about eight words: "Retries reuse the payment key". gitura shows the PR number itself. |
+| `group` | The track, such as one merge order of a stack, or the chapter of a large change. Stops are listed under their group, so keep a group's stops together. |
 | `risk` | `low`, `medium` or `high`: how carefully to read this one. |
 | `pr` | `owner/repo#123` or a PR URL. |
 | `local` | Instead of `pr`, for unpushed work: `{ "repo": "owner/repo", "path": "/abs/path", "base": "merge-base" }`. `base: "HEAD"` shows uncommitted changes only. `repo` lets other machines find their own checkout. |
-| `focus` | Hotspots, most important first: `{ "path": "...", "start_line": 40, "end_line": 88 }`. Lines are on the new side; set `side: "LEFT"` for removed code. The first entry opens when the stop opens. |
-| `notes_md` | What changes and why it matters, and which tests cover it. A short paragraph, not a file list. |
-| `questions` | Concrete questions the user can answer from the diff: "Is the cursor stable when two rows share a timestamp?", not "Check the logic." |
+| `focus` | Hotspots, most important first, three at most unless the decision needs more: `{ "path": "...", "start_line": 40, "end_line": 88 }`. Lines are on the new side; set `side: "LEFT"` for removed code. The first entry opens when the stop opens. |
+| `notes_md` | One or two sentences on what behaves differently now and why it matters, then any problem or test gap that could change the verdict. Background and what you checked go in the fold. |
+| `questions` | Choices that are the user's to make, each with the facts needed to answer it: "A cursor older than 7 days now returns an error. Should it restart from page 1 instead?", not "Check the logic." Leave it out when there is nothing to choose; the notes then say what to confirm. |
 
-gitura hides the file list at a stop, so the user only reaches the files your `focus` entries name. Cover every changed file: after the last stop on each PR or local change, add a **Remaining files** stop for it (`risk: "low"`) whose `focus` lists, as whole files (no lines), every changed file no other stop names, with a one-line note on each in `notes_md` (generated, lockfile, rename, docs, small test). Leave it out only when the other stops already name every file.
+Account for every changed file. On the last stop of each PR or local change, fold a list of the low-risk behaviours that got no stop and the files no stop names, with a short note on each, or on a folder of one kind (generated, lockfile, renames, docs, small tests). Say in the visible text that it is there: "2 smaller changes and 12 files are listed below." The user opens them in the PR's **Files** view, from the **File list** button above the diff (on a phone, choose **Files** if another view of the PR is open, close **Stop notes** and, if a file is open, tap **Back to files**). The list starts hidden and its filters may leave some files out, so end the folded list with "Open these from **File list** above the diff. If one is missing, turn off Hide viewed files and Hide test files in **Display options**."
 
-On the review itself, `intro_md` holds the merge order, setup and known failures. `outro_md` holds the post-merge checklist as a task list (`- [ ] ...`).
+On the review itself, `intro_md` holds the merge order, setup and known failures. When a PR has several stops, it also asks the user to decide every one, without skipping, before posting that PR's approval: gitura builds the review from the decided stops alone, so one approved stop can approve the whole PR. `outro_md` holds the post-merge checklist as a task list (`- [ ] ...`).
+
+**Large changes.** Past about 15 stops:
+
+- Look for stops to merge or drop: two about the same behaviour that fit in one, a question the code answers, a low-risk change that belongs in its PR's fold. Every PR or local change keeps at least one stop, and a medium or high-risk change keeps its place even when you found nothing wrong with it.
+- Group what remains into chapters of about 3 to 7 stops, each named for what it delivers ("2. Refunds follow the order"), so the user can stop after any of them and come back. Keep dependencies first and each PR's stops together; that matters more than chapter size, so a chapter may be shorter, and a PR with more than 7 stops takes chapters of its own, one after another. With several tracks, name both: "Web · Refunds".
+- Open `intro_md` with a map: one line per chapter with what the user decides there.
+
+Before starting, reread each stop as someone who has never seen the change: the title and first sentence alone must say what changed.
 
 ### 4. Start and stay
 
