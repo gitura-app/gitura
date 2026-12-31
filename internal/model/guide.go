@@ -22,17 +22,17 @@ type GuideTour struct {
 type GuideStop struct {
 	// ID is unique within its review and chosen by whoever wrote the tour.
 	ID    string `json:"id" jsonschema:"unique within the review: 1-64 letters, digits, dot, underscore or dash"`
-	Title string `json:"title" jsonschema:"short heading for the stop"`
+	Title string `json:"title" jsonschema:"the behaviour that changes, in a few words"`
 	// Group names the track the stop belongs to, e.g. one merge order of a stacked series.
-	Group string `json:"group,omitempty" jsonschema:"track this stop belongs to, e.g. a merge order of a stacked series; stops are listed under their group"`
+	Group string `json:"group,omitempty" jsonschema:"track or chapter this stop belongs to, e.g. a merge order of a stacked series; stops are listed under their group"`
 	// Risk is "", "low", "medium" or "high".
 	Risk string `json:"risk,omitempty" jsonschema:"low, medium or high"`
 	// PR is "owner/repo#123" or a GitHub pull request URL; exactly one of PR and Local is set.
 	PR        string            `json:"pr,omitempty" jsonschema:"owner/repo#123 or a GitHub pull request URL; set exactly one of pr and local"`
 	Local     *GuideLocalTarget `json:"local,omitempty" jsonschema:"a local checkout's changes instead of a PR"`
 	Focus     []GuideFocus      `json:"focus,omitempty" jsonschema:"files and line ranges to show, most important first; empty shows the whole change"`
-	NotesMD   string            `json:"notes_md,omitempty" jsonschema:"markdown: what changes and why it matters, which tests cover it"`
-	Questions []string          `json:"questions,omitempty" jsonschema:"concrete review questions the reviewer should answer at this stop"`
+	NotesMD   string            `json:"notes_md,omitempty" jsonschema:"markdown: what behaves differently and why it matters, in a sentence or two, and any defect or test gap that could change the verdict; background goes inside <details><summary>…</summary>"`
+	Questions []string          `json:"questions,omitempty" jsonschema:"at most 3 choices that are the reviewer's to make, each with the facts needed to answer it"`
 	// Verdict is "", "approve", "comment", "request_changes" or "skip".
 	Verdict string `json:"verdict,omitempty" jsonschema:"set by the reviewer; leave empty"`
 	Comment string `json:"comment,omitempty" jsonschema:"set by the reviewer; leave empty"`

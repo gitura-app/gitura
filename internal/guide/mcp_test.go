@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -97,6 +98,43 @@ func TestMCPServer_InvalidTour_ReturnsToolError(t *testing.T) {
 
 	_, res = call[waitOut](t, cs, "wait_for_events", map[string]any{"review_id": "missing", "after_seq": 0, "timeout_seconds": 1})
 	assert.True(t, res.IsError)
+}
+
+func TestMCPServer_OverloadedStops_RefusedInlineButNotFromFile(t *testing.T) {
+	wall := strings.Repeat("word ", maxShownWords+1)
+	half := strings.Repeat("word ", maxShownWords/2+1)
+	stop := func(id, notes string, questions ...string) map[string]any {
+		return map[string]any{"id": id, "title": id, "pr": "acme/api#1", "notes_md": notes, "questions": questions}
+	}
+	store := newTestStore(t)
+	cs := connectClient(t, NewMCPServer(store, nil))
+
+	_, res := call[reviewRef](t, cs, "start_review", map[string]any{"title": "x", "stops": []map[string]any{
+		stop("together", half, half), stop("quiz", "", "a?", "b?", "c?", "d?"), stop("fine", half, "a?"),
+		stop("open-fold", "<details open>"+wall+"</details>"),
+		stop("summary", "<details><summary>"+wall+"</summary>x</details>"),
+		stop("fence", "~~~~md `x`\n~~~html\n<details>"+wall+"</details>\n~~~\n~~~~"), stop("comment", "<!--\n<details>\n-->"+wall+"</details>"),
+		stop("indented", "Example:\n\n    <details>"+wall+"</details>"),
+	}})
+	require.True(t, res.IsError)
+	msg := res.Content[0].(*mcp.TextContent).Text
+	for _, id := range []string{"together", "quiz", "open-fold", "summary", "fence", "comment", "indented"} {
+		assert.Contains(t, msg, id+" (")
+	}
+	assert.NotContains(t, msg, "fine (")
+
+	folded := "Short.\n\n<details><summary>Tests</summary>\n\n```html\n</details>\n```\n### Output\n    </details>\n\n" + wall + "\n\n</details>"
+	ref, res := call[reviewRef](t, cs, "start_review", map[string]any{"title": "x", "stops": []map[string]any{stop("folded", folded, "a?", "b?", "c?")}})
+	require.False(t, res.IsError, res.Content)
+
+	_, res = call[addStopsOut](t, cs, "add_stops", map[string]any{"review_id": ref.ReviewID, "stops": []map[string]any{stop("late", wall)}})
+	require.True(t, res.IsError)
+	assert.Contains(t, res.Content[0].(*mcp.TextContent).Text, "late (")
+
+	tour, err := json.Marshal(map[string]any{"version": 1, "title": "Shared", "stops": []map[string]any{stop("wall", wall)}})
+	require.NoError(t, err)
+	_, res = call[reviewRef](t, cs, "start_review", map[string]any{"tour_json": string(tour)})
+	assert.False(t, res.IsError, "a shared tour opens as its author wrote it")
 }
 
 func TestMCPServer_TourPath_LoadsFile(t *testing.T) {
