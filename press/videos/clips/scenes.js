@@ -19,8 +19,8 @@
   S.prep = async (d) => {
     d.caption(''); d.step(''); d.unring(); d.progress(0);
     // Run before starting the take's agents: earlier takes' tours and grills would sit next to theirs.
-    // Guided reviews and Design grills show in the rail only once one exists.
-    for (const view of ['Guided reviews', 'Design grills']) {
+    // Guided reviews and Grills show in the rail only once one exists.
+    for (const view of ['Guided reviews', 'Grills']) {
       const b = document.querySelector(`nav[aria-label="App navigation"] button[aria-label="${view}"]`); if (!b) continue;
       b.click(); await d.sleep(1500);
       for (const x of [...document.querySelectorAll('button[aria-label^="Delete "]')]) { x.click(); await d.sleep(600); }
@@ -184,13 +184,13 @@
   const pick = (t) => must([...answers().querySelectorAll('button')].find(b => b.innerText.includes(t)), t);
   const question = (t) => must([...document.querySelectorAll('nav[aria-label="Questions"] button')].find(b => b.innerText.trim() === t), t);
   S.j0 = async (d) => {
-    d.caption(''); rail('Design grills').click(); await d.need('Offline trip sync'); await d.sleep(800);
+    d.caption(''); rail('Grills').click(); await d.need('Offline trip sync'); await d.sleep(800);
     must([...document.querySelectorAll('button,a')].find(e => e.innerText.includes('Offline trip sync')), 'grill').click();
     await d.need('When should cached trips refresh?'); await d.sleep(1500);
   };
   S.j = async (d, L) => {
     await d.sleep(1200);
-    await d.caption('Design grills', 'Answer an agent\'s questions; it writes the design doc', 'message-circle-question');
+    await d.caption('Grills', 'Answer an agent\'s questions; it writes the doc', 'message-circle-question');
     await d.ring(pick('On reconnect, in the background'), 2); await Promise.all([d.zoom(answers(), 1.35), d.sleep(2000)]);
     await d.click(pick('On reconnect, in the background')); d.unring(); await d.zoom();
     await d.click(question('What wins when a trip changed on both sides?')); await d.click(pick('The server, keeping a local copy'));
@@ -198,7 +198,7 @@
     await d.click(must(d.btn('Send 3 to agent'), 'Send 3 to agent')); await d.need('That settles it'); await d.sleep(1200);
     await d.click(must(d.btn('Finish grill'), 'Finish grill'));
     await d.click(must(d.btn('Finish grill', await until(d, () => d.dialog(), 'confirmation')), 'Finish grill to confirm'));
-    await d.need('Design doc written'); await d.sleep(1200);
+    await d.need('Doc written'); await d.sleep(1200);
     await end(d, 1800); L('j');
   };
 

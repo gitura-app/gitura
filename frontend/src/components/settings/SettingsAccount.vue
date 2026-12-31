@@ -24,7 +24,7 @@ async function deleteAccount(): Promise<void> {
     </div>
   </div>
   <ConfirmDialog v-model:open="deleteOpen" title="Delete your account?" confirm="Delete my account" :action="deleteAccount">
-    This deletes your inbox, guided reviews, design grills, pull request review state and preferences. gitura
+    This deletes your inbox, guided reviews, grills, pull request review state and preferences. gitura
     also revokes its access to your GitHub account and signs you out. You can’t undo this.
   </ConfirmDialog>
 </template>

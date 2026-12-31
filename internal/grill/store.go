@@ -29,7 +29,7 @@ const (
 const listenGrace = 15 * time.Second
 
 // ErrNotFound is returned for a grill or question that does not exist.
-var ErrNotFound = errors.New("notfound: no such design grill or question")
+var ErrNotFound = errors.New("notfound: no such grill or question")
 
 // Send is one batch of actions the user sent to the agent.
 type Send struct {
@@ -40,7 +40,7 @@ type Send struct {
 	Subagent bool `json:"subagent"`
 }
 
-// Store keeps one user's design grills and wakes waiters when one changes. Its methods take a context carrying
+// Store keeps one user's grills and wakes waiters when one changes. Its methods take a context carrying
 // the Laravel application (see laravel.App.Context).
 type Store struct {
 	user int64
@@ -55,7 +55,7 @@ type Store struct {
 	OnNotice func(imodel.Notice)
 }
 
-// NewStore returns the design grill store of the user with ID user.
+// NewStore returns the grill store of the user with ID user.
 func NewStore(user int64) *Store {
 	return &Store{user: user, now: time.Now}
 }
@@ -116,7 +116,7 @@ func (s *Store) Create(ctx context.Context, in Start) (imodel.GrillSession, erro
 		if err != nil {
 			return "", err
 		}
-		if err := s.Limits.CheckOpen(open, "design grills that aren't finished", "Finish or delete some first."); err != nil {
+		if err := s.Limits.CheckOpen(open, "grills that aren't finished", "Finish or delete some first."); err != nil {
 			return "", err
 		}
 		if err := model.Create(ctx, &g); err != nil {
@@ -127,7 +127,7 @@ func (s *Store) Create(ctx context.Context, in Start) (imodel.GrillSession, erro
 	if err != nil {
 		return imodel.GrillSession{}, err
 	}
-	s.notice(g.ID, g.Topic, "An agent started a design grill.")
+	s.notice(g.ID, g.Topic, "An agent started a grill.")
 	return s.Get(ctx, g.ID)
 }
 
@@ -138,7 +138,7 @@ func (s *Store) notice(id, topic, body string) {
 	}
 }
 
-// docPath returns doc relative to project, which must be absolute; doc defaults to docs/design.md and may
+// docPath returns doc relative to project, which must be absolute; doc defaults to docs/grill.md and may
 // be absolute when it lies inside project.
 func docPath(project, doc string) (string, error) {
 	if !filepath.IsAbs(project) {
@@ -148,7 +148,7 @@ func docPath(project, doc string) (string, error) {
 		return "", err
 	}
 	if strings.TrimSpace(doc) == "" {
-		doc = filepath.Join("docs", "design.md")
+		doc = filepath.Join("docs", "grill.md")
 	}
 	if filepath.IsAbs(doc) {
 		rel, err := filepath.Rel(project, doc)
@@ -164,7 +164,7 @@ func docPath(project, doc string) (string, error) {
 	return filepath.ToSlash(doc), nil
 }
 
-// DocPath returns the absolute path of a grill's design doc.
+// DocPath returns the absolute path of a grill's doc.
 func (s *Store) DocPath(ctx context.Context, id string) (string, error) {
 	r, err := s.row(ctx, id)
 	if err != nil {

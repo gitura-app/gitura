@@ -3,7 +3,7 @@ import { Bot, User } from '@lucide/vue'
 import PlainMarkdownBody from '@/components/markdown/PlainMarkdownBody.vue'
 import GlideList from '@/components/motion/GlideList.vue'
 
-// Guided review and design grill messages both fit this shape.
+// Guided review and grill messages both fit this shape.
 defineProps<{ messages: { seq: number; author: string; body: string; imported?: boolean }[] }>()
 </script>
 

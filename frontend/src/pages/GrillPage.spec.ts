@@ -123,7 +123,7 @@ describe('GrillPage', () => {
     expect(w.find('h2').text()).toBe('Question q1')
     expect(w.emitted('close')).toBeUndefined()
 
-    api.GetGrill.mockRejectedValueOnce(new Error('notfound: no such design grill or question'))
+    api.GetGrill.mockRejectedValueOnce(new Error('notfound: no such grill or question'))
     events.handlers.get('grill:updated')?.({ data: { session_id: 'g' } })
     await flushPromises()
     expect(w.emitted('close')).toHaveLength(1)
@@ -149,7 +149,7 @@ describe('GrillPage', () => {
     w2.unmount()
   })
 
-  it('asks before writing the design doc and warns about open questions', async () => {
+  it('asks before writing the doc and warns about open questions', async () => {
     const w = await open(session({ questions: session().questions.map((q) => ({ ...q, status: 'answered', answer: { kind: 'accept' } })) }))
     await buttonNamed('Finish grill')?.trigger('click')
     expect(document.body.textContent).toContain('and ends the grill.')
@@ -237,9 +237,9 @@ describe('GrillPage', () => {
     w.unmount()
   })
 
-  it('opens the design doc once finished', async () => {
+  it('opens the doc once finished', async () => {
     const w = await open(session({ status: 'finished' }))
-    await buttonNamed('Open design doc')?.trigger('click')
+    await buttonNamed('Open doc')?.trigger('click')
     await flushPromises()
     expect(api.OpenGrillDoc).toHaveBeenCalledWith('g')
     w.unmount()

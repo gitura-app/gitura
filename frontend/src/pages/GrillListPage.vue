@@ -41,7 +41,7 @@ async function load(): Promise<void> {
   } catch (err) {
     if (seq !== latest) return
     // A failed refresh keeps the list on screen.
-    if (grills.value) toast.error('Could not refresh design grills: ' + errorMessage(err))
+    if (grills.value) toast.error('Could not refresh grills: ' + errorMessage(err))
     else loadError.value = errorMessage(err)
   }
 }
@@ -68,7 +68,7 @@ onUnmounted(off)
 </script>
 
 <template>
-  <IndexPage title="Design grills" description="Settle a design with an agent before anyone builds it: answer its questions, then it writes the design doc.">
+  <IndexPage title="Grills" description="Settle a plan, decision or design with an agent: answer its questions, then it writes the doc.">
     <ul v-if="grills?.length" class="divide-y divide-border rounded-md border border-border">
       <GlideList v-slot="{ item: g }" :items="grills" :item-key="(g) => g.id">
         <li class="grid" :class="arriving && grills.indexOf(g) < 15 && 'wow-rise'" :style="arriving ? { '--i': grills.indexOf(g) } : undefined">
@@ -97,13 +97,13 @@ onUnmounted(off)
     </ul>
 
     <EmptyNote v-else-if="grills">
-      <p>No design grills yet.</p>
+      <p>No grills yet.</p>
       <p>
         Add gitura as an MCP server with the command <code class="rounded bg-muted px-1 font-mono text-xs">gitura mcp</code>,
-        install the <code class="rounded bg-muted px-1 font-mono text-xs">gitura-design-grill</code> skill, then ask your agent to grill you about a design.
+        install the <code class="rounded bg-muted px-1 font-mono text-xs">gitura-grill</code> skill, then ask your agent to grill you about a plan, decision or design.
       </p>
     </EmptyNote>
-    <PageState v-else-if="loadError" title="Could not load design grills" :error="loadError" @retry="load" />
+    <PageState v-else-if="loadError" title="Could not load grills" :error="loadError" @retry="load" />
     <ConfirmDialog v-model:open="confirmOpen" :title="`Delete “${deleting?.topic}”?`" confirm="Delete" :action="remove">
       This deletes its questions, your answers and the discussion. You can’t undo this.
     </ConfirmDialog>

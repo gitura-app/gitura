@@ -73,7 +73,7 @@ const serverExample = 'e.g. https://gitura.example.com'
 
 <template>
   <p class="text-xs text-muted-foreground">
-    Follow a gitura server to answer your inbox, guided reviews and design grills on any computer you use.
+    Follow a gitura server to answer your inbox, guided reviews and grills on any computer you use.
     While gitura follows one, it shows the server’s instead of this computer’s, and
     <code class="font-mono">gitura mcp</code> and <code class="font-mono">gitura inbox</code> on this
     computer relay to it, signed in with the app.

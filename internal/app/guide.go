@@ -48,7 +48,7 @@ func (a *App) serveAgents(ctx context.Context) {
 	go agentsock.Serve(ctx, ln, a.newMCPServer(a.openGuide, a.openGrill))
 }
 
-// startLocal opens the local user's inbox, guided reviews, design grills and reply proposals, following what `gitura inbox`,
+// startLocal opens the local user's inbox, guided reviews, grills and reply proposals, following what `gitura inbox`,
 // agents served while the window was closed and other windows write. a.ctx must carry the Laravel application.
 func (a *App) startLocal() error {
 	u, err := models.LocalUser(a.ctx)

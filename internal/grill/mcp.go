@@ -15,9 +15,10 @@ import (
 	"app/internal/model"
 )
 
-const instructions = `Design grills: gitura shows the user a design interview. You ask questions with lettered options,
+const instructions = `Grills: gitura shows the user an interview that settles a topic (a plan, a decision, an idea, a design)
+before anyone acts on it. You ask questions with lettered options,
 ratings and a recommendation; the user answers them in any order, discusses them with you, and sends
-their changes in batches. At the end you write the design doc.
+their changes in batches. At the end you write a doc of what was decided.
 
 1. start_grill with the topic, the user's intent, the project directory, the doc path and round 1: every
    question that assumes no other question's answer.
@@ -28,20 +29,20 @@ their changes in batches. At the end you write the design doc.
    wait's last_seq as after_seq to update_grill, or to the next wait, acknowledges its sends, which ends
    the user's "Working" state.
 3. visualize and visual_feedback ask you to draw the visual (set_visual); continue asks for the next
-   round even if you judged the tree walked; finish asks you to write the design doc, then call finish_grill.
+   round even if you judged the tree walked; finish asks you to write the doc, then call finish_grill.
 No sends after a timeout only means the timeout passed: wait again.`
 
 // MCPTools returns the grill tools for the guide MCP server; open shows a grill to the user.
 func MCPTools(store *Store, open func(sessionID string)) guide.MCPTools {
 	t := tools{store: store, open: open}
 	return guide.MCPTools{Instructions: instructions, Add: func(s *mcp.Server) {
-		mcp.AddTool(s, &mcp.Tool{Name: "start_grill", Description: "Start a design grill and show it to the user, with its first round of questions."}, t.start)
+		mcp.AddTool(s, &mcp.Tool{Name: "start_grill", Description: "Start a grill and show it to the user, with its first round of questions."}, t.start)
 		mcp.AddTool(s, &mcp.Tool{Name: "update_grill", Description: "Add or revise questions, reply in discussions, write explore rows, reopen questions, update terms and the note. Send everything from one wait's sends in one call, with its last_seq as after_seq."}, t.update)
 		mcp.AddTool(s, &mcp.Tool{Name: "wait_for_grill_events", Description: "Wait for the user's sends after after_seq; acknowledges every send up to after_seq. Returns no sends when the timeout passes first."}, t.wait)
 		mcp.AddTool(s, &mcp.Tool{Name: "set_visual", Description: "Publish a new version of the grill's visual (html or html_path), or mark a draw started or failed."}, t.setVisual)
-		mcp.AddTool(s, &mcp.Tool{Name: "finish_grill", Description: "End the grill once the design doc is written."}, t.finish)
+		mcp.AddTool(s, &mcp.Tool{Name: "finish_grill", Description: "End the grill once the doc is written."}, t.finish)
 		mcp.AddTool(s, &mcp.Tool{Name: "get_grill", Description: "Get a grill's questions, answers, discussions and status; the visual's HTML is left out."}, t.get)
-		mcp.AddTool(s, &mcp.Tool{Name: "list_grills", Description: "List design grills, most recently changed first, to resume one."}, t.list)
+		mcp.AddTool(s, &mcp.Tool{Name: "list_grills", Description: "List grills, most recently changed first, to resume one."}, t.list)
 	}}
 }
 
@@ -54,8 +55,8 @@ type startIn struct {
 	Topic     string                    `json:"topic" jsonschema:"what the grill decides, a short title"`
 	Intent    string                    `json:"intent,omitempty" jsonschema:"why this grill exists, 1-2 sentences in the user's words"`
 	Project   string                    `json:"project" jsonschema:"absolute path of the project directory"`
-	Doc       string                    `json:"doc,omitempty" jsonschema:"where the design doc goes, relative to project; default docs/design.md"`
-	Axes      []model.GrillAxis         `json:"axes,omitempty" jsonschema:"what options are rated on; default ux, correct, risk, cost. Fixed for the whole grill"`
+	Doc       string                    `json:"doc,omitempty" jsonschema:"where the doc of what was decided goes, relative to project; default docs/grill.md"`
+	Axes      []model.GrillAxis         `json:"axes,omitempty" jsonschema:"what options are rated on; default ux, correct, risk, cost, which fit software. Fixed for the whole grill"`
 	Terms     []model.GrillTerm         `json:"terms,omitempty"`
 	Questions []model.GrillQuestionSpec `json:"questions" jsonschema:"round 1: every question that assumes no other question's answer"`
 	Note      string                    `json:"note,omitempty" jsonschema:"one sentence shown above the questions"`
@@ -90,7 +91,7 @@ type updateIn struct {
 	Explore   []Explored                `json:"explore,omitempty" jsonschema:"pros and cons for questions the user asked to compare"`
 	Terms     []model.GrillTerm         `json:"terms,omitempty" jsonschema:"settled vocabulary; a known term is replaced"`
 	Note      *string                   `json:"note,omitempty" jsonschema:"one sentence shown above the questions, e.g. that every branch is settled; empty clears it"`
-	Settled   *bool                     `json:"settled,omitempty" jsonschema:"true when every branch is settled and the design doc is next: the user's main button then writes the doc instead of asking for another round; new questions clear it"`
+	Settled   *bool                     `json:"settled,omitempty" jsonschema:"true when every branch is settled and the doc is next: the user's main button then writes the doc instead of asking for another round; new questions clear it"`
 	AfterSeq  int64                     `json:"after_seq,omitempty" jsonschema:"last_seq from the wait whose sends this update handles, once it handles all of them; acknowledges them so the user can send again"`
 }
 
@@ -211,7 +212,7 @@ func readHTML(path string) (string, error) {
 
 type finishIn struct {
 	GrillID string `json:"grill_id"`
-	Doc     string `json:"doc,omitempty" jsonschema:"where you wrote the design doc, if not the path the grill started with"`
+	Doc     string `json:"doc,omitempty" jsonschema:"where you wrote the doc, if not the path the grill started with"`
 }
 
 type finishOut struct {

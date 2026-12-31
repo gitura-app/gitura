@@ -374,7 +374,7 @@ func (s *Store) editVisual(ctx context.Context, id string, edit func(*models.Gri
 	})
 }
 
-// Finish marks a grill finished with its design doc at doc, relative to the project or absolute inside it;
+// Finish marks a grill finished with its doc at doc, relative to the project or absolute inside it;
 // "" keeps the doc path the grill started with. Every send so far counts as handled.
 func (s *Store) Finish(ctx context.Context, id, doc string) error {
 	return s.edit(ctx, id, func(ctx context.Context) error {

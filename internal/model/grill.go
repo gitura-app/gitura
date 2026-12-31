@@ -1,6 +1,6 @@
 package model
 
-// GrillQuestionSpec is a design grill question as the agent writes it.
+// GrillQuestionSpec is a grill question as the agent writes it.
 type GrillQuestionSpec struct {
 	ID    string   `json:"id" jsonschema:"unique within the grill: 1-64 letters, digits, dot, underscore or dash, e.g. q7"`
 	Round int      `json:"round" jsonschema:"the round that asked it: 1 for the first, then one more per round"`
@@ -112,19 +112,19 @@ type GrillVisual struct {
 	Messages []GrillMessage `json:"messages"`
 }
 
-// GrillSession is a design grill: the agent's questions, the user's answers and what waits to be sent.
+// GrillSession is a grill: the agent's questions, the user's answers and what waits to be sent.
 type GrillSession struct {
 	ID     string `json:"id"`
 	Topic  string `json:"topic"`
 	Intent string `json:"intent"`
-	// Doc is the design doc's path relative to Project.
+	// Doc is the path, relative to Project, of the doc the agent writes at the end.
 	Doc     string `json:"doc"`
 	Project string `json:"project"`
 	// Status is "open" or "finished".
 	Status string `json:"status"`
 	// Note is the agent's one-line status for the user, e.g. that every branch is settled.
 	Note string `json:"note"`
-	// Settled is the agent's call that the design doc is next; new questions clear it.
+	// Settled is the agent's call that the doc is next; new questions clear it.
 	Settled     bool            `json:"settled"`
 	UseSubagent bool            `json:"use_subagent"`
 	Axes        []GrillAxis     `json:"axes"`
@@ -146,7 +146,7 @@ type GrillSession struct {
 	UpdatedAt  string `json:"updated_at"`
 }
 
-// GrillSummary is a design grill as the list of grills shows it.
+// GrillSummary is a grill as the list of grills shows it.
 type GrillSummary struct {
 	ID        string `json:"id"`
 	Topic     string `json:"topic"`

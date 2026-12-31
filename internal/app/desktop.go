@@ -140,5 +140,5 @@ func (d *Desktop) SaveGuideFile(id string, withResults bool) (string, error) {
 	return d.app.SaveGuideFile(id, withResults)
 }
 
-// OpenGrillDoc opens a grill's design doc in the system's default app.
+// OpenGrillDoc opens a grill's doc in the system's default app.
 func (d *Desktop) OpenGrillDoc(id string) error { return d.app.OpenGrillDoc(id) }

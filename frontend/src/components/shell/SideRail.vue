@@ -42,12 +42,12 @@ function viewLabel(v: (typeof VIEWS)[number]): string {
   return counts.length ? `${v.label} (${counts.join(', ')})` : v.label
 }
 
-// Guided reviews, design grills and the inbox stay out of the way until there is something in them.
+// Guided reviews, grills and the inbox stay out of the way until there is something in them.
 const showGuides = computed(() => props.hasGuides || props.guides)
 const showGrills = computed(() => props.hasGrills || props.grills)
 const showInbox = computed(() => !!props.inboxCount || props.inbox)
 
-// Where the selection highlight sits: on "Pull requests", "Inbox", "Guided reviews" or "Design grills", or on the active
+// Where the selection highlight sits: on "Pull requests", "Inbox", "Guided reviews" or "Grills", or on the active
 // view below the divider (h-9 buttons, gap-1). Keep in step with the order of the buttons below.
 const selectionY = computed(() => {
   const inboxSlot = Number(showInbox.value)
@@ -159,9 +159,9 @@ const idle = 'text-muted-foreground hover:bg-accent hover:text-foreground'
         data-vim-item
         :class="[item, grills && !meta ? 'text-foreground' : idle]"
         :style="{ '--i': 10 }"
-        aria-label="Design grills"
+        aria-label="Grills"
         :aria-current="grills && !meta ? 'page' : undefined"
-        title="Design grills"
+        title="Grills"
         @click="emit('grills')"
       ><MessageCircleQuestion :class="icon" /></button>
       <Transition

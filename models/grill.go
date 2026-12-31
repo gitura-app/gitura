@@ -8,7 +8,7 @@ import (
 	"app/internal/model"
 )
 
-// GrillSession is a design grill an agent started: it asks its user design questions and writes a design doc.
+// GrillSession is a grill an agent started: it asks its user questions and writes a doc of what was decided.
 // HandledSeq is the last send the agent acknowledged and ListenUntil when its current wait lapses. UpdatedAt
 // changes on edits only; TouchedAt on every write, an agent's listening too, for other windows to poll.
 type GrillSession struct {

@@ -40,10 +40,10 @@
     <div class="flex-1 min-w-0 flex flex-col overflow-hidden">
     <TitleStrip
       :meta="authState.is_authenticated ? navMeta : null"
-      :fallback="!authState.is_authenticated ? 'gitura' : currentPage === 'guide' ? guideTitle : currentPage === 'guides' ? 'Guided reviews' : currentPage === 'grill' ? grillTitle : currentPage === 'grills' ? 'Design grills' : currentPage === 'inbox' ? 'Inbox' : !focused ? 'Pull requests' : 'gitura'"
+      :fallback="!authState.is_authenticated ? 'gitura' : currentPage === 'guide' ? guideTitle : currentPage === 'guides' ? 'Guided reviews' : currentPage === 'grill' ? grillTitle : currentPage === 'grills' ? 'Grills' : currentPage === 'inbox' ? 'Inbox' : !focused ? 'Pull requests' : 'gitura'"
       :local-label="authState.is_authenticated && currentPage === 'local' ? localLabel : undefined"
       :focused="focused !== false"
-      :back-label="currentPage === 'guide' ? 'Back to guided reviews' : currentPage === 'grill' ? 'Back to design grills' : undefined"
+      :back-label="currentPage === 'guide' ? 'Back to guided reviews' : currentPage === 'grill' ? 'Back to grills' : undefined"
       @open-pr="openPRInBrowser"
       @open-review="handleOpenReview"
       @back="goBack"
@@ -201,7 +201,7 @@ const { authState, refreshAuthState, logout } = useAuth()
 const mobile = useMobile()
 const currentPage = ref<AppPage>('prList')
 const grillId = ref('')
-const grillTitle = ref('Design grill')
+const grillTitle = ref('Grill')
 const guideId = ref('')
 const guideTitle = ref('Guided review')
 // The PR a guided review's current stop shows, for the title strip and the rail's review views.
@@ -275,7 +275,7 @@ function openGrill(id: string) {
   })
 }
 
-/** The title strip's back arrow: a guided review or design grill goes back to its list. */
+/** The title strip's back arrow: a guided review or grill goes back to its list. */
 function goBack() {
   if (currentPage.value === 'guide') openGuides()
   else if (currentPage.value === 'grill') openGrills()

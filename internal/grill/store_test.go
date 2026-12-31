@@ -70,7 +70,7 @@ func TestStoreCreate_FirstRound_StoresQuestionsAndDefaults(t *testing.T) {
 	s := newTestStore(t)
 	g := newGrill(t, s, question("q1", 1, "A"), question("q2", 1, "B"))
 	assert.Equal(t, "open", g.Status)
-	assert.Equal(t, "docs/design.md", g.Doc)
+	assert.Equal(t, "docs/grill.md", g.Doc)
 	assert.Equal(t, DefaultAxes, g.Axes)
 	assert.True(t, g.UseSubagent)
 	require.Len(t, g.Questions, 2)

@@ -45,7 +45,7 @@ const (
 )
 
 // Server is the desktop app's link to the gitura server it follows: the server keeps the inbox, guided reviews
-// and design grills, and the app reaches them at its /api routes, signed in with a token of the app's own
+// and grills, and the app reaches them at its /api routes, signed in with a token of the app's own
 // scope, which an agent's MCP token can't stand in for.
 type Server struct {
 	base *url.URL

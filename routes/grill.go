@@ -6,7 +6,7 @@ import (
 	"app/handlers/grill"
 )
 
-// grillRoutes registers the design grill routes.
+// grillRoutes registers the grill routes.
 func grillRoutes(route *routing.Router) {
 	route.Post("/grills/take-open", grill.TakeOpen)
 	route.Get("/grills", grill.Index)

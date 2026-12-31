@@ -3,22 +3,22 @@ import type * as model from '@/types/model'
 
 const grill = (id: string) => `/grills/${seg(id)}`
 
-/** The design grill an agent asked to show, once; '' when none. */
+/** The grill an agent asked to show, once; '' when none. */
 export function TakeGrillOpen(): Promise<string> {
   return call('POST', '/grills/take-open')
 }
 
-/** Every design grill, most recently changed first. */
+/** Every grill, most recently changed first. */
 export function ListGrills(): Promise<model.GrillSummary[]> {
   return call('GET', '/grills')
 }
 
-/** A design grill with its questions, discussions, visual and staged changes. */
+/** A grill with its questions, discussions, visual and staged changes. */
 export function GetGrill(id: string): Promise<model.GrillSession> {
   return call('GET', grill(id))
 }
 
-/** Removes a design grill. */
+/** Removes a grill. */
 export function DeleteGrill(id: string): Promise<void> {
   return call('DELETE', grill(id))
 }
@@ -38,7 +38,7 @@ export function DiscardGrillQuestion(id: string, questionID: string): Promise<vo
   return call('DELETE', `${grill(id)}/questions/${seg(questionID)}/staged`)
 }
 
-/** Sends the staged changes to the agent; finish adds a request to write the design doc and end the grill. */
+/** Sends the staged changes to the agent; finish adds a request to write the doc and end the grill. */
 export function SendGrill(id: string, finish: boolean): Promise<void> {
   return call('POST', `${grill(id)}/send`, { finish })
 }

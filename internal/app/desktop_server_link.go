@@ -22,7 +22,7 @@ type followed struct {
 	stop   context.CancelFunc
 }
 
-// ServerForward returns the handler that forwards a's inbox, guided review and design grill routes to the
+// ServerForward returns the handler that forwards a's inbox, guided review and grill routes to the
 // gitura server a follows; nil when a follows none, and on the server build.
 func ServerForward(a *App) http.Handler {
 	if f := a.followed.Load(); f != nil {
@@ -144,7 +144,7 @@ func (a *App) GetServerLink() (model.ServerLink, error) {
 }
 
 // ConnectServer signs the app in to the gitura server at url in the browser, waiting up to five minutes, then
-// follows it: the inbox, guided reviews and design grills are the server's from then on, and `gitura mcp` and
+// follows it: the inbox, guided reviews and grills are the server's from then on, and `gitura mcp` and
 // `gitura inbox` on this machine relay to it, signed in through the app's sign-in.
 //
 // Error prefixes: "validation:", "server:", "keyring:".
@@ -264,7 +264,7 @@ func discardSignIn(ctx context.Context, s *remote.Server, followed string, err e
 }
 
 // DisconnectServer stops following the gitura server and signs the app, and `gitura mcp` on this machine, out
-// of it: the inbox, guided reviews and design grills are this machine's own again. The app stops following even
+// of it: the inbox, guided reviews and grills are this machine's own again. The app stops following even
 // when the server can't be reached to revoke the sign-ins, which the error then says.
 //
 // Error prefixes: "server:", "keyring:".

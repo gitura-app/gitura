@@ -106,7 +106,7 @@ func followedServer() (string, error) {
 	return cfg.Server, nil
 }
 
-// appOpener returns what brings up the app after an agent starts a guided review or design grill on server: it
+// appOpener returns what brings up the app after an agent starts a guided review or grill on server: it
 // starts the app when this build has one and it follows server, so it shows them; nil otherwise.
 func appOpener(server, followed string) func() {
 	if launchApp == nil || followed == "" {
@@ -142,7 +142,7 @@ func loginMCP(server string, port int, signInFile bool, paste *remote.Paste) err
 	return nil
 }
 
-// runRemoteMCP runs the remote bridge to server; opened runs after an agent starts a guided review or design grill.
+// runRemoteMCP runs the remote bridge to server; opened runs after an agent starts a guided review or grill.
 func runRemoteMCP(server string, port int, signInFile bool, opened func()) error {
 	endpoint, err := remote.Endpoint(server)
 	if err != nil {

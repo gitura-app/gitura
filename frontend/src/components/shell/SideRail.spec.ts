@@ -38,17 +38,17 @@ describe('SideRail proposed replies', () => {
   })
 })
 
-describe('SideRail design grills', () => {
+describe('SideRail grills', () => {
   const mountRail = (props: { hasGrills?: boolean; grills?: boolean }) =>
     mount(SideRail, { props: { meta: null, login: 'me', focused: false, ...props }, global: { stubs: { UserMenu: true } } })
 
   it('hides the button until a grill exists', () => {
-    expect(mountRail({}).find('[aria-label="Design grills"]').exists()).toBe(false)
-    expect(mountRail({ hasGrills: true }).find('[aria-label="Design grills"]').exists()).toBe(true)
+    expect(mountRail({}).find('[aria-label="Grills"]').exists()).toBe(false)
+    expect(mountRail({ hasGrills: true }).find('[aria-label="Grills"]').exists()).toBe(true)
   })
 
   it('keeps the button while its page is open', () => {
-    expect(mountRail({ grills: true }).find('[aria-label="Design grills"]').exists()).toBe(true)
+    expect(mountRail({ grills: true }).find('[aria-label="Grills"]').exists()).toBe(true)
   })
 })
 
@@ -69,8 +69,8 @@ describe('SideRail guided reviews', () => {
 describe('SideRail inbox', () => {
   it('sits second, counts open items for screen readers, and opens the inbox', async () => {
     const wrapper = mount(SideRail, { props: { meta: null, login: 'me', inboxCount: 4, inbox: true, hasGuides: true, hasGrills: true }, global: { stubs: { UserMenu: true } } })
-    const nav = wrapper.findAll('[aria-label="Pull requests"], [aria-label^="Inbox"], [aria-label="Guided reviews"], [aria-label="Design grills"]')
-    expect(nav.map((b) => b.attributes('aria-label'))).toEqual(['Pull requests', 'Inbox (4 open)', 'Guided reviews', 'Design grills'])
+    const nav = wrapper.findAll('[aria-label="Pull requests"], [aria-label^="Inbox"], [aria-label="Guided reviews"], [aria-label="Grills"]')
+    expect(nav.map((b) => b.attributes('aria-label'))).toEqual(['Pull requests', 'Inbox (4 open)', 'Guided reviews', 'Grills'])
     const inbox = wrapper.get('[aria-label^="Inbox"]')
     expect(inbox.attributes('aria-current')).toBe('page')
     expect(inbox.get('span').text()).toBe('4')

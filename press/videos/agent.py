@@ -11,7 +11,7 @@ SERVER = "http://localhost:9311"  # not $GITURA_SERVER: that names the real serv
 PROJECT = os.path.join(DEMO, "trailhead")  # start_grill needs an absolute path; the doc is written here
 TOPIC, KEY, SOURCE = "Offline trip sync", "ship-offline-stack", "Claude Code"
 IDLE = 30 * 60
-SETTLED = "That settles it. Ready to write the design doc."
+SETTLED = "That settles it. Ready to write the doc."
 
 
 def log(*a):
